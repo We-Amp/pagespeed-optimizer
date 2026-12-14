@@ -11,6 +11,7 @@ import {
   applyPreset,
   IMAGE_QUALITY_FIELDS,
   SAVEDATA_QUALITY_FIELDS,
+  LIMIT_FIELDS,
   SSIMULACRA2_FIELDS,
   IMAGE_FEATURE_TOGGLES,
   LEARNED_QUALITY_TOGGLES,
@@ -39,10 +40,10 @@ function makeConfig(
   return {
     jpeg_quality: 85,
     webp_quality: 75,
-    avif_quality: 25,
+    avif_quality: 60,
     savedata_jpeg_quality: 65,
     savedata_webp_quality: 55,
-    savedata_avif_quality: 35,
+    savedata_avif_quality: 45,
     mobile_width: 480,
     tablet_width: 768,
     desktop_width: 1280,
@@ -65,9 +66,10 @@ function makeConfig(
     disable_lcp_preload: false,
     disable_preconnect_injection: false,
     enable_speculation_rules: false,
+    enable_font_preload: false,
     disable_async_css: false,
     disable_css_import_flattening: false,
-    svg_preset: 'default',
+    svg_preset: 1,
     svg_fidelity_threshold: 70,
     svg_timeout_ms: 5000,
     svg_candidacy_threshold: 50,
@@ -153,6 +155,46 @@ describe('PRESETS', () => {
     const bw = PRESETS.find((p) => p.name === 'Bandwidth Saver');
     expect(bw).toBeDefined();
     expect(bw!.values.jpeg_quality).toBeLessThan(65);
+  });
+
+  it('Balanced matches the worker defaults for AVIF quality', () => {
+    const balanced = PRESETS.find((p) => p.name === 'Balanced')!;
+    expect(balanced.values.avif_quality).toBe(60);
+    expect(balanced.values.savedata_avif_quality).toBe(45);
+  });
+
+  it('quality is ordered across presets for every format (higher = better)', () => {
+    const get = (name: string) => PRESETS.find((p) => p.name === name)!.values;
+    const maxQ = get('Maximum Quality');
+    const balanced = get('Balanced');
+    const aggressive = get('Aggressive Compression');
+    const saver = get('Bandwidth Saver');
+    for (const key of [
+      'jpeg_quality',
+      'webp_quality',
+      'avif_quality',
+      'savedata_jpeg_quality',
+      'savedata_webp_quality',
+      'savedata_avif_quality',
+    ] as const) {
+      const v = (x: typeof maxQ) => x[key] as number;
+      expect(v(maxQ), `${key}: Maximum Quality > Balanced`).toBeGreaterThan(
+        v(balanced),
+      );
+      expect(v(balanced), `${key}: Balanced > Aggressive`).toBeGreaterThan(
+        v(aggressive),
+      );
+      expect(
+        v(aggressive),
+        `${key}: Aggressive >= Bandwidth Saver`,
+      ).toBeGreaterThanOrEqual(v(saver));
+    }
+  });
+
+  it('AVIF presets stay at or above the worker low-quality warning', () => {
+    for (const preset of PRESETS) {
+      expect(preset.values.avif_quality, preset.name).toBeGreaterThanOrEqual(30);
+    }
   });
 
   it('all presets include async CSS and script deferral flags', () => {
@@ -331,8 +373,8 @@ describe('field metadata', () => {
     expect(LEARNED_QUALITY_TOGGLES).toHaveLength(4);
   });
 
-  it('HTML_FEATURE_TOGGLES has 6 toggles', () => {
-    expect(HTML_FEATURE_TOGGLES).toHaveLength(6);
+  it('HTML_FEATURE_TOGGLES has 7 toggles', () => {
+    expect(HTML_FEATURE_TOGGLES).toHaveLength(7);
   });
 
   it('HTML processing is the html_mode select, not a disable_html toggle', () => {
@@ -395,6 +437,48 @@ describe('field metadata', () => {
 
   it('SVG_FIELDS has 8 fields', () => {
     expect(SVG_FIELDS).toHaveLength(8);
+  });
+
+  it('AVIF quality fields use the worker range, higher = better', () => {
+    for (const key of ['avif_quality', 'savedata_avif_quality']) {
+      const f = [...IMAGE_QUALITY_FIELDS, ...SAVEDATA_QUALITY_FIELDS].find(
+        (x) => x.key === key,
+      )!;
+      expect(f.min).toBe(0);
+      expect(f.max).toBe(100);
+      expect(f.tooltip).toContain('Higher');
+      expect(f.tooltip).not.toMatch(/Lower\s*=\s*better|Lower values/);
+    }
+  });
+
+  it('SVG select options are values the worker accepts', () => {
+    // Worker: svg_mode detect|preview|auto; svg_preset integer 0-2.
+    expect(SVG_MODE_FIELD.options.map((o) => o.value)).toEqual([
+      'detect',
+      'preview',
+      'auto',
+    ]);
+    expect(SVG_PRESET_FIELD.options.map((o) => o.value)).toEqual([0, 1, 2]);
+  });
+
+  it('limit fields do not offer values above what the worker accepts', () => {
+    const mb = 1024 * 1024;
+    const byKey = Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, f]));
+    for (const k of ['max_html_size', 'max_css_size', 'max_js_size']) {
+      expect(byKey[k].max).toBe(64 * mb);
+    }
+    expect(byKey['max_image_size'].max).toBe(256 * mb);
+  });
+
+  it('viewport fields can be set to 0 (off)', () => {
+    for (const f of VIEWPORT_FIELDS) {
+      expect(f.min).toBe(0);
+    }
+  });
+
+  it('brotli tooltip states the worker default', () => {
+    const f = COMPRESSION_FIELDS.find((x) => x.key === 'brotli_level')!;
+    expect(f.tooltip).toContain('Default: 6');
   });
 
   it('SVG_PRESET_FIELD has 3 options', () => {

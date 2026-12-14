@@ -1497,7 +1497,9 @@ TEST_F(ModuleHtmlTest, StoredEntryRefusedBeforeAnyCopy) {
     SetUp();
     sent_ = 0;
     ASSERT_NO_FATAL_FAILURE(Start(Config()));
-    if (c.store) ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage, c.page));
+    if (c.store) {
+      ASSERT_NO_FATAL_FAILURE(Store(kModuleRichPage, c.page));
+    }
     ASSERT_NO_FATAL_FAILURE(Send(Frame(/*agent_request=*/true)));
     EXPECT_EQ(stats().notifications_rejected_module_render.load(), 1u);
     // The content-hash record is written after the copy and its checks, so

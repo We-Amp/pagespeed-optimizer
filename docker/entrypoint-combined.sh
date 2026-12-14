@@ -126,6 +126,9 @@ ps_worker_env_args
 if [ "${#PS_ENV_ARGS[@]}" -gt 0 ]; then
   WARGS+=("${PS_ENV_ARGS[@]}")
 fi
+# Arguments given to the container (`docker run IMAGE --flag`) come last, so
+# they override the environment above.
+WARGS+=("$@")
 
 # nginx's master keeps root (it binds :80/:443 and drops its own workers to
 # `nginx`, which is in group `pagespeed`); only the optimizer drops here.

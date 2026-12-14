@@ -902,7 +902,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 ## Next steps
 
-- [Configuration Reference](/docs/configuration/) — All worker flags and tuning
+- [Worker configuration](/docs/worker-configuration/) — All worker flags and tuning
   options
 - [API reference](/docs/api-reference/) — Protocol details for management socket
   and IPC
