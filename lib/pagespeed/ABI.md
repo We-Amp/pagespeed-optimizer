@@ -533,8 +533,8 @@ exactly 8 lowercase hex digits. Any other value refuses the line (-2), so the
 key cannot carry a rule's pattern or other configuration text. The two
 reasons are front-end reasons, like `url_disagree`: they are admitted where
 the front-end store refusals are, on report-only lines too, and they are not
-added to the store or serve reason enumerations. No struct, symbol or
-constant changes.
+added to the store or serve reason enumerations. No struct or symbol
+changes, and no constant other than the minor version.
 
 **Language floor.** The anonymous union makes the header need C11 (or any
 C++) from 1.16; a C99 compiler needs anonymous-union support as an extension.
