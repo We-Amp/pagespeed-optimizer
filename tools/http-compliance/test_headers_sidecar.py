@@ -160,6 +160,15 @@ def serve_control(origin_client, **params):
     assert r.status_code == 200, r.status_code
 
 
+def last_fail_inm(origin_client) -> str:
+    """The If-None-Match of the last failed /sidecar/flaky.css request at the
+    origin: empty for a full re-fetch without a client validator, the stored
+    origin tag for the module's own conditional re-fetch."""
+    r = origin_client.get("/sidecar/serve-control")
+    assert r.status_code == 200, r.status_code
+    return r.headers.get("X-Last-Fail-INM", "")
+
+
 def remove_stored_headers(path: str):
     """Remove the URL's stored header block (sentinel 0x6C) behind the
     running server's back, leaving its cached entries in place."""
@@ -435,13 +444,16 @@ class TestHeadersSidecarReplay:
     ):
         """An expired URL whose origin now answers 500 is served stale with
         the cached copy's lines, and none of the error page's."""
-        path = "/sidecar/flaky.css"
+        # A URL of its own with a lifetime long enough for the optimized
+        # variant to be written while the entry is fresh (see the validator
+        # case below).
+        path = f"/sidecar/flaky.css?max_age=5&v={uuid.uuid4().hex}"
         miss = client.get(path, headers=IDENTITY)
         expected = carried(miss)
         hit = wait_for_optimized_hit(client, path, miss)
         try:
             serve_control(origin_client, fail="on")
-            time.sleep(2.5)  # past max-age=1, ages are whole seconds
+            time.sleep(6.5)  # past max-age=5, ages are whole seconds
             stale = client.get(path, headers=IDENTITY)
             assert x_pagespeed(stale) == "STALE", stale.headers
             assert stale.headers.get("X-PageSpeed-Stale") == "if-error"
@@ -457,6 +469,108 @@ class TestHeadersSidecarReplay:
             )
         finally:
             serve_control(origin_client, fail="off")
+
+    def test_stale_if_error_serve_carries_the_hit_validators(
+        self, client, origin_client
+    ):
+        """A stale-if-error serve carries the validators of the cached copy
+        (the HIT's ETag) and none of the error page's ETag, Last-Modified or
+        Expires."""
+        # A URL of its own, with a lifetime long enough for the optimized
+        # variant to be written while the entry is fresh.  Once a URL with
+        # no validator expires, every request re-records it and waiting for
+        # its optimized HIT is a race (see TestRevalidatedStatusLine).  The
+        # origin routes on the path, so the query only changes the cache key
+        # and the lifetime.
+        path = f"/sidecar/flaky.css?max_age=5&v={uuid.uuid4().hex}"
+        miss = client.get(path, headers=IDENTITY)
+        hit = wait_for_optimized_hit(client, path, miss)
+        hit_etag = hit.headers.get("ETag")
+        assert hit_etag, hit.headers
+        try:
+            serve_control(origin_client, fail="on", fail_status="503")
+            time.sleep(6.5)  # past max-age=5, ages are whole seconds
+            stale = client.get(path, headers=IDENTITY)
+            assert x_pagespeed(stale) == "STALE", stale.headers
+            assert stale.status_code == 200
+            assert stale.content == hit.content
+            # No stored validator: the stale serve is the full re-fetch's.
+            assert last_fail_inm(origin_client) == ""
+            etags = stale.raw.headers.getlist("etag")
+            assert '"err"' not in etags, stale.headers
+            assert etags == [hit_etag], (hit_etag, etags)
+            assert stale.raw.headers.getlist("last-modified") == [], stale.headers
+            assert stale.raw.headers.getlist("expires") == [], stale.headers
+        finally:
+            serve_control(origin_client, fail="off", fail_status="500")
+
+    def test_stale_if_error_serve_answers_a_matching_if_none_match(
+        self, client, origin_client
+    ):
+        """A client holding the cached copy that revalidates while the origin
+        errors gets a 304 carrying the cached copy's ETag, and none of the
+        error page's ETag, Last-Modified or Expires."""
+        path = f"/sidecar/flaky.css?max_age=5&v={uuid.uuid4().hex}"
+        miss = client.get(path, headers=IDENTITY)
+        hit = wait_for_optimized_hit(client, path, miss)
+        hit_etag = hit.headers.get("ETag")
+        assert hit_etag, hit.headers
+        try:
+            serve_control(origin_client, fail="on", fail_status="503")
+            time.sleep(6.5)  # past max-age=5, ages are whole seconds
+            stale = client.get(path, headers={**IDENTITY, "If-None-Match": hit_etag})
+            assert stale.status_code == 304, (stale.status_code, stale.headers)
+            assert x_pagespeed(stale) == "STALE", stale.headers
+            assert stale.content == b""
+            assert stale.raw.headers.getlist("etag") == [hit_etag], stale.headers
+            assert stale.raw.headers.getlist("last-modified") == [], stale.headers
+            assert stale.raw.headers.getlist("expires") == [], stale.headers
+        finally:
+            serve_control(origin_client, fail="off", fail_status="500")
+
+    def test_stale_if_error_on_revalidation_carries_the_hit_validators(
+        self, client, origin_client
+    ):
+        """The same for entries with origin validators, whose expiry takes the
+        conditional re-fetch: the stale serve carries the HIT's ETag and none
+        of the error page's validators, and a client holding the cached copy
+        gets a 304.  One URL per request: a second request within the refresh
+        grace window would take the coalesced stale serve instead."""
+        paths = [
+            f"/sidecar/flaky.css?max_age=5&validators=1&v={uuid.uuid4().hex}"
+            for _ in range(2)
+        ]
+        hits = []
+        for path in paths:
+            miss = client.get(path, headers=IDENTITY)
+            hits.append(wait_for_optimized_hit(client, path, miss))
+        etags = [hit.headers.get("ETag") for hit in hits]
+        assert all(etags), [hit.headers for hit in hits]
+        try:
+            serve_control(origin_client, fail="on", fail_status="503")
+            time.sleep(6.5)  # past max-age=5, ages are whole seconds
+            for path, hit, hit_etag, conditional in zip(
+                paths, hits, etags, (False, True), strict=True
+            ):
+                headers = dict(IDENTITY)
+                if conditional:
+                    headers["If-None-Match"] = hit_etag
+                stale = client.get(path, headers=headers)
+                assert x_pagespeed(stale) == "STALE", stale.headers
+                # The origin saw the module's own conditional re-fetch.
+                reval_inm = last_fail_inm(origin_client)
+                assert reval_inm and reval_inm != hit_etag, reval_inm
+                if conditional:
+                    assert stale.status_code == 304, stale.status_code
+                    assert stale.content == b""
+                else:
+                    assert stale.status_code == 200, stale.status_code
+                    assert stale.content == hit.content
+                assert stale.raw.headers.getlist("etag") == [hit_etag], stale.headers
+                assert stale.raw.headers.getlist("last-modified") == [], stale.headers
+                assert stale.raw.headers.getlist("expires") == [], stale.headers
+        finally:
+            serve_control(origin_client, fail="off", fail_status="500")
 
     def test_revalidated_serve_carries_the_headers(self, client, origin_client):
         """An expired URL revalidated with a 304 carries the stored lines the
