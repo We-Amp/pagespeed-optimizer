@@ -471,6 +471,7 @@ Startup-only settings (socket path, cache path and size, thread count, connectio
 | `disable_lcp_preload`           | boolean | true or false                                           | `false`    | `--no-lcp-preload`                 | Turn off the LCP image preload hint.                                                                                                                                            |
 | `disable_preconnect_injection`  | boolean | true or false                                           | `false`    | `--no-preconnect-injection`        | Turn off preconnect hint injection.                                                                                                                                             |
 | `enable_speculation_rules`      | boolean | true or false                                           | `false`    | `--enable-speculation-rules`       | Inject speculation rules.                                                                                                                                                       |
+| `enable_font_preload`           | boolean | true or false                                           | `false`    | none                               | Preload the web fonts visible text above the fold uses (experimental; see [Font preload](#font-preload)). Config file only; there is no command-line flag.                      |
 | `disable_async_css`             | boolean | true or false                                           | `false`    | `--no-async-css`                   | Keep stylesheets render-blocking and inline no above-the-fold CSS.                                                                                                              |
 | `disable_script_deferral`       | boolean | true or false                                           | `false`    | none                               | Turn script deferral off. Config file only; there is no command-line flag.                                                                                                      |
 | `disable_css_import_flattening` | boolean | true or false                                           | `false`    | `--no-css-import-flattening`       | Turn CSS `@import` flattening off.                                                                                                                                              |
@@ -1164,7 +1165,9 @@ Notifications with longer URLs are rejected.
 
 Max HTML size (default: 5242880)
 
-Larger HTML documents are skipped.
+Larger HTML documents are skipped. Above 10 MB, a page with one very large
+item (such as an inline script or a `data:` URI) is held in memory several
+times while it is processed.
 
 #### --max-css-size {#--max-css-size}
 
@@ -2012,6 +2015,54 @@ browser script analysis has identified as safe to defer. Scripts already marked
 with `async`, `defer`, or `type="module"` are left unchanged. The worker uses
 path-boundary suffix matching to map analysis results to script URLs across
 pages.
+
+### Font preload (experimental) {#font-preload}
+
+Font preload is experimental and off by default, and has no flag. Turn it on
+with `"enable_font_preload": true` in `pagespeed.json` or through
+`PATCH /v1/config`. The setting takes effect without a restart. It needs
+browser analysis
+([`--enable-browser-analysis`](#--enable-browser-analysis)). While it is off,
+browser analysis does not measure fonts, so a page analyzed then gets font
+preloads only after its next analysis.
+
+For each viewport (mobile, tablet, desktop), browser analysis records the web
+fonts that visible text above the fold is set in, as the browser requested
+them while it rendered the page. The worker then adds at most two
+`<link rel="preload" as="font" type="font/woff2" crossorigin>` tags to the
+page, before its first stylesheet. A font is preloaded only when all of these
+hold:
+
+- It is a WOFF2 font on the page's own origin.
+- It is named in an `@font-face` rule of the page's current stylesheets,
+  and those stylesheets were all available to the worker.
+- The page has text in the font's `unicode-range`.
+- The page's Content-Security-Policy allows it (`font-src`, else
+  `default-src`, with no `sandbox` that leaves out `allow-same-origin`), and
+  the page's response headers were recorded, so a CSP header cannot be
+  missed.
+- The preload can name the font in the same form the stylesheet does. A
+  root-relative `src` gets a root-relative preload, so it resolves against
+  whichever host (including a host alias) serves the page. This needs a
+  page without `<base href>` whose stylesheets are linked by relative or
+  root-relative URLs; otherwise such a font is not preloaded. An absolute
+  `src` gets the same absolute URL.
+- The page does not preload it already.
+
+Preloads the page already has for fonts count toward the limit of two. A page
+with two or more of its own adds none.
+
+A page already optimized keeps its font preloads until it is processed again,
+after the option is turned off or the stylesheet changes. Until then a
+visitor may fetch at most two fonts the page no longer uses.
+
+Browser analysis reads fonts from the stylesheets the worker gathers for the
+page. Fonts that only stylesheets loaded by scripts declare, `@font-face`
+rules in a page's own `<style>` elements, and text in pseudo-elements are not
+measured. Text is matched as written, without `text-transform`: where a
+`unicode-range` subset is needed only for transformed text, the preload can
+name a font the browser does not use. Such a preload only costs a download;
+it does not change how the page renders.
 
 ## Transforms
 

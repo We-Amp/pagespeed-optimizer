@@ -32,6 +32,7 @@
 #include "lib/base/message_handler.h"
 #include "nlohmann/json.hpp"
 #include "src/product_version/version.h"
+#include "src/worker/browser_analysis_manager.h"
 #include "src/worker/config_file.h"
 #include "src/worker/config_persister.h"
 #include "src/worker/serve_stats.h"
@@ -599,6 +600,55 @@ TEST_F(ApiHandlersIntegrationTest, BuildStatsJsonExposesCompleteContract) {
       << "errors must be an object; the WS provider used to emit a scalar";
   EXPECT_EQ(j["errors"]["total"], 13);
   EXPECT_EQ(j["errors"]["origin_misconfiguration"], 3);
+}
+
+// The console's browser section reads a `browser` block from /v1/stats (and
+// the WebSocket snapshot, which shares this builder).  It is present, with
+// every counter, when browser analysis is on, and absent when it is off.
+TEST_F(ApiHandlersIntegrationTest, BuildStatsJsonCarriesTheBrowserBlock) {
+  EXPECT_FALSE(BuildStatsJson(*ctx_).contains("browser"))
+      << "browser analysis is off: no block";
+
+  BrowserAnalysisConfig bcfg;
+  bcfg.enabled = true;
+  bcfg.chrome_binary = "/nonexistent/chrome";  // never started in this test
+  BrowserAnalysisManager manager(loop_, bcfg, nullptr, handler_.get());
+  // A different value per counter, so a swapped or missing mapping shows.
+  auto& bs = const_cast<BrowserStats&>(manager.stats());
+  bs.profiles_generated.store(11);
+  bs.profiles_used.store(12);
+  bs.analysis_errors.store(13);
+  bs.chrome_crashes.store(14);
+  bs.css_inlining_attempted.store(15);
+  bs.css_inlining_stylesheets_found.store(16);
+  bs.css_inlining_stylesheets_cached.store(17);
+  bs.css_inlining_bytes_inlined.store(18);
+  bs.reanalyses_scheduled.store(19);
+  bs.scripts_analyzed.store(20);
+  bs.scripts_deferrable.store(21);
+  ctx_->browser_manager = [&manager] { return &manager; };
+
+  const json j = BuildStatsJson(*ctx_);
+  ASSERT_TRUE(j.contains("browser"));
+  const json& b = j["browser"];
+  EXPECT_EQ(b["enabled"], true);
+  EXPECT_EQ(b["chrome_running"], false);
+  EXPECT_EQ(b["profiles_generated"], 11);
+  EXPECT_EQ(b["profiles_used"], 12);
+  EXPECT_EQ(b["analysis_errors"], 13);
+  EXPECT_EQ(b["chrome_crashes"], 14);
+  EXPECT_EQ(b["queue_depth"], 0);
+  EXPECT_EQ(b["css_inlining_attempted"], 15);
+  EXPECT_EQ(b["css_inlining_stylesheets_found"], 16);
+  EXPECT_EQ(b["css_inlining_stylesheets_cached"], 17);
+  EXPECT_EQ(b["css_inlining_bytes_inlined"], 18);
+  EXPECT_EQ(b["reanalyses_scheduled"], 19);
+  EXPECT_EQ(b["scripts_analyzed"], 20);
+  EXPECT_EQ(b["scripts_deferrable"], 21);
+
+  // Not initialized, so the manager owns no loop handles; drop the hook
+  // before it goes out of scope.
+  ctx_->browser_manager = nullptr;
 }
 
 // Issue E: the benign purge-fence counter and the origin-refresh group must be

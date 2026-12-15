@@ -40,7 +40,7 @@ Rules that follow from the shape:
 
 | Tier | Workflow | Runs on | Holds |
 |---|---|---|---|
-| PR | `pipeline-pr.yml` | every pull request and push to `main` | the hosted checks (daemon build and unit-test slice, Apache RAT, license headers, SBOM drift, release-note gate and the chart, probe and entrypoint checks, the public-tree hygiene gate, the blocking and the report-only dependency scans, the ABI check, the JS/TS unit tests, the release packaging container), and the fleet legs: vendor, Linux build, Linux unit tests, lint (clang-format only on a push to `main`; clang-tidy scoped or skipped by the changed files on a pull request, whole tree on a dispatch), the JS and HTML kernel differentials, the release-config test compile, the Windows build and unit tests, the path-filtered CSS and JS fuzz smokes, the path-filtered ETag subset of the production-readiness rig (conditional and range request tests against the prebuilt images, from the Linux build bundle; the whole rig stays in the nightly), the path-filtered Test::Nginx suite (`t/`, from the Linux build bundle), and the path-filtered .NET tests (`WeAmp.PageSpeed.Tests` and `WeAmp.PageSpeed.AspNetCore.Tests`, from the Linux build bundle). Later changes add the Linux arm64 build and tests |
+| PR | `pipeline-pr.yml` | every pull request and push to `main` | the hosted checks (daemon build and unit-test slice, Apache RAT, license headers, SBOM drift, release-note gate and the chart, probe and entrypoint checks, the public-tree hygiene gate, the blocking and the report-only dependency scans, the ABI check, the JS/TS unit tests, the release packaging container), and the fleet legs: vendor, Linux build, Linux unit tests, lint (clang-format over the whole tree and no clang-tidy on a push to `main`; on a pull request clang-tidy and clang-format cover only the changed files and their direct dependants, whole tree on a dispatch), the JS and HTML kernel differentials, the release-config test compile, the Windows build and unit tests, the path-filtered CSS and JS fuzz smokes, the path-filtered ETag subset of the production-readiness rig (conditional and range request tests against the prebuilt images, from the Linux build bundle; the whole rig stays in the nightly), the path-filtered Test::Nginx suite (`t/`, from the Linux build bundle), and the path-filtered .NET tests (`WeAmp.PageSpeed.Tests` and `WeAmp.PageSpeed.AspNetCore.Tests`, from the Linux build bundle). Later changes add the Linux arm64 build and tests |
 | Full | `pipeline-full.yml`, called by `ci.yml` and `nightly.yml` (job `full` in both) | push to `main` (unless `FULL_TIER_TRIGGER` is `nightly`), `workflow_dispatch` with `full: true`, a pull request labelled `ci:full`, the scheduled nightly, or a nightly `workflow_dispatch` with `full_tier: true` | its own vendor and Linux x64 build; sanitizers (ASan, TSan); package smokes (Linux x64, Linux arm64, Windows, with a Windows build of the two shipped binaries to feed it); the daemon privilege rigs (three distros on the fleet, one on hosted arm64); HTTP compliance; the async CSS probe markup check; container cache sharing; the Linux arm64 build and unit tests; the whole-tree lint (`lint-full`, for `ci:full` pull requests, dispatches with `full: true` and the nightly, not on a push). See "When the full tier runs" |
 | Nightly | `pipeline-nightly.yml`, called by `nightly.yml` (which also calls the full tier as `full`) | `nightly.yml`: daily at 04:17 UTC and on dispatch | the macOS build, unit tests and package smoke; the periodic vendor and optimized builds (x64 on the fleet, arm64 hosted); the stress, production, real-world and end-to-end lanes on both architectures; the Test::Nginx suite (`t/`, x64); the .NET tests (x64); the x64 privilege-rig soak; the rendered async CSS probe; CSS fuzzing (nightly, and a manual shadow lane); URL fuzzing on x64 (fleet) and arm64 (hosted), `url_fuzz_seconds` per architecture on 4 workers (default 600; a dispatch with 3600 is 4 CPU-hours on each), reported in one `url-fuzz-finding` issue that closes after three consecutive clean nights, with the evidence (units and logs) uploaded only encrypted with age to the maintainers' key in `tools/ci/fuzz-evidence-recipient.txt` and the corpus cached only after `tools/ci/scrub-fuzz-corpus.sh` has moved every input that fails (exit code or sanitizer report) into the encrypted evidence; the nightly image leg of the dependency scan; the URL corpus check (`url-corpus-check`: regenerates `test/data/url/url-corpus-v2.tsv` from fresh, SHA-256-verified downloads of the pinned sources with `tools/url-corpus/generate.py --check` and fails unless every byte matches) |
 | Sweep | `pipeline-sweep.yml` | `sweep-queued.yml`: hourly and on dispatch | cancels runs that wait for a runner nobody serves (see "The queued-run sweep") |
@@ -180,8 +180,11 @@ job:
 runs-on: ${{ (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]')) && 'ubuntu-latest' || 'fleet-heavy' }}
 ```
 
-The fleet class is one of `fleet-heavy`, `fleet-light`, `fleet-windows`,
-`fleet-iis`. Windows jobs use `windows-2022` as the hosted side.
+The fleet class is one of `fleet-heavy`, `fleet-heavy-fast`, `fleet-light`,
+`fleet-windows`, `fleet-iis`. Windows jobs use `windows-2022` as the hosted side.
+`fleet-heavy-fast` is a subset of the heavy runners that also carries
+`fleet-heavy`; the long sanitizer jobs of the full tier (`linux-asan`,
+`linux-tsan`) run there, and the pull request tier does not use it.
 
 ### The kill switch
 
@@ -204,8 +207,13 @@ hosted), and the job lists `changes` in its `needs` so it reads the route
 directly:
 
 ```yaml
-runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-latest' || 'fleet-heavy' }}
+runs-on: ${{ (vars.FLEET_ENABLED == 'false' || needs.changes.outputs.route != 'fleet' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && 'ubuntu-latest' || (github.event_name == 'merge_group' && 'fleet-heavy-mq' || 'fleet-heavy') }}
 ```
+
+In a merge group, a `fleet-heavy` job takes the priority label `fleet-heavy-mq`
+instead. Every build runner that carries `fleet-heavy` also carries `fleet-heavy-mq`,
+and a subset of them carries only `fleet-heavy-mq`, so merge-queue runs are not
+held up by the pull request tiers.
 
 Such a job carries no `if:` guard (it always runs, on one side or the other),
 except a path filter alone (`needs.changes.outputs.<name> == 'true'`) or, on
@@ -278,6 +286,18 @@ set the job runs slower, never fails for that reason. In `pipeline-pr.yml`:
   `vendor/` passes to the consumer jobs through `actions/cache`, keyed on the
   vendor manifest (`MODULE.bazel`, `.bazelversion`, `bazel/**`,
   `third_party/**`); a dependency bump re-vendors once.
+- **JS fuzz smoke** is short, needs only `changes` and no host-specific
+  facility, so it runs on a hosted runner (`ubuntu-24.04`) in every run; its
+  `runs-on` is the plain hosted label and does not read the route.
+- **Kernel differentials** are short too and run on a hosted runner the same
+  way. They still `need` `vendor`, which saves `vendor/` to `actions/cache` on
+  a miss on every channel (on the hub channel it only looks the key up,
+  downloads nothing, vendors fresh and publishes the tarball as before). A
+  hosted job restores the tree under the manifest key (`fail-on-cache-miss`)
+  while a job on a build runner keeps using the hub channel
+  (`runner.environment` tells the two apart). When the entry is missing (for
+  example evicted before a re-run of the failed jobs) the hosted job fails;
+  re-run the whole workflow then.
 - **Linux Build** and **Linux Unit Tests** use the remote Bazel cache only
   when `BAZEL_CACHE_HOST` is set (`--config=ci`); otherwise they build with
   `--config=docker` and no cache. The build bundle always goes to
@@ -298,23 +318,42 @@ set the job runs slower, never fails for that reason. In `pipeline-pr.yml`:
 - **Lint** keeps its Bazel state in a per-runner cache directory under the
   runner's home, which persists on a fleet runner and is empty on a hosted
   one. No credential enters the lint containers.
-- **Lint scope on a pull request.** A changed `.cc` file is linted; a changed
-  header lints the `.cc` files that include it, directly or through other
-  headers (`tools/ci/lint-scope-expand.sh`, run inside the lint container and
-  limited to the files in `compile_commands.json`). A changed `.cc` file with
-  no compilation-database entry fails the job; a dependent of a header that is
-  not in the database is listed in the log and skipped. When the changed files
-  reach no translation unit at all, clang-tidy is skipped with a log line; it
-  never falls back to the whole tree. A change to the clang-tidy configuration
-  (`.clang-tidy`, `test/.clang-tidy`, `lib/image/generated/.clang-tidy`), the
-  lint image (`docker/Dockerfile`, `docker/Dockerfile.lint`), the
-  compile-database recipe (`tools/ci/lint-compile-commands.sh`, the root
-  `BUILD`), the expander, `MODULE.bazel` or `.bazelrc` lints the whole tree,
-  because only the whole tree can show the effect of such a change. The path
-  list is `LINT_TRIGGER_PATHS` in the "Compute lint scope" step. The
-  whole-tree lint runs in the nightly and on `workflow_dispatch`; a pull
-  request that changes a lint trigger file also lints the whole tree. The self-test is
-  `tools/ci/test_lint_scope_expand.sh`.
+- **Lint scope on a pull request.** The scope is chosen by
+  `tools/ci/lint-select-scope.sh` (self-test `tools/ci/test_lint_select_scope.sh`)
+  from the changed files, read as `git diff --no-renames --name-status
+  <base>...HEAD` (the pull request base, or the merge group's base commit).
+  clang-tidy lints each changed `.cc` file and, for a changed header, the `.cc`
+  files that include it directly (`tools/ci/lint-scope-expand.sh`, run inside
+  the lint container and limited to the files in `compile_commands.json`).
+  The dependants of those includers are not linted: the build and test jobs
+  still compile and run them, and the whole-tree lint is the backstop. A
+  header that no `.cc` file includes directly is followed through the headers
+  that include it until the `.cc` files are found, so a changed header always
+  reaches at least one translation unit. clang-format checks only the changed
+  C/C++ files, selected by `tools/ci/lint-format-select.sh` (self-test
+  `tools/ci/test_lint_format_select.sh`): an empty changed list checks nothing
+  and a missing list fails the step. A changed `.cc` file with no compilation-database entry fails
+  the job; a dependant of a header that is not in the database is listed in the
+  log and skipped. When the changed files reach no translation unit clang-tidy
+  is skipped with a log line, and when no C/C++ file changed at all the job
+  skips the vendor extract, the image and both containers and still reports
+  success. Nothing falls back silently: a diff that cannot be computed (or an
+  empty base commit, or an output file that cannot be written, which fails the
+  step), a
+  `workflow_dispatch` or an unknown event lints the whole tree, and so does a
+  change to the clang-tidy configuration (`.clang-tidy`, `test/.clang-tidy`,
+  `lib/image/generated/.clang-tidy`), the lint image (`docker/Dockerfile`,
+  `docker/Dockerfile.lint`), the compile-database recipe
+  (`tools/ci/lint-compile-commands.sh`, the root `BUILD`), the two scope
+  scripts, `MODULE.bazel` or `.bazelrc` (clang-tidy), or to `.clang-format`, `docker/Dockerfile`
+  or `docker/Dockerfile.lint` (clang-format; the lint image pins the formatter), because only the whole tree can show the effect of such a
+  change. The path lists are `LINT_TRIGGER_PATHS` and `FORMAT_TRIGGER_PATHS` in
+  the selection script. A push to `main` lints no clang-tidy scope (the merge
+  queue linted the change) and checks clang-format over the whole tree. The
+  whole-tree lint runs in the nightly, in the full tier (`ci:full`) and on
+  `workflow_dispatch`. A merge group lints the same changed set as its pull
+  request, diffed against the group's base commit. The self-test for the
+  expander is `tools/ci/test_lint_scope_expand.sh`.
 - **Static analyzer scope.** The clang static analyzer (`clang-analyzer-*`)
   runs on `lib/` and `src/` only and is turned off for `test/` in
   `test/.clang-tidy`. Measured reason: it accounts for about 96% of clang-tidy
@@ -663,9 +702,13 @@ full tier run as before.
   subject without a number or a failed lookup counts as no proof, and the full
   tier runs. A change to the PR tier: any path under
   `.github/actions/` or `tools/ci/`, or `.github/workflows/pipeline-pr.yml` or
-  `.github/workflows/ci.yml`, in the pushed commit; a commit without a parent
-  counts as one. The callers grant `checks: read` to the `pr` job for the
-  lookup; the pull request lookup uses the `pull-requests: read` the `changes`
+  `.github/workflows/ci.yml`, or any input of the vendored-tree cache key
+  (`MODULE.bazel`, `.bazelversion`, `bazel/`, `third_party/`), in the pushed
+  commit; a commit without a parent counts as one. The key paths are there so
+  that a push which changes them always runs `vendor`, which saves the new tree
+  to `actions/cache` on the default branch, where the hosted jobs of later pull
+  requests can restore it. The callers grant `checks: read` to the `pr` job for
+  the lookup; the pull request lookup uses the `pull-requests: read` the `changes`
   job already has.
 - **Log lines.** The script writes one line
   `fleet scope: event=<event> scope=<level> fleet=<bool> heavy=<bool> reason=<text>`
@@ -681,7 +724,7 @@ full tier run as before.
   merge queue, so a skipped push loses no check of the merged tree, with one
   difference: a push to `main` no longer runs a whole-tree clang-tidy. The PR
   tier's `lint` computes its scope per event (scoped or none by the changed
-  files on a pull request or in the merge queue, with the dependents of a
+  files on a pull request or in the merge queue, with the direct dependents of a
   changed header included, and the whole tree on a `workflow_dispatch`) and on a push runs
   clang-format only. The full tier's `lint-full` runs for a `ci:full` pull
   request, for a dispatch with `full: true` and in the nightly, and is

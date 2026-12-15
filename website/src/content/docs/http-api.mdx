@@ -430,6 +430,7 @@ Key fields:
 | `learned_quality.fallbacks`      | Times ML prediction was overridden by binary search           |
 | `learned_quality.savedata_held`  | Save-Data quality predictions lowered so the Save-Data image stays smaller than the same image without Save-Data |
 | `svg.bytes_saved`                | Cumulative bytes saved by SVG vectorization                   |
+| `browser`                        | Present only when browser analysis is on: `enabled`, `chrome_running`, `profiles_generated`, `profiles_used`, `analysis_errors`, `chrome_crashes`, `queue_depth`, the `css_inlining_*` counters, `reanalyses_scheduled`, `scripts_analyzed` and `scripts_deferrable`. Absent when browser analysis is off |
 | `policy.computed`                | Optimization policies computed from browser profiles          |
 | `policy.async_css_enabled`       | Times async CSS was enabled by policy                         |
 | `policy.script_deferral_enabled` | Times script deferral was enabled by policy                   |
@@ -504,8 +505,9 @@ pagespeed_cache_entries 3412
 
 Most counters and gauges from `/v1/stats` are exposed as Prometheus metrics,
 including SVG stats, learned quality and content analysis. Browser analysis
-counters (`pagespeed_browser_*`) are in `/v1/metrics` only; `/v1/stats` has no
-`browser` block, and `/v1/health` reports Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
+counters (`pagespeed_browser_*`) are in `/v1/metrics`, and `/v1/stats` carries
+them in its `browser` block when browser analysis is on; `/v1/health` reports
+Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
 `known_sites`, `subresource_refusals`, `agent_markdown`, the `by_encoding`
 split of `serve_savings`, and the `rejected_empty_site`, `rejected_hostname`,
 `rejected_module_render` and `legacy_ex_caller` notification counters.
@@ -560,7 +562,8 @@ curl http://localhost:9880/v1/config
 
 Startup-only settings, such as the socket path, cache path, thread count and
 API flags, are not included. See the
-[Configuration Reference](/docs/configuration/) for field descriptions.
+[worker configuration reference](/docs/worker-configuration/) for the settings and their
+keys in `pagespeed.json`.
 
 ### PATCH /v1/config
 
@@ -1450,8 +1453,9 @@ a response, so there is no status code for it.
 
 - [Web Console](/docs/workbench/) -- The console is built on this API — see it
   in action
-- [Configuration Reference](/docs/configuration/) -- Worker flags and nginx
-  directives
+- [Worker configuration](/docs/worker-configuration/) -- Worker flags and
+  `pagespeed.json` keys
+- [Configuration reference](/docs/configuration/) -- Apache and nginx directives
 - [API reference](/docs/api-reference/) -- IPC wire format, management socket,
   capability mask encoding, and C API
 - [Browser Analysis](/docs/browser-analysis/) -- How the capture endpoints

@@ -3005,11 +3005,13 @@ class SiteScopedCache {
   }
   Result<ReadResult> ReadHeadersSidecar(std::string_view url,
                                         std::string_view hostname,
-                                        std::string_view scheme) {
+                                        std::string_view scheme,
+                                        bool* refused = nullptr) {
+    if (refused != nullptr) *refused = false;
     if (site_.empty()) {
       return std::unexpected(cyclone::CacheError::NotFound);
     }
-    return cache_.ReadHeadersSidecar(url, hostname, scheme, site_);
+    return cache_.ReadHeadersSidecar(url, hostname, scheme, site_, refused);
   }
   Result<PageSpeedCache::HeadersSidecarWrite> WriteHeadersSidecar(
       std::string_view url, std::string_view hostname, std::string_view scheme,
@@ -3639,25 +3641,28 @@ static void ngx_http_pagespeed_classify_origin_headers(
   }
 }
 
-// The URL's stored entries were just removed because its origin's answer may
-// no longer be shared (a `Vary` the cache does not key on).  Tell the worker,
-// with the same origin-refreshed sentinel a freshness re-fetch sends: it
-// purges whatever it still holds for the URL and clears its record of having
-// processed it, so once the origin stops varying the re-recorded original is
-// optimized again rather than skipped as already done.  Fire-and-forget.
+// The URL's stored entries were just removed and nothing was recorded in
+// their place: its origin's answer may no longer be shared (a `Vary` the cache
+// does not key on), or a 304 left the stored entry unusable (its stored
+// headers no longer apply, or the response may no longer be stored).  Tell
+// the worker with the entry-dropped notice: it fences and removes whatever it
+// still holds for the URL, including a copy it was writing as the entries
+// were dropped, and clears its record of having processed it, so the next
+// recording is optimized again rather than skipped as already done.
+// Fire-and-forget.
 static void ngx_http_pagespeed_notify_url_dropped(
     ngx_http_request_t* r, std::string_view url, std::string_view hostname,
     std::string_view scheme, std::string_view site, ContentType ct) {
   if (g_shared_config.socket_path.empty()) {
     return;
   }
-  CacheNotification refresh =
+  CacheNotification dropped =
       ngx_http_pagespeed_notification(url, hostname, scheme, site);
-  refresh.content_type = ct;
-  refresh.capability_mask = pagespeed::kOriginRefreshedSentinel;
-  refresh.host_vouched = ngx_http_pagespeed_host_vouched(r, hostname);
+  dropped.content_type = ct;
+  dropped.capability_mask = pagespeed::kEntryDroppedSentinel;
+  dropped.host_vouched = ngx_http_pagespeed_host_vouched(r, hostname);
   auto send_result = SendNotificationPersistent(
-      std::string_view(g_shared_config.socket_path), refresh);
+      std::string_view(g_shared_config.socket_path), dropped);
   if (!send_result.success) {
     ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
                   "pagespeed: dropped-entry notify failed: %s",
@@ -3718,6 +3723,30 @@ static void ngx_http_pagespeed_drop_on_vary_refusal(ngx_http_request_t* r) {
 // glue: the one block read per flagged hit, its pool copy, and the replay.
 // =====================================================================
 
+// A stored header block that was read and refused (it holds a line the
+// writer never stores: a damaged or foreign cache file).  Every reader
+// treats it as absent; this is the one operator-facing line for it, logged
+// with the request's URL from the serve, 304 and re-record paths.  Rate-
+// limited per process: a URL whose origin stops sending responses the cache
+// can record is never rewritten, and would otherwise log on every request.
+// (The nginx cache has no message handler, so the cache's own line for this
+// never prints here.)
+static pagespeed::HeadersSidecarRefusalLogLimiter g_sidecar_refusal_log;
+
+static void ngx_http_pagespeed_warn_sidecar_refused(ngx_http_request_t* r) {
+  if (!g_sidecar_refusal_log.Allow(static_cast<int64_t>(ngx_time()))) {
+    return;
+  }
+  ngx_log_error(
+      NGX_LOG_WARN, r->connection->log, 0,
+      "pagespeed: stored headers for %V hold a line the cache never "
+      "stores (damaged cache file?) — not used; the response is "
+      "recorded again (further reports suppressed for %d s)",
+      &r->uri,
+      static_cast<int>(
+          pagespeed::HeadersSidecarRefusalLogLimiter::kIntervalSeconds));
+}
+
 // Read the URL's stored header block for an entry that requires one and
 // copy its lines into the request pool (ctx->sidecar_fields).  Returns false
 // when the entry requires a block and none can be served with — the caller
@@ -3734,20 +3763,15 @@ static bool ngx_http_pagespeed_load_sidecar(
   }
   // The block's ReadResult is released when this function returns, so every
   // byte the response needs is copied into the pool first.
-  auto block = cache.ReadHeadersSidecarByKey(key);
+  bool refused = false;
+  auto block = cache.ReadHeadersSidecarByKey(key, &refused);
+  if (refused) ngx_http_pagespeed_warn_sidecar_refused(r);
   std::optional<std::string_view> payload;
   if (block.has_value() && block->is_valid()) {
     payload = PageSpeedCache::HeadersSidecarPayload(*block);
   }
   const pagespeed::SidecarServePlan plan =
       pagespeed::PlanSidecarServe(entry_flags, agent_markdown, payload);
-  if (plan.foreign_field) {
-    ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
-                  "pagespeed: stored headers for %V name a field the cache "
-                  "builds itself (damaged cache file?) — treating as miss; "
-                  "the response is recorded again",
-                  &r->uri);
-  }
   if (plan.outcome != pagespeed::SidecarServeOutcome::kReplay) {
     return plan.outcome == pagespeed::SidecarServeOutcome::kNotRequired;
   }
@@ -3867,6 +3891,7 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
 
   // Assemble buffered body into a contiguous string
   std::string body;
+  body.reserve(ctx->recorded_bytes);
   for (ngx_chain_t* cl = ctx->buffered_body; cl; cl = cl->next) {
     ngx_buf_t* b = cl->buf;
     if (b->in_file) {
@@ -4116,6 +4141,7 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
           return ngx_http_pagespeed_acquire_refresh_slot(
               slot_key, ngx_time(), kRefreshGraceWindowSecs);
         });
+    if (recorded.block_refused) ngx_http_pagespeed_warn_sidecar_refused(r);
     if (recorded.block_written) {
       pagespeed::RecordHeadersSidecarStored(g_serve_stats);
     }
@@ -4551,6 +4577,11 @@ static ngx_int_t ngx_http_pagespeed_serve_stale_on_error(
   // The upstream error response set its own status line; nginx sends a set
   // status_line verbatim, so clear it or the client sees "500" with a 200.
   ngx_str_null(&r->headers_out.status_line);
+  // As on the revalidated 200: the upstream module turns the not-modified
+  // filter off for responses it does not cache itself, but this one is
+  // served from our own entry, so a client whose If-None-Match matches the
+  // ETag set below gets its 304 (with the validators set below).
+  r->disable_not_modified = 0;
   r->headers_out.content_length_n = static_cast<off_t>(content.size());
 
   if (!smeta.origin_content_type.empty()) {
@@ -4588,6 +4619,47 @@ static ngx_int_t ngx_http_pagespeed_serve_stale_on_error(
   // Content-Encoding so the client can decode it (and clear any encoding
   // the upstream error page carried).
   ngx_http_pagespeed_set_variant_content_encoding(r, smeta.full_mask);
+
+  // The validators must describe the cached bytes, not the error page: carry
+  // the ETag a cache HIT of the same entry carries (none when the entry has
+  // no content identity, as on the HIT path), and drop the error page's
+  // Last-Modified and Expires.
+  {
+    u_char* etag_buf =
+        static_cast<u_char*>(ngx_pnalloc(r->pool, pagespeed::kHitETagBufSize));
+    size_t etag_len = 0;
+    if (etag_buf != nullptr) {
+      etag_len = pagespeed::FormatHitETag(smeta, content.size(),
+                                          reinterpret_cast<char*>(etag_buf),
+                                          pagespeed::kHitETagBufSize);
+    }
+    if (etag_len > 0) {
+      ngx_table_elt_t* etag_h = r->headers_out.etag;
+      if (etag_h == nullptr) {
+        etag_h = static_cast<ngx_table_elt_t*>(
+            ngx_list_push(&r->headers_out.headers));
+        if (etag_h != nullptr) {
+          etag_h->hash = 1;
+          etag_h->next = nullptr;
+          ngx_str_set(&etag_h->key, "ETag");
+        }
+      }
+      if (etag_h != nullptr) {
+        etag_h->hash = 1;
+        etag_h->value.data = etag_buf;
+        etag_h->value.len = etag_len;
+        r->headers_out.etag = etag_h;
+      }
+    } else if (r->headers_out.etag != nullptr) {
+      r->headers_out.etag->hash = 0;
+      r->headers_out.etag = nullptr;
+    }
+  }
+  ngx_http_clear_last_modified(r);
+  for (ngx_table_elt_t* ex = r->headers_out.expires; ex; ex = ex->next) {
+    ex->hash = 0;
+  }
+  r->headers_out.expires = nullptr;
 
   // Response-header sidecar (issue #208): for every classified stash the
   // error page's own lines of the names the stored block carries (CSP, ACAO,
@@ -4935,7 +5007,10 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
         std::optional<std::string_view> stored_payload;
         if ((stash_flags & AlternateMetadata::kFlagHeadersSidecarRequired) !=
             0) {
-          auto block = site_cache.ReadHeadersSidecar(url, hostname, scheme);
+          bool refused = false;
+          auto block =
+              site_cache.ReadHeadersSidecar(url, hostname, scheme, &refused);
+          if (refused) ngx_http_pagespeed_warn_sidecar_refused(r);
           if (block.has_value() && block->is_valid()) {
             stored_block =
                 std::string(PageSpeedCache::HeadersSidecarPayload(*block));
@@ -4951,6 +5026,13 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
             // restamp below is skipped: there is nothing left to restamp.
             (void)site_cache.Remove(url, hostname, scheme);
             sidecar_removed = true;
+            // Tell the worker, as every drop does: a copy it is writing
+            // for this URL would otherwise outlive the entries removed here.
+            // The unstorable path below sends its own notice.
+            if (!unstorable_after_304) {
+              ngx_http_pagespeed_notify_url_dropped(
+                  r, url, hostname, scheme, site, updated_meta.content_type);
+            }
             ngx_log_error(NGX_LOG_INFO, r->connection->log, 0,
                           "pagespeed: 304 for %V changed what a cache hit has "
                           "to carry (or its stored headers are gone) — "
@@ -5038,6 +5120,10 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
 
         switch (action) {
           case pagespeed::RestampAction::kEvicted:
+            // As for every drop: a copy the worker is writing for this URL
+            // must not outlive the entry evicted here.
+            ngx_http_pagespeed_notify_url_dropped(
+                r, url, hostname, scheme, site, updated_meta.content_type);
             ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
                           "pagespeed: 304 for %V is no longer storable in a "
                           "shared cache (no-store/private) — evicted instead "

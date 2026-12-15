@@ -18,12 +18,12 @@ namespace {
 
 // Append only: a new key goes at the end so every line that does not carry
 // it stays byte-identical.
-constexpr std::array<std::string_view, 24> kKeys = {
-    "ts_ms",  "host",        "path",    "mode",         "action",
-    "reason", "status",      "size",    "lifetime_s",   "validators",
-    "cc",     "vary",        "sidecar", "request",      "personalisation",
-    "before", "variant",     "binding", "age_s",        "vhost_added",
-    "scope",  "agent_class", "detail",  "origin_status"};
+constexpr std::array<std::string_view, 25> kKeys = {
+    "ts_ms",  "host",        "path",    "mode",          "action",
+    "reason", "status",      "size",    "lifetime_s",    "validators",
+    "cc",     "vary",        "sidecar", "request",       "personalisation",
+    "before", "variant",     "binding", "age_s",         "vhost_added",
+    "scope",  "agent_class", "detail",  "origin_status", "rule"};
 
 // The keys only a serve-side line may carry (C API 1.15; origin_status 1.18).
 bool IsServeOnlyKey(std::string_view key) {
@@ -164,17 +164,24 @@ bool IsReportOnlyAction(std::string_view v) {
 // refresh an entry in its grace window, a stale entry removed on a revoking
 // answer, a stale answer to an origin error that was refused, and an origin
 // error page passed through.
-constexpr std::array<std::string_view, 14> kFrontEndReasons = {
+// rule_off and rule_noncanonical (C API 1.19) are the engine's per-path rule
+// outcomes: the path matched a rule that keeps it out of the cache, or the
+// path is not in canonical form while rules are configured.  The engine, not
+// the policy, decides both, on the lookup and on the store side alike.
+constexpr std::array<std::string_view, 16> kFrontEndReasons = {
     "validated",        "validation_failed", "sidecar_write_failed",
     "invalidated",      "purge_race",        "budget",
     "sidecar_unpaired", "url_disagree",      "transport_conflict",
     "cookie_echo",      "grace_refresh",     "removed_stale",
-    "swap_refused",     "error_page"};
+    "swap_refused",     "error_page",        "rule_off",
+    "rule_noncanonical"};
 
 // The front-end reasons a store-side line may carry: the ones that refuse or
-// fail a store.
-constexpr std::array<std::string_view, 4> kStoreSideFrontEndReasons = {
-    "sidecar_write_failed", "purge_race", "budget", "url_disagree"};
+// fail a store.  rule_off and rule_noncanonical refuse a store, and a
+// report-only line states them too.
+constexpr std::array<std::string_view, 6> kStoreSideFrontEndReasons = {
+    "sidecar_write_failed", "purge_race", "budget",
+    "url_disagree",         "rule_off",   "rule_noncanonical"};
 
 bool IsBareReason(std::string_view v) {
   for (uint8_t i = 0; i < kHtmlStoreReasonCount; ++i) {
@@ -293,6 +300,26 @@ bool IsHash(std::string_view v) {
   return true;
 }
 
+// `<index>:<id8>`: which per-path rule matched (C API 1.19).  The index is a
+// canonical decimal from 0 to kMaxHtmlCacheDecisionRuleIndex (at most three
+// digits are read), the id exactly eight lowercase hex digits.  A fixed shape
+// with no room for text, so a rule's pattern or keys can never reach the line.
+bool IsRuleRef(std::string_view v) {
+  const size_t colon = v.find(':');
+  if (colon == std::string_view::npos) return false;
+  const std::string_view index = v.substr(0, colon);
+  const std::string_view id = v.substr(colon + 1);
+  if (index.size() > 3 || !IsCanonicalInteger(index)) return false;
+  size_t n = 0;
+  for (char c : index) n = n * 10 + static_cast<size_t>(c - '0');
+  if (n > kMaxHtmlCacheDecisionRuleIndex) return false;
+  if (id.size() != 8) return false;
+  for (char c : id) {
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+  }
+  return true;
+}
+
 bool ValueFits(std::string_view key, std::string_view value) {
   if (value.empty() || HasForbiddenByte(value)) return false;
   // A number, but only a known agent class.
@@ -325,6 +352,7 @@ bool ValueFits(std::string_view key, std::string_view value) {
   if (key == "binding") return value == "live" || value == "stale";
   if (key == "vhost_added") return IsVaryList(value);
   if (key == "scope") return value == "agents" || value == "all";
+  if (key == "rule") return IsRuleRef(value);
   // The NAME of a cookie or request header, never a value: a token, bounded
   // as a store detail is.
   if (key == "detail") {

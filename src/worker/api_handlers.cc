@@ -340,6 +340,29 @@ json BuildStatsJson(ApiContext& ctx) {
         {"deduplicated", s.agent_markdown_compress_tasks_deduplicated.load()},
         {"dropped", s.agent_markdown_compress_tasks_dropped.load()},
         {"done", s.agent_markdown_compress_tasks_done.load()}}}};
+  // Browser analysis counters, the block the console's browser section reads.
+  // Omitted when browser analysis is off, as the browser metrics are.
+  if (const BrowserAnalysisManager* bm =
+          ctx.browser_manager ? ctx.browser_manager() : nullptr) {
+    const auto& bs = bm->stats();
+    j["browser"] = {
+        {"enabled", true},
+        {"chrome_running", bm->chrome_running()},
+        {"profiles_generated", bs.profiles_generated.load()},
+        {"profiles_used", bs.profiles_used.load()},
+        {"analysis_errors", bs.analysis_errors.load()},
+        {"chrome_crashes", bs.chrome_crashes.load()},
+        {"queue_depth", bm->queue_depth()},
+        {"css_inlining_attempted", bs.css_inlining_attempted.load()},
+        {"css_inlining_stylesheets_found",
+         bs.css_inlining_stylesheets_found.load()},
+        {"css_inlining_stylesheets_cached",
+         bs.css_inlining_stylesheets_cached.load()},
+        {"css_inlining_bytes_inlined", bs.css_inlining_bytes_inlined.load()},
+        {"reanalyses_scheduled", bs.reanalyses_scheduled.load()},
+        {"scripts_analyzed", bs.scripts_analyzed.load()},
+        {"scripts_deferrable", bs.scripts_deferrable.load()}};
+  }
   j["selector_invocations"] = s.selector_invocations.load();
   j["source_reads_from_durable_original"] =
       s.source_reads_from_durable_original.load();
@@ -396,6 +419,8 @@ json BuildStatsJson(ApiContext& ctx) {
       {"async_css_record_dropped_empty_derivation",
        s.async_css_record_dropped_empty_derivation.load()},
       {"script_deferral_enabled", s.policy_script_deferral_enabled.load()}};
+  j["font_preload"] = {{"injected", s.font_preload_injected.load()},
+                       {"dropped", s.font_preload_dropped.load()}};
   j["thread_pool"] = {{"inflight", ctx.in_flight_work()},
                       {"size", ctx.num_threads}};
   // Image job cost.  Percentiles are read from two-digit buckets: the upper
@@ -1021,6 +1046,13 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
   counter("pagespeed_policy_script_deferral_enabled_total",
           "Times script deferral was enabled by policy.",
           s.policy_script_deferral_enabled.load());
+  counter("pagespeed_font_preload_injected_total",
+          "Font preload links inserted into HTML (enable_font_preload).",
+          s.font_preload_injected.load());
+  counter("pagespeed_font_preload_dropped_total",
+          "Font preload candidates from the browser analysis that the "
+          "serve-side checks dropped (reasons are logged).",
+          s.font_preload_dropped.load());
 
   // HTML critical CSS assembly outcomes.
   absl::StrAppend(&m,

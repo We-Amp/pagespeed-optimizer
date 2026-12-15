@@ -349,7 +349,7 @@ struct HtmlStoreVerdict {
   // s-maxage, else max-age, else Expires minus Date; 0 when absent or invalid.
   uint32_t lifetime_s = 0;
   bool lifetime_explicit = false;
-  bool needs_validation = false;  // lifetime 0, or no-cache in either form
+  bool needs_validation = false;  // lifetime 0, or a blanket no-cache
   bool has_validators = false;    // a non-empty ETag or Last-Modified present
   bool explicit_shared = false;   // public, or an s-maxage above zero
   // No credential and no blocking cookie on the request: the entry stored

@@ -33,6 +33,7 @@ import struct
 import subprocess
 import threading
 import time
+import uuid
 
 import pytest
 
@@ -157,6 +158,15 @@ def serve_control(origin_client, **params):
     query = "&".join(f"{k}={v}" for k, v in params.items())
     r = origin_client.get("/sidecar/serve-control?" + query)
     assert r.status_code == 200, r.status_code
+
+
+def last_fail_inm(origin_client) -> str:
+    """The If-None-Match of the last failed /sidecar/flaky.css request at the
+    origin: empty for a full re-fetch without a client validator, the stored
+    origin tag for the module's own conditional re-fetch."""
+    r = origin_client.get("/sidecar/serve-control")
+    assert r.status_code == 200, r.status_code
+    return r.headers.get("X-Last-Fail-INM", "")
 
 
 def remove_stored_headers(path: str):
@@ -434,13 +444,16 @@ class TestHeadersSidecarReplay:
     ):
         """An expired URL whose origin now answers 500 is served stale with
         the cached copy's lines, and none of the error page's."""
-        path = "/sidecar/flaky.css"
+        # A URL of its own with a lifetime long enough for the optimized
+        # variant to be written while the entry is fresh (see the validator
+        # case below).
+        path = f"/sidecar/flaky.css?max_age=5&v={uuid.uuid4().hex}"
         miss = client.get(path, headers=IDENTITY)
         expected = carried(miss)
         hit = wait_for_optimized_hit(client, path, miss)
         try:
             serve_control(origin_client, fail="on")
-            time.sleep(2.5)  # past max-age=1, ages are whole seconds
+            time.sleep(6.5)  # past max-age=5, ages are whole seconds
             stale = client.get(path, headers=IDENTITY)
             assert x_pagespeed(stale) == "STALE", stale.headers
             assert stale.headers.get("X-PageSpeed-Stale") == "if-error"
@@ -456,6 +469,108 @@ class TestHeadersSidecarReplay:
             )
         finally:
             serve_control(origin_client, fail="off")
+
+    def test_stale_if_error_serve_carries_the_hit_validators(
+        self, client, origin_client
+    ):
+        """A stale-if-error serve carries the validators of the cached copy
+        (the HIT's ETag) and none of the error page's ETag, Last-Modified or
+        Expires."""
+        # A URL of its own, with a lifetime long enough for the optimized
+        # variant to be written while the entry is fresh.  Once a URL with
+        # no validator expires, every request re-records it and waiting for
+        # its optimized HIT is a race (see TestRevalidatedStatusLine).  The
+        # origin routes on the path, so the query only changes the cache key
+        # and the lifetime.
+        path = f"/sidecar/flaky.css?max_age=5&v={uuid.uuid4().hex}"
+        miss = client.get(path, headers=IDENTITY)
+        hit = wait_for_optimized_hit(client, path, miss)
+        hit_etag = hit.headers.get("ETag")
+        assert hit_etag, hit.headers
+        try:
+            serve_control(origin_client, fail="on", fail_status="503")
+            time.sleep(6.5)  # past max-age=5, ages are whole seconds
+            stale = client.get(path, headers=IDENTITY)
+            assert x_pagespeed(stale) == "STALE", stale.headers
+            assert stale.status_code == 200
+            assert stale.content == hit.content
+            # No stored validator: the stale serve is the full re-fetch's.
+            assert last_fail_inm(origin_client) == ""
+            etags = stale.raw.headers.getlist("etag")
+            assert '"err"' not in etags, stale.headers
+            assert etags == [hit_etag], (hit_etag, etags)
+            assert stale.raw.headers.getlist("last-modified") == [], stale.headers
+            assert stale.raw.headers.getlist("expires") == [], stale.headers
+        finally:
+            serve_control(origin_client, fail="off", fail_status="500")
+
+    def test_stale_if_error_serve_answers_a_matching_if_none_match(
+        self, client, origin_client
+    ):
+        """A client holding the cached copy that revalidates while the origin
+        errors gets a 304 carrying the cached copy's ETag, and none of the
+        error page's ETag, Last-Modified or Expires."""
+        path = f"/sidecar/flaky.css?max_age=5&v={uuid.uuid4().hex}"
+        miss = client.get(path, headers=IDENTITY)
+        hit = wait_for_optimized_hit(client, path, miss)
+        hit_etag = hit.headers.get("ETag")
+        assert hit_etag, hit.headers
+        try:
+            serve_control(origin_client, fail="on", fail_status="503")
+            time.sleep(6.5)  # past max-age=5, ages are whole seconds
+            stale = client.get(path, headers={**IDENTITY, "If-None-Match": hit_etag})
+            assert stale.status_code == 304, (stale.status_code, stale.headers)
+            assert x_pagespeed(stale) == "STALE", stale.headers
+            assert stale.content == b""
+            assert stale.raw.headers.getlist("etag") == [hit_etag], stale.headers
+            assert stale.raw.headers.getlist("last-modified") == [], stale.headers
+            assert stale.raw.headers.getlist("expires") == [], stale.headers
+        finally:
+            serve_control(origin_client, fail="off", fail_status="500")
+
+    def test_stale_if_error_on_revalidation_carries_the_hit_validators(
+        self, client, origin_client
+    ):
+        """The same for entries with origin validators, whose expiry takes the
+        conditional re-fetch: the stale serve carries the HIT's ETag and none
+        of the error page's validators, and a client holding the cached copy
+        gets a 304.  One URL per request: a second request within the refresh
+        grace window would take the coalesced stale serve instead."""
+        paths = [
+            f"/sidecar/flaky.css?max_age=5&validators=1&v={uuid.uuid4().hex}"
+            for _ in range(2)
+        ]
+        hits = []
+        for path in paths:
+            miss = client.get(path, headers=IDENTITY)
+            hits.append(wait_for_optimized_hit(client, path, miss))
+        etags = [hit.headers.get("ETag") for hit in hits]
+        assert all(etags), [hit.headers for hit in hits]
+        try:
+            serve_control(origin_client, fail="on", fail_status="503")
+            time.sleep(6.5)  # past max-age=5, ages are whole seconds
+            for path, hit, hit_etag, conditional in zip(
+                paths, hits, etags, (False, True), strict=True
+            ):
+                headers = dict(IDENTITY)
+                if conditional:
+                    headers["If-None-Match"] = hit_etag
+                stale = client.get(path, headers=headers)
+                assert x_pagespeed(stale) == "STALE", stale.headers
+                # The origin saw the module's own conditional re-fetch.
+                reval_inm = last_fail_inm(origin_client)
+                assert reval_inm and reval_inm != hit_etag, reval_inm
+                if conditional:
+                    assert stale.status_code == 304, stale.status_code
+                    assert stale.content == b""
+                else:
+                    assert stale.status_code == 200, stale.status_code
+                    assert stale.content == hit.content
+                assert stale.raw.headers.getlist("etag") == [hit_etag], stale.headers
+                assert stale.raw.headers.getlist("last-modified") == [], stale.headers
+                assert stale.raw.headers.getlist("expires") == [], stale.headers
+        finally:
+            serve_control(origin_client, fail="off", fail_status="500")
 
     def test_revalidated_serve_carries_the_headers(self, client, origin_client):
         """An expired URL revalidated with a 304 carries the stored lines the
@@ -510,9 +625,11 @@ class TestRevalidatedStatusLine:
     rewrite the origin's answer (issue #216)."""
 
     def test_stale_if_error_status_line_is_200(self, client, origin_client):
-        # No optimized variant is awaited here: this URL has no validator, so
-        # every expiry re-records it and the variant is a race.  The cached
-        # body itself is asserted by the stale-if-error replay case above.
+        # No optimized variant is awaited here: this URL has no validator and
+        # expires every second, so each expiry records the origin's bytes
+        # again and the optimized copy comes back only within the optimizer's
+        # retry window (see test_refetch_variant.py).  The cached body itself
+        # is asserted by the stale-if-error replay case above.
         path = "/sidecar/flaky.css"
         client.get(path, headers=IDENTITY)
         try:
@@ -623,9 +740,7 @@ class TestRevalidatedUnstorable:
         try:
             serve_control(origin_client, rp="no-referrer", vary304="")
             # The URL lives one second, so a poll can land on a revalidation
-            # as well as a hit.  Any cached copy will do: the worker records
-            # the optimized variant of a URL once, so a second run of this
-            # test finds the original bytes cached, and the assertion below
+            # as well as a hit.  Any cached copy will do: the assertion below
             # is that the stored bytes are what gets served.
             client.get(path, headers=IDENTITY)
             hit = None
@@ -644,7 +759,24 @@ class TestRevalidatedUnstorable:
             assert status_line == "HTTP/1.1 200 OK", status_line
             assert raw_header(header_lines, "X-PageSpeed") == ["REVALIDATED"]
             assert raw_header(header_lines, "Vary")
-            assert body == hit.content
+            # The optimizer may replace a freshly recorded original with its
+            # optimized copy between the two requests (at most once per URL
+            # per retry window); that shows as a different validator.
+            etag = raw_header(header_lines, "ETag")
+            assert etag, header_lines
+            assert hit.headers.get("ETag"), hit.headers
+            if etag == [hit.headers.get("ETag")]:
+                assert body == hit.content
+            else:
+                # A different validator is either copy of the same origin
+                # bytes: the recorded original, or the optimizer's smaller
+                # copy of it.
+                origin_body = origin_client.get(path).content
+                assert body == origin_body or len(body) < len(origin_body), (
+                    len(body),
+                    len(hit.content),
+                    len(origin_body),
+                )
             assert int(raw_header(header_lines, "Content-Length")[0]) == len(body)
             assert raw_header(header_lines, "Referrer-Policy") == ["same-origin"]
             # The entry was dropped and not written again: with the origin
@@ -662,21 +794,32 @@ class TestRevalidatedUnstorable:
         path = self.PATH
         try:
             serve_control(origin_client, rp="no-referrer", vary304="*")
-            client.get(path, headers=IDENTITY)  # records the entry
-            time.sleep(2.5)
-            # The 200 served from the unstorable revalidation: the validator
-            # a client would hold.
-            status_line, header_lines, _ = raw_get(path)
-            assert status_line == "HTTP/1.1 200 OK", status_line
-            etag = raw_header(header_lines, "ETag")
-            assert etag, header_lines
-            client.get(path, headers=IDENTITY)  # records the entry again
-            time.sleep(2.5)
-            status_line, header_lines, body = raw_get(
-                path, {"If-None-Match": etag[0]}
-            )
-            assert status_line == "HTTP/1.1 304 Not Modified", status_line
-            assert raw_header(header_lines, "ETag") == [etag[0]]
+            # Every revalidation here drops the entry and the next request
+            # records it again, as the origin's bytes; the optimizer replaces
+            # such a recording with its optimized copy (bounded per URL), so
+            # the stored copy alternates between the two.  The client sends
+            # every validator it has been served from an unstorable
+            # revalidation: a 200 is right only for a copy it has not seen,
+            # and its validator joins the list.
+            seen = []
+            for _ in range(5):
+                client.get(path, headers=IDENTITY)  # records the entry
+                time.sleep(2.5)
+                status_line, header_lines, body = raw_get(
+                    path, {"If-None-Match": ", ".join(seen)} if seen else None
+                )
+                if seen and status_line == "HTTP/1.1 304 Not Modified":
+                    break
+                assert status_line == "HTTP/1.1 200 OK", status_line
+                etag = raw_header(header_lines, "ETag")
+                assert etag, header_lines
+                assert etag[0] not in seen, (
+                    "a client whose validator matches got a 200",
+                    seen,
+                )
+                seen.append(etag[0])
+            assert status_line == "HTTP/1.1 304 Not Modified", (status_line, seen)
+            assert raw_header(header_lines, "ETag")[0] in seen
             assert raw_header(header_lines, "X-PageSpeed") == ["REVALIDATED"]
             assert body == b""
         finally:
@@ -689,3 +832,52 @@ def requests_get(client, path: str):
     import requests
 
     return requests.get(client.base_url + path, headers=IDENTITY, timeout=15)
+
+
+def worker_saw_drop_notice(name: str, timeout: float = 10.0) -> bool:
+    """Whether the worker logged handling the entry-dropped notice for a URL
+    whose path contains `name`."""
+    deadline = time.time() + timeout
+    while True:
+        out = subprocess.run(
+            ["docker", "compose", "-f", COMPOSE_FILE, "logs", "--no-color", "worker"],
+            capture_output=True,
+            check=False,
+        )
+        if out.returncode != 0:
+            pytest.skip(
+                "worker log not readable: " + out.stderr.decode(errors="replace")[:200]
+            )
+        text = out.stdout.decode(errors="replace")
+        if any("Entry dropped for" in line and name in line for line in text.splitlines()):
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.5)
+
+
+class TestDroppedOnRevalidation:
+    """A 304 can drop the stored entry instead of refreshing it: when the
+    stored response headers no longer apply (the 304 adds a header a cache
+    hit cannot reproduce), or when the refreshed response may no longer be
+    stored at all (`no-store`).  Either way the next request is a MISS, and
+    the optimizer is told, so a copy it is writing at that moment does not
+    bring the entry back."""
+
+    @pytest.mark.parametrize("on304", ["custom", "nostore"])
+    def test_next_request_after_the_drop_is_a_miss(self, client, on304):
+        name = uuid.uuid4().hex
+        path = f"/drop304/{name}.css?on304={on304}"
+        client.get(path)
+        client.assert_hit(client.poll_for_hit(path, timeout=2.5))
+        assert not worker_saw_drop_notice(name, timeout=0)
+        time.sleep(4)  # max-age=3: the next request revalidates
+        revalidated = client.get(path)
+        assert revalidated.status_code == 200
+        after = client.get(path)
+        assert after.status_code == 200
+        assert x_pagespeed(after) == "MISS", (
+            x_pagespeed(revalidated),
+            x_pagespeed(after),
+        )
+        assert worker_saw_drop_notice(name), "the optimizer was not told of the drop"

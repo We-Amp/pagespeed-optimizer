@@ -870,9 +870,19 @@ class PageSpeedCache {
   //
   // A MISS, rather than a result, for anything that is not this class as this
   // build knows it: no entry, an empty blob, a payload format version this
-  // build does not recognise, or a payload that does not parse.  A reader
+  // build does not recognise, a payload that does not parse, or one holding
+  // a line the writer never stores (HeadersSidecarBlockReplayable).  A reader
   // that finds a version byte it does not know STOPS; the caller's miss path
   // then runs, which is the same thing it would do on a cold cache.
+  //
+  // REFUSED, not just absent.  The last case is a block that IS stored and
+  // parses but did not come from the writer (a damaged or foreign cache
+  // file).  It reads as NotFound like the others, so a caller that does not
+  // care needs no change; `refused`, when given, is set to whether that is
+  // why (false on every other return), so a caller can log it with the URL
+  // or act more cautiously than on a plain miss.  ReadHeadersSidecar logs
+  // at most one Warning a minute for it, per cache, through this cache's
+  // handler.
   //
   // The returned ReadResult holds the RAW blob: this class carries a payload
   // format version, NOT an entry-metadata prefix, so the parsed `metadata` of
@@ -882,9 +892,11 @@ class PageSpeedCache {
   // absent there).
   [[nodiscard]] std::expected<ReadResult, cyclone::CacheError>
   ReadHeadersSidecar(std::string_view url, std::string_view hostname,
-                     std::string_view scheme, std::string_view site = {});
+                     std::string_view scheme, std::string_view site = {},
+                     bool* refused = nullptr);
   [[nodiscard]] std::expected<ReadResult, cyclone::CacheError>
-  ReadHeadersSidecarByKey(const cyclone::CacheKey& key);
+  ReadHeadersSidecarByKey(const cyclone::CacheKey& key,
+                          bool* refused = nullptr);
 
   // The stored sidecar payload of a ReadHeadersSidecar result, as bytes.
   // Named rather than left to the caller so that "use the raw blob, not
@@ -1490,6 +1502,8 @@ class PageSpeedCache {
   std::atomic<uint64_t> headers_sidecar_never_optimized_{0};
   std::atomic<uint64_t> headers_sidecar_superseded_observed_{0};
   std::atomic<uint64_t> headers_sidecar_unlink_failed_{0};
+  // Rate limit for ReadHeadersSidecar's warning about a refused block.
+  HeadersSidecarRefusalLogLimiter headers_sidecar_refusal_log_;
   // Bumped by WriteSentinel and WriteAgentAlternate respectively: the first of
   // each pair when a re-record arrives to find a superseded node still on the
   // chain, the second when the unlink reported an error meaning it may still

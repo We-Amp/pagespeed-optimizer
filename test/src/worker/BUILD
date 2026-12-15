@@ -184,6 +184,16 @@ gtest_test(
 )
 
 gtest_test(
+    name = "font_preload_test",
+    deps = [
+        "//lib/html:html_keywords",
+        "//src/browser:optimization_profile",
+        "//src/worker:font_preload",
+        "//src/worker:html_scanner",
+    ],
+)
+
+gtest_test(
     name = "font_url_extractor_test",
     deps = [
         "//src/worker:font_url_extractor",
@@ -198,6 +208,7 @@ gtest_test(
         "//conditions:default": ["-Wno-error=unused-parameter"],
     }),
     deps = [
+        "//src/worker:font_preload",
         "//lib/base:string_writer",
         "//lib/cache:pagespeed_cache",
         "//lib/classify:alternate_id",
@@ -234,6 +245,7 @@ gtest_test(
         "//lib/image:quality_verifier",
         "//lib/image:read_image",
         "//src/worker:image_transcoder",
+        "//test/lib/image:jpeg_scan_script",
         "//test/lib/image:oversized_image_stubs",
         "@libavif",
         "@libwebp//:webp_encode",
@@ -440,6 +452,7 @@ gtest_test(
         "//lib/base:message_handler",
         "//src/product_version:version",
         "//src/worker:api_handlers",
+        "//src/worker:browser_analysis_manager",
         "//src/worker:config_file",
         "//src/worker:config_persister",
         "//src/worker:serve_stats",
@@ -510,6 +523,7 @@ gtest_test(
         "worker_css_js_test.cc",
         "worker_dedup_heal_test.cc",
         "worker_durable_original_test.cc",
+        "worker_font_preload_test.cc",
         "worker_html_test.cc",
         "worker_image_siblings_test.cc",
         "worker_image_test.cc",
@@ -537,7 +551,9 @@ gtest_test(
     shard_count = 16,
     deps = [
         "//lib/base:message_handler",
+        "//lib/base:url_util",
         "//lib/cache:freshness",
+        "//lib/cache:headers_sidecar",
         "//lib/cache:html_withheld_marker",
         "//lib/cache:markdown_coding",
         "//lib/cache:pagespeed_cache",

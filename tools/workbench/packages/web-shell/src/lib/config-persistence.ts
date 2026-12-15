@@ -126,6 +126,7 @@ const CONFIG_KEY_TYPES: Record<string, 'number' | 'boolean' | 'string'> = {
   disable_lcp_preload: 'boolean',
   disable_preconnect_injection: 'boolean',
   enable_speculation_rules: 'boolean',
+  enable_font_preload: 'boolean',
   disable_css_import_flattening: 'boolean',
   gzip_level: 'number',
   brotli_level: 'number',

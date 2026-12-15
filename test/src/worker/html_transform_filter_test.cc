@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -28,6 +29,7 @@
 #include "lib/html/html_parse.h"
 #include "lib/html/html_writer_filter.h"
 #include "src/worker/cascade_layer_order.h"
+#include "src/worker/font_preload.h"
 #include "src/worker/html_scanner.h"
 #include "src/worker/subresource_gate.h"
 
@@ -1736,8 +1738,8 @@ TEST(HtmlTransformFilterTest, NoHintsInsertedAfterPlaintext) {
   const std::vector<std::string> spec_urls = {"https://example.com/page1"};
   const std::vector<std::string> font_urls = {"/fonts/inter.woff2"};
   auto transform = [&](std::string_view html) {
-    return TransformHtml(html, "http://example.com/", config, "", nullptr, "",
-                         lcp, origins, spec_urls, {}, font_urls);
+    return TransformHtml(html, "http://example.com/", config, "", nullptr,
+                         "example.com", lcp, origins, spec_urls, {}, font_urls);
   };
 
   for (std::string_view page : {
@@ -1828,6 +1830,45 @@ TEST(HtmlTransformFilterTest, PassedThroughTailIsTheEndOfTheOutput) {
       << output.substr(output.size() > 300 ? output.size() - 300 : 0);
   // The parsed part before the limit is still optimized.
   EXPECT_NE(html, output);
+}
+
+// A <style> or <script> in <head> larger than the parser's 10 MB token cap:
+// the token and the rest of the page are passed through as text, so </head>
+// is never seen. No critical CSS block is injected, a stylesheet deferred
+// before the token is restored, and the output is the input, byte for byte.
+TEST(HtmlTransformFilterTest, TokenOverParserCapInHeadLeavesThePageAsItIs) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = true;
+  config.enable_async_css = true;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+
+  constexpr size_t kOverTokenCap = (size_t{10} << 20) + 2;
+  for (const std::string& big :
+       {"<style>.a{color:red}" + std::string(kOverTokenCap, 'x') + "</style>",
+        "<script>var s=\"" + std::string(kOverTokenCap, 'x') +
+            "\";</script>"}) {
+    const std::string html =
+        "<html><head><link rel=\"stylesheet\" href=\"/style.css\">" + big +
+        "</head><body><p>tail</p></body></html>";
+
+    const std::string result = TransformHtml(html, "http://example.com/",
+                                             config, "body { color: red; }");
+
+    EXPECT_EQ(result.find("data-pagespeed-critical"), std::string::npos)
+        << big.substr(0, 8);
+    EXPECT_EQ(result.find("data-pagespeed-async"), std::string::npos)
+        << big.substr(0, 8);
+    EXPECT_EQ(result.find("/pagespeed_static/async_css."), std::string::npos)
+        << big.substr(0, 8);
+    EXPECT_NE(result.find("<link rel=\"stylesheet\" href=\"/style.css\">"),
+              std::string::npos)
+        << big.substr(0, 8);
+    EXPECT_TRUE(result == html)
+        << big.substr(0, 8) << ": " << result.substr(0, 300);
+  }
 }
 
 TEST(HtmlTransformFilterTest, SpeculationRulesDisabledByDefault) {
@@ -4476,7 +4517,7 @@ TEST(HtmlTransformFilterTest, InjectsFontPreloadBeforeHead) {
 
   std::string result = TransformHtml(
       "<html><head><title>Test</title></head><body></body></html>",
-      "http://example.com/", config, "", nullptr, "", {}, {}, {}, {},
+      "http://example.com/", config, "", nullptr, "example.com", {}, {}, {}, {},
       font_urls);
 
   EXPECT_NE(result.find("rel=\"preload\""), std::string::npos);
@@ -4505,7 +4546,7 @@ TEST(HtmlTransformFilterTest, InjectsMultipleFontPreloads) {
 
   std::string result = TransformHtml("<html><head></head><body></body></html>",
                                      "http://example.com/", config, "", nullptr,
-                                     "", {}, {}, {}, {}, font_urls);
+                                     "example.com", {}, {}, {}, {}, font_urls);
 
   EXPECT_EQ(CountOccurrences(result, "as=\"font\""), 2u);
   EXPECT_NE(result.find("inter-regular.woff2"), std::string::npos);
@@ -4526,7 +4567,7 @@ TEST(HtmlTransformFilterTest, RejectsDataUrlInFontPreload) {
 
   std::string result = TransformHtml("<html><head></head><body></body></html>",
                                      "http://example.com/", config, "", nullptr,
-                                     "", {}, {}, {}, {}, font_urls);
+                                     "example.com", {}, {}, {}, {}, font_urls);
 
   // data: URL should be rejected, only the valid font should appear
   EXPECT_EQ(CountOccurrences(result, "as=\"font\""), 1u);
@@ -4569,7 +4610,7 @@ TEST(HtmlTransformFilterTest, FontPreloadRevalidationCleanup) {
       "<link rel=\"preload\" as=\"font\" href=\"/fonts/old.woff2\" "
       "data-pagespeed-hint=\"\">"
       "</head><body></body></html>",
-      "http://example.com/", config, "", nullptr, "", {}, {}, {}, {},
+      "http://example.com/", config, "", nullptr, "example.com", {}, {}, {}, {},
       font_urls);
 
   // Old hint should be removed, new one injected
@@ -4800,10 +4841,13 @@ TEST(HtmlTransformFilterTest, HeaderCspIsReadFromTheSidecarAndGatesInjection) {
   ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
   const std::string_view url = "https://example.com/page.html";
 
-  // No sidecar for this URL (an entry recorded before the sidecar): no CSP.
-  EXPECT_TRUE(HtmlTransformFilter::ReadHeaderCsps(cache_helper.cache(), url,
-                                                  "example.com", "https")
+  // No sidecar for this URL (an entry recorded before the sidecar): no CSP,
+  // and the headers are not known.
+  bool known = true;
+  EXPECT_TRUE(HtmlTransformFilter::ReadHeaderCsps(
+                  cache_helper.cache(), url, "example.com", "https", {}, &known)
                   .empty());
+  EXPECT_FALSE(known);
   // No cache at all: same.
   EXPECT_TRUE(
       HtmlTransformFilter::ReadHeaderCsps(nullptr, url, "example.com", "https")
@@ -4820,7 +4864,8 @@ TEST(HtmlTransformFilterTest, HeaderCspIsReadFromTheSidecarAndGatesInjection) {
   ASSERT_TRUE(write.has_value());
 
   std::vector<std::string> csps = HtmlTransformFilter::ReadHeaderCsps(
-      cache_helper.cache(), url, "example.com", "https");
+      cache_helper.cache(), url, "example.com", "https", {}, &known);
+  EXPECT_TRUE(known);
   ASSERT_EQ(csps.size(), 2u);
   EXPECT_EQ(csps[0], "style-src 'self'");
   EXPECT_EQ(csps[1], "script-src 'self'");
@@ -4828,6 +4873,88 @@ TEST(HtmlTransformFilterTest, HeaderCspIsReadFromTheSidecarAndGatesInjection) {
   std::string result =
       TransformWithHeaderCsps(kPlainHead, std::move(csps), "a{b:c}");
   EXPECT_EQ(result.find("data-pagespeed-critical"), std::string::npos);
+}
+
+TEST(HtmlTransformFilterTest, HeaderCspReaderTreatsABadBlockAsAbsent) {
+  // A block holding a line the writer never stores did not come from the
+  // store: the read check refuses it, and this reader sees what it sees for
+  // a URL with no block at all (no CSP, headers not known).
+  CacheHelper cache_helper;
+  ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
+  const std::string_view url = "https://example.com/page.html";
+
+  // Format 1 (version byte 1) and, with a pairing hash, format 2.
+  auto craft = [](int format, std::string_view bad_name,
+                  std::string_view bad_value) {
+    const HeaderField fields[] = {
+        {"Content-Security-Policy", "style-src 'self'"},
+        {bad_name, bad_value},
+    };
+    std::string out(1, static_cast<char>(format));
+    if (format == 2) out.append(kHeadersSidecarPairingHashBytes, '\x07');
+    out.push_back('\0');
+    out.push_back(static_cast<char>(std::size(fields)));
+    for (const HeaderField& f : fields) {
+      out.push_back(static_cast<char>(f.name.size()));
+      out.push_back(static_cast<char>((f.value.size() >> 8) & 0xFF));
+      out.push_back(static_cast<char>(f.value.size() & 0xFF));
+      out.append(f.name);
+      out.append(f.value);
+    }
+    return out;
+  };
+  struct Case {
+    const char* label;
+    int format;
+    std::string_view name;
+    std::string_view value;
+  };
+  const Case cases[] = {
+      {"set-cookie", 1, "Set-Cookie", "id=1"},
+      {"content-type", 2, "Content-Type", "text/html"},
+      {"CR in value", 1, "Referrer-Policy", "a\rb"},
+      {"LF in value", 2, "Referrer-Policy", "a\nb"},
+      {"NUL in value", 1, "Referrer-Policy", std::string_view("a\0b", 3)},
+      {"non-token name", 1, "X Bad", "v"},
+      {"cache-control, format 1", 1, "Cache-Control", "max-age=60"},
+      {"cache-control, format 2", 2, "Cache-Control", "max-age=60"},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.label);
+    const std::string block = craft(c.format, c.name, c.value);
+    ASSERT_TRUE(ParseHeadersSidecarBlock(block).has_value());
+    auto wh = cache_helper.cache()->WriteSentinel(
+        url, "example.com", "https", SentinelId::kHeadersSidecar, block.size());
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(block))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+
+    bool known = true;
+    bool refused = false;
+    EXPECT_TRUE(HtmlTransformFilter::ReadHeaderCsps(cache_helper.cache(), url,
+                                                    "example.com", "https", {},
+                                                    &known, &refused)
+                    .empty());
+    EXPECT_FALSE(known);
+    EXPECT_TRUE(refused) << "a stored block that fails the check is refused";
+  }
+
+  // The same CSP in a block the writer stored is read.
+  const HeaderField headers[] = {
+      {"Content-Security-Policy", "style-src 'self'"},
+      {"Referrer-Policy", "no-referrer"},
+  };
+  auto write = cache_helper.cache()->WriteHeadersSidecar(url, "example.com",
+                                                         "https", headers);
+  ASSERT_TRUE(write.has_value() && write->stored);
+  bool known = false;
+  bool refused = true;
+  auto csps = HtmlTransformFilter::ReadHeaderCsps(
+      cache_helper.cache(), url, "example.com", "https", {}, &known, &refused);
+  EXPECT_TRUE(known);
+  EXPECT_FALSE(refused);
+  ASSERT_EQ(csps.size(), 1u);
+  EXPECT_EQ(csps[0], "style-src 'self'");
 }
 
 TEST(HtmlTransformFilterTest, RestrictiveMetaCspBlocksAsyncCssDeferral) {
@@ -6142,6 +6269,384 @@ TEST(HtmlTransformFilterTest, CriticalCssInHeadKeptWhenASelectFollows) {
   ExpectInjectedAndDeferred(result, "body{color:red}");
   EXPECT_LT(result.find("data-pagespeed-critical"), result.find("</head>"))
       << result;
+}
+
+// --- Font preload from the analysis's candidates (enable_font_preload).
+
+struct FontPreloadRun {
+  std::string html;
+  size_t injected = 0;
+  std::vector<FontPreloadDropped> drops;
+};
+
+// A gate whose server refuses every URL.
+SubresourceGate* RefuseAllGate() {
+  static SubresourceGate gate(
+      [](const std::string&, const std::string&) -> std::optional<int> {
+        return 403;
+      },
+      [] { return std::int64_t{0}; });
+  return &gate;
+}
+
+FontPreloadRun RunFontPreload(std::string_view html,
+                              const std::vector<std::string>& font_urls,
+                              size_t author_preloads = 0,
+                              std::vector<std::string> header_csps = {},
+                              SubresourceGate* gate = AdmitAllGate(),
+                              bool enabled = true, bool headers_known = true) {
+  net_instaweb::HtmlKeywords::Init();
+  net_instaweb::NullMessageHandler message_handler;
+  net_instaweb::HtmlParse parser(&message_handler);
+  HtmlTransformConfig config;
+  config.enable_critical_css = false;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+  config.enable_font_preload = enabled;
+  HtmlTransformFilter transform(&parser, config, "", nullptr, "example.com",
+                                "https", {}, {}, {}, {}, font_urls);
+  transform.set_subresource_gate(gate, /*host_fetch_allowed=*/true);
+  transform.set_document_is_text_html(true);
+  transform.set_header_csps(std::move(header_csps));
+  transform.set_header_csps_known(headers_known);
+  transform.set_font_preload_page({}, author_preloads);
+  parser.AddFilter(&transform);
+  FontPreloadRun run;
+  net_instaweb::StringWriter writer(&run.html);
+  net_instaweb::HtmlWriterFilter writer_filter(&parser);
+  writer_filter.set_writer(&writer);
+  parser.AddFilter(&writer_filter);
+  if (!parser.StartParse("https://example.com/page")) return run;
+  parser.ParseText(html);
+  parser.FinishParse();
+  run.injected = transform.font_preloads_injected();
+  run.drops = transform.font_preload_drops();
+  return run;
+}
+
+constexpr std::string_view kFontPage =
+    "<html><head><meta charset=\"utf-8\"><title>T</title>"
+    "<base href=\"https://example.com/\">"
+    "<link rel=\"stylesheet\" href=\"/site.css\"></head>"
+    "<body><h1>Hi</h1></body></html>";
+const std::vector<std::string> kFontUrls = {"https://example.com/f/a.woff2",
+                                            "https://example.com/f/b.woff2",
+                                            "https://example.com/f/c.woff2"};
+
+TEST(HtmlTransformFilterTest, FontPreloadGoesBeforeTheFirstStylesheet) {
+  const FontPreloadRun run = RunFontPreload(kFontPage, kFontUrls);
+  EXPECT_EQ(run.injected, 2u);
+  EXPECT_EQ(run.html,
+            "<html><head><meta charset=\"utf-8\"><title>T</title>"
+            "<base href=\"https://example.com/\">"
+            "<link rel=\"preload\" as=\"font\" type=\"font/woff2\" "
+            "crossorigin=\"\" href=\"https://example.com/f/a.woff2\" "
+            "data-pagespeed-hint=\"\">"
+            "<link rel=\"preload\" as=\"font\" type=\"font/woff2\" "
+            "crossorigin=\"\" href=\"https://example.com/f/b.woff2\" "
+            "data-pagespeed-hint=\"\">"
+            "<link rel=\"stylesheet\" href=\"/site.css\"></head>"
+            "<body><h1>Hi</h1></body></html>");
+  ASSERT_EQ(run.drops.size(), 1u);
+  EXPECT_EQ(run.drops[0].url, "https://example.com/f/c.woff2");
+  EXPECT_EQ(run.drops[0].reason, FontPreloadDrop::kCap);
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadWithoutAStylesheetGoesBeforeHeadEnd) {
+  const FontPreloadRun run =
+      RunFontPreload("<html><head><title>T</title></head><body>x</body></html>",
+                     {"https://example.com/f/a.woff2"});
+  EXPECT_EQ(run.injected, 1u);
+  const size_t link = run.html.find("as=\"font\"");
+  ASSERT_NE(link, std::string::npos);
+  EXPECT_GT(link, run.html.find("</title>"));
+  EXPECT_LT(link, run.html.find("</head>"));
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadCapCountsTheAuthorsOwn) {
+  const FontPreloadRun one = RunFontPreload(kFontPage, kFontUrls, 1);
+  EXPECT_EQ(one.injected, 1u);
+  EXPECT_NE(one.html.find("f/a.woff2"), std::string::npos);
+  EXPECT_EQ(one.html.find("f/b.woff2"), std::string::npos);
+
+  const FontPreloadRun two = RunFontPreload(kFontPage, kFontUrls, 2);
+  EXPECT_EQ(two.injected, 0u);
+  EXPECT_EQ(two.html.find("as=\"font\""), std::string::npos);
+  EXPECT_EQ(two.drops.size(), 3u);
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadCapAppliesAfterTheOtherDrops) {
+  // The first candidate fails the gate; the next two fill the cap.
+  SubresourceGate gate(
+      [](const std::string&, const std::string& url) -> std::optional<int> {
+        return url.find("/f/a.woff2") != std::string::npos ? 404 : 200;
+      },
+      [] { return std::int64_t{0}; });
+  const FontPreloadRun run = RunFontPreload(kFontPage, kFontUrls, 0, {}, &gate);
+  EXPECT_EQ(run.injected, 2u);
+  EXPECT_EQ(run.html.find("f/a.woff2"), std::string::npos);
+  EXPECT_NE(run.html.find("f/b.woff2"), std::string::npos);
+  EXPECT_NE(run.html.find("f/c.woff2"), std::string::npos);
+  ASSERT_EQ(run.drops.size(), 1u);
+  EXPECT_EQ(run.drops[0].reason, FontPreloadDrop::kGate);
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadRespectsTheCsp) {
+  // Header CSP.
+  const FontPreloadRun header =
+      RunFontPreload(kFontPage, kFontUrls, 0, {"font-src 'none'"});
+  EXPECT_EQ(header.injected, 0u);
+  ASSERT_EQ(header.drops.size(), 3u);
+  EXPECT_EQ(header.drops[0].reason, FontPreloadDrop::kCsp);
+  // <meta> CSP, through default-src.
+  const FontPreloadRun meta = RunFontPreload(
+      "<html><head><meta http-equiv=\"Content-Security-Policy\" "
+      "content=\"default-src https://cdn.example.net\">"
+      "<link rel=\"stylesheet\" href=\"/site.css\"></head><body>x</body>"
+      "</html>",
+      kFontUrls);
+  EXPECT_EQ(meta.injected, 0u);
+  // Allowed.
+  const FontPreloadRun self =
+      RunFontPreload(kFontPage, kFontUrls, 0, {"default-src 'self'"});
+  EXPECT_EQ(self.injected, 2u);
+}
+
+// The response's headers could not be read (no sidecar, or one that does
+// not parse): a header CSP may forbid the font, so nothing is inserted.
+TEST(HtmlTransformFilterTest, FontPreloadDroppedWhenHeaderCspsAreUnknown) {
+  const FontPreloadRun run = RunFontPreload(kFontPage, kFontUrls, 0, {},
+                                            AdmitAllGate(), /*enabled=*/true,
+                                            /*headers_known=*/false);
+  EXPECT_EQ(run.injected, 0u);
+  EXPECT_EQ(run.html, kFontPage);
+  ASSERT_EQ(run.drops.size(), kFontUrls.size());
+  for (const auto& d : run.drops) EXPECT_EQ(d.reason, FontPreloadDrop::kCsp);
+}
+
+// A sandboxed document (no allow-same-origin) fetches its fonts from an
+// opaque origin: no preload, from a header or a <meta> policy.
+TEST(HtmlTransformFilterTest, FontPreloadDroppedUnderASandboxCsp) {
+  const FontPreloadRun header =
+      RunFontPreload(kFontPage, kFontUrls, 0, {"sandbox allow-scripts"});
+  EXPECT_EQ(header.injected, 0u);
+  ASSERT_FALSE(header.drops.empty());
+  EXPECT_EQ(header.drops[0].reason, FontPreloadDrop::kCsp);
+  const FontPreloadRun meta = RunFontPreload(
+      "<html><head><meta http-equiv=\"Content-Security-Policy\" "
+      "content=\"sandbox\"><link rel=\"stylesheet\" href=\"/site.css\">"
+      "</head><body>x</body></html>",
+      kFontUrls);
+  EXPECT_EQ(meta.injected, 0u);
+}
+
+// Over the cap the sub-resource gate is not asked at all.
+TEST(HtmlTransformFilterTest, FontPreloadDoesNotAskTheGateOverTheCap) {
+  int asked = 0;
+  SubresourceGate gate(
+      [&asked](const std::string&, const std::string&) -> std::optional<int> {
+        ++asked;
+        return 200;
+      },
+      [] { return std::int64_t{0}; });
+  const FontPreloadRun full =
+      RunFontPreload(kFontPage, kFontUrls, 2, {}, &gate);
+  EXPECT_EQ(full.injected, 0u);
+  EXPECT_EQ(asked, 0);
+  const FontPreloadRun one = RunFontPreload(kFontPage, kFontUrls, 1, {}, &gate);
+  EXPECT_EQ(one.injected, 1u);
+  EXPECT_EQ(asked, 1);
+}
+
+// A root-relative href, as the worker emits for a root-relative source, is
+// inserted as it is: it resolves against whichever host serves the page.
+TEST(HtmlTransformFilterTest, FontPreloadKeepsARootRelativeHref) {
+  const FontPreloadRun run = RunFontPreload(kFontPage, {"/f/a.woff2"});
+  EXPECT_EQ(run.injected, 1u);
+  EXPECT_NE(run.html.find("href=\"/f/a.woff2\""), std::string::npos)
+      << run.html;
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadNeedsTheGate) {
+  const FontPreloadRun run =
+      RunFontPreload(kFontPage, kFontUrls, 0, {}, RefuseAllGate());
+  EXPECT_EQ(run.injected, 0u);
+  EXPECT_EQ(run.html.find("as=\"font\""), std::string::npos);
+  const FontPreloadRun no_gate =
+      RunFontPreload(kFontPage, kFontUrls, 0, {}, nullptr);
+  EXPECT_EQ(no_gate.injected, 0u);
+}
+
+TEST(HtmlTransformFilterTest, FontPreloadRerunIsByteIdentical) {
+  const FontPreloadRun first = RunFontPreload(kFontPage, kFontUrls);
+  ASSERT_EQ(first.injected, 2u);
+  const FontPreloadRun second = RunFontPreload(first.html, kFontUrls);
+  EXPECT_EQ(second.html, first.html);
+}
+
+// Off, the output is byte-identical to a run without any font candidates.
+TEST(HtmlTransformFilterTest, FontPreloadOffIsByteIdenticalToAbsent) {
+  const FontPreloadRun absent =
+      RunFontPreload(kFontPage, {}, 0, {}, AdmitAllGate(), /*enabled=*/false);
+  const FontPreloadRun off = RunFontPreload(kFontPage, kFontUrls, 0, {},
+                                            AdmitAllGate(), /*enabled=*/false);
+  EXPECT_EQ(off.html, absent.html);
+  EXPECT_EQ(off.injected, 0u);
+  EXPECT_TRUE(off.drops.empty());
+}
+
+// Turned off, a stored variant's preloads are removed, not kept.
+TEST(HtmlTransformFilterTest, FontPreloadOffRemovesStoredPreloads) {
+  const FontPreloadRun on = RunFontPreload(kFontPage, kFontUrls);
+  ASSERT_EQ(on.injected, 2u);
+  const FontPreloadRun off =
+      RunFontPreload(on.html, {}, 0, {}, AdmitAllGate(), /*enabled=*/false);
+  EXPECT_EQ(off.html, kFontPage);
+}
+
+// --- A refused stored header block fails closed ---------------------------
+//
+// Every inline addition (critical CSS, async CSS deferral, speculation rules)
+// and the font preload, in one pass over a page that would get all of them.
+
+struct InlineAdditionsRun {
+  std::string html;
+  size_t fonts = 0;
+};
+
+InlineAdditionsRun RunInlineAdditions(std::vector<std::string> header_csps,
+                                      bool headers_known,
+                                      std::optional<bool> refused) {
+  net_instaweb::HtmlKeywords::Init();
+  net_instaweb::NullMessageHandler message_handler;
+  net_instaweb::HtmlParse parser(&message_handler);
+  HtmlTransformConfig config;
+  config.enable_critical_css = true;
+  config.enable_async_css = true;
+  config.enable_speculation_rules = true;
+  config.enable_font_preload = true;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+  const std::vector<std::string> speculation = {"https://example.com/next"};
+  HtmlTransformFilter transform(&parser, config, "h1{color:red}", nullptr,
+                                "example.com", "https", {}, {}, speculation, {},
+                                kFontUrls);
+  transform.set_subresource_gate(AdmitAllGate(), /*host_fetch_allowed=*/true);
+  transform.set_document_is_text_html(true);
+  transform.set_header_csps(std::move(header_csps));
+  transform.set_header_csps_known(headers_known);
+  // nullopt: the setter is never called (the behaviour before it existed).
+  if (refused.has_value()) transform.set_header_csps_refused(*refused);
+  transform.set_font_preload_page({}, 0);
+  parser.AddFilter(&transform);
+  InlineAdditionsRun run;
+  net_instaweb::StringWriter writer(&run.html);
+  net_instaweb::HtmlWriterFilter writer_filter(&parser);
+  writer_filter.set_writer(&writer);
+  parser.AddFilter(&writer_filter);
+  if (!parser.StartParse("https://example.com/page")) return run;
+  parser.ParseText(kFontPage);
+  parser.FinishParse();
+  run.fonts = transform.font_preloads_injected();
+  return run;
+}
+
+bool HasInlineStyle(const std::string& html) {
+  return html.find("data-pagespeed-critical") != std::string::npos;
+}
+bool HasAsyncCss(const std::string& html) {
+  return html.find("data-pagespeed-async") != std::string::npos;
+}
+bool HasInlineScript(const std::string& html) {
+  return html.find("speculationrules") != std::string::npos;
+}
+bool HasFontPreload(const std::string& html) {
+  return html.find("as=\"font\"") != std::string::npos;
+}
+
+TEST(HtmlTransformFilterTest, ARefusedHeaderBlockAddsNothingInline) {
+  CacheHelper cache_helper;
+  ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
+  const std::string_view url = "https://example.com/page";
+
+  // A stored block holding a restrictive CSP and a line the writer never
+  // stores.  Its CSP is not used, and nothing inline is added either.
+  const std::string_view csp = "style-src 'self'; script-src 'self'";
+  std::string block(1, static_cast<char>(kHeadersSidecarFormatVersion));
+  block.push_back('\0');
+  block.push_back('\2');
+  for (const HeaderField& f : {HeaderField{"Content-Security-Policy", csp},
+                               HeaderField{"Set-Cookie", "id=1"}}) {
+    block.push_back(static_cast<char>(f.name.size()));
+    block.push_back(static_cast<char>((f.value.size() >> 8) & 0xFF));
+    block.push_back(static_cast<char>(f.value.size() & 0xFF));
+    block.append(f.name);
+    block.append(f.value);
+  }
+  auto wh = cache_helper.cache()->WriteSentinel(
+      url, "example.com", "https", SentinelId::kHeadersSidecar, block.size());
+  ASSERT_TRUE(wh.has_value());
+  ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(block))).has_value());
+  ASSERT_TRUE(wh->close_sync().has_value());
+
+  bool known = true;
+  bool refused = false;
+  auto csps = HtmlTransformFilter::ReadHeaderCsps(
+      cache_helper.cache(), url, "example.com", "https", {}, &known, &refused);
+  ASSERT_TRUE(refused);
+  EXPECT_FALSE(known);
+  EXPECT_TRUE(csps.empty());
+
+  const InlineAdditionsRun closed = RunInlineAdditions(csps, known, refused);
+  EXPECT_FALSE(HasInlineStyle(closed.html)) << closed.html;
+  EXPECT_FALSE(HasAsyncCss(closed.html)) << closed.html;
+  EXPECT_FALSE(HasInlineScript(closed.html)) << closed.html;
+  EXPECT_FALSE(HasFontPreload(closed.html)) << closed.html;
+  EXPECT_EQ(closed.fonts, 0u);
+  // The stylesheet stays as the author wrote it.
+  EXPECT_NE(closed.html.find("<link rel=\"stylesheet\" href=\"/site.css\">"),
+            std::string::npos)
+      << closed.html;
+
+  // The same read without the refusal would have added all of it: it is the
+  // refusal, not the page, that closes them.
+  const InlineAdditionsRun open = RunInlineAdditions(csps, known, false);
+  EXPECT_TRUE(HasInlineStyle(open.html)) << open.html;
+  EXPECT_TRUE(HasAsyncCss(open.html)) << open.html;
+  EXPECT_TRUE(HasInlineScript(open.html)) << open.html;
+}
+
+TEST(HtmlTransformFilterTest, AnAbsentHeaderBlockKeepsTodaysOutput) {
+  CacheHelper cache_helper;
+  ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
+  bool known = true;
+  bool refused = true;
+  auto csps = HtmlTransformFilter::ReadHeaderCsps(
+      cache_helper.cache(), "https://example.com/none", "example.com", "https",
+      {}, &known, &refused);
+  EXPECT_FALSE(known);
+  EXPECT_FALSE(refused);
+
+  // Byte for byte what a filter that never heard of a refusal produces:
+  // inline style, async CSS and speculation rules, and no font preload
+  // (the headers were not read).
+  const InlineAdditionsRun absent = RunInlineAdditions(csps, known, refused);
+  const InlineAdditionsRun before =
+      RunInlineAdditions(csps, known, std::nullopt);
+  EXPECT_EQ(absent.html, before.html);
+  EXPECT_TRUE(HasInlineStyle(absent.html)) << absent.html;
+  EXPECT_TRUE(HasAsyncCss(absent.html)) << absent.html;
+  EXPECT_TRUE(HasInlineScript(absent.html)) << absent.html;
+  EXPECT_FALSE(HasFontPreload(absent.html)) << absent.html;
+
+  // A good block that was read: the font preload too.
+  const InlineAdditionsRun read = RunInlineAdditions({}, true, false);
+  EXPECT_TRUE(HasFontPreload(read.html)) << read.html;
+  EXPECT_GT(read.fonts, 0u);
 }
 
 }  // namespace

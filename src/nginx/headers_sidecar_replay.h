@@ -75,17 +75,15 @@ struct SidecarServePlan {
   // The block carried X-Content-Type-Options: the SVG hardening does not add
   // a second one.
   bool carried_nosniff = false;
-  // kMissing because the block names a field the serve path builds itself
-  // (it did not come from the gate: a damaged or foreign cache file).  The
-  // caller logs it; the request is a MISS in every build.
-  bool foreign_field = false;
 };
 
 // Plan the serve of one entry.  `payload` is the URL's stored block, or
 // nullopt when it could not be read; it is only consulted when the entry
 // requires one.  A payload that does not parse, parses to nothing, or names
 // a field the serve path builds itself is treated as missing: the request
-// becomes a MISS and the record arm rewrites the block from the origin.
+// becomes a MISS and the record arm rewrites the block from the origin.  (A
+// block refused by the cache's read check never gets here: the caller passes
+// nullopt and logs the refusal.)
 SidecarServePlan PlanSidecarServe(uint8_t entry_flags, bool agent_markdown,
                                   std::optional<std::string_view> payload);
 

@@ -223,6 +223,13 @@
       "deprecated": false
     },
     {
+      "key": "enable_font_preload",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": "false",
+      "deprecated": false
+    },
+    {
       "key": "disable_async_css",
       "type": "boolean",
       "accepts": "true or false",

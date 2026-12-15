@@ -256,6 +256,190 @@ TEST(ResolveUrlsTest, ParentDirectoryTraversal) {
   EXPECT_NE(result.find("images/bg.png"), std::string::npos);
 }
 
+// ========== ResolveUrlsForDocument Tests ==========
+
+// Every reference without a scheme is written resolved, root-relative on the
+// document's host, whatever the document's directory (its own included).
+TEST(ResolveUrlsForDocumentTest, ResolvedFormDoesNotDependOnTheDirectory) {
+  const std::string css =
+      ".a{background:url(img/a.png)}"
+      "@import \"x.css\";"
+      ".f{src:url(../fonts/x.woff2)}"
+      ".r{background:url(/r.png)}"
+      ".d{background:url(data:image/gif;base64,R0==)}"
+      ".h{filter:url(#f)}"
+      ".x{background:url(https://cdn.example.com/x.png)}";
+  const std::string expected =
+      ".a{background:url(\"/css/img/a.png\")}"
+      "@import \"/css/x.css\";"
+      ".f{src:url(\"/fonts/x.woff2\")}"
+      ".r{background:url(/r.png)}"
+      ".d{background:url(data:image/gif;base64,R0==)}"
+      ".h{filter:url(#f)}"
+      ".x{background:url(https://cdn.example.com/x.png)}";
+  for (const char* document :
+       {"/pricing", "/products/sub/x", "/css/page.html", "/"}) {
+    bool unrebasable = false;
+    EXPECT_EQ(expected, ResolveUrlsForDocument(css, "/css/site.css", document,
+                                               "https", &unrebasable))
+        << document;
+    EXPECT_FALSE(unrebasable) << document;
+  }
+  // The same with absolute URLs on one host.
+  EXPECT_EQ(expected,
+            ResolveUrlsForDocument(css, "https://example.com/css/site.css",
+                                   "https://example.com/products/sub/x"));
+}
+
+// A sheet on another host: relative and root-relative references become
+// absolute URLs on that host.
+TEST(ResolveUrlsForDocumentTest, CrossOriginSheetIsWrittenAbsolute) {
+  EXPECT_EQ(
+      ".a{background:url(\"https://cdn.example.com/css/img/a.png\")}"
+      ".r{background:url(\"https://cdn.example.com/r.png\")}",
+      ResolveUrlsForDocument(
+          ".a{background:url(img/a.png)}.r{background:url(/r.png)}",
+          "https://cdn.example.com/css/site.css", "/a/b/page.html", "https"));
+  EXPECT_EQ(".r{background:url(\"https://cdn.example.com/r.png\")}",
+            ResolveUrlsForDocument(".r{background:url(/r.png)}",
+                                   "https://cdn.example.com/css/site.css",
+                                   "https://example.com/a/b/page.html"));
+}
+
+// A sheet path (the page's own host) read in a document whose base names a
+// host: the page's host is not known here, so it cannot be written.
+TEST(ResolveUrlsForDocumentTest, PathSheetUnderAHostBaseIsUnrebasable) {
+  bool unrebasable = false;
+  ResolveUrlsForDocument(".a{background:url(img/a.png)}", "/css/site.css",
+                         "https://cdn.example.com/x/", "https", &unrebasable);
+  EXPECT_TRUE(unrebasable);
+}
+
+// A namespace URL is a name, not a resource: left as written.
+TEST(ResolveUrlsForDocumentTest, NamespaceUrlIsLeftAsWritten) {
+  EXPECT_EQ("@namespace svg url(svg);.a{background:url(\"/css/a.png\")}",
+            ResolveUrlsForDocument(
+                "@namespace svg url(svg);.a{background:url(a.png)}",
+                "/css/site.css", "/p/page.html", "https"));
+}
+
+// Whether ResolveUrlsForDocument marks `css` in /css/site.css, read in
+// /a/b/page.html on https, as unrebasable.
+bool UnrebasableInDocument(std::string_view css) {
+  bool unrebasable = false;
+  ResolveUrlsForDocument(css, "/css/site.css", "/a/b/page.html", "https",
+                         &unrebasable);
+  return unrebasable;
+}
+
+// image-set() reads its bare strings as URLs against the sheet; they are not
+// rewritten, so a sheet holding one is unrebasable.
+TEST(ResolveUrlsForDocumentTest, ImageSetIsUnrebasable) {
+  EXPECT_TRUE(UnrebasableInDocument(
+      ".a{background-image:image-set(\"a.png\" 1x,\"a2.png\" 2x)}"));
+  EXPECT_TRUE(UnrebasableInDocument(
+      ".a{background-image:-webkit-image-set(\"a.png\" 1x)}"));
+  EXPECT_TRUE(
+      UnrebasableInDocument(".a{background-image:Image-Set(url(a.png) 1x)}"));
+  // Also when the sheet is in the document's directory.
+  bool unrebasable = false;
+  ResolveUrlsForDocument(".a{background-image:image-set(\"a.png\" 1x)}",
+                         "/css/site.css", "/css/page.html", "https",
+                         &unrebasable);
+  EXPECT_TRUE(unrebasable);
+}
+
+// A function name spelled with an escape is still url() to a browser.
+TEST(ResolveUrlsForDocumentTest, EscapedFunctionNameIsUnrebasable) {
+  EXPECT_TRUE(UnrebasableInDocument(".a{background:u\\72l(a.png)}"));
+  EXPECT_TRUE(UnrebasableInDocument(".a{background:\\75rl(a.png)}"));
+  EXPECT_TRUE(UnrebasableInDocument(".a{background:\\75 rl(a.png)}"));
+  EXPECT_TRUE(UnrebasableInDocument(".a{background:ur\\l(\"a.png\")}"));
+}
+
+// An at-keyword spelled with an escape may be @import, which is not
+// rewritten in that spelling.
+TEST(ResolveUrlsForDocumentTest, EscapedAtKeywordIsUnrebasable) {
+  EXPECT_TRUE(UnrebasableInDocument("@\\69mport \"rel.css\";"));
+  EXPECT_TRUE(UnrebasableInDocument("@\\69mport url(rel.css);"));
+  EXPECT_TRUE(UnrebasableInDocument("@i\\6dport \"rel.css\";"));
+  bool unrebasable = false;
+  ResolveUrlsInCss("@\\69mport \"rel.css\";", "/css/sub/x.css", "/css/site.css",
+                   "https", &unrebasable);
+  EXPECT_TRUE(unrebasable);
+}
+
+// Control: plain at-rules are unaffected.
+TEST(ResolveUrlsForDocumentTest, PlainAtRulesStayRebasable) {
+  bool unrebasable = false;
+  EXPECT_EQ(
+      "@import \"/css/rel.css\";"
+      "@media (min-width:1px){.a{background:url(\"/css/a.png\")}}",
+      ResolveUrlsForDocument("@import \"rel.css\";@media "
+                             "(min-width:1px){.a{background:url(a.png)}}",
+                             "/css/site.css", "/a/b/page.html", "https",
+                             &unrebasable));
+  EXPECT_FALSE(unrebasable);
+}
+
+// A special scheme without "//" reads as a path against a base of that
+// scheme ("https:img.png" in an https sheet is the sheet's img.png) and as a
+// host otherwise, so its meaning depends on the base: unrebasable.
+TEST(ResolveUrlsForDocumentTest, SchemeWithoutSlashesIsUnrebasable) {
+  EXPECT_TRUE(UnrebasableInDocument(".a{background:url(https:img.png)}"));
+  EXPECT_TRUE(UnrebasableInDocument(".a{background:url(\"HTTPS:/img.png\")}"));
+  EXPECT_TRUE(UnrebasableInDocument(".a{background:url(http:img.png)}"));
+  EXPECT_TRUE(UnrebasableInDocument("@import \"https:x.css\";"));
+  bool unrebasable = false;
+  ResolveUrlsForDocument(".a{background:url(https:img.png)}",
+                         "https://example.com/css/site.css",
+                         "https://example.com/a/b/page.html", {}, &unrebasable);
+  EXPECT_TRUE(unrebasable);
+}
+
+// Controls: ordinary references are rewritten or kept as before, and the
+// guards above read tokens, not text in comments or strings.
+TEST(ResolveUrlsForDocumentTest, GuardsLeaveOrdinarySheetsRebasable) {
+  const std::string css =
+      ".a{background:url(img/a.png)}"
+      ".x{background:url(https://cdn.example.com/x.png)}"
+      ".y{background:url(HTTPS://cdn.example.com/y.png)}"
+      ".d{background:url(data:image/gif;base64,R0==)}"
+      "/* image-set(\"c.png\" 1x) u\\72l(c.png) */"
+      ".s{content:\"image-set( u\\72l(\"}"
+      ".m\\:p-4{padding:1rem}"
+      ".i{width:1px\\9}"
+      ".t{color:rgb(0 0 0)}";
+  const std::string expected =
+      ".a{background:url(\"/css/img/a.png\")}"
+      ".x{background:url(https://cdn.example.com/x.png)}"
+      ".y{background:url(HTTPS://cdn.example.com/y.png)}"
+      ".d{background:url(data:image/gif;base64,R0==)}"
+      "/* image-set(\"c.png\" 1x) u\\72l(c.png) */"
+      ".s{content:\"image-set( u\\72l(\"}"
+      ".m\\:p-4{padding:1rem}"
+      ".i{width:1px\\9}"
+      ".t{color:rgb(0 0 0)}";
+  bool unrebasable = false;
+  EXPECT_EQ(expected,
+            ResolveUrlsForDocument(css, "/css/site.css", "/a/b/page.html",
+                                   "https", &unrebasable));
+  EXPECT_FALSE(unrebasable);
+}
+
+// The same guards hold when an imported sheet is flattened into its parent:
+// the @import is kept.
+TEST(ResolveUrlsInCssTest, GuardsMarkAnImportedSheetUnrebasable) {
+  for (const char* css :
+       {".a{background-image:image-set(\"a.png\" 1x)}",
+        ".a{background:u\\72l(a.png)}", ".a{background:url(https:a.png)}"}) {
+    bool unrebasable = false;
+    ResolveUrlsInCss(css, "/css/sub/x.css", "/css/site.css", "https",
+                     &unrebasable);
+    EXPECT_TRUE(unrebasable) << css;
+  }
+}
+
 // ========== FlattenImports Tests ==========
 
 TEST(FlattenImportsTest, NoImports) {
