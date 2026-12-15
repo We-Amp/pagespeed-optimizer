@@ -22,7 +22,11 @@ MAX_AGE="${CI_NET_MAX_AGE_SECS:-7200}"
 
 reap_stale() {
   local now id name n created ts age
-  now=$(date +%s)
+  # The optional first argument (epoch seconds) is the reference time; only
+  # the self-test passes it, so its age checks do not depend on how slow the
+  # daemon is. It is never read from the environment.
+  now=${1:-$(date +%s)}
+  case "$now" in ''|*[!0-9]*) echo "reap_stale: bad reference time '$now'" >&2; return 1 ;; esac
   # --filter name= is a substring match; the prefix is re-checked below.
   for id in $(docker network ls -q --filter "name=${PREFIX}" 2>/dev/null); do
     name=$(docker network inspect -f '{{.Name}}' "$id" 2>/dev/null) || continue
@@ -64,7 +68,12 @@ selftest() {
   SELFTEST_CID=""
   local old="${p}old" busy="${p}busy" fresh="${p}fresh" other="keep-selftest-$$-old"
   PREFIX="$p"
-  MAX_AGE=5
+  # Ages are judged against a pinned clock (the fresh network's creation time
+  # plus one second), not the wall clock: on a loaded host the daemon can
+  # take a minute to answer, which would age the fresh network past any
+  # wall-clock margin. The old networks predate the fresh one by at least the
+  # sleep below, so with MAX_AGE=4 both sides keep a few seconds of slack.
+  MAX_AGE=4
   cleanup() {
     [ -n "${SELFTEST_CID:-}" ] && docker rm -f "$SELFTEST_CID" >/dev/null 2>&1
     docker network rm "${SELFTEST_NETS[@]}" >/dev/null 2>&1
@@ -80,7 +89,10 @@ selftest() {
   fi
   sleep 7
   docker network create --label ci-net-selftest=1 "$fresh" >/dev/null || return 1
-  reap_stale
+  local fts
+  fts=$(docker network inspect -f '{{json .Created}}' "$fresh") || return 1
+  fts=$(date -d "${fts//\"/}" +%s) || return 1
+  reap_stale "$((fts + 1))"
   has() { docker network inspect "$1" >/dev/null 2>&1; }
   has "$old" && { echo "selftest FAIL: old empty network survived"; fail=1; }
   has "$fresh" || { echo "selftest FAIL: fresh network was reaped"; fail=1; }
