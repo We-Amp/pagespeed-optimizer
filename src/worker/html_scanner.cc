@@ -3000,8 +3000,11 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html,
   // <base> tags it may hold (see HtmlScanResult::passed_through). The sweep
   // runs before the checks below, so a scan that fails on them still pins
   // the references in that text.
-  result.passed_through =
-      parser->passing_through() || parser->hidden_end_tag_seen();
+  // A token over the parser's limit stops the parse there, which leaves the
+  // rest unscanned in the same way.
+  result.passed_through = parser->passing_through() ||
+                          parser->hidden_end_tag_seen() ||
+                          parser->size_limit_exceeded();
   // Text past that point was not read.
   if (result.passed_through && result.font_preload_inputs_collected) {
     result.body_code_points.MarkUncertain();
