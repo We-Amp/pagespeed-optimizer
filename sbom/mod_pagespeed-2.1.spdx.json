@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "mod_pagespeed-2.1",
-  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-13T12:23:25Z",
+  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-15T08:17:04Z",
   "creationInfo": {
-    "created": "2026-12-13T12:23:25Z",
+    "created": "2026-12-15T08:17:04Z",
     "creators": [
       "Tool: generate-sbom.py-1.0",
       "Organization: We-Amp B.V."
@@ -127,9 +127,9 @@
     {
       "SPDXID": "SPDXRef-Package-jpegli",
       "name": "jpegli",
-      "versionInfo": "bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a",
+      "versionInfo": "fed5c1d92adf71aa8a757d4f50843323c81252fb",
       "supplier": "Organization: Google LLC",
-      "downloadLocation": "https://github.com/google/jpegli/archive/bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a.tar.gz",
+      "downloadLocation": "https://github.com/google/jpegli/archive/fed5c1d92adf71aa8a757d4f50843323c81252fb.tar.gz",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
       "licenseDeclared": "BSD-3-Clause",
@@ -138,13 +138,14 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:github/google/jpegli@bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a"
+          "referenceLocator": "pkg:github/google/jpegli@fed5c1d92adf71aa8a757d4f50843323c81252fb"
         }
       ],
+      "sourceInfo": "Modified: built from the release archive with 1 patch applied: third_party/jpegli-hardening.patch (SHA-256 3703da3a9a208062e30492c64bbb1055b491c9e3158af1a09a99fd80df7410cf).",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "56e4ec63dc3a5351117f8508a323ab0a946820d37d3089c7e306ec2b4edac4c8"
+          "checksumValue": "c90ac6a8e3aa561852a7f78a40888f3277468e5d6e90b0835932efc3c48ccdb8"
         }
       ]
     },
@@ -277,9 +278,9 @@
     {
       "SPDXID": "SPDXRef-Package-giflib",
       "name": "giflib",
-      "versionInfo": "5.2.2",
+      "versionInfo": "6.1.3",
       "supplier": "Organization: Eric S. Raymond",
-      "downloadLocation": "https://sourceforge.net/projects/giflib/",
+      "downloadLocation": "https://downloads.sourceforge.net/project/giflib/giflib-6.x/giflib-6.1.3.tar.gz",
       "filesAnalyzed": false,
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
@@ -288,18 +289,18 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:generic/giflib@5.2.2"
+          "referenceLocator": "pkg:generic/giflib@6.1.3"
         },
         {
           "referenceCategory": "SECURITY",
           "referenceType": "cpe23Type",
-          "referenceLocator": "cpe:2.3:a:giflib_project:giflib:5.2.2:*:*:*:*:*:*:*"
+          "referenceLocator": "cpe:2.3:a:giflib_project:giflib:6.1.3:*:*:*:*:*:*:*"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb"
+          "checksumValue": "b65b66b99f0424b93525f987386f22fc5efb9da2bfc92ad4a532249aaffbab0e"
         }
       ]
     },
@@ -614,7 +615,7 @@
     {
       "SPDXID": "SPDXRef-Package-cyclone",
       "name": "cyclone",
-      "versionInfo": "bd2a0d9ed676183212e3d998800fa1429ea4921c",
+      "versionInfo": "ff8102c16de696d140118d460a05139d11e4bc9a",
       "supplier": "Organization: We-Amp B.V.",
       "downloadLocation": "https://github.com/We-Amp/cyclone-cache",
       "filesAnalyzed": false,
@@ -622,6 +623,92 @@
       "licenseDeclared": "Apache-2.0",
       "copyrightText": "Copyright We-Amp B.V.",
       "externalRefs": []
+    },
+    {
+      "SPDXID": "SPDXRef-Package-ngx-brotli",
+      "name": "ngx_brotli",
+      "versionInfo": "53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1",
+      "supplier": "Organization: Google Inc.",
+      "downloadLocation": "https://github.com/google/ngx_brotli/tree/53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-2-Clause",
+      "licenseDeclared": "BSD-2-Clause",
+      "copyrightText": "Copyright 2002-2015 Igor Sysoev, 2011-2015 Nginx, Inc., 2015-2019 Google Inc.",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/google/ngx_brotli@53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1"
+        }
+      ],
+      "comment": "nginx dynamic module, built from source in the nginx and combined images."
+    },
+    {
+      "SPDXID": "SPDXRef-Package-brotli-ngx-brotli",
+      "name": "brotli",
+      "versionInfo": "1.2.1",
+      "supplier": "Organization: Google Inc.",
+      "downloadLocation": "https://github.com/google/brotli/tree/v1.2.1",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "Copyright Google Inc.",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/google/brotli@1.2.1?download_url=https%3A%2F%2Fgithub.com%2Fgoogle%2Fngx_brotli%2Ftree%2F53e0fb55f250f48fe80c0ddbf6c0f7103cdbaae1%2Fdeps%2Fbrotli"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:google:brotli:1.2.1:*:*:*:*:*:*:*"
+        }
+      ],
+      "comment": "The copy ngx_brotli builds into its nginx module (its deps/brotli submodule), in the nginx and combined images; separate from the brotli the Bazel build declares."
+    },
+    {
+      "SPDXID": "SPDXRef-Package-ngx-http-geoip2-module",
+      "name": "ngx_http_geoip2_module",
+      "versionInfo": "cbaa35461c62a99d2577e6bae3273492502d8769",
+      "supplier": "Person: Lee Valentine",
+      "downloadLocation": "https://github.com/leev/ngx_http_geoip2_module/tree/cbaa35461c62a99d2577e6bae3273492502d8769",
+      "filesAnalyzed": false,
+      "licenseConcluded": "BSD-2-Clause",
+      "licenseDeclared": "BSD-2-Clause",
+      "copyrightText": "Copyright 2014, Lee Valentine",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/leev/ngx_http_geoip2_module@cbaa35461c62a99d2577e6bae3273492502d8769"
+        }
+      ],
+      "comment": "nginx dynamic module, built from source in the nginx image (docker/Dockerfile.nginx); not loaded by the default configuration."
+    },
+    {
+      "SPDXID": "SPDXRef-Package-rust-std",
+      "name": "rust-std",
+      "versionInfo": "1.93.1",
+      "supplier": "Organization: The Rust Project Contributors",
+      "downloadLocation": "https://github.com/rust-lang/rust/tree/1.93.1/library",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "copyrightText": "Copyright The Rust Project Contributors",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/rust-std@1.93.1"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:rust-lang:rust:1.93.1:*:*:*:*:*:*:*"
+        }
+      ],
+      "comment": "Linked statically into the optimizer daemon through the VTracer FFI static library; comes with the Rust toolchain, not as a declared dependency."
     },
     {
       "SPDXID": "SPDXRef-Package-vtracer",
@@ -1675,6 +1762,26 @@
       "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
       "relationshipType": "DEPENDS_ON",
       "relatedSpdxElement": "SPDXRef-Package-cyclone"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-ngx-brotli"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-brotli-ngx-brotli"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-ngx-http-geoip2-module"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Package-rust-std"
     },
     {
       "spdxElementId": "SPDXRef-Package-mod-pagespeed-2.1",

@@ -99,11 +99,13 @@ inline ApiErrorCode CaptureFailureCode(const CaptureOutcome& outcome) {
 // attachToTarget, the device emulation of src/browser/device_emulation.h,
 // Network.enable, Page.enable, Page.navigate, then the events) on `client`,
 // and calls `done` when it finishes. Unlike the handlers it does not spin
-// the loop, so a test drives its own scripted peer.
-void StartCaptureForTest(CdpClient* client, std::string url,
-                         uint32_t viewport_width, uint32_t viewport_height,
-                         bool is_waterfall, int timeout_ms,
-                         std::function<void(const CaptureOutcome&)> done);
+// the loop, so a test drives its own scripted peer. The returned function
+// runs the navigation timeout now, as the `timeout_ms` timer would, so a test
+// need not wait on the real timer.
+std::function<void()> StartCaptureForTest(
+    CdpClient* client, std::string url, uint32_t viewport_width,
+    uint32_t viewport_height, bool is_waterfall, int timeout_ms,
+    std::function<void(const CaptureOutcome&)> done);
 
 }  // namespace capture_internal
 }  // namespace pagespeed

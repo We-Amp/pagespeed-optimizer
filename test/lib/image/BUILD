@@ -28,6 +28,21 @@ cc_library(
     ],
 )
 
+# Synthetic oversized images for the decode-budget regression tests
+cc_library(
+    name = "oversized_image_stubs",
+    testonly = True,
+    srcs = ["oversized_image_stubs.cc"],
+    hdrs = ["oversized_image_stubs.h"],
+    visibility = ["//test:__subpackages__"],
+    deps = ["@zlib"],
+)
+
+gtest_test(
+    name = "oversized_image_stubs_test",
+    deps = [":oversized_image_stubs"],
+)
+
 gtest_test(
     name = "image_util_test",
     deps = [
@@ -94,6 +109,7 @@ image_codec_test(
         "testdata/pngsuite/*.png",
     ],
     deps = [
+        ":oversized_image_stubs",
         "//lib/base:basictypes",
         "//lib/base:message_handler",
         "//lib/image:png",
@@ -107,6 +123,7 @@ image_codec_test(
     name = "jpeg_optimizer_test",
     data_globs = ["testdata/jpeg/*"],
     deps = [
+        ":oversized_image_stubs",
         "//lib/base:basictypes",
         "//lib/base:message_handler",
         "//lib/image:exif_orientation",
@@ -153,6 +170,31 @@ image_codec_test(
         ":test_utils",
         "//lib/base:message_handler",
         "//lib/image:jpeg",
+    ],
+)
+
+# Encodes progressive JPEGs with a chosen number of scans (scan-limit tests).
+cc_library(
+    name = "jpeg_scan_script",
+    testonly = True,
+    srcs = ["jpeg_scan_script.cc"],
+    hdrs = ["jpeg_scan_script.h"],
+    visibility = ["//test:__subpackages__"],
+    deps = [
+        "@jpegli",
+        "@libjpeg_turbo",
+    ],
+)
+
+gtest_test(
+    name = "jpeg_scan_limit_test",
+    tags = ["no_tsan"],
+    deps = [
+        ":jpeg_scan_script",
+        "//lib/base:message_handler",
+        "//lib/image:image_util",
+        "//lib/image:jpeg",
+        "//lib/image:read_image",
     ],
 )
 
@@ -221,6 +263,7 @@ image_codec_test(
         "testdata/pngsuite/gif/*",
     ],
     deps = [
+        ":oversized_image_stubs",
         ":test_utils",
         "//lib/base:basictypes",
         "//lib/base:message_handler",
@@ -240,10 +283,12 @@ image_codec_test(
     name = "gif_to_webp_test",
     data_globs = ["testdata/gif/*"],
     deps = [
+        ":oversized_image_stubs",
         ":test_utils",
         "//lib/base:message_handler",
         "//lib/image:image_converter",
         "//lib/image:image_util",
+        "//lib/image:scanline_utils",
         "//lib/image:webp",
     ],
 )

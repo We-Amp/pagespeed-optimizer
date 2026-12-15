@@ -168,10 +168,13 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from an earlier release refuses the module's notifications.
 2. Start the worker with `--html-mode markdown-static` (or `markdown-rendered`)
-   and `--agent-optimize`. The Docker images set the second flag with
-   `PAGESPEED_AGENT_OPTIMIZE=true` but have no variable for the HTML mode
-   and do not pass arguments through; set the mode with the `html_mode` key in
-   `pagespeed.json`, which the worker reads at start from the directory that
+   and `--agent-optimize`. The Docker images set these with
+   `PAGESPEED_HTML_MODE=markdown-static` and `PAGESPEED_AGENT_OPTIMIZE=true`,
+   or you can pass the flags as container arguments (`docker run IMAGE
+   --html-mode markdown-static --agent-optimize`, or `worker.extraArgs` in the
+   Helm chart). In 2.12.0 and earlier the images have no HTML-mode variable and
+   do not pass arguments through; there, set the mode with the `html_mode` key
+   in `pagespeed.json`, which the worker reads at start from the directory that
    holds its cache volume (`/data` by default in the images), or with
    `PATCH /v1/config` on the worker's API, with the management API enabled
    (`PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`). The mode applies to the
@@ -281,6 +284,37 @@ goes to the origin. Pages that a front controller serves, such as WordPress,
 Drupal or Laravel pretty URLs that a `RewriteRule` or `try_files` sends to
 `index.php`, are stored and served under the URL the visitor asked for, with
 one internal redirect only.
+
+:::next-release{after="2.12.0"}
+With an optimizer library that publishes C API minor version 18, under
+`DaemonHtmlCache serve-cached-html` a stored page past its lifetime can still
+be answered for a while, inside a grace window,
+while one request per page every 30 seconds in each server process goes to
+the origin to refresh it. Set the window with `DaemonHtmlCacheGrace` (seconds,
+0 to 86400). When you do not set it, the window is 3600 under
+`DaemonHtmlCacheServeScope agents` (the default scope) and 0 under `all`,
+capped by `DaemonHtmlCacheMaxAge`, and pages stored through
+`DaemonHtmlCacheAgentDefaultMaxAge` get none unless you set a value; `auto` is
+not a value you can write. Other modes, such as `serve-variants`, get no grace
+window, except Markdown copies on IIS. `DaemonHtmlCacheMaxAge` is a hard ceiling for grace: no page is
+answered past its lifetime once its age reaches it. Pages whose origin
+says `must-revalidate`, `proxy-revalidate` or `no-cache`, and requests that
+send `max-age` or `min-fresh`, never get a stale answer. A stale HTML answer
+is sent with the same headers as a fresh one and the page's true `Age`; a
+stale Markdown answer has the fixed Markdown header set. A conditional request
+whose validator matches a Markdown copy answered under grace gets a `304`. See
+[the grace window](/docs/html-cache/#the-grace-window).
+
+**Upgrading.** With an optimizer library that publishes C API minor version 18,
+`DaemonHtmlCache serve-cached-html` with `DaemonHtmlCacheServeScope agents`
+answers agents a stored page past a shorter origin lifetime, up to
+`DaemonHtmlCacheMaxAge`. A stored page past its lifetime is also removed when
+its origin now answers with a `200` the cache refuses for another reason,
+such as no lifetime, or with a redirect or a `4xx` other than `404`, `410` and
+`429`. Removal on these answers applies only
+while the grace window is not 0. Other modes are unchanged. Turn this off
+with `DaemonHtmlCacheGrace 0`.
+:::
 
 By default only anonymous requests are stored and answered. A request with
 credentials, a TLS client certificate, or a cookie outside the built-in list of

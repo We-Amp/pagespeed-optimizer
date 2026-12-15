@@ -131,6 +131,10 @@ cc-.*\.log
 # MIT), applied by Bazel; its bytes are pinned by the SHA-256 in
 # tools/sbom/ada-pin.json, so a header would break the pin.
 ada-.*\.patch
+# third_party/jpegli-hardening.patch: a diff against jpegli's upstream source
+# (BSD-3-Clause), applied by Bazel to the pinned archive; a header line would
+# not apply as part of the patch.
+jpegli-hardening\.patch
 
 # --- Third-party test inputs ---------------------------------------------------
 # tools/async-css-probe/fixtures/bootstrap-5.3.3 and .../tailwind-v3: stock

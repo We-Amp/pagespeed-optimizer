@@ -505,7 +505,7 @@ for d in "ProtectKernelTunables=yes" "ProtectKernelModules=yes" \
          "ProtectKernelLogs=yes" "ProtectControlGroups=yes" \
          "ProtectClock=yes" "ProtectHostname=yes" "ProtectProc=invisible" \
          "RestrictSUIDSGID=yes" "RestrictRealtime=yes" "LockPersonality=yes" \
-         "SystemCallArchitectures=native" "LimitCORE=0" \
+         "SystemCallArchitectures=native" "LimitCORE=0" "MemoryMax=75%" \
          "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6" \
          "SystemCallFilter=@system-service mincore" \
          "SystemCallFilter=~@privileged @resources" \
@@ -992,8 +992,10 @@ leg_end
 # (require -- never off):
 #
 #   1. the shipped default -- the enforcing unit + the vendor browser
-#      profile, nothing under /etc: Chrome starts sandboxed, renders pages
-#      across a service restart, and keeps running -- so the browser
+#      profile, nothing under /etc: Chrome starts sandboxed, runs its
+#      renderer and network service, answers page captures (with its
+#      resolver lockdown refusing every target, as shipped) across a service
+#      restart, and keeps running -- so the browser
 #      profile's re-admission list is proven SUFFICIENT, not just necessary.
 #      This is the half a log-only soak cannot see (the @resources and
 #      @privileged subtractions are inside @system-service and are never
@@ -1010,15 +1012,28 @@ leg_end
 # skip that names a blocker, like the SELinux leg, not a quiet pass: the
 # result row still says the claim was not verified on that distro.
 leg_begin h6-browser-analysis \
-  "a real headless Chrome, sandbox=require, under the enforcing unit with the browser profile and under the documented opt-out"
+  "a real headless Chrome, sandbox=require, with its resolver lockdown, under the enforcing unit with the browser profile and under the documented opt-out"
 if [[ ! -x "$CHROME_BIN" ]]; then
   LEG_NOTE="SKIP: no Chromium at $CHROME_BIN in this rig image ($(. /etc/os-release && echo "$PRETTY_NAME") -- the base repos ship none), so neither half of the browser claim is verified on this distro"
   echo "RIG-RESULT: ${LEG_NAME}|SKIP|${LEG_NOTE}"
 else
-  # A page for Chrome to render, served on loopback; the daemon needs
-  # --allow-private-urls to be pointed at it.  The API screenshot route is
-  # the one full render path reachable without the serving module: CDP
-  # navigate, renderer + GPU + network children, a captured frame.
+  # A page served on loopback, reachable from this host (checked below); the
+  # daemon needs --allow-private-urls to pass it on to Chrome.  The API
+  # capture route is the one browser path reachable without the serving
+  # module: CDP tab create + attach, device emulation, navigate.
+  #
+  # The browser itself still refuses the page.  Chrome is always started
+  # with a resolver that resolves nothing (--host-resolver-rules in
+  # src/browser/chrome_process.cc, unconditional, IP literals and
+  # "localhost" included), and a capture whose navigation fails is answered
+  # 504 "navigation failed: <Chrome's error>".  So the leg expects exactly
+  # that answer for every capture, and it proves two things under each
+  # profile: the lockdown holds (a target that is reachable from the host
+  # is still refused, and no image comes back), and the browser is alive
+  # (that error is produced by a running, sandboxed Chrome's own network
+  # service after a tab was created and navigated; a browser that is down
+  # or was killed gives a different answer).  Its renderer, GPU and network
+  # service children are then counted directly.
   mkdir -p "$WORK/www"
   printf '<!doctype html><title>rig</title><style>h1{color:#123}</style><h1>h6-browser-analysis</h1><script>document.title="ok"</script>\n' \
     > "$WORK/www/index.html"
@@ -1028,8 +1043,36 @@ else
 Environment="OPTIMIZER_OPTS=--api-socket --enable-browser-analysis --allow-private-urls"
 EOF
   systemctl daemon-reload
+  H6_LOCKDOWN_ANSWER="504 navigation failed: net::ERR_NAME_NOT_RESOLVED"
+  h6_urls=("http://127.0.0.1:8099/index.html" "http://localhost:8099/index.html")
+  for _ in $(seq 1 20); do
+    [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "${h6_urls[0]}" 2>/dev/null || true)" == 200 ]] && break
+    sleep 0.25
+  done
+  check "the page is reachable from the host by IP literal and by name (so a refusal is the browser's)" \
+    "200 200" \
+    "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${h6_urls[0]}" 2>/dev/null || true) $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${h6_urls[1]}" 2>/dev/null || true)"
 
-  browser_half() { # label -> sets B_HEALTH B_RENDER B_EXITED B_SIGSYS B_KILLS
+  # The daemon's Chrome processes whose command line carries $1 (a --type
+  # or sub-type switch).  Read from /proc, so no procps is needed.  Chrome
+  # rewrites its children's process title into one space-separated string,
+  # so the switch is matched as a word, not as an argv entry.
+  chrome_cmdlines() { # -> one line per Chrome process
+    local p
+    for p in /proc/[0-9]*; do
+      [[ "$(readlink "$p/exe" 2>/dev/null)" == *chrom* ]] || continue
+      echo " $(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) "
+    done
+  }
+  chrome_children() { # switch -> count
+    local c=0 line
+    while IFS= read -r line; do
+      [[ "$line" == *" $1 "* ]] && c=$((c + 1))
+    done < <(chrome_cmdlines)
+    echo "$c"
+  }
+
+  browser_half() { # label -> sets B_HEALTH B_RENDER B_RENDERERS B_GPU B_NETSVC B_EXITED B_SIGSYS B_KILLS
     restart_and_wait || true
     wait_for_api || true
     wait_for_browser
@@ -1047,9 +1090,10 @@ import json,sys
 b=json.load(sys.stdin).get("browser",{})
 print("%s/%s" % (b.get("chrome_running"), b.get("chrome_consecutive_failures")))' 2>/dev/null || true)"
     check "$1: chrome_running=true with chrome_consecutive_failures=0" "True/0" "$browser"
-    # Three renders with a service restart between the second and third:
-    # the cycle the measurement behind the drop-in used, and enough for a
-    # renderer child (spawned per render) to hit a subtracted syscall.
+    # Three captures with a service restart between the second and third:
+    # the cycle the measurement behind the drop-in used.  Each one creates,
+    # attaches and navigates a tab in the sandboxed browser.  The second
+    # asks for the page by name, the others by IP literal.
     B_RENDER=""; B_RETRIED=0; B_ERRS=""
     # Self-test of the retry decision against canned failures, so the branch
     # runs on every rig run without a real timeout.
@@ -1065,24 +1109,26 @@ print("%s/%s" % (b.get("chrome_running"), b.get("chrome_consecutive_failures")))
       "$(should_retry_render 504 'captureScreenshot failed' 0 0 0)"
     check "$1: retry decision: non-504 is not retried" "no" \
       "$(should_retry_render 500 'navigation timeout' 1 0 0)"
-    local n code code2 msg msg2 label t_a t_b ms
+    local n code code2 msg msg2 label t_a t_b ms url
     for n in 1 2 3; do
+      url="${h6_urls[0]}?n=$n"
+      [[ "$n" -eq 2 ]] && url="${h6_urls[1]}?n=$n"
       render_once() { # outfile -> prints http code
         curl -s -o "$1" -w '%{http_code}' --max-time 90 \
           --unix-socket "$RUN_DIR/api.sock" -H 'Content-Type: application/json' \
           -H 'X-Requested-With: XMLHttpRequest' -X POST \
           http://localhost/v1/capture/screenshot \
-          -d "{\"url\":\"http://127.0.0.1:8099/index.html?n=$n\"}" 2>/dev/null || echo 000
+          -d "{\"url\":\"$url\"}" 2>/dev/null || echo 000
       }
       rm -f "$WORK/h6-shot-$n.json" "$WORK/h6-shot-$n-retry.json"
       t_a="$(date +%s%3N)"
       code="$(render_once "$WORK/h6-shot-$n.json")"
       t_b="$(date +%s%3N)"; ms=$(( t_b - t_a ))
       cp "$WORK/h6-shot-$n.json" "$WORK/h6-shot.json" 2>/dev/null || true
+      msg="$(error_message "$WORK/h6-shot-$n.json")"
       label="$code"
-      if [[ "$code" != "200" ]]; then
-        msg="$(error_message "$WORK/h6-shot-$n.json")"
-        echo "diag: $1: render $n -> $code after ${ms} ms: ${msg:-<no error message>}"
+      echo "diag: $1: capture $n of $url -> $code after ${ms} ms: ${msg:-<no error message>}"
+      if [[ "$code $msg" != "$H6_LOCKDOWN_ANSWER" ]]; then
         journalctl -u "$PKG.service" --no-pager --since "$t0" -o cat 2>/dev/null \
           | tail -40 | sed 's/^/diag:   /' || true
         sleep 1
@@ -1093,21 +1139,22 @@ print("%s/%s" % (b.get("chrome_running"), b.get("chrome_consecutive_failures")))
           code2="$(render_once "$WORK/h6-shot-$n-retry.json")"
           cp "$WORK/h6-shot-$n-retry.json" "$WORK/h6-shot.json" 2>/dev/null || true
           msg2="$(error_message "$WORK/h6-shot-$n-retry.json")"
-          echo "diag: $1: render $n retried once -> $code2${msg2:+: $msg2}"
+          echo "diag: $1: capture $n retried once -> $code2${msg2:+: $msg2}"
           if [[ "$msg" == *"navigation timeout"* ]]; then
             label="${code}(navigation timeout)->${code2}"
           else
             label="${code}(fast, no kill)->${code2}"
           fi
           B_RETRIED=1
-          code="$code2"; [[ "$code" != "200" ]] && msg="$msg2"
+          code="$code2"; msg="$msg2"
         fi
-        if [[ "$code" != "200" ]]; then
-          B_ERRS="${B_ERRS}${B_ERRS:+; }render $n: $code ${msg:-no message}"
+        if [[ "$code $msg" != "$H6_LOCKDOWN_ANSWER" ]]; then
+          B_ERRS="${B_ERRS}${B_ERRS:+; }capture $n: $code ${msg:-no message}"
         fi
       fi
-      check "$1: render $n through Chrome (screenshot 200)" "200" "$code"
-      check "$1: render $n returns image data" "1" \
+      check "$1: capture $n of a host-reachable page is refused by the browser's resolver lockdown" \
+        "$H6_LOCKDOWN_ANSWER" "$code $msg"
+      check "$1: capture $n returns no image" "0" \
         "$(grep -c '"data":"iVBOR' "$WORK/h6-shot.json" 2>/dev/null || true)"
       B_RENDER="${B_RENDER}${B_RENDER:+,}${label}"
       if [[ "$n" -eq 2 ]]; then
@@ -1119,6 +1166,19 @@ print("%s/%s" % (b.get("chrome_running"), b.get("chrome_consecutive_failures")))
       fi
     done
     sleep 3
+    # The browser's children are up under this profile: a renderer (the
+    # browser's own start page), the GPU process (software compositing) and
+    # the network service that produced the refusals above.
+    echo "diag: $1: Chrome processes by type: $(chrome_cmdlines | grep -oE -- ' --(type|utility-sub-type)=[^ ]+' | sort | uniq -c | tr -s ' \n' ' ')"
+    B_RENDERERS="$(chrome_children --type=renderer)"
+    B_GPU="$(chrome_children --type=gpu-process)"
+    B_NETSVC="$(chrome_children --utility-sub-type=network.mojom.NetworkService)"
+    check "$1: a Chrome renderer process is running" "1" \
+      "$([[ "$B_RENDERERS" -ge 1 ]] && echo 1 || echo 0)"
+    check "$1: Chrome's GPU process is running" "1" \
+      "$([[ "$B_GPU" -ge 1 ]] && echo 1 || echo 0)"
+    check "$1: Chrome's network service process is running" "1" \
+      "$([[ "$B_NETSVC" -ge 1 ]] && echo 1 || echo 0)"
     B_KILLS=$(( $(chrome_kills) - k0 ))
     if [[ "$KILL_DETECTOR" -eq 1 ]]; then
       check "$1: no Chrome process killed by the kernel over the cycle (SIGSYS record delta)" "0" "$B_KILLS"
@@ -1151,12 +1211,12 @@ import json,sys; print(str(json.load(sys.stdin).get("browser",{}).get("chrome_ru
   check "shipped default: the vendor browser drop-in is what systemd loaded" "1" \
     "$([[ -n "$(browser_shipped_path)" ]] && echo 1 || echo 0)"
   browser_half "shipped default (enforcing unit + vendor browser profile)"
-  ENFORCE_NOTE="shipped default (enforcing unit + vendor browser profile): renders=${B_RENDER} exited=${B_EXITED} sigsys=${B_SIGSYS} kills=${B_KILLS} retried=${B_RETRIED:-0} errors=${B_ERRS:-none}"
+  ENFORCE_NOTE="shipped default (enforcing unit + vendor browser profile): captures=${B_RENDER} (expected: ${H6_LOCKDOWN_ANSWER}) renderers=${B_RENDERERS} gpu=${B_GPU} network_service=${B_NETSVC} exited=${B_EXITED} sigsys=${B_SIGSYS} kills=${B_KILLS} retried=${B_RETRIED:-0} errors=${B_ERRS:-none}"
 
   optout_on
   check "documented opt-out: systemd shows no allow-list" "~" "$(scf)"
   browser_half "documented opt-out (log-only)"
-  OPTOUT_NOTE="opt-out (log-only): renders=${B_RENDER} exited=${B_EXITED} kills=${B_KILLS} retried=${B_RETRIED:-0} errors=${B_ERRS:-none}"
+  OPTOUT_NOTE="opt-out (log-only): captures=${B_RENDER} renderers=${B_RENDERERS} gpu=${B_GPU} network_service=${B_NETSVC} exited=${B_EXITED} kills=${B_KILLS} retried=${B_RETRIED:-0} errors=${B_ERRS:-none}"
   optout_off
 
   kill "$(cat "$WORK/www.pid" 2>/dev/null)" 2>/dev/null || true

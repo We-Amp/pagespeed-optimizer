@@ -2736,6 +2736,24 @@ TEST(HtmlScannerTest, PinsIntegrityUrlsPastThePassThroughPoint) {
             result.integrity_pinned_urls);
 }
 
+// One token past the parser's 10 MB token cap: the parser passes the rest of
+// the page through as text from there, the scan reports it, and the text
+// sweep still pins an SRI reference after the token.
+TEST(HtmlScannerTest, TokenOverParserCapIsPassedThrough) {
+  std::string html = "<html><head><script>var s=\"";
+  html.append((size_t{10} << 20) + 2, 'x');
+  html +=
+      "\";</script><script src=\"/tail.js\" integrity=\"sha384-b\">"
+      "</script></head><body></body></html>";
+
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan("http://example.com/", html);
+
+  ASSERT_TRUE(result.success) << result.error_message;
+  EXPECT_TRUE(result.passed_through);
+  EXPECT_EQ(std::vector<std::string>{"/tail.js"}, result.integrity_pinned_urls);
+}
+
 // A <base> past the pass-through point may set the document base, so an SRI
 // reference before it may resolve against either base: both are pinned.
 TEST(HtmlScannerTest, BaseIsUnknownWhenATailMayHoldIt) {
@@ -3735,6 +3753,39 @@ TEST(HtmlScannerTest, ResolveUnderEveryBaseNeedsOneResult) {
   ASSERT_TRUE(known.base_known());
   EXPECT_EQ("https://cdn.example.com/x/a.css",
             ResolveUnderEveryBase(PossibleDocumentBases(page, known), "a.css"));
+}
+
+// A token over the parser's 10 MB limit stops the parse there: nothing after
+// it is scanned. The scan says so through passed_through, as for a parse that
+// passed the rest through, and a text sweep still pins the SRI references
+// after that token.
+TEST(HtmlScannerTest, TokenOverTheParserLimitMarksTheScanPassedThrough) {
+  std::string page = "<html><body><script>var a = \"";
+  page.append(size_t{10} * 1024 * 1024 + 2, 'A');
+  page +=
+      "\";</script><link rel=\"stylesheet\" href=\"late.css\">"
+      "<script src=\"/late.js\" integrity=\"sha384-a\"></script>"
+      "</body></html>";
+  HtmlScanner scanner;
+  HtmlScanResult scan = scanner.Scan("http://example.com/p.html", page);
+  ASSERT_TRUE(scan.success) << scan.error_message;
+  EXPECT_TRUE(scan.passed_through);
+  EXPECT_FALSE(scan.base_known());
+  EXPECT_EQ(std::vector<std::string>{"/late.js"}, scan.integrity_pinned_urls);
+}
+
+// Just under the limit the whole page is scanned.
+TEST(HtmlScannerTest, TokenUnderTheParserLimitScansTheWholePage) {
+  std::string page = "<html><body><script>var a = \"";
+  page.append(size_t{1} * 1024 * 1024, 'A');
+  page +=
+      "\";</script><link rel=\"stylesheet\" href=\"late.css\">"
+      "</body></html>";
+  HtmlScanner scanner;
+  HtmlScanResult scan = scanner.Scan("http://example.com/p.html", page);
+  ASSERT_TRUE(scan.success) << scan.error_message;
+  EXPECT_FALSE(scan.passed_through);
+  EXPECT_EQ(1u, scan.stylesheets.size());
 }
 
 // Text the parser passes through may hold a <frameset> start tag, which may
@@ -5059,6 +5110,150 @@ TEST(HtmlScannerTest, UndecodableStylesheetHrefIsTheBrowsersForm) {
   EXPECT_FALSE(scan.stylesheets[2].href_unknown);
   EXPECT_EQ("/plain.css", scan.stylesheets[3].href);
   EXPECT_FALSE(scan.stylesheets[3].href_unknown);
+}
+
+// --- Font preload inputs: the page's text code points and the author's
+// font preloads.
+
+TEST(CodePointSetTest, AddsContainsAndIntersects) {
+  CodePointSet set;
+  EXPECT_TRUE(set.empty());
+  EXPECT_FALSE(set.MayIntersect(0, 0x10FFFF));
+  set.Add('a');
+  set.Add(0x4E2D);   // CJK
+  set.Add(0x1F600);  // astral
+  set.Add('a');
+  EXPECT_EQ(set.size(), 3u);
+  EXPECT_TRUE(set.Contains('a'));
+  EXPECT_FALSE(set.Contains('b'));
+  EXPECT_TRUE(set.MayIntersect(0x0, 0xFF));
+  EXPECT_FALSE(set.MayIntersect(0x100, 0x4E2C));
+  EXPECT_TRUE(set.MayIntersect(0x4E00, 0x9FFF));
+  EXPECT_TRUE(set.MayIntersect(0x1F000, 0x1FFFF));
+  EXPECT_FALSE(set.MayIntersect(0x20000, 0x10FFFF));
+  set.MarkUncertain();
+  EXPECT_TRUE(set.MayIntersect(0x20000, 0x10FFFF));
+}
+
+TEST(CodePointSetTest, TooManyAstralCodePointsMakeItUncertain) {
+  CodePointSet set;
+  for (uint32_t cp = 0x10000; cp < 0x10000 + CodePointSet::kMaxAstral; ++cp) {
+    set.Add(cp);
+  }
+  EXPECT_FALSE(set.uncertain());
+  set.Add(0x20000);
+  EXPECT_TRUE(set.uncertain());
+}
+
+TEST(CodePointSetTest, TextIsDecodedAsBrowsersReadIt) {
+  net_instaweb::HtmlKeywords::Init();
+  CodePointSet set;
+  AddTextCodePoints("A&amp;&#x4E2D;&#20013;&eacute;\xC3\xBC \t\n", &set);
+  EXPECT_TRUE(set.Contains('A'));
+  EXPECT_TRUE(set.Contains('&'));
+  EXPECT_TRUE(set.Contains(0x4E2D));
+  EXPECT_TRUE(set.Contains(0xE9));
+  EXPECT_TRUE(set.Contains(0xFC));
+  EXPECT_FALSE(set.Contains(' '));
+  EXPECT_FALSE(set.Contains('\n'));
+  EXPECT_FALSE(set.uncertain());
+  EXPECT_EQ(set.size(), 5u);
+}
+
+TEST(CodePointSetTest, UnreadableTextMakesItUncertain) {
+  net_instaweb::HtmlKeywords::Init();
+  {
+    CodePointSet set;
+    AddTextCodePoints("caf\xE9", &set);  // Latin-1, not UTF-8
+    EXPECT_TRUE(set.uncertain());
+  }
+  {
+    CodePointSet set;
+    AddTextCodePoints("&nosuchreference;", &set);
+    EXPECT_TRUE(set.uncertain());
+  }
+  {
+    CodePointSet set;
+    AddTextCodePoints("a & b &c", &set);  // not references
+    EXPECT_FALSE(set.uncertain());
+    EXPECT_TRUE(set.Contains('&'));
+  }
+}
+
+TEST(HtmlScannerTest, BodyCodePointsLeaveOutTextThatIsNotRendered) {
+  HtmlScanner scanner;
+  scanner.set_collect_font_preload_inputs(true);
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<html><head><title>\xE4\xB8\xAD</title><style>p{}</style></head>"
+      "<body><p>ab</p><script>var x='\xC3\xA9';</script>"
+      "<noscript>\xC3\xBC</noscript><template>\xC3\xB1</template>"
+      "<p>&#x416;</p></body></html>");
+  ASSERT_TRUE(result.success);
+  const CodePointSet& set = result.body_code_points;
+  EXPECT_FALSE(set.uncertain());
+  EXPECT_TRUE(set.Contains('a'));
+  EXPECT_TRUE(set.Contains('b'));
+  EXPECT_TRUE(set.Contains(0x416));
+  EXPECT_FALSE(set.Contains(0x4E2D));  // <title>
+  EXPECT_FALSE(set.Contains('p'));     // <style>
+  EXPECT_FALSE(set.Contains(0xE9));    // <script>
+  EXPECT_FALSE(set.Contains(0xFC));    // <noscript>
+  EXPECT_FALSE(set.Contains(0xF1));    // <template>
+}
+
+TEST(HtmlScannerTest, AuthorFontPreloadsAreCollected) {
+  HtmlScanner scanner;
+  scanner.set_collect_font_preload_inputs(true);
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<html><head>"
+      "<link rel=\"PreLoad\" as=\"FONT\" href=\"/f/a.woff2\" crossorigin>"
+      "<link rel=\"preload\" as=\"style\" href=\"/s.css\">"
+      "<link rel=\"preload\" as=\"font\" href=\"/f/ours.woff2\" "
+      "data-pagespeed-hint>"
+      "<link rel=\"preload stylesheet\" as=\"font\" href=\"b&amp;c.woff2\">"
+      "<link rel=\"preload\" as=\"font\">"
+      "<noscript><link rel=\"preload\" as=\"font\" href=\"/n.woff2\">"
+      "</noscript>"
+      "</head><body></body></html>");
+  ASSERT_TRUE(result.success);
+  ASSERT_EQ(result.font_preload_hrefs.size(), 2u);
+  EXPECT_EQ(result.font_preload_hrefs[0], "/f/a.woff2");
+  EXPECT_EQ(result.font_preload_hrefs[1], "b&c.woff2");
+  EXPECT_EQ(result.font_preload_count, 2u);
+}
+
+// Off by default: a scan that does not feed the font preload checks pays
+// nothing for them.
+TEST(HtmlScannerTest, FontPreloadInputsAreNotCollectedByDefault) {
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<html><head><link rel=preload as=font href=/f.woff2 crossorigin>"
+      "</head><body><p>Hello</p></body></html>");
+  ASSERT_TRUE(result.success);
+  EXPECT_FALSE(result.font_preload_inputs_collected);
+  EXPECT_TRUE(result.body_code_points.empty());
+  EXPECT_FALSE(result.body_code_points.uncertain());
+  EXPECT_TRUE(result.font_preload_hrefs.empty());
+  EXPECT_EQ(result.font_preload_count, 0u);
+}
+
+TEST(HtmlScannerTest, AuthorFontPreloadsAreCappedButCounted) {
+  std::string html = "<html><head>";
+  for (size_t i = 0; i < HtmlScanResult::kMaxFontPreloadHrefs + 3; ++i) {
+    absl::StrAppend(&html, "<link rel=preload as=font href=/f", i, ".woff2>");
+  }
+  absl::StrAppend(&html, "</head><body></body></html>");
+  HtmlScanner scanner;
+  scanner.set_collect_font_preload_inputs(true);
+  HtmlScanResult result = scanner.Scan("http://example.com/", html);
+  ASSERT_TRUE(result.success);
+  EXPECT_EQ(result.font_preload_hrefs.size(),
+            HtmlScanResult::kMaxFontPreloadHrefs);
+  EXPECT_EQ(result.font_preload_count,
+            HtmlScanResult::kMaxFontPreloadHrefs + 3);
 }
 
 }  // namespace

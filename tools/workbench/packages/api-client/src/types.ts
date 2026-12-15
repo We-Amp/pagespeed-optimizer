@@ -179,9 +179,11 @@ export interface ConfigResponse {
   disable_lcp_preload: boolean;
   disable_preconnect_injection: boolean;
   enable_speculation_rules: boolean;
+  enable_font_preload: boolean;
   disable_async_css: boolean;
   disable_css_import_flattening: boolean;
-  svg_preset: string;
+  /** 0 = black and white, 1 = poster (default), 2 = photo. */
+  svg_preset: number;
   svg_fidelity_threshold: number;
   svg_timeout_ms: number;
   svg_candidacy_threshold: number;

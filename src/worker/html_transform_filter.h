@@ -4,6 +4,7 @@
 #ifndef PAGESPEED_SRC_WORKER_HTML_TRANSFORM_FILTER_H_
 #define PAGESPEED_SRC_WORKER_HTML_TRANSFORM_FILTER_H_
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "lib/html/html_node.h"
 #include "lib/html/html_parse.h"
 #include "src/worker/cascade_layer_order.h"
+#include "src/worker/font_preload.h"
 #include "src/worker/html_scanner.h"
 #include "src/worker/subresource_gate.h"
 
@@ -103,6 +105,27 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
     host_fetch_allowed_ = host_fetch_allowed;
   }
 
+  // Font preload (enable_font_preload). The constructor's `font_urls` are
+  // the candidates, best first, that passed SelectFontPreloadCandidates
+  // (font_preload.h); here they still have to pass the page's CSPs (header
+  // and <meta>, FontPreloadAllowedByCsps), IsAllowedPreloadUrl and the
+  // sub-resource gate. At most kMaxFontPreloadsPerPage are on the page
+  // afterwards, `author_preloads` (HtmlScanResult::font_preload_count)
+  // included, taken in rank order after those drops. `origin` is the page's
+  // ("scheme://host[:port]"); empty means scheme_://hostname_.
+  void set_font_preload_page(std::string origin, size_t author_preloads) {
+    font_preload_origin_ = std::move(origin);
+    font_preload_author_count_ = author_preloads;
+  }
+  // The font preloads this pass inserted, and the candidates it dropped.
+  [[nodiscard]] size_t font_preloads_injected() const {
+    return font_preloads_injected_;
+  }
+  [[nodiscard]] const std::vector<FontPreloadDropped>& font_preload_drops()
+      const {
+    return font_preload_drops_;
+  }
+
   void set_cascade_layer_order(CascadeLayerOrder order) {
     layer_order_ = std::move(order);
   }
@@ -120,12 +143,20 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   // Reads the URL's headers sidecar (sentinel 0x6C) and returns every
   // Content-Security-Policy field value in stored order. Empty when `cache`
   // is null, no sidecar exists for the URL (every entry recorded before the
-  // sidecar), or the stored block does not parse.
+  // sidecar), or the stored block does not parse. `known`, when given, is
+  // set to whether the response's headers were read: false in each of those
+  // cases, where an empty result does not mean "no header CSP".
   static std::vector<std::string> ReadHeaderCsps(PageSpeedCache* cache,
                                                  std::string_view url,
                                                  std::string_view hostname,
                                                  std::string_view scheme,
-                                                 std::string_view site = {});
+                                                 std::string_view site = {},
+                                                 bool* known = nullptr);
+
+  // Whether the header CSPs given to set_header_csps are the response's
+  // (ReadHeaderCsps' `known`). Not known: a font preload is not inserted,
+  // since a header CSP may forbid the font. Known by default.
+  void set_header_csps_known(bool known) { header_csps_known_ = known; }
 
   // Whether the document is known to be text/html: the response's media type
   // is `text/html` (parameters aside), or the embedding API documents its
@@ -222,8 +253,12 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   // Inject <link rel="preconnect"> for third-party origins.
   void InjectPreconnectLinks(net_instaweb::HtmlElement* head_element);
 
-  // Inject <link rel="preload" as="font"> for font URLs.
+  // Inject <link rel="preload" as="font"> for font URLs, before the
+  // critical-CSS anchor (the first stylesheet source after the head prelude)
+  // when there is one, else before the current end tag.
   void InjectFontPreload(net_instaweb::HtmlElement* head_element);
+  // Whether the sub-resource gate admits a same-origin font URL.
+  bool FontPreloadAdmitted(std::string_view url);
 
   // Inject <script type="speculationrules"> before </body>.
   void InjectSpeculationRules(net_instaweb::HtmlElement* body_element);
@@ -342,6 +377,10 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   std::vector<std::string> defer_scripts_;
   std::vector<std::string> font_urls_;
   bool font_preload_injected_ = false;
+  std::string font_preload_origin_;
+  size_t font_preload_author_count_ = 0;
+  size_t font_preloads_injected_ = 0;
+  std::vector<FontPreloadDropped> font_preload_drops_;
   bool async_css_loader_injected_ = false;
 
   // The <link>s converted by ApplyAsyncCss in this pass, and the nodes it
@@ -358,6 +397,7 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   // Enforcing CSPs from the origin's response headers (headers sidecar); see
   // set_header_csps(). Evaluated together with meta_csps_.
   std::vector<std::string> header_csps_;
+  bool header_csps_known_ = true;
 };
 
 }  // namespace pagespeed

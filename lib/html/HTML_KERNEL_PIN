@@ -14,5 +14,5 @@
 # floor — for changes arriving via PR, the floor only moves forward.
 # Convention: on a routine pin bump, move the floor to the new pin in the
 # same commit. See lib/html/CLAUDE.md.
-a5b45ef07e2dc920d8fd88599aeaf49559f0a4cc  Release 2.11.0 landing (#1071)
-floor a5b45ef07e2dc920d8fd88599aeaf49559f0a4cc
+3a90e116950d1e03fd8f00d18a90c1559a5cb3ab  feat(html): report when a token passes the lexer's 10 MB ceiling (#1286)
+floor 3a90e116950d1e03fd8f00d18a90c1559a5cb3ab

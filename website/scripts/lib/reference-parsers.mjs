@@ -818,3 +818,81 @@ export function parseIisHandledDirectives(iisCc) {
   }
   return names;
 }
+
+/**
+ * The keys pagespeed.json and PATCH /v1/config accept: every `key == "x"` in
+ * ApplyConfigJson (src/worker/config_file.cc), with the JSON type its
+ * condition tests, the range or values it enforces and the compiled default
+ * from WorkerConfig (src/worker/worker.h). A value the source does not state
+ * is null.
+ *
+ * @returns {{ key: string, type: string, accepts: string|null,
+ *            default: string|null, deprecated: boolean }[]}
+ */
+export function parseConfigKeys(configCc, workerH) {
+  const start = configCc.indexOf('ConfigApplyResult ApplyConfigJson(');
+  if (start === -1) throw new Error('ApplyConfigJson() not found in config_file.cc');
+  const end = configCc.indexOf('Maximum config file size', start);
+  const body = configCc.slice(start, end === -1 ? undefined : end);
+
+  const sStart = workerH.indexOf('struct WorkerConfig');
+  if (sStart === -1) throw new Error('WorkerConfig not found in worker.h');
+  const sEnd = workerH.indexOf('\n};', sStart);
+  const defaults = new Map();
+  for (const m of workerH
+    .slice(sStart, sEnd)
+    .matchAll(
+      /^\s*(?:bool|int|float|uint32_t|size_t|int64_t|std::string|SvgMode|HtmlMode)\s+(\w+)\s*=\s*([^;]+);/gm,
+    )) {
+    defaults.set(m[1], normalizeConfigDefault(m[2].trim()));
+  }
+
+  const marks = [...body.matchAll(/key == "(\w+)"/g)];
+  const keys = [];
+  const seen = new Set();
+  marks.forEach((m, i) => {
+    const key = m[1];
+    if (seen.has(key)) return;
+    seen.add(key);
+    const chunk = body.slice(m.index, i + 1 < marks.length ? marks[i + 1].index : undefined);
+    const cond = /value\.is_(boolean|number_integer|number_unsigned|number|string)\(\)/.exec(chunk);
+    const typeByTest = {
+      boolean: 'boolean',
+      number_integer: 'integer',
+      number_unsigned: 'integer',
+      number: 'number',
+      string: 'string',
+    };
+    const type = cond ? typeByTest[cond[1]] : 'deprecated';
+    let accepts = null;
+    const clamp = /clamp_with_warning\(\s*key,[^;]*?,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/.exec(chunk);
+    const must = /rejected\[key\]\s*=\s*"Must be ([^"]+)"/.exec(chunk);
+    if (clamp) accepts = `${clamp[1]} to ${clamp[2]} (out-of-range values are clamped)`;
+    else if (must && !must[1].trim().endsWith(':')) accepts = must[1];
+    else if (type === 'boolean') accepts = 'true or false';
+    keys.push({
+      key,
+      type,
+      accepts,
+      default: defaults.get(key) ?? null,
+      deprecated: type === 'deprecated' || /deprecated/i.test(chunk),
+    });
+  });
+  return keys;
+}
+
+function normalizeConfigDefault(raw) {
+  let m = /^(\d+)ULL((?:\s*\*\s*\d+)*)$/.exec(raw);
+  if (m) {
+    const factors = [...m[2].matchAll(/\*\s*(\d+)/g)].map((x) => Number(x[1]));
+    return String(factors.reduce((a, b) => a * b, Number(m[1])));
+  }
+  m = /^(-?\d+(?:\.\d+)?)f$/.exec(raw);
+  if (m) return m[1];
+  m = /^SvgMode::k(\w+)$/.exec(raw);
+  if (m) return m[1].toLowerCase();
+  m = /^"([^"]*)"$/.exec(raw);
+  if (m) return m[1];
+  if (/^(true|false|-?\d+(?:\.\d+)?)$/.test(raw)) return raw;
+  return null;
+}
