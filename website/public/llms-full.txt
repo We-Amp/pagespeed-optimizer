@@ -24973,6 +24973,20 @@ curl http://localhost:9880/v1/stats
     "inflight": 3,
     "size": 8
   },
+  "image_jobs": {
+    "duration_ms": {
+      "decoded": { "count": 410, "sum": 205000, "max": 9100,
+                   "p50": 330, "p90": 1200, "p99": 4600 },
+      "skipped": { "count": 956, "sum": 1900, "max": 40,
+                   "p50": 2, "p90": 4, "p99": 12 }
+    },
+    "decode_estimate_bytes": { "count": 410, "sum": 1640000000,
+                               "max": 48000000, "p50": 2100000,
+                               "p90": 9800000, "p99": 33000000 },
+    "heavy": 52,
+    "inflight": { "estimated_bytes": 6000000,
+                  "estimated_bytes_max": 96000000, "heavy": 0 }
+  },
   "connections": {
     "active": 2,
     "max": 32
@@ -25052,6 +25066,11 @@ Key fields:
 | `policy.computed`                | Optimization policies computed from browser profiles          |
 | `policy.async_css_enabled`       | Times async CSS was enabled by policy                         |
 | `policy.script_deferral_enabled` | Times script deferral was enabled by policy                   |
+| `image_jobs.duration_ms.decoded` / `.skipped` | Wall time of image optimization jobs in milliseconds, from the start of a job to its end: `decoded` for jobs that decoded the image, `skipped` for jobs that ended before (content unchanged with every variant stored, an unsupported type, a source that could not be read). `count`, `sum`, `max`, and the percentiles `p50` / `p90` / `p99`, exact up to 100 and within 10% of the true value above, up to 10,000,000 ms (beyond that, a percentile reports `max`) |
+| `image_jobs.decode_estimate_bytes` | Estimated decode memory of each job that decoded, in bytes, from the dimensions in the image header: 4 bytes per pixel, three canvases for an animated image, capped at 1 TiB. Same fields as above; percentiles hold up to 10,000,000,000 bytes, beyond that they report `max` |
+| `image_jobs.heavy`               | Jobs whose estimate was 8 MiB or more                         |
+| `image_jobs.inflight.estimated_bytes` / `.heavy` | The estimate summed over the jobs decoding now, and how many of them are heavy |
+| `image_jobs.inflight.estimated_bytes_max` | The highest `inflight.estimated_bytes` since the worker started |
 | `serve_savings.*.original_bytes`  | Origin bytes for worker-processed HITs of this type     |
 | `serve_savings.*.optimized_bytes` | Bytes served from cache for those HITs                  |
 | `serve_savings.*.hits`            | Optimized HITs served, per content type                 |
@@ -25124,6 +25143,14 @@ Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
 `known_sites`, `subresource_refusals`, `agent_markdown`, the `by_encoding`
 split of `serve_savings`, and the `rejected_empty_site`, `rejected_hostname`,
 `rejected_module_render` and `legacy_ex_caller` notification counters.
+
+Image job cost is `pagespeed_image_job_duration_seconds` (a histogram labelled
+`outcome`, `decoded` or `skipped`, with buckets from 0.01 to 300 seconds),
+`pagespeed_image_job_decode_estimate_bytes` (a histogram with buckets from
+1 MB to 1 GB), `pagespeed_image_decode_heavy_jobs_total`, and the gauges
+`pagespeed_image_decode_inflight_estimated_bytes`,
+`pagespeed_image_decode_inflight_estimated_bytes_max` and
+`pagespeed_image_decode_inflight_heavy_jobs`.
 
 Serve savings per host are `pagespeed_host_hits_served_total`,
 `pagespeed_host_original_bytes_served_total` and
