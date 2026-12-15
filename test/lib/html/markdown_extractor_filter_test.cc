@@ -1240,6 +1240,21 @@ TEST_F(MarkdownExtractorFilterTest, PageWithTokenPastTheSizeLimitHasNoCopy) {
   EXPECT_FALSE(empty_exceeded);
 }
 
+// The same holds for a token past the limit that is not a script: a comment,
+// and a style, which the parser passes through as text, start tag included.
+TEST_F(MarkdownExtractorFilterTest, NonScriptTokenPastTheSizeLimitHasNoCopy) {
+  const std::string huge(10u * 1024 * 1024 + 1, 'x');
+  for (const std::string& html :
+       {"<h1>Title</h1><p>Before.</p><!--" + huge + "--><p>After.</p>",
+        "<h1>Title</h1><p>Before.</p><style>" + huge +
+            "</style><p>After.</p>"}) {
+    bool exceeded = false;
+    EXPECT_EQ(
+        ExtractAgentMarkdown(html, "http://test.com/page.html", &exceeded), "");
+    EXPECT_TRUE(exceeded);
+  }
+}
+
 // Once the first pass stops at the token limit, the fail-open pass would stop
 // at the same token: it is not run.
 TEST_F(MarkdownExtractorFilterTest, TokenPastTheSizeLimitRunsOnePassOnly) {
