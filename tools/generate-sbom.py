@@ -763,10 +763,7 @@ def parse_module_bazel():
         if sh:
             sha256 = sh.group(1)
 
-        download = ""
-        ul = re.search(r'urls\s*=\s*\["([^"]+)"', block)
-        if ul:
-            download = ul.group(1)
+        download = archive_download_url(name, block)
 
         lic, holder, url = LICENSE_MAP[name]
 
@@ -832,6 +829,57 @@ def parse_module_bazel():
         )
 
     return deps
+
+
+def _strip_starlark_comments(text):
+    """Drop `#` comments outside string literals (a `#` inside a URL stays)."""
+    out = []
+    quote = None
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and i + 1 < len(text):
+                out.append(text[i + 1])
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+            out.append(c)
+        elif c == "#":
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def archive_download_url(name, block):
+    """The primary download URL of an http_archive block: the first entry of
+    `urls = [...]` (one-line or multi-line, trailing comma and comments
+    allowed) or the value of `url = "..."`. Empty when there is none; the
+    caller then falls back to the homepage. Warns on stderr when the block has
+    a `urls`/`url` key that could not be read, so a silent fallback to the
+    homepage cannot hide a parser gap again."""
+    text = _strip_starlark_comments(block)
+    m = re.search(r'\burls\s*=\s*\[\s*"([^"]+)"', text)
+    if m:
+        return m.group(1)
+    m = re.search(r'\burl\s*=\s*"([^"]+)"', text)
+    if m:
+        return m.group(1)
+    if re.search(r"\burls?\s*=", text):
+        print(
+            f"WARNING: {name}: http_archive has a url/urls key that "
+            "generate-sbom.py could not parse; downloadLocation falls back "
+            "to the homepage",
+            file=sys.stderr,
+        )
+    return ""
 
 
 def archive_patches(block):
