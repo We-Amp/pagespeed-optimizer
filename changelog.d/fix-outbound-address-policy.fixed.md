@@ -1,0 +1,1 @@
+Fixed: outbound fetches refuse more non-public destinations: a cloud metadata address outside the link-local range, the documentation and other special-purpose ranges, IPv6 addresses outside the global unicast space, and malformed or non-ASCII host names. Update recommended.
