@@ -3870,6 +3870,7 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
 
   // Assemble buffered body into a contiguous string
   std::string body;
+  body.reserve(ctx->recorded_bytes);
   for (ngx_chain_t* cl = ctx->buffered_body; cl; cl = cl->next) {
     ngx_buf_t* b = cl->buf;
     if (b->in_file) {
@@ -4554,6 +4555,11 @@ static ngx_int_t ngx_http_pagespeed_serve_stale_on_error(
   // The upstream error response set its own status line; nginx sends a set
   // status_line verbatim, so clear it or the client sees "500" with a 200.
   ngx_str_null(&r->headers_out.status_line);
+  // As on the revalidated 200: the upstream module turns the not-modified
+  // filter off for responses it does not cache itself, but this one is
+  // served from our own entry, so a client whose If-None-Match matches the
+  // ETag set below gets its 304 (with the validators set below).
+  r->disable_not_modified = 0;
   r->headers_out.content_length_n = static_cast<off_t>(content.size());
 
   if (!smeta.origin_content_type.empty()) {
@@ -4591,6 +4597,47 @@ static ngx_int_t ngx_http_pagespeed_serve_stale_on_error(
   // Content-Encoding so the client can decode it (and clear any encoding
   // the upstream error page carried).
   ngx_http_pagespeed_set_variant_content_encoding(r, smeta.full_mask);
+
+  // The validators must describe the cached bytes, not the error page: carry
+  // the ETag a cache HIT of the same entry carries (none when the entry has
+  // no content identity, as on the HIT path), and drop the error page's
+  // Last-Modified and Expires.
+  {
+    u_char* etag_buf =
+        static_cast<u_char*>(ngx_pnalloc(r->pool, pagespeed::kHitETagBufSize));
+    size_t etag_len = 0;
+    if (etag_buf != nullptr) {
+      etag_len = pagespeed::FormatHitETag(smeta, content.size(),
+                                          reinterpret_cast<char*>(etag_buf),
+                                          pagespeed::kHitETagBufSize);
+    }
+    if (etag_len > 0) {
+      ngx_table_elt_t* etag_h = r->headers_out.etag;
+      if (etag_h == nullptr) {
+        etag_h = static_cast<ngx_table_elt_t*>(
+            ngx_list_push(&r->headers_out.headers));
+        if (etag_h != nullptr) {
+          etag_h->hash = 1;
+          etag_h->next = nullptr;
+          ngx_str_set(&etag_h->key, "ETag");
+        }
+      }
+      if (etag_h != nullptr) {
+        etag_h->hash = 1;
+        etag_h->value.data = etag_buf;
+        etag_h->value.len = etag_len;
+        r->headers_out.etag = etag_h;
+      }
+    } else if (r->headers_out.etag != nullptr) {
+      r->headers_out.etag->hash = 0;
+      r->headers_out.etag = nullptr;
+    }
+  }
+  ngx_http_clear_last_modified(r);
+  for (ngx_table_elt_t* ex = r->headers_out.expires; ex; ex = ex->next) {
+    ex->hash = 0;
+  }
+  r->headers_out.expires = nullptr;
 
   // Response-header sidecar (issue #208): for every classified stash the
   // error page's own lines of the names the stored block carries (CSP, ACAO,
