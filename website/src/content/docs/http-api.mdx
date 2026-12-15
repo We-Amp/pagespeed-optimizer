@@ -4,7 +4,7 @@ description: 'Optimizer worker HTTP API for mod_pagespeed: health, stats, Promet
 order: 66
 group: 'Reference'
 menu: true
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-15
 ---
 
 import { getRelease } from '../../lib/release';
@@ -990,6 +990,15 @@ Each entry also carries the `scheme` it was stored under.
 These endpoints require `--enable-browser-analysis` and a running Chrome
 instance. If Chrome is unavailable, the API returns 503.
 
+:::caution[Captures answer 504 in this release]
+The capture endpoints answer `504` for every page in this release. The
+analysis browser runs with its network locked down: it is always started with
+`--host-resolver-rules="MAP * ~NOTFOUND"`, so it resolves no host name and
+cannot load the requested page. No option turns the lockdown off.
+`--allow-private-urls` only lifts the `400` check on private and loopback
+URLs; such a capture still answers `504`.
+:::
+
 ### POST /v1/capture/waterfall
 
 Capture a network waterfall (HAR-like timing data) for a URL using headless
@@ -1009,37 +1018,21 @@ curl -X POST http://localhost:9880/v1/capture/waterfall \
 | `url`            | string | (required) | Target URL (http or https)        |
 | `viewport_width` | int    | 1280       | Browser viewport width (320-3840) |
 
-**Response:**
+**Response:** with the network lockdown on, every request answers `504`:
 
 ```json
 {
-  "page_load_time_ms": 1240,
-  "resources": [
-    {
-      "url": "https://example.com/",
-      "method": "GET",
-      "resource_type": "Document",
-      "mime_type": "text/html",
-      "status": 200,
-      "encoded_data_length": 12400,
-      "data_length": 45000,
-      "timing": {
-        "dns_ms": 12,
-        "connect_ms": 20,
-        "tls_ms": 31,
-        "send_ms": 1,
-        "ttfb_ms": 85,
-        "total_ms": 140,
-        "download_ms": 22
-      }
-    }
-  ],
-  "resource_count": 1
+  "error": {
+    "code": "GATEWAY_TIMEOUT",
+    "message": "navigation failed: net::ERR_NAME_NOT_RESOLVED"
+  }
 }
 ```
 
-`encoded_data_length` is the bytes transferred and `data_length` the decoded
-size.
+A capture that completes returns `page_load_time_ms`, `resource_count` and a
+`resources` array with one entry per request: URL, method, resource type, MIME
+type, status, `encoded_data_length` (bytes transferred), `data_length`
+(decoded size) and per-phase `timing` in milliseconds.
 
 ### POST /v1/capture/screenshot
 
@@ -1061,18 +1054,11 @@ curl -X POST http://localhost:9880/v1/capture/screenshot \
 | `viewport_height` | int    | 800        | Browser viewport height (200-10000)     |
 | `full_page`       | bool   | false      | Capture entire page (not just viewport) |
 
-**Response:**
+**Response:** with the network lockdown on, every request answers `504`, with
+the same error body as the waterfall capture above.
 
-```json
-{
-  "data": "iVBORw0KGgoAAAANSUhEUgAA...",
-  "format": "png",
-  "viewport_width": 1440,
-  "viewport_height": 800
-}
-```
-
-The `data` field contains the screenshot as a base64-encoded PNG image.
+A capture that completes returns `data` (the screenshot as a base64-encoded
+PNG image), `format`, `viewport_width` and `viewport_height`.
 
 ### Browser capture errors
 
@@ -1084,7 +1070,7 @@ The `data` field contains the screenshot as a base64-encoded PNG image.
 | 503    | `--enable-browser-analysis` not set                     |
 | 503    | Chrome not running (crashed or still starting)          |
 | 503    | Another capture is running (one at a time); retry shortly |
-| 504    | Any other capture failure, such as a navigation timeout |
+| 504    | The browser could not load the page (every page in this release, see above), a navigation timeout, or any other capture failure |
 
 ---
 
@@ -1392,7 +1378,7 @@ Some errors include a `details` field with additional context:
 | 500         | `INTERNAL_ERROR`      | Server-side failure                                  |
 | 502         | `BAD_GATEWAY`         | Upstream (browser) failed while handling the request |
 | 503         | `SERVICE_UNAVAILABLE` | Feature not enabled or dependency unavailable        |
-| 504         | `GATEWAY_TIMEOUT`     | Request timed out                                    |
+| 504         | `GATEWAY_TIMEOUT`     | Request timed out, or the browser could not load the page for a capture |
 
 When the connection limit (32) is reached, new connections are closed without
 a response, so there is no status code for it.

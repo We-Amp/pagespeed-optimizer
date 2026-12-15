@@ -472,7 +472,10 @@ Optimization profiles expire after this many seconds and are re-analyzed.
 ## --allow-private-urls
 
 Off by default for security. Enable only in development, or when the worker
-has to analyze sites on private networks.
+has to analyze sites on private networks. In this release it only lifts the
+`400` answer for such URLs: the analysis browser's network is locked down, so
+every capture answers `504`, private URLs included (see
+[Browser capture](/docs/http-api/#browser-capture)).
 
 ## --strip-query-extensions
 

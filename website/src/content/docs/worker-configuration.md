@@ -5,7 +5,7 @@ order: 22
 group: 'Configure'
 menu: true
 navLabel: 'Worker configuration'
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-15
 faq:
   - q: 'What is the difference between safe and aggressive cache modes?'
     a: 'Safe mode adds `must-revalidate` to non-HTML responses, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML always gets `no-cache` in both modes.'
@@ -1447,7 +1447,10 @@ Optimization profiles expire after this many seconds and are re-analyzed.
 Allow capture endpoints to target private/loopback URLs
 
 Off by default for security. Enable only in development, or when the worker
-has to analyze sites on private networks.
+has to analyze sites on private networks. In this release it only lifts the
+`400` answer for such URLs: the analysis browser's network is locked down, so
+every capture answers `504`, private URLs included (see
+[Browser capture](/docs/http-api/#browser-capture)).
 
 #### --version {#--version}
 
