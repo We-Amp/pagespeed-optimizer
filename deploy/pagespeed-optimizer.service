@@ -329,7 +329,12 @@ LimitNPROC=4096
 # latch the unit failed through the start limit above; recover with
 # `systemctl reset-failed pagespeed-optimizer`.  On a host that shares its
 # memory with a database, set a lower MemoryMax= in the drop-in.
+# Every packaged distribution's systemd takes the percentage form (cgroup v1
+# included); no MemoryLimit= fallback, as an explicit one would take precedence.
 MemoryMax=75%
+# An OOM kill of the browser leaves the daemon running and the browser manager
+# restarts it; an OOM kill of the daemon itself still restarts the unit.
+OOMPolicy=continue
 
 # Restart behavior.  A refusal-to-start (cache directory missing,
 # unwritable, or holding foreign-owned content) is deliberate and LOUD:
