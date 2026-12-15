@@ -1000,6 +1000,12 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
         "# TYPE pagespeed_browser_chrome_crashes_total counter\n"
         "pagespeed_browser_chrome_crashes_total ",
         bs.chrome_crashes.load(),
+        "\n# HELP pagespeed_browser_chrome_sigkills_total "
+        "Chrome browser-process exits by a SIGKILL the worker did not send "
+        "(typically the kernel OOM killer).\n"
+        "# TYPE pagespeed_browser_chrome_sigkills_total counter\n"
+        "pagespeed_browser_chrome_sigkills_total ",
+        bs.chrome_sigkills.load(),
         "\n# HELP pagespeed_browser_queue_depth "
         "Current browser analysis queue depth.\n"
         "# TYPE pagespeed_browser_queue_depth gauge\n"

@@ -156,8 +156,10 @@ PACKAGE="$(find "$WORK/pkg" -maxdepth 1 -type f \( -name '*.deb' -o -name '*.rpm
 if [[ -z "$PACKAGE" ]]; then
   record install-over-legacy FAIL "no package was produced by the fresh phase"
   record systemd-identity FAIL "no package was produced by the fresh phase"
+  record memory-ceiling FAIL "no package was produced by the fresh phase"
   record restart-backoff FAIL "no package was produced by the fresh phase"
   record h6-browser-analysis FAIL "no package was produced by the fresh phase"
+  record browser-kill-recovery FAIL "no package was produced by the fresh phase"
   record h6-browser-soak FAIL "no package was produced by the fresh phase"
   rc=1
 else
@@ -195,8 +197,10 @@ else
     # report green.
     echo "::error::${DISTRO}: booted-systemd phase could not run -- ${blocker}"
     record systemd-identity FAIL "could not run: ${blocker}"
+    record memory-ceiling FAIL "could not run: ${blocker}"
     record restart-backoff FAIL "could not run: ${blocker}"
     record h6-browser-analysis FAIL "could not run: ${blocker}"
+    record browser-kill-recovery FAIL "could not run: ${blocker}"
     record h6-browser-soak FAIL "could not run: ${blocker}"
     rc=1
   else
