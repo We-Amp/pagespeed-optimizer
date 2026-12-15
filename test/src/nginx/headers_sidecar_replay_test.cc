@@ -576,6 +576,14 @@ TEST(HeadersSidecarReplayTest, TheRefusalLogIsRateLimited) {
   // The first call logs whatever the clock says.
   HeadersSidecarRefusalLogLimiter fresh;
   EXPECT_TRUE(fresh.Allow(0));
+  // A clock stepped back counts as elapsed: the line is logged, and the
+  // interval runs from the new reading.
+  HeadersSidecarRefusalLogLimiter stepped;
+  EXPECT_TRUE(stepped.Allow(10000));
+  EXPECT_TRUE(stepped.Allow(9000));
+  EXPECT_FALSE(stepped.Allow(9001));
+  EXPECT_FALSE(stepped.Allow(9000 + kInterval - 1));
+  EXPECT_TRUE(stepped.Allow(9000 + kInterval));
   // Many threads, one instant: exactly one line.
   HeadersSidecarRefusalLogLimiter shared;
   std::atomic<int> allowed{0};

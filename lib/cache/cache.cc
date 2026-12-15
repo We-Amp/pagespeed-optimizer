@@ -1282,12 +1282,13 @@ PageSpeedCache::ReadHeadersSidecar(std::string_view url,
   if (block_refused && handler_ != nullptr) {
     // Rate-limited: a URL whose origin stops sending responses the cache can
     // record never gets its block rewritten, and every request for it would
-    // otherwise log this again.
-    static HeadersSidecarRefusalLogLimiter limiter;
-    if (limiter.Allow(static_cast<int64_t>(std::time(nullptr)))) {
+    // otherwise log this again.  Per cache, so two caches (or two tests)
+    // never share one budget.
+    if (headers_sidecar_refusal_log_.Allow(
+            static_cast<int64_t>(std::time(nullptr)))) {
       handler_->Warning(
           "Headers sidecar for %.*s holds a line the store never writes "
-          "(damaged cache file?); not used, the response is stored again "
+          "(damaged cache file?); the stored headers are not used "
           "(further reports suppressed for %d s)",
           static_cast<int>(url.size()), url.data(),
           static_cast<int>(HeadersSidecarRefusalLogLimiter::kIntervalSeconds));

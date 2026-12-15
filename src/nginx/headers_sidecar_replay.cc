@@ -72,9 +72,11 @@ SidecarServePlan PlanSidecarServe(uint8_t entry_flags, bool agent_markdown,
     // (Cache-Control, validators, Expires, Content-*, Date, Age, ...): the
     // builder owns those and the block owns the rest, so the two cannot
     // produce conflicting lines.  The cache's read refuses a block that
-    // breaks this (HeadersSidecarBlockReplayable, a superset of this test),
-    // and the handler logs that refusal with the URL, so a payload read
-    // through the cache never fails here.  Kept as a second line of defence
+    // breaks this (HeadersSidecarBlockReplayable), and the handler logs that
+    // refusal with the URL, so a payload read through the cache never fails
+    // here.  That check is a superset of this one for the blocks this planner
+    // sees: ParseHeadersSidecar above passes only unpaired (format-1) blocks,
+    // and only format 3 lets Cache-Control and Expires through.  Kept as a second line of defence
     // for a payload that reaches this function some other way: the request
     // becomes a MISS and the record arm rewrites the block from the origin.
     // Deliberately not an assert: a damaged file on disk must not take a

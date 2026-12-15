@@ -881,7 +881,8 @@ class PageSpeedCache {
   // care needs no change; `refused`, when given, is set to whether that is
   // why (false on every other return), so a caller can log it with the URL
   // or act more cautiously than on a plain miss.  ReadHeadersSidecar logs
-  // one Warning per minute for it through this cache's handler.
+  // at most one Warning a minute for it, per cache, through this cache's
+  // handler.
   //
   // The returned ReadResult holds the RAW blob: this class carries a payload
   // format version, NOT an entry-metadata prefix, so the parsed `metadata` of
@@ -1501,6 +1502,8 @@ class PageSpeedCache {
   std::atomic<uint64_t> headers_sidecar_never_optimized_{0};
   std::atomic<uint64_t> headers_sidecar_superseded_observed_{0};
   std::atomic<uint64_t> headers_sidecar_unlink_failed_{0};
+  // Rate limit for ReadHeadersSidecar's warning about a refused block.
+  HeadersSidecarRefusalLogLimiter headers_sidecar_refusal_log_;
   // Bumped by WriteSentinel and WriteAgentAlternate respectively: the first of
   // each pair when a re-record arrives to find a superseded node still on the
   // chain, the second when the unlink reported an error meaning it may still
