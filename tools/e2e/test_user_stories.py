@@ -1224,12 +1224,16 @@ class TestOriginChangeConvergence:
 
     @staticmethod
     def _settled_stats(worker_api, quiet=4.0, timeout=60.0):
-        """Return worker stats once the write counters have stopped moving.
+        """Return worker stats once the worker is idle and its write
+        counters have stopped moving.
 
         The counters are global to the worker.  Variant builds that earlier
         tests left in flight (a rebuild of another file finishing late)
         would otherwise move them inside the window under test and be
-        mistaken for work on the file under test.
+        mistaken for work on the file under test.  On a loaded host a
+        queued build can wait longer than any fixed quiet window, so the
+        quiet window only starts counting once the worker reports no
+        queued or running notification work (`thread_pool.inflight`).
         """
         keys = (
             ("origin_refresh", "purges"),
@@ -1239,19 +1243,23 @@ class TestOriginChangeConvergence:
 
         def snapshot():
             stats = worker_api.get_stats()
-            return stats, tuple(stats[g][k] for g, k in keys)
+            busy = stats["thread_pool"]["inflight"] != 0
+            return stats, busy, tuple(stats[g][k] for g, k in keys)
 
         deadline = time.monotonic() + timeout
-        stats, last = snapshot()
+        stats, busy, last = snapshot()
         stable_since = time.monotonic()
         while time.monotonic() < deadline:
             time.sleep(0.5)
-            stats, now = snapshot()
-            if now != last:
+            stats, busy, now = snapshot()
+            if busy or now != last:
                 last, stable_since = now, time.monotonic()
             elif time.monotonic() - stable_since >= quiet:
                 return stats
-        pytest.fail(f"Worker write counters did not settle within {timeout}s: {last}")
+        pytest.fail(
+            f"Worker did not settle within {timeout}s: "
+            f"inflight={stats['thread_pool']['inflight']} counters={last}"
+        )
 
     def test_css_change_converges_across_encodings_after_max_age(self, e2e_services):
         name = f"conv_css_{int(time.time() * 1000)}.css"
@@ -1302,9 +1310,9 @@ class TestOriginChangeConvergence:
             f"No response was restamped by revalidation for {path} after "
             f"max-age expiry"
         )
-        # Let any worker-side effect of the refresh land before comparing.
-        time.sleep(2.0)
-        after = worker_api.get_stats()
+        # Let any worker-side effect of the refresh land before comparing:
+        # wait for the worker to go idle again rather than a fixed sleep.
+        after = self._settled_stats(worker_api)
         for group, key in (
             ("origin_refresh", "purges"),
             ("origin_refresh", "change_rebuilt"),
