@@ -422,7 +422,11 @@ jobs:
       - name: Vendor all dependencies
         if: steps.vendor-cache.outputs.cache-hit != 'true'
         run: |
-          bazel vendor --vendor_dir=vendor "--repository_cache=${HOME}/.cache/optimizer-bazel-repo" //...
+          # A vendor that failed only on name resolution (a resolver miss on a
+          # busy runner, which Bazel does not retry) is run again, at most 3
+          # attempts; any other failure fails at once.
+          bash tools/ci/retry_on_resolve_failure.sh \
+            bazel vendor --vendor_dir=vendor "--repository_cache=${HOME}/.cache/optimizer-bazel-repo" //...
           if [ -d vendor/cyclone ]; then
             echo "Cyclone commit: $(git -C vendor/cyclone rev-parse HEAD 2>/dev/null || echo 'not a git repo')"
           fi
@@ -1233,6 +1237,13 @@ jobs:
               pytest test_user_stories.py test_configuration.py \
                 -v --tb=short --junitxml=results.xml"
 
+      - name: Container logs on failure
+        if: failure()
+        run: |
+          docker compose -f tools/e2e/docker-compose.yml -f tools/e2e/docker-compose.prebuilt.yml logs --no-color --timestamps worker nginx 2>/dev/null || true
+          # The nginx error log is written to a file inside the container, not to stderr.
+          docker compose -f tools/e2e/docker-compose.yml -f tools/e2e/docker-compose.prebuilt.yml exec -T nginx sh -c 'tail -n 400 /var/log/nginx/error.log' || true
+
       - name: Teardown
         if: always()
         run: |
@@ -1847,6 +1858,13 @@ jobs:
             bash -c "export PATH=/tmp/.local/bin:\$PATH && pip install -q -r requirements.txt && \
               pytest test_user_stories.py test_configuration.py \
                 -v --tb=short --junitxml=results.xml"
+
+      - name: Container logs on failure
+        if: failure()
+        run: |
+          docker compose -f tools/e2e/docker-compose.yml -f tools/e2e/docker-compose.prebuilt.yml logs --no-color --timestamps worker nginx 2>/dev/null || true
+          # The nginx error log is written to a file inside the container, not to stderr.
+          docker compose -f tools/e2e/docker-compose.yml -f tools/e2e/docker-compose.prebuilt.yml exec -T nginx sh -c 'tail -n 400 /var/log/nginx/error.log' || true
 
       - name: Teardown
         if: always()

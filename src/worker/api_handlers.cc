@@ -5,6 +5,7 @@
 
 #include "src/worker/api_handlers.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <exception>
@@ -340,6 +341,29 @@ json BuildStatsJson(ApiContext& ctx) {
         {"deduplicated", s.agent_markdown_compress_tasks_deduplicated.load()},
         {"dropped", s.agent_markdown_compress_tasks_dropped.load()},
         {"done", s.agent_markdown_compress_tasks_done.load()}}}};
+  // Browser analysis counters, the block the console's browser section reads.
+  // Omitted when browser analysis is off, as the browser metrics are.
+  if (const BrowserAnalysisManager* bm =
+          ctx.browser_manager ? ctx.browser_manager() : nullptr) {
+    const auto& bs = bm->stats();
+    j["browser"] = {
+        {"enabled", true},
+        {"chrome_running", bm->chrome_running()},
+        {"profiles_generated", bs.profiles_generated.load()},
+        {"profiles_used", bs.profiles_used.load()},
+        {"analysis_errors", bs.analysis_errors.load()},
+        {"chrome_crashes", bs.chrome_crashes.load()},
+        {"queue_depth", bm->queue_depth()},
+        {"css_inlining_attempted", bs.css_inlining_attempted.load()},
+        {"css_inlining_stylesheets_found",
+         bs.css_inlining_stylesheets_found.load()},
+        {"css_inlining_stylesheets_cached",
+         bs.css_inlining_stylesheets_cached.load()},
+        {"css_inlining_bytes_inlined", bs.css_inlining_bytes_inlined.load()},
+        {"reanalyses_scheduled", bs.reanalyses_scheduled.load()},
+        {"scripts_analyzed", bs.scripts_analyzed.load()},
+        {"scripts_deferrable", bs.scripts_deferrable.load()}};
+  }
   j["selector_invocations"] = s.selector_invocations.load();
   j["source_reads_from_durable_original"] =
       s.source_reads_from_durable_original.load();
@@ -396,10 +420,15 @@ json BuildStatsJson(ApiContext& ctx) {
       {"async_css_record_dropped_empty_derivation",
        s.async_css_record_dropped_empty_derivation.load()},
       {"script_deferral_enabled", s.policy_script_deferral_enabled.load()}};
+  j["font_preload"] = {{"injected", s.font_preload_injected.load()},
+                       {"dropped", s.font_preload_dropped.load()}};
   j["thread_pool"] = {{"inflight", ctx.in_flight_work()},
                       {"size", ctx.num_threads}};
   // Image job cost.  Percentiles are read from two-digit buckets: the upper
-  // bound of the bucket, within 10% of the value and never above the max.
+  // end of the bucket, exact up to 100, within 10% of the value above, and
+  // never above the max.  That holds inside the range (durations up to 10^7
+  // ms, estimates up to 10^10 bytes); a percentile that falls beyond it
+  // reports the max.
   auto summary = [](const auto& h) {
     return json{{"count", h.Count()},       {"sum", h.Sum()},
                 {"max", h.Max()},           {"p50", h.Percentile(0.5)},
@@ -732,13 +761,28 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
   gauge("pagespeed_thread_pool_inflight", "In-flight thread pool items.",
         in.in_flight_work);
 
-  // Image job cost.  The histograms keep two-digit buckets; they are exposed
-  // with a fixed set of cumulative buckets whose bounds are bucket
-  // boundaries, so every count below is exact.
+  // Image job cost.  The histograms keep two-digit buckets that include
+  // their upper end; they are exposed with a fixed set of cumulative buckets
+  // whose bounds are bucket ends, so each `le` count (values at or below the
+  // bound) is exact.  The total is read once and used for +Inf and _count,
+  // and no bucket is shown above it, so a scrape racing an Add stays a
+  // consistent histogram.
   {
     struct Bound {
       uint64_t value;
       const char* label;
+    };
+    // Milliseconds as decimal seconds, exactly: 46240 -> "46.24".
+    auto millis_as_seconds = [](uint64_t ms) {
+      std::string out = absl::StrCat(ms / 1000);
+      if (const uint64_t frac = ms % 1000; frac != 0) {
+        std::string digits = absl::StrCat(frac + 1000).substr(1);
+        while (digits.back() == '0') {
+          digits.pop_back();
+        }
+        absl::StrAppend(&out, ".", digits);
+      }
+      return out;
     };
     static constexpr Bound kDurationBoundsMs[] = {
         {10, "0.01"},   {50, "0.05"},  {100, "0.1"},  {250, "0.25"},
@@ -750,18 +794,19 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
                     "optimization job wall time, by outcome: decoded (the job "
                     "decoded the image) or skipped (it ended before).\n"
                     "# TYPE pagespeed_image_job_duration_seconds histogram\n");
-    auto duration = [&m](const char* outcome, const auto& h) {
+    auto duration = [&m, &millis_as_seconds](const char* outcome,
+                                             const auto& h) {
+      const uint64_t count = h.Count();
       for (const Bound& b : kDurationBoundsMs) {
         absl::StrAppend(&m, "pagespeed_image_job_duration_seconds_bucket{",
                         "outcome=\"", outcome, "\",le=\"", b.label, "\"} ",
-                        h.CountBelow(b.value), "\n");
+                        std::min(h.CountAtMost(b.value), count), "\n");
       }
-      const uint64_t count = h.Count();
       absl::StrAppend(&m,
                       "pagespeed_image_job_duration_seconds_bucket{outcome=\"",
                       outcome, "\",le=\"+Inf\"} ", count,
                       "\npagespeed_image_job_duration_seconds_sum{outcome=\"",
-                      outcome, "\"} ", static_cast<double>(h.Sum()) / 1e3,
+                      outcome, "\"} ", millis_as_seconds(h.Sum()),
                       "\npagespeed_image_job_duration_seconds_count{outcome=\"",
                       outcome, "\"} ", count, "\n");
     };
@@ -775,6 +820,7 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
         {100000000, "100000000"}, {200000000, "200000000"},
         {500000000, "500000000"}, {1000000000, "1000000000"}};
     const auto& e = s.image_job_decode_estimate_bytes;
+    const uint64_t estimate_count = e.Count();
     absl::StrAppend(&m,
                     "# HELP pagespeed_image_job_decode_estimate_bytes "
                     "Estimated decode memory of image jobs that decode, from "
@@ -783,12 +829,14 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
                     "histogram\n");
     for (const Bound& b : kEstimateBoundsBytes) {
       absl::StrAppend(&m, "pagespeed_image_job_decode_estimate_bytes_bucket{",
-                      "le=\"", b.label, "\"} ", e.CountBelow(b.value), "\n");
+                      "le=\"", b.label, "\"} ",
+                      std::min(e.CountAtMost(b.value), estimate_count), "\n");
     }
     absl::StrAppend(
         &m, "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"+Inf\"} ",
-        e.Count(), "\npagespeed_image_job_decode_estimate_bytes_sum ", e.Sum(),
-        "\npagespeed_image_job_decode_estimate_bytes_count ", e.Count(), "\n");
+        estimate_count, "\npagespeed_image_job_decode_estimate_bytes_sum ",
+        e.Sum(), "\npagespeed_image_job_decode_estimate_bytes_count ",
+        estimate_count, "\n");
   }
   counter("pagespeed_image_decode_heavy_jobs_total",
           "Image jobs with an estimated decode memory of 8 MiB or more.",
@@ -1021,6 +1069,13 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
   counter("pagespeed_policy_script_deferral_enabled_total",
           "Times script deferral was enabled by policy.",
           s.policy_script_deferral_enabled.load());
+  counter("pagespeed_font_preload_injected_total",
+          "Font preload links inserted into HTML (enable_font_preload).",
+          s.font_preload_injected.load());
+  counter("pagespeed_font_preload_dropped_total",
+          "Font preload candidates from the browser analysis that the "
+          "serve-side checks dropped (reasons are logged).",
+          s.font_preload_dropped.load());
 
   // HTML critical CSS assembly outcomes.
   absl::StrAppend(&m,

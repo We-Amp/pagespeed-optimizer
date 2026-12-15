@@ -18,6 +18,8 @@
 ps_worker_env_args() {
   PS_ENV_ARGS=()
 
+  # What the worker does with HTML: off | markdown-static | markdown-rendered | full.
+  [ -n "${PAGESPEED_HTML_MODE:-}" ] && PS_ENV_ARGS+=(--html-mode "$PAGESPEED_HTML_MODE")
   [ "${PAGESPEED_API_READ_OPEN:-false}" = "true" ] && PS_ENV_ARGS+=(--api-read-open)
   [ -n "${PAGESPEED_CONSOLE_DIR:-}" ] && PS_ENV_ARGS+=(--console-dir "$PAGESPEED_CONSOLE_DIR")
 
@@ -44,6 +46,9 @@ ps_worker_env_args() {
     done
   fi
   [ -n "${PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS:-}" ] && PS_ENV_ARGS+=(--web-bot-auth-verified-bots "$PAGESPEED_WEB_BOT_AUTH_VERIFIED_BOTS")
+  # Verified-crawl counter mode: off | private | public.  The worker rejects
+  # anything else at startup.
+  [ -n "${PAGESPEED_WEB_BOT_AUTH_PUBLIC_COUNTER:-}" ] && PS_ENV_ARGS+=(--web-bot-auth-public-counter "$PAGESPEED_WEB_BOT_AUTH_PUBLIC_COUNTER")
 
   # RSL-CAP enforcement (experimental): validate Authorization:License
   # capability tokens and return 401/402/pass (status codes only).  Off by

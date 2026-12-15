@@ -15,6 +15,26 @@ namespace pagespeed {
 // Cache mode: safe-by-default vs aggressive (opt-in).
 enum class CacheMode : uint8_t { kSafe = 0, kAggressive = 1 };
 
+// Does the origin's `no-cache` apply to the whole response?  True for the
+// bare directive, for legacy flags with neither form bit, and for a qualified
+// form unless it was verified to name only Set-Cookie / Set-Cookie2 and no
+// bare or unverified occurrence was seen (kCCOriginNoCacheVerified in
+// alternate_metadata.h).  False when the origin sent no `no-cache` at all.
+//
+// This decides fresh reuse and what is relayed downstream.  It does NOT
+// widen stale serving: ComputeSharedRevalidationRequired below still keys on
+// the base bit, so stale-while-revalidate, stale-if-error and grace stay off
+// for every response that carried `no-cache` in any form.
+inline bool NoCacheIsBlanket(uint16_t origin_cc_flags) {
+  using AM = AlternateMetadata;
+  const uint16_t f = origin_cc_flags;
+  if ((f & AM::kCCOriginNoCache) == 0) return false;
+  const bool verified_only = ((f & AM::kCCOriginNoCacheQualified) != 0) &&
+                             ((f & AM::kCCOriginNoCacheVerified) != 0) &&
+                             ((f & AM::kCCOriginNoCacheBare) == 0);
+  return !verified_only;
+}
+
 // Single source of truth for "does RFC 9111 require revalidation before
 // serving the response stale?" — used by cache_control_header.cc to suppress
 // stale-if-error / stale-while-revalidate per §4.2.4.  (freshness.cc used to

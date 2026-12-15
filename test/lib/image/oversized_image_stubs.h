@@ -80,9 +80,10 @@ inline constexpr bool kPeakResetExpected = true;
 inline constexpr bool kPeakResetExpected = false;
 #endif
 
-// A generous wall-time bound for a refusal that reads only a header, loose
-// enough for sanitizer and emulated builds.
-inline constexpr double kHeaderRefusalSeconds = 5.0;
+// A wall-time bound for a refusal, set far above any build's run time so
+// it cannot flake on a slow or loaded machine.  It only catches a hang; the
+// peak resident memory bound is what tells a refusal from a decode.
+inline constexpr double kHeaderRefusalSeconds = 120.0;
 
 // Runs |fn| in a forked child and reports its cost.  The peak resident
 // size of a process only ever rises, so in a test binary that has already

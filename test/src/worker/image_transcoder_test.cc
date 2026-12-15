@@ -28,9 +28,11 @@
 #include "lib/image/exif_orientation.h"
 #include "lib/image/image_util.h"
 #include "lib/image/jpeg_optimizer.h"
+#include "lib/image/jpeg_reader.h"
 #include "lib/image/quality_verifier.h"
 #include "lib/image/read_image.h"
 #include "src/webp/encode.h"
+#include "test/lib/image/jpeg_scan_script.h"
 #include "test/lib/image/oversized_image_stubs.h"
 
 namespace {
@@ -2466,6 +2468,26 @@ TEST_F(ImageTranscoderTest, DecodeToPixelsGrayscaleJpeg) {
   EXPECT_FALSE(decoded.pixel_buffer.empty());
   EXPECT_EQ(decoded.bytes_per_pixel, 1);  // Grayscale
   EXPECT_FALSE(decoded.has_alpha);
+}
+
+// A JPEG with more than kMaxJpegScans scans is not decoded; one at the
+// limit is.
+TEST_F(ImageTranscoderTest, DecodeToPixelsRefusesJpegOverScanLimit) {
+  using pagespeed::image_compression::EncodeGrayJpegWithScans;
+  using pagespeed::image_compression::kMaxJpegScans;
+
+  const std::string at_limit = EncodeGrayJpegWithScans(kMaxJpegScans);
+  ASSERT_FALSE(at_limit.empty());
+  auto decoded = transcoder_.DecodeToPixels(at_limit);
+  EXPECT_EQ(decoded.width, 64u);
+  EXPECT_EQ(decoded.height, 64u);
+  EXPECT_EQ(decoded.pixel_buffer.size(), 64u * 64u);
+
+  const std::string over_limit = EncodeGrayJpegWithScans(kMaxJpegScans + 1);
+  ASSERT_FALSE(over_limit.empty());
+  auto refused = transcoder_.DecodeToPixels(over_limit);
+  EXPECT_EQ(refused.width, 0u);
+  EXPECT_TRUE(refused.pixel_buffer.empty());
 }
 
 TEST_F(ImageTranscoderTest, DecodeToPixelsSmallPng) {
@@ -11078,6 +11100,77 @@ TEST_F(ImageTranscoderTest, EstimateDeclaredDecodeBytesBeyondBudget) {
                 stubs::MakeHeaderOnlyJpeg(16000, 16000, /*progressive=*/true)),
             uint64_t{16000} * 16000 * 4);
   static_assert(ImageTranscoder::kHeavyDecodeBytes < kBudget);
+}
+
+// The estimate multiplies declared dimensions, so it saturates at the
+// ceiling instead of wrapping: 2^31 x 2^31 x 4 bytes is exactly 2^64.
+TEST_F(ImageTranscoderTest, DeclaredDecodeBytesSaturates) {
+  constexpr uint64_t kCap = ImageTranscoder::kMaxDecodeEstimateBytes;
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(1000, 500, 1),
+            uint64_t{1000} * 500 * 4);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(1000, 500, 3),
+            uint64_t{1000} * 500 * 4 * 3);
+  // 2^19 x 2^19 x 4 is the ceiling itself; one more row is over it.
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(uint64_t{1} << 19,
+                                                 uint64_t{1} << 19, 1),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(uint64_t{1} << 19,
+                                                 (uint64_t{1} << 19) + 1, 1),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(uint64_t{1} << 31,
+                                                 uint64_t{1} << 31, 1),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT32_MAX, UINT32_MAX, 3),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT64_MAX, UINT64_MAX, 3),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(0, UINT64_MAX, 3), 0u);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT64_MAX, 0, 1), 0u);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT64_MAX, UINT64_MAX, 0),
+            0u);
+}
+
+// Appends a CRC-correct PNG chunk.
+void AppendPngChunk(std::string* out, std::string_view type,
+                    std::string_view data) {
+  AppendBE32(out, static_cast<uint32_t>(data.size()));
+  std::string typed(type);
+  typed.append(data);
+  out->append(typed);
+  AppendBE32(out, PngCrc32(typed));
+}
+
+// A PNG of a few dozen bytes whose IHDR declares |width| x |height| 8-bit
+// RGB, with an empty IDAT: the header parses, there is nothing to decode.
+std::string MakePngHeaderDeclaring(uint32_t width, uint32_t height) {
+  std::string ihdr;
+  AppendBE32(&ihdr, width);
+  AppendBE32(&ihdr, height);
+  ihdr.append({'\x08', '\x02', '\x00', '\x00', '\x00'});
+  std::string png("\x89PNG\r\n\x1a\n", 8);
+  AppendPngChunk(&png, "IHDR", ihdr);
+  AppendPngChunk(&png, "IDAT", "");
+  AppendPngChunk(&png, "IEND", "");
+  return png;
+}
+
+// A tiny file declaring huge dimensions parses, and its estimate is the
+// ceiling rather than the wrapped or unbounded product; just under the
+// ceiling it is exact, and a header that does not parse counts one budget.
+TEST_F(ImageTranscoderTest, EstimateDeclaredDecodeBytesHugeHeaderIsCapped) {
+  constexpr uint64_t kCap = ImageTranscoder::kMaxDecodeEstimateBytes;
+  for (const uint32_t side : {600000u, 1000000u, 0x7FFFFFFFu}) {
+    EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                  MakePngHeaderDeclaring(side, side)),
+              kCap)
+        << side;
+  }
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                MakePngHeaderDeclaring(500000, 500000)),
+            uint64_t{500000} * 500000 * 4);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                MakePngHeaderDeclaring(0, 500000)),
+            uint64_t{kBudget});
 }
 
 }  // namespace decode_budget

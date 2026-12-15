@@ -828,8 +828,10 @@ class ImageTranscoder {
   // per pixel.  An animated GIF or WebP counts three canvases, because the
   // animation encoder keeps about three.  AVIF is parsed (not decoded) with
   // the limits DecodeAvifToPixels applies.  Input whose dimensions cannot
-  // be read counts as one full decode budget (kMaxDecodedPixels).  Used for
-  // statistics; it refuses nothing.
+  // be read counts as one full decode budget (kMaxDecodedPixels).  The
+  // header is not checked against the decode limits, so the estimate is
+  // capped at kMaxDecodeEstimateBytes.  Used for statistics; it refuses
+  // nothing.
   static uint64_t EstimateDeclaredDecodeBytes(std::string_view data);
 
   // Estimated peak memory, in bytes, of one transcode job on `data`, from
@@ -841,6 +843,16 @@ class ImageTranscoder {
   // counts a full decode budget and a full tile.
   static uint64_t EstimateJobPeakBytes(std::string_view data,
                                        bool quality_verify);
+
+  // Ceiling of the decode-memory estimate, 1 TiB: far above anything the
+  // decode budget lets through, and low enough that summing the estimates
+  // of every job in flight cannot overflow a uint64_t.
+  static constexpr uint64_t kMaxDecodeEstimateBytes = uint64_t{1} << 40;
+
+  // width * height * 4 bytes * canvases, saturating at
+  // kMaxDecodeEstimateBytes instead of overflowing; 0 when any factor is 0.
+  static uint64_t DeclaredDecodeBytes(uint64_t width, uint64_t height,
+                                      uint64_t canvases);
 
   // Jobs whose estimate is at least this many bytes count as heavy in the
   // statistics: about a 2.8 megapixel RGB image.
@@ -861,16 +873,17 @@ class ImageTranscoder {
       image_compression::kMaxDecodedImageBytes;
 
  private:
-  // What the header of an image declares: its pixel count, and whether it
+  // What the header of an image declares: its dimensions, and whether it
   // is an animation.  |valid| is false when the dimensions cannot be read.
   struct DeclaredShape {
     bool valid = false;
-    uint64_t pixels = 0;
+    uint64_t width = 0;
+    uint64_t height = 0;
     bool animated = false;
   };
   static DeclaredShape ReadDeclaredShape(std::string_view data);
   // EstimateDeclaredDecodeBytes for a shape already read.
-  static uint64_t DeclaredDecodeBytes(const DeclaredShape& shape);
+  static uint64_t DecodeBytesForShape(const DeclaredShape& shape);
 
   // Decode AVIF to raw pixels via libavif. The scanline-reader framework
   // has no AVIF reader (AVIF is an output-only format in the encode

@@ -32,6 +32,7 @@
 #include "lib/base/message_handler.h"
 #include "nlohmann/json.hpp"
 #include "src/product_version/version.h"
+#include "src/worker/browser_analysis_manager.h"
 #include "src/worker/config_file.h"
 #include "src/worker/config_persister.h"
 #include "src/worker/serve_stats.h"
@@ -599,6 +600,55 @@ TEST_F(ApiHandlersIntegrationTest, BuildStatsJsonExposesCompleteContract) {
       << "errors must be an object; the WS provider used to emit a scalar";
   EXPECT_EQ(j["errors"]["total"], 13);
   EXPECT_EQ(j["errors"]["origin_misconfiguration"], 3);
+}
+
+// The console's browser section reads a `browser` block from /v1/stats (and
+// the WebSocket snapshot, which shares this builder).  It is present, with
+// every counter, when browser analysis is on, and absent when it is off.
+TEST_F(ApiHandlersIntegrationTest, BuildStatsJsonCarriesTheBrowserBlock) {
+  EXPECT_FALSE(BuildStatsJson(*ctx_).contains("browser"))
+      << "browser analysis is off: no block";
+
+  BrowserAnalysisConfig bcfg;
+  bcfg.enabled = true;
+  bcfg.chrome_binary = "/nonexistent/chrome";  // never started in this test
+  BrowserAnalysisManager manager(loop_, bcfg, nullptr, handler_.get());
+  // A different value per counter, so a swapped or missing mapping shows.
+  auto& bs = const_cast<BrowserStats&>(manager.stats());
+  bs.profiles_generated.store(11);
+  bs.profiles_used.store(12);
+  bs.analysis_errors.store(13);
+  bs.chrome_crashes.store(14);
+  bs.css_inlining_attempted.store(15);
+  bs.css_inlining_stylesheets_found.store(16);
+  bs.css_inlining_stylesheets_cached.store(17);
+  bs.css_inlining_bytes_inlined.store(18);
+  bs.reanalyses_scheduled.store(19);
+  bs.scripts_analyzed.store(20);
+  bs.scripts_deferrable.store(21);
+  ctx_->browser_manager = [&manager] { return &manager; };
+
+  const json j = BuildStatsJson(*ctx_);
+  ASSERT_TRUE(j.contains("browser"));
+  const json& b = j["browser"];
+  EXPECT_EQ(b["enabled"], true);
+  EXPECT_EQ(b["chrome_running"], false);
+  EXPECT_EQ(b["profiles_generated"], 11);
+  EXPECT_EQ(b["profiles_used"], 12);
+  EXPECT_EQ(b["analysis_errors"], 13);
+  EXPECT_EQ(b["chrome_crashes"], 14);
+  EXPECT_EQ(b["queue_depth"], 0);
+  EXPECT_EQ(b["css_inlining_attempted"], 15);
+  EXPECT_EQ(b["css_inlining_stylesheets_found"], 16);
+  EXPECT_EQ(b["css_inlining_stylesheets_cached"], 17);
+  EXPECT_EQ(b["css_inlining_bytes_inlined"], 18);
+  EXPECT_EQ(b["reanalyses_scheduled"], 19);
+  EXPECT_EQ(b["scripts_analyzed"], 20);
+  EXPECT_EQ(b["scripts_deferrable"], 21);
+
+  // Not initialized, so the manager owns no loop handles; drop the hook
+  // before it goes out of scope.
+  ctx_->browser_manager = nullptr;
 }
 
 // Issue E: the benign purge-fence counter and the origin-refresh group must be
@@ -1522,7 +1572,7 @@ TEST_F(ApiHandlersIntegrationTest, ImageJobCostOnStatsAndMetrics) {
   EXPECT_EQ(jobs["duration_ms"]["decoded"]["count"], 3);
   EXPECT_EQ(jobs["duration_ms"]["decoded"]["sum"], 46240);
   EXPECT_EQ(jobs["duration_ms"]["decoded"]["max"], 45000);
-  EXPECT_EQ(jobs["duration_ms"]["decoded"]["p50"], 1300);
+  EXPECT_EQ(jobs["duration_ms"]["decoded"]["p50"], 1200);
   EXPECT_EQ(jobs["duration_ms"]["decoded"]["p99"], 45000);
   EXPECT_EQ(jobs["duration_ms"]["skipped"]["count"], 1);
   EXPECT_EQ(jobs["decode_estimate_bytes"]["count"], 2);
@@ -1574,6 +1624,74 @@ TEST_F(ApiHandlersIntegrationTest, ImageJobCostOnStatsAndMetrics) {
            "pagespeed_image_decode_inflight_estimated_bytes 48000000\n",
            "pagespeed_image_decode_inflight_estimated_bytes_max 52000000\n",
            "pagespeed_image_decode_inflight_heavy_jobs 1\n",
+       }) {
+    EXPECT_NE(m.find(line), std::string::npos) << line << "\n" << m;
+  }
+}
+
+// A value exactly on a bucket bound counts in that `le` bucket (Prometheus
+// counts values at or below the bound), for both histograms, and the sums
+// print every digit.
+TEST_F(ApiHandlersIntegrationTest, ImageJobHistogramBoundsAreInclusive) {
+  for (uint64_t ms : {10u, 50u, 100u, 101u, 2500u}) {
+    stats_.image_job_duration_ms_decoded.Add(ms);
+  }
+  stats_.image_job_duration_ms_skipped.Add(123456789);
+  for (uint64_t bytes : {1000000u, 2000000u, 2000001u, 1000000000u}) {
+    stats_.image_job_decode_estimate_bytes.Add(bytes);
+  }
+  stats_.image_job_decode_estimate_bytes.Add(uint64_t{1} << 40);  // 1 TiB.
+
+  PrometheusMetricsInputs in{
+      .stats = stats_,
+      .cache_entries = 0,
+      .cache_bytes = 0,
+      .active_connections = 0,
+      .max_connections = 1,
+      .in_flight_work = 0,
+      .serve_stats = nullptr,
+      .web_bot_auth_verified_bots = "",
+  };
+  const std::string m = BuildPrometheusMetricsText(in);
+  for (const char* line : {
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"0.01\"} 1\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"0.05\"} 2\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"0.1\"} 3\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"0.25\"} 4\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"1\"} 4\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"2.5\"} 5\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"+Inf\"} 5\n",
+           "pagespeed_image_job_duration_seconds_sum{outcome=\"decoded\"} "
+           "2.761\n",
+           "pagespeed_image_job_duration_seconds_count{outcome=\"decoded\"} "
+           "5\n",
+           // Above the top bound: only in +Inf.  The sum keeps every digit.
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"skipped\","
+           "le=\"300\"} 0\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"skipped\","
+           "le=\"+Inf\"} 1\n",
+           "pagespeed_image_job_duration_seconds_sum{outcome=\"skipped\"} "
+           "123456.789\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"1000000\"} "
+           "1\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"2000000\"} "
+           "2\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"5000000\"} "
+           "3\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"500000000\"} "
+           "3\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le="
+           "\"1000000000\"} 4\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"+Inf\"} 5\n",
+           "pagespeed_image_job_decode_estimate_bytes_sum 1100516627777\n",
+           "pagespeed_image_job_decode_estimate_bytes_count 5\n",
        }) {
     EXPECT_NE(m.find(line), std::string::npos) << line << "\n" << m;
   }

@@ -1847,6 +1847,22 @@ DecodedImage ImageTranscoder::ResizeForViewport(
   return result;
 }
 
+uint64_t ImageTranscoder::DeclaredDecodeBytes(uint64_t width, uint64_t height,
+                                              uint64_t canvases) {
+  static_assert(kMaxDecodedPixels <= kMaxDecodeEstimateBytes);
+  if (width == 0 || height == 0 || canvases == 0) {
+    return 0;
+  }
+  uint64_t bytes = 1;
+  for (const uint64_t factor : {width, height, uint64_t{4}, canvases}) {
+    if (bytes > kMaxDecodeEstimateBytes / factor) {
+      return kMaxDecodeEstimateBytes;
+    }
+    bytes *= factor;
+  }
+  return bytes;
+}
+
 ImageTranscoder::DeclaredShape ImageTranscoder::ReadDeclaredShape(
     std::string_view data) {
   DeclaredShape shape;
@@ -1866,8 +1882,8 @@ ImageTranscoder::DeclaredShape ImageTranscoder::ReadDeclaredShape(
     if (result == AVIF_RESULT_OK && decoder->image != nullptr &&
         decoder->image->width > 0 && decoder->image->height > 0) {
       shape.valid = true;
-      shape.pixels =
-          static_cast<uint64_t>(decoder->image->width) * decoder->image->height;
+      shape.width = decoder->image->width;
+      shape.height = decoder->image->height;
       shape.animated = decoder->imageCount > 1;
     }
     avifDecoderDestroy(decoder);
@@ -1890,35 +1906,33 @@ ImageTranscoder::DeclaredShape ImageTranscoder::ReadDeclaredShape(
     return shape;
   }
   shape.valid = true;
-  shape.pixels =
-      static_cast<uint64_t>(dims.width) * static_cast<uint64_t>(dims.height);
+  shape.width = dims.width;
+  shape.height = dims.height;
   shape.animated =
       image_type == net_instaweb::IMAGE_WEBP_ANIMATED ||
       (image_type == net_instaweb::IMAGE_GIF && IsAnimatedGif(data));
   return shape;
 }
 
-uint64_t ImageTranscoder::DeclaredDecodeBytes(const DeclaredShape& shape) {
+uint64_t ImageTranscoder::DecodeBytesForShape(const DeclaredShape& shape) {
   if (!shape.valid) {
     return kMaxDecodedPixels;
   }
-  uint64_t bytes = shape.pixels * 4;
-  if (shape.animated) {
-    bytes *= 3;
-  }
-  return bytes;
+  return DeclaredDecodeBytes(shape.width, shape.height,
+                             shape.animated ? 3 : 1);
 }
 
 uint64_t ImageTranscoder::EstimateDeclaredDecodeBytes(std::string_view data) {
-  return DeclaredDecodeBytes(ReadDeclaredShape(data));
+  return DecodeBytesForShape(ReadDeclaredShape(data));
 }
 
 uint64_t ImageTranscoder::EstimateJobPeakBytes(std::string_view data,
                                                bool quality_verify) {
   const DeclaredShape shape = ReadDeclaredShape(data);
-  uint64_t bytes = 3 * DeclaredDecodeBytes(shape);
+  uint64_t bytes = 3 * DecodeBytesForShape(shape);
   if (quality_verify && !shape.animated) {
-    const uint64_t pixels = shape.valid ? shape.pixels : kVerifyTilePixels;
+    const uint64_t pixels =
+        shape.valid ? shape.width * shape.height : kVerifyTilePixels;
     bytes += kVerifyBytesPerPixel * std::min(pixels, kVerifyTilePixels);
   }
   return bytes;

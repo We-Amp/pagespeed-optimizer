@@ -33,6 +33,16 @@ namespace image_compression {
 using ::net_instaweb::ScanlineStatus;
 
 struct JpegEnv;
+struct JpegScanLimit;
+
+// The most scans a JPEG may contain and still be decoded. Every decoder
+// built by JpegReader and JpegScanlineReader refuses an image with more
+// scans: decoding fails and the caller keeps the original bytes. Encoders
+// write far fewer (a standard progressive JPEG has 6 to 10 scans, and
+// scan-optimized encoders stay in the low tens), so the limit leaves ample
+// headroom for unusual but legitimate files while bounding the work each
+// decode of a progressive image can take.
+inline constexpr int kMaxJpegScans = 256;
 
 // A very thin wrapper that configures a jpeg_decompress_struct for
 // reading from a string. The caller is responsible for
@@ -55,7 +65,7 @@ class JpegReader {
 
   jpeg_decompress_struct* decompress_struct() const { return jpeg_decompress_; }
 
-  // Returns true if both internal allocations succeeded. Callers must check
+  // Returns true if all internal allocations succeeded. Callers must check
   // this before using decompress_struct() or PrepareForRead().
   bool is_valid() const;
 
@@ -64,6 +74,7 @@ class JpegReader {
  private:
   jpeg_decompress_struct* jpeg_decompress_;
   jpeg_error_mgr* decompress_error_;
+  JpegScanLimit* scan_limit_;
   [[maybe_unused]] MessageHandler* message_handler_;
 
   DISALLOW_COPY_AND_ASSIGN(JpegReader);

@@ -403,8 +403,8 @@ TEST_F(HeadersSidecarRecordTest, CarryFlipIsSingleFlighted) {
 struct FailingSidecarCache {
   PageSpeedCache* real;
   auto ReadHeadersSidecar(std::string_view u, std::string_view h,
-                          std::string_view s) {
-    return real->ReadHeadersSidecar(u, h, s);
+                          std::string_view s, bool* refused = nullptr) {
+    return real->ReadHeadersSidecar(u, h, s, {}, refused);
   }
   static std::string_view HeadersSidecarPayload(const ReadResult& r) {
     return PageSpeedCache::HeadersSidecarPayload(r);
