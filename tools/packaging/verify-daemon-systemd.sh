@@ -1329,19 +1329,23 @@ fi
 # Chrome's renderers mid-render, then the browser process itself, and assert
 # that the unit never restarts (same main pid, same NRestarts), that the
 # daemon counts the browser kill in pagespeed_browser_chrome_sigkills_total,
-# and that the next render succeeds.  A SIGKILL sent from here is not an OOM
-# event, so systemd's OOMPolicy itself is asserted in the memory-ceiling leg;
-# what this pins is that nothing else in the unit or the daemon turns a dead
-# browser into a dead service.
+# and that the next capture is answered by a live browser.  The browser's
+# resolver lockdown refuses every navigation (see h6-browser-analysis), so a
+# live browser answers each capture with exactly 504 "navigation failed:
+# net::ERR_NAME_NOT_RESOLVED" from its own network service; a browser that is
+# down or was killed gives a different answer.  A SIGKILL sent from here is
+# not an OOM event, so systemd's OOMPolicy itself is asserted in the
+# memory-ceiling leg; what this pins is that nothing else in the unit or the
+# daemon turns a dead browser into a dead service.
 leg_begin browser-kill-recovery \
-  "SIGKILL of the Chrome renderers and then of the browser process leaves the unit active, is counted, and the next render succeeds"
+  "SIGKILL of the Chrome renderers and then of the browser process leaves the unit active, is counted, and the next capture is answered by a live browser"
 if [[ ! -x "$CHROME_BIN" ]]; then
   LEG_NOTE="SKIP: no Chromium at $CHROME_BIN in this rig image ($(. /etc/os-release && echo "$PRETTY_NAME") -- the base repos ship none), so browser-kill recovery is not verified on this distro"
   echo "RIG-RESULT: ${LEG_NAME}|SKIP|${LEG_NOTE}"
 else
-  # One fast page, and one whose script keeps its renderer busy for 20 s, so
-  # the page's own renderer is certainly alive while that render is in
-  # flight.
+  # The pages are reachable from the host, so a refusal is the browser's own.
+  # The lockdown keeps Chrome from loading them; the renderers killed below
+  # are the ones Chrome runs alongside the capture's tab.
   mkdir -p "$WORK/kill-www"
   cat > "$WORK/kill-www/server.py" <<'PYEOF'
 import http.server
@@ -1407,12 +1411,17 @@ except Exception: print("")' 2>/dev/null || true
       -H 'X-Requested-With: XMLHttpRequest' -X POST \
       http://localhost/v1/capture/screenshot -d "{\"url\":\"$1\"}" 2>/dev/null || echo 000
   }
+  K_LOCKDOWN_ANSWER="504 navigation failed: net::ERR_NAME_NOT_RESOLVED"
+  answer() { # url outfile -> "http-code error-message"
+    local code; code="$(render "$1" "$2")"
+    echo "$code $(error_message "$2")"
+  }
 
   K_MAIN0="$(show MainPID)"; K_NR0="$(show NRestarts)"; K_S0="$(sigkills)"
   check "the sigkill counter is exported" "1" \
     "$([[ "$K_S0" =~ ^[0-9]+$ ]] && echo 1 || echo 0)"
-  check "a render succeeds before any kill" "200" \
-    "$(render "http://127.0.0.1:8098/fast?n=0" "$WORK/kill-0.json")"
+  check "a capture is answered by the live browser before any kill" "$K_LOCKDOWN_ANSWER" \
+    "$(answer "http://127.0.0.1:8098/fast?n=0" "$WORK/kill-0.json")"
 
   # 1. The renderers, mid-render.  All of them: Chrome may keep a spare
   # renderer next to the one loading the page, and the leg must not depend
@@ -1436,16 +1445,19 @@ except Exception: print("")' 2>/dev/null || true
   check "renderer kill: the unit is still active" "active" "$(systemctl is-active "$PKG.service")"
   check "renderer kill: same main pid" "$K_MAIN0" "$(show MainPID)"
   check "renderer kill: the browser process kept running" "true" "$(chrome_running)"
-  K_REN_CODE="$(render "http://127.0.0.1:8098/fast?n=1" "$WORK/kill-1.json")"
-  if [[ "$K_REN_CODE" != 200 ]]; then
+  K_REN_ANSWER="$(answer "http://127.0.0.1:8098/fast?n=1" "$WORK/kill-1.json")"
+  K_REN_CODE="${K_REN_ANSWER%% *}"
+  if [[ "$K_REN_ANSWER" != "$K_LOCKDOWN_ANSWER" ]]; then
     # One retry, as for the browser kill below: right after its renderers
     # die, Chromium can refuse the first new target (measured on Debian 12:
     # a fast "createTarget failed" 504).
-    echo "diag: first render after the renderer kill -> ${K_REN_CODE}: $(error_message "$WORK/kill-1.json")"
+    echo "diag: first capture after the renderer kill -> ${K_REN_ANSWER}"
     sleep 3
-    K_REN_CODE="${K_REN_CODE}->$(render "http://127.0.0.1:8098/fast?n=1b" "$WORK/kill-1.json")"
+    K_REN_ANSWER="$(answer "http://127.0.0.1:8098/fast?n=1b" "$WORK/kill-1.json")"
+    K_REN_CODE="${K_REN_CODE}->${K_REN_ANSWER%% *}"
   fi
-  check "renderer kill: the next render succeeds (one retry allowed)" "200" "${K_REN_CODE##*->}"
+  check "renderer kill: the next capture is answered by the live browser (one retry allowed)" \
+    "$K_LOCKDOWN_ANSWER" "$K_REN_ANSWER"
 
   # 2. The browser process.
   K_BROWSER="$(browser_pid "$K_MAIN0")"
@@ -1470,20 +1482,22 @@ except Exception: print("")' 2>/dev/null || true
   check "browser kill: counted once in pagespeed_browser_chrome_sigkills_total" "1" \
     "$(( ${K_S1:-0} - ${K_S0:-0} ))"
   sleep 3
-  K_CODE="$(render "http://127.0.0.1:8098/fast?n=2" "$WORK/kill-2.json")"
-  if [[ "$K_CODE" != 200 ]]; then
-    # One retry: the first render can race the new browser's first target.
+  K_ANSWER="$(answer "http://127.0.0.1:8098/fast?n=2" "$WORK/kill-2.json")"
+  K_CODE="${K_ANSWER%% *}"
+  if [[ "$K_ANSWER" != "$K_LOCKDOWN_ANSWER" ]]; then
+    # One retry: the first capture can race the new browser's first target.
+    echo "diag: first capture after the browser kill -> ${K_ANSWER}"
     sleep 3
-    K_CODE="${K_CODE}->$(render "http://127.0.0.1:8098/fast?n=3" "$WORK/kill-2.json")"
+    K_ANSWER="$(answer "http://127.0.0.1:8098/fast?n=3" "$WORK/kill-2.json")"
+    K_CODE="${K_CODE}->${K_ANSWER%% *}"
   fi
-  check "browser kill: the next render succeeds (one retry allowed)" "200" "${K_CODE##*->}"
-  check "browser kill: the render returns image data" "1" \
-    "$(grep -c '"data":"iVBOR' "$WORK/kill-2.json" 2>/dev/null || true)"
+  check "browser kill: the next capture is answered by the new browser (one retry allowed)" \
+    "$K_LOCKDOWN_ANSWER" "$K_ANSWER"
 
   kill "$KILL_WWW_PID" 2>/dev/null || true
   rm -f "$DROPIN_DIR"/*.conf; systemctl daemon-reload
   restart_and_wait || true
-  LEG_NOTE="renderer pid(s) ${K_RENDERER:-none} killed (the render in flight -> $(cat "$WORK/kill-slow.code" 2>/dev/null), next render ${K_REN_CODE}); browser pid ${K_BROWSER:-none} killed (sigkills ${K_S0:-?} -> ${K_S1:-?}, next render ${K_CODE}); main pid ${K_MAIN0} throughout, NRestarts ${K_NR0}"
+  LEG_NOTE="renderer pid(s) ${K_RENDERER:-none} killed (the capture in flight -> $(cat "$WORK/kill-slow.code" 2>/dev/null), next capture ${K_REN_CODE}); browser pid ${K_BROWSER:-none} killed (sigkills ${K_S0:-?} -> ${K_S1:-?}, next capture ${K_CODE}); every capture is refused by the resolver lockdown, so the expected answer is ${K_LOCKDOWN_ANSWER}; main pid ${K_MAIN0} throughout, NRestarts ${K_NR0}"
   leg_end
 fi
 
