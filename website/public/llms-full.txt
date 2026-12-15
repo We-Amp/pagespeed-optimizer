@@ -10138,7 +10138,9 @@ Notifications with longer URLs are rejected.
 
 Max HTML size (default: 5242880)
 
-Larger HTML documents are skipped.
+Larger HTML documents are skipped. Above 10 MB, a page with one very large
+item (such as an inline script or a `data:` URI) is held in memory several
+times while it is processed.
 
 #### --max-css-size
 

@@ -1447,9 +1447,11 @@ std::string RunExtractorOnce(std::string_view html,
     pos += n;
   }
   parser.FinishParse();
-  // A token past the parser's size cap stops the parse there, so the copy
-  // would end at that token and drop the rest of the page: no copy at all.
-  if (parser.size_limit_exceeded()) {
+  // A token past the parser's 10 MB token limit, or the parse-size limit,
+  // ends what this filter reads of the page there: the token and the rest of
+  // the page are passed through, or not parsed. The copy would end at that
+  // point and drop the rest of the page: no copy at all.
+  if (parser.token_limit_reached() || parser.size_limit_exceeded()) {
     *token_limit_hit = true;
     return std::string();
   }

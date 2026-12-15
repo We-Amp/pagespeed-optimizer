@@ -22,6 +22,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -589,10 +590,11 @@ TEST_F(WorkerTest, HtmlTransformNoChanges) {
 }
 
 // With max_html_size raised past the parser's 10 MB token cap, a page with one
-// larger token (here an 11 MB inline script) stops the parse at that token.
-// The page is left unchanged: no variant is stored, so the original keeps
-// being served, never a copy cut off after the first 10 MB.
-TEST_F(WorkerTest, HtmlTokenOverParserCapStoresNoVariant) {
+// larger token (here an 11 MB inline script) is optimized up to that token,
+// and the token and the rest of the page are passed through unchanged: the
+// stored variant is the whole page, never a copy cut off after the first
+// 10 MB.
+TEST_F(WorkerTest, HtmlTokenOverParserCapStoresWholePage) {
   WorkerConfig config;
   config.socket_path = socket_path_;
   config.cache_path = cache_path_;
@@ -627,19 +629,26 @@ TEST_F(WorkerTest, HtmlTokenOverParserCapStoresNoVariant) {
   notification.capability_mask = 0;
   SendNotification(notification);
 
+  // Wait for the variant and for all in-flight work to drain (see
+  // HtmlVariantWriteSuccessLogs).
+  std::string variant;
   for (int i = 0; i < 100 * kSanitizerBudgetScale; ++i) {
-    if (worker.stats().html_assembly_skipped.load() >= 1u &&
-        worker.in_flight_work() == 0) {
-      break;
-    }
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadVariant(worker.cache(), url, CapabilityMask::Decode(0));
+    if (!variant.empty() && worker.in_flight_work() == 0) break;
   }
-  EXPECT_GE(worker.stats().html_assembly_skipped.load(), 1u);
-  EXPECT_EQ(worker.stats().html_assembly_complete.load(), 0u);
+  ASSERT_FALSE(variant.empty()) << "the whole page should be stored";
+  EXPECT_GE(worker.stats().html_assembly_complete.load(), 1u);
   EXPECT_EQ(worker.stats().errors.load(), 0u);
-  EXPECT_TRUE(
-      ReadVariant(worker.cache(), url, CapabilityMask::Decode(0)).empty())
-      << "a page cut off at the oversized token must not be stored";
+  // Optimized before the big script...
+  EXPECT_NE(variant.substr(0, 4096).find("loading=\"lazy\""),
+            std::string::npos);
+  // ...and from its contents on, the variant is the page, byte for byte.
+  const std::string_view tail =
+      std::string_view(html).substr(html.find("var s=\""));
+  ASSERT_GE(variant.size(), tail.size());
+  EXPECT_TRUE(std::string_view(variant).substr(variant.size() - tail.size()) ==
+              tail);
 }
 
 TEST_F(WorkerTest, HtmlCacheNotInitializedSkips) {

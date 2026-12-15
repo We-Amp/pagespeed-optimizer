@@ -1289,10 +1289,10 @@ std::string PageWithInlineScript(size_t script_bytes) {
 
 }  // namespace
 
-// One token larger than the parser's 10 MB token cap stops the parse there.
-// The page must come back unchanged, so the caller serves the original
-// bytes, never a copy cut off after the first 10 MB.
-TEST(PageSpeedCApi, HtmlProcessTokenOverParserCapIsUnchanged) {
+// Past the parser's 10 MB token cap, the token read so far and the rest of
+// the page are passed through as they came in: the page is optimized up to
+// that token and served whole, never cut off after the first 10 MB.
+TEST(PageSpeedCApi, HtmlProcessTokenOverParserCapKeepsItsTail) {
   ps_html_config_t config;
   ps_html_config_init(&config);
   config.max_html_size = size_t{16} << 20;
@@ -1315,15 +1315,58 @@ TEST(PageSpeedCApi, HtmlProcessTokenOverParserCapIsUnchanged) {
                             nullptr, &config, nullptr, &result),
             PS_OK);
   ASSERT_NE(result, nullptr);
-  EXPECT_EQ(ps_html_result_modified(result), 0);
-  EXPECT_EQ(ps_html_result_has_critical_css(result), 0);
-  size_t out_len = 1;
-  EXPECT_EQ(ps_html_result_output(result, &out_len), nullptr);
-  EXPECT_EQ(out_len, 0u);
+  ASSERT_EQ(ps_html_result_modified(result), 1);
+  size_t out_len = 0;
+  const char* out = ps_html_result_output(result, &out_len);
+  ASSERT_NE(out, nullptr);
+  const std::string_view output(out, out_len);
+  // Optimized before the big script...
+  EXPECT_NE(output.substr(0, 4096).find("loading=\"lazy\""),
+            std::string_view::npos);
+  // ...and from its contents on, the output is the input, byte for byte.
+  const std::string_view tail =
+      std::string_view(html).substr(html.find("var s=\""));
+  ASSERT_GE(output.size(), tail.size());
+  EXPECT_TRUE(output.substr(output.size() - tail.size()) == tail);
   ps_html_result_free(result);
 }
 
-TEST(PageSpeedCApi, HtmlTransformTokenOverParserCapIsUnchanged) {
+// A second pass over the first pass's output (a revalidation of the stored
+// page) is byte-stable: what the first pass injected sits before the big
+// script, and the passed-through rest comes out as it went in.
+TEST(PageSpeedCApi, HtmlProcessTokenOverParserCapSecondPassIsStable) {
+  ps_html_config_t config;
+  ps_html_config_init(&config);
+  config.max_html_size = size_t{16} << 20;
+  const std::string html = PageWithInlineScript(size_t{11} << 20);
+
+  ps_html_result_t* first = nullptr;
+  ASSERT_EQ(ps_html_process(html.data(), html.size(), "http://example.com/page",
+                            nullptr, &config, nullptr, &first),
+            PS_OK);
+  ASSERT_NE(first, nullptr);
+  ASSERT_EQ(ps_html_result_modified(first), 1);
+  size_t first_len = 0;
+  const char* first_out = ps_html_result_output(first, &first_len);
+  ASSERT_NE(first_out, nullptr);
+  const std::string once(first_out, first_len);
+  ps_html_result_free(first);
+
+  ps_html_result_t* second = nullptr;
+  ASSERT_EQ(ps_html_process(once.data(), once.size(), "http://example.com/page",
+                            nullptr, &config, nullptr, &second),
+            PS_OK);
+  ASSERT_NE(second, nullptr);
+  if (ps_html_result_modified(second) != 0) {
+    size_t second_len = 0;
+    const char* second_out = ps_html_result_output(second, &second_len);
+    ASSERT_NE(second_out, nullptr);
+    EXPECT_TRUE(std::string_view(second_out, second_len) == once);
+  }
+  ps_html_result_free(second);
+}
+
+TEST(PageSpeedCApi, HtmlTransformTokenOverParserCapKeepsItsTail) {
   const std::string small = PageWithInlineScript(0);
   const std::string html = PageWithInlineScript(size_t{11} << 20);
 
@@ -1355,10 +1398,16 @@ TEST(PageSpeedCApi, HtmlTransformTokenOverParserCapIsUnchanged) {
   ASSERT_EQ(ps_html_transform_run(transform, html.data(), html.size(),
                                   "http://example.com/", &out_html, &out_len),
             PS_OK);
-  EXPECT_EQ(ps_html_transform_modified(transform), 0);
-  EXPECT_EQ(out_html, nullptr);
-  EXPECT_EQ(out_len, 0u);
-  if (out_html != nullptr) ps_free(out_html);
+  EXPECT_EQ(ps_html_transform_modified(transform), 1);
+  ASSERT_NE(out_html, nullptr);
+  const std::string_view output(out_html, out_len);
+  EXPECT_NE(output.substr(0, 4096).find("loading=\"lazy\""),
+            std::string_view::npos);
+  const std::string_view tail =
+      std::string_view(html).substr(html.find("var s=\""));
+  ASSERT_GE(output.size(), tail.size());
+  EXPECT_TRUE(output.substr(output.size() - tail.size()) == tail);
+  ps_free(out_html);
 
   ps_html_transform_free(transform);
   ps_scan_result_free(scan);

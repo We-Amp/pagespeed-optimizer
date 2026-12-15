@@ -4455,9 +4455,12 @@ extern "C" ps_error_t ps_html_transform_run(ps_html_transform_t* transform,
     parser.ParseText(std::string_view(html, html_len));
     parser.FinishParse();
 
-    // A token past the parser's size cap stops the parse there, so the
-    // output lacks the rest of the page: report the page as unchanged and
-    // let the caller serve the original.
+    // A token past the parser's 10 MB token cap does not stop the parse:
+    // the page is optimized up to that token, and the token and the rest of
+    // the page are passed through unchanged, so the output is complete. Only
+    // a parse-size limit sets size_limit_exceeded() and drops the rest of
+    // the page; then report the page as unchanged and let the caller serve
+    // the original.
     transform->last_modified =
         filter.modified() && !parser.size_limit_exceeded();
 
@@ -4736,9 +4739,11 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
     parser.StartParse(url);
     parser.ParseText(std::string_view(html, html_len));
     parser.FinishParse();
-    // A token past the parser's size cap stops the parse there, so the
-    // output lacks the rest of the page: the page is reported unchanged and
-    // the caller serves the original.
+    // A token past the parser's 10 MB token cap does not stop the parse:
+    // the page is optimized up to that token, and the token and the rest of
+    // the page are passed through unchanged. Only a parse-size limit sets
+    // size_limit_exceeded() and drops the rest of the page; then the page
+    // is reported unchanged and the caller serves the original.
     const bool parse_complete = !parser.size_limit_exceeded();
 
     critical_css_injected = parse_complete && filter.critical_css_injected();
