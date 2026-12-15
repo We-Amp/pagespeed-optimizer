@@ -1261,6 +1261,114 @@ class TestOriginChangeConvergence:
             f"inflight={stats['thread_pool']['inflight']} counters={last}"
         )
 
+    @staticmethod
+    def _log_cursor(worker_api):
+        """Return where the worker's log stands now: (newest seq, shed total,
+        stream id), from GET /v1/logs."""
+        r = worker_api.get_raw("/v1/logs?limit=1")
+        r.raise_for_status()
+        page = r.json()
+        return page["newest_seq"], page["shed_total"], page["stream_id"]
+
+    @staticmethod
+    def _logs_since(worker_api, cursor):
+        """Return every worker log entry after `cursor`, failing if the
+        window cannot be read whole.
+
+        A check that looks for the absence of a line proves nothing when
+        lines are missing, so the window must be complete: the same worker
+        process (stream id), nothing shed on the way into the log, no
+        entries evicted between the cursor and the first entry read, and
+        contiguous seqs throughout.
+        """
+        since, shed_before, stream = cursor
+        entries = []
+        for _ in range(100):
+            r = worker_api.get_raw(f"/v1/logs?since={since}&limit=500")
+            r.raise_for_status()
+            page = r.json()
+            assert page["stream_id"] == stream, (
+                "The worker restarted inside the window; its log cannot "
+                "show what happened to the file"
+            )
+            assert not page["gap"], (
+                f"The worker's log evicted entries after seq {since} "
+                f"(oldest kept: {page['oldest_seq']}); the window is incomplete"
+            )
+            assert page["shed_total"] == shed_before, (
+                f"The worker shed {page['shed_total'] - shed_before} log "
+                f"entries inside the window; the window is incomplete"
+            )
+            for entry in page["entries"]:
+                assert entry["seq"] == since + 1, (
+                    f"Worker log seqs are not contiguous: {since} -> {entry['seq']}"
+                )
+                since = entry["seq"]
+                entries.append(entry)
+            if not page["more"]:
+                return entries
+        pytest.fail("The worker's log window did not fit in 100 pages")
+
+    # The only worker log lines an unchanged, revalidated file may produce:
+    # a notification is received, the stored original is looked up (a miss
+    # is logged at debug level), and the notification is dropped because its
+    # variant is already built.  A purge, a rebuild, a heal or a write
+    # (`Write alternate ...`) each log a line of their own, which fails the
+    # test.
+    _NOTIFIED = re.compile(
+        r"Processing notification for \S+ \(type=\d+, mask=(0x[0-9a-f]+)\)"
+    )
+    _SKIPPED = re.compile(
+        r"Variant already processed for \S+ \(mask=(0x[0-9a-f]+)\), skipping"
+    )
+    _SENTINEL_IGNORED = re.compile(r"Warmup disabled, ignoring sentinel for \S+")
+    _ORIGINAL_MISS = re.compile(r"Original miss for \S+: alternate not found$")
+    # Whole-mask sentinels (warmup, origin refresh, drop, ...) sit at the top
+    # of the mask space; an ordinary capability mask never does.
+    _SENTINEL_FLOOR = 0xFFFFFFE0
+
+    @classmethod
+    def _assert_worker_left_file_alone(cls, entries, name, before, after):
+        """Judge the worker by its log lines for this file alone.
+
+        The worker's write counters are global, so on a slow host another
+        URL's late variant writes land inside the window; they are reported
+        below as context, never asserted on.
+        """
+        own = [e["message"] for e in entries if name in e.get("message", "")]
+        counters = ", ".join(
+            f"{g}.{k} {before[g][k]} -> {after[g][k]}"
+            for g, k in (
+                ("origin_refresh", "purges"),
+                ("origin_refresh", "change_rebuilt"),
+                ("alternates", "writes"),
+            )
+        )
+        context = f"worker lines for {name}: {own}; worker-wide counters: {counters}"
+        notified, skipped = [], []
+        for msg in own:
+            if m := cls._NOTIFIED.search(msg):
+                notified.append(m.group(1))
+            elif m := cls._SKIPPED.search(msg):
+                skipped.append(m.group(1))
+            elif not (
+                cls._SENTINEL_IGNORED.search(msg) or cls._ORIGINAL_MISS.search(msg)
+            ):
+                pytest.fail(
+                    f"The worker did work on an unchanged file: {msg!r}; {context}"
+                )
+        ordinary = sorted(m for m in notified if int(m, 16) < cls._SENTINEL_FLOOR)
+        assert ordinary, (
+            f"The worker logged no notification for {name} after the "
+            f"revalidation, so its log cannot show the file was left alone; "
+            f"{context}"
+        )
+        assert ordinary == sorted(skipped), (
+            f"Not every notification for {name} was dropped as already "
+            f"processed (notified {ordinary}, skipped {sorted(skipped)}); "
+            f"{context}"
+        )
+
     def test_css_change_converges_across_encodings_after_max_age(self, e2e_services):
         name = f"conv_css_{int(time.time() * 1000)}.css"
         path = unique_url(f"/mutable/{name}", "conv_css")
@@ -1290,12 +1398,16 @@ class TestOriginChangeConvergence:
         end restamps the copy itself (`X-PageSpeed: REVALIDATED`) without
         involving the worker.  The worker must therefore not purge, rebuild
         or write alternates for this file.
+
+        Judged from the worker's log lines for this file: every notification
+        it receives in the window must be dropped as already processed.
         """
         name = f"conv_same_{int(time.time() * 1000)}.css"
         path = unique_url(f"/mutable/{name}", "conv_same")
         _write_mutable(name, _css("#a1b2c4"))
         self._warm(e2e_services.nginx_url, path, "#a1b2c4")
         before = self._settled_stats(worker_api)
+        cursor = self._log_cursor(worker_api)
         time.sleep(self.MAX_AGE + 1)
         revalidated = False
         deadline = time.monotonic() + 20.0
@@ -1313,12 +1425,5 @@ class TestOriginChangeConvergence:
         # Let any worker-side effect of the refresh land before comparing:
         # wait for the worker to go idle again rather than a fixed sleep.
         after = self._settled_stats(worker_api)
-        for group, key in (
-            ("origin_refresh", "purges"),
-            ("origin_refresh", "change_rebuilt"),
-            ("alternates", "writes"),
-        ):
-            assert after[group][key] == before[group][key], (
-                f"Unchanged file moved {group}.{key}: "
-                f"{before[group]} -> {after[group]}"
-            )
+        entries = self._logs_since(worker_api, cursor)
+        self._assert_worker_left_file_alone(entries, name, before, after)
