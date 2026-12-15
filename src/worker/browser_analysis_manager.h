@@ -319,6 +319,19 @@ class BrowserAnalysisManager {
     subresource_gate_ = std::move(gate);
   }
 
+  // Whether analyses started from now on measure font preload candidates
+  // (WorkerConfig::enable_font_preload; PageAnalyzer::
+  // set_collect_font_candidates). The worker sets it from the live config on
+  // every HTML notification, so a reload applies to the next analysis; a
+  // profile made while it was off carries no candidates until it is made
+  // again.
+  void set_collect_font_candidates(bool collect) {
+    collect_font_candidates_.store(collect, std::memory_order_relaxed);
+  }
+  [[nodiscard]] bool collect_font_candidates() const {
+    return collect_font_candidates_.load(std::memory_order_relaxed);
+  }
+
   // Test-only seam: the async half of one viewport's validation — hand it the
   // two documents, get back a verdict. Unset in production, where it is the
   // real render on `validation_gate_`.
@@ -393,6 +406,12 @@ class BrowserAnalysisManager {
   // Chrome lifecycle.
   void StartChrome();
   void OnChromeExit(int64_t exit_status, int term_signal);
+  // Arm restart_timer_ with the back-off; `early_failure` (a failed launch or
+  // an exit within kChromeHealthyUptimeMs) extends the failure series.
+  void ScheduleChromeRestart(bool early_failure,
+                             const std::string& exit_reason);
+  // Close chrome_'s handles and move it to retired_chrome_.
+  void RetireChrome();
 
   // Analysis pipeline (all on event loop).
   static void OnAnalysisReady(uv_async_t* handle);
@@ -441,6 +460,7 @@ class BrowserAnalysisManager {
 
   CombinedCssBuilder combined_css_builder_;
   std::shared_ptr<SubresourceGate> subresource_gate_;
+  std::atomic<bool> collect_font_candidates_{false};
   // A cache lookup for the analysis of `item` that returns only what the
   // gate admits; the lookup's url is a cache URL (or an absolute URL whose
   // host keys the read).  `may_fetch` false: memo only.  `shared_copy`: the
@@ -475,8 +495,10 @@ class BrowserAnalysisManager {
   // iteration ends.  Deleting the object there frees memory libuv is about to
   // walk -- a use-after-free that surfaces as a crash in uv_run once the heap
   // reuses the block (issue #1467 found it via the repeated-launch-failure
-  // path).  Retired objects are freed on the next StartChrome and in Shutdown,
-  // both well after the close callbacks have run.
+  // path).  A failed launch and Shutdown retire the object the same way.  An
+  // object is freed only once handles_closed() says its last close callback
+  // has run: pruned on the next StartChrome and in Shutdown, and handed to
+  // ChromeProcess::DeleteWhenClosed by the destructor.
   std::vector<std::unique_ptr<ChromeProcess>> retired_chrome_;
   std::unique_ptr<BrowserCssExtractor> css_extractor_;
   std::unique_ptr<PageAnalyzer> page_analyzer_;

@@ -478,7 +478,7 @@ limitation. The heuristic path optimizes these pages correctly.
   tools powered by browser analysis
 - [HTTP API Reference](/docs/http-api/) — BROWSER-STATUS management command
   and /v1/stats browser counters
-- [Configuration Reference](/docs/configuration/) — All browser analysis flags
+- [Worker configuration](/docs/worker-configuration/) — All browser analysis flags
 - [Troubleshooting](/docs/troubleshooting/) — Chrome not found, CDP failures,
   and analysis timeout diagnostics
 - [AI readability scanner](/ai-readability/) — a free hosted tool that renders

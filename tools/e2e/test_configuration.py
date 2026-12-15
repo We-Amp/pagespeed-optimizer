@@ -300,6 +300,12 @@ class TestHtmlTransformations:
         cfg = api.get_config()
         assert cfg["enable_speculation_rules"] is True
 
+    def test_enable_font_preload_applied(self, restore_config):
+        api = restore_config
+        api.patch_config(enable_font_preload=True)
+        cfg = api.get_config()
+        assert cfg["enable_font_preload"] is True
+
     def test_disable_css_import_flattening_applied(self, restore_config):
         api = restore_config
         api.patch_config(disable_css_import_flattening=True)

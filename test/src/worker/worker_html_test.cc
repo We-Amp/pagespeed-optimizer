@@ -22,6 +22,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -586,6 +587,68 @@ TEST_F(WorkerTest, HtmlTransformNoChanges) {
 
   worker.Shutdown();
   worker_thread.join();
+}
+
+// With max_html_size raised past the parser's 10 MB token cap, a page with one
+// larger token (here an 11 MB inline script) is optimized up to that token,
+// and the token and the rest of the page are passed through unchanged: the
+// stored variant is the whole page, never a copy cut off after the first
+// 10 MB.
+TEST_F(WorkerTest, HtmlTokenOverParserCapStoresWholePage) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(256) * 1024 * 1024;
+  config.max_html_size = static_cast<size_t>(16) * 1024 * 1024;
+  config.enable_speculation_rules = false;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  // Five images up front: without the big script, lazy loading changes the
+  // page (see HtmlVariantWriteSuccessLogs).
+  std::string url = "http://example.com/big-token.html";
+  std::string html =
+      "<html><head></head><body>"
+      "<img src=\"p1.jpg\"><img src=\"p2.jpg\"><img src=\"p3.jpg\">"
+      "<img src=\"p4.jpg\"><img src=\"p5.jpg\">"
+      "<script>var s=\"";
+  html.append(static_cast<size_t>(11) * 1024 * 1024, 'x');
+  html += "\";</script><p>tail</p></body></html>";
+  CacheOriginal(worker.cache(), url, html);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kHtml;
+  notification.capability_mask = 0;
+  SendNotification(notification);
+
+  // Wait for the variant and for all in-flight work to drain (see
+  // HtmlVariantWriteSuccessLogs).
+  std::string variant;
+  for (int i = 0; i < 100 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadVariant(worker.cache(), url, CapabilityMask::Decode(0));
+    if (!variant.empty() && worker.in_flight_work() == 0) break;
+  }
+  ASSERT_FALSE(variant.empty()) << "the whole page should be stored";
+  EXPECT_GE(worker.stats().html_assembly_complete.load(), 1u);
+  EXPECT_EQ(worker.stats().errors.load(), 0u);
+  // Optimized before the big script...
+  EXPECT_NE(variant.substr(0, 4096).find("loading=\"lazy\""),
+            std::string::npos);
+  // ...and from its contents on, the variant is the page, byte for byte.
+  const std::string_view tail =
+      std::string_view(html).substr(html.find("var s=\""));
+  ASSERT_GE(variant.size(), tail.size());
+  EXPECT_TRUE(std::string_view(variant).substr(variant.size() - tail.size()) ==
+              tail);
 }
 
 TEST_F(WorkerTest, HtmlCacheNotInitializedSkips) {

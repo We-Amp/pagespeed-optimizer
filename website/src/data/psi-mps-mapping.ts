@@ -280,14 +280,14 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     auditId: 'lcp-discovery-insight',
     auditTitle: 'LCP request discoverability',
     coverage: 'partial',
-    filters: ['hint_preload_subresources'],
+    filters: ['prioritize_critical_images'],
     confidence: 'medium',
     explanation:
-      'When the LCP image is referenced from CSS or injected late, the browser cannot discover it during preload-scan. mod_pagespeed emits `Link: rel=preload` headers for the LCP image so the browser can fetch it before the HTML parser reaches the tag.',
+      'When the LCP image is discovered late, the browser starts fetching it late. prioritize_critical_images adds fetchpriority="high" to up to two of the images that rendered in the first view, so the browser requests them ahead of other images once it finds the tag. It stays off for Save-Data requests. The worker also preloads the detected LCP image by default (`--no-lcp-preload` turns it off).',
     caveats:
-      'Authoritative LCP preload requires either an explicit `<link rel="preload">` from the origin or a fetchpriority="high" on the `<img>`. MPS surfaces hints but cannot guarantee preload for every LCP candidate.',
+      "The filter works from reports sent by visitors' browsers, so it takes effect after a few page views. It does not make the image discoverable earlier: an image referenced only from CSS or injected by script still needs a preload or an <img> tag in the HTML.",
     availableIn: ['1.1', '2.0'],
-    snippet11: 'pagespeed EnableFilters hint_preload_subresources;',
+    snippet11: 'pagespeed EnableFilters prioritize_critical_images;',
     // 2.0: LCP-image preload is on by default (`--no-lcp-preload` to disable),
     // with the URL also written to the Early Hints cache sentinel so nginx
     // can emit 103 Early Hints.

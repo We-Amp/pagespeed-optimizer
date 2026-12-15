@@ -607,12 +607,22 @@ new_git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl"
 # //third_party:cyclone.BUILD is unchanged.  The other 5 commits are tests
 # and documentation only.
 #
+# Bumped to cyclone ff8102c (7 commits past bd2a0d9).  Copying a cached
+# document into the RAM tier no longer races the in-place header updates
+# (hit count, last access, alternate link): those three fields are now read
+# atomically.  An unsized volume open (size 0) no longer creates a 0-byte
+# volume file; with no file to attach to it fails as before.  Directory
+# lookups carry ThreadSanitizer annotations, which compile to nothing in
+# this build.  No on-disk format change, no new source file, define or link
+# flag, so //third_party:cyclone.BUILD is unchanged.  The other 5 commits
+# are documentation and CI only.
+#
 # mod_pagespeed 1.1 vendors its own copy of Cyclone and must move to the
 # same commit in lockstep wherever it shares a cache with this build.
 new_git_repository(
     name = "cyclone",
     build_file = "//third_party:cyclone.BUILD",
-    commit = "bd2a0d9ed676183212e3d998800fa1429ea4921c",
+    commit = "ff8102c16de696d140118d460a05139d11e4bc9a",
     remote = "https://github.com/We-Amp/cyclone-cache.git",
 )
 
@@ -641,15 +651,25 @@ http_archive(
 http_archive(
     name = "jpegli",
     build_file = "//third_party:jpegli.BUILD",
+    # Backports of two upstream hardening changes that are newer than the
+    # pinned revision (they sit behind a large upstream rename): the encoder
+    # Huffman code table is zero-initialised, and the external-buffer row size
+    # in ConvertFromExternal is overflow-checked. patch(1) fails the fetch when
+    # a hunk no longer applies. Drop it at the first pin that contains both.
+    patch_args = ["-p1"],
+    patches = ["//third_party:jpegli-hardening.patch"],
     patch_cmds = [
         "rm -f lib/BUILD lib/BUILD.bazel tools/BUILD tools/BUILD.bazel",
         # Fix ASan stack-buffer-overflow: row[kAlpha] reads row[-1] when
         # kAlpha==-1 (YCbCrToRGB). Guard the pointer load like the Store.
         "sed -i.bak 's/float\\* row_a = row\\[kAlpha\\];/float* row_a = kAlpha >= 0 ? row[kAlpha] : nullptr;/' lib/jpegli/color_transform.cc",
+        # The pinned revision includes a header path that does not exist in
+        # its own tree (lib/jxl/base/common.h moved to lib/base/common.h).
+        "grep -qx '#include \"lib/jxl/base/common.h\"' lib/jpegli/color_quantize.cc && sed -i.bak 's|^#include \"lib/jxl/base/common\\.h\"$|#include \"lib/base/common.h\"|' lib/jpegli/color_quantize.cc",
     ],
-    sha256 = "56e4ec63dc3a5351117f8508a323ab0a946820d37d3089c7e306ec2b4edac4c8",
-    strip_prefix = "jpegli-bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a",
-    urls = ["https://github.com/google/jpegli/archive/bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a.tar.gz"],
+    sha256 = "c90ac6a8e3aa561852a7f78a40888f3277468e5d6e90b0835932efc3c48ccdb8",
+    strip_prefix = "jpegli-fed5c1d92adf71aa8a757d4f50843323c81252fb",
+    urls = ["https://github.com/google/jpegli/archive/fed5c1d92adf71aa8a757d4f50843323c81252fb.tar.gz"],
 )
 
 # libpng (not in BCR)
@@ -692,11 +712,13 @@ http_archive(
 http_archive(
     name = "giflib",
     build_file = "//third_party:giflib.BUILD",
-    sha256 = "be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb",
-    strip_prefix = "giflib-5.2.2",
+    sha256 = "b65b66b99f0424b93525f987386f22fc5efb9da2bfc92ad4a532249aaffbab0e",
+    strip_prefix = "giflib-6.1.3",
     urls = [
-        "https://downloads.sourceforge.net/project/giflib/giflib-5.x/giflib-5.2.2.tar.gz",
-        "https://downloads.sourceforge.net/project/giflib/giflib-5.2.2.tar.gz",
+        "https://downloads.sourceforge.net/project/giflib/giflib-6.x/giflib-6.1.3.tar.gz",
+        "https://sourceforge.net/projects/giflib/files/giflib-6.x/giflib-6.1.3.tar.gz/download",
+        "https://deb.debian.org/debian/pool/main/g/giflib/giflib_6.1.3.orig.tar.gz",
+        "https://sources.buildroot.net/giflib/giflib-6.1.3.tar.gz",
     ],
 )
 
@@ -706,7 +728,8 @@ http_archive(
     build_file = "//third_party:optipng.BUILD",
     sha256 = "25a3bd68481f21502ccaa0f4c13f84dcf6b20338e4c4e8c51f2cefbd8513398c",
     strip_prefix = "optipng-0.7.8",
-    urls = ["https://prdownloads.sourceforge.net/optipng/optipng-0.7.8.tar.gz?download"],
+    urls = ["https://prdownloads.sourceforge.net/optipng/optipng-0.7.8.tar.gz?download", "https://distfiles.macports.org/optipng/optipng-0.7.8.tar.gz"],
+    type = "tar.gz",
 )
 
 # libuv for async I/O in the worker

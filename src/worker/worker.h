@@ -360,6 +360,11 @@ struct WorkerStats {
   std::atomic<uint64_t> policy_computed{0};
   std::atomic<uint64_t> policy_async_css_enabled{0};
   std::atomic<uint64_t> policy_script_deferral_enabled{0};
+  // Font preload (enable_font_preload): <link rel="preload" as="font">
+  // inserted, and analysis candidates the serve-side checks dropped (each
+  // drop's reason is logged).
+  std::atomic<uint64_t> font_preload_injected{0};
+  std::atomic<uint64_t> font_preload_dropped{0};
   // FOUC sufficiency gate: incremented when async-CSS deferral is suppressed
   // because the critical CSS is too thin to bridge first paint (the sheet is
   // kept render-blocking instead).
@@ -641,7 +646,11 @@ struct WorkerConfig {
   bool disable_lcp_preload = false;           // --no-lcp-preload
   bool disable_preconnect_injection = false;  // --no-preconnect-injection
   bool enable_speculation_rules = false;      // --enable-speculation-rules
-  bool disable_async_css = false;             // --no-async-css
+  // Preload up to two web fonts that visible text above the fold is set in,
+  // from the browser analysis's per-viewport candidates (font_preload.h).
+  // Config file only (enable_font_preload); off by default.
+  bool enable_font_preload = false;
+  bool disable_async_css = false;  // --no-async-css
   // FOUC guard: the minimum critical/total CSS byte coverage required to DEFER
   // the full stylesheet (the async-CSS rel="preload" swap). Below this floor the
   // inlined critical block cannot bridge first paint (e.g. ~830 B of dark-color
@@ -895,6 +904,25 @@ class Worker {
   int PurgeUrlForTesting(const std::string& url, const std::string& host,
                          const std::string& scheme, std::string_view site) {
     return PurgeUrlAndBumpGeneration(url, host, scheme, site);
+  }
+
+  // TEST-ONLY seams, never set in production.  The heal-claim hook runs
+  // right after a notification has claimed its URL's heal window and before
+  // the cache reads that decide whether to heal.  The variant-write hook
+  // runs after a stylesheet, script or image has been read and optimized and
+  // before its copies are written.
+  void SetHealClaimHookForTesting(std::function<void()> hook) {
+    heal_claim_hook_for_test_ = std::move(hook);
+  }
+  void SetVariantWriteHookForTesting(std::function<void()> hook) {
+    variant_write_hook_for_test_ = std::move(hook);
+  }
+
+  // TEST-ONLY: handle one notification on the calling thread.  It bypasses
+  // the event loop's in-flight guard, so a test can run two notifications
+  // for one URL at the same time.
+  void HandleNotificationForTesting(const CacheNotification& notification) {
+    HandleNotification(notification);
   }
 
   // What a demand for the compressed copies of one key's Markdown copy did.
@@ -1548,6 +1576,9 @@ class Worker {
   // Origin-refreshed sentinels turned away by the in-flight guard, one per
   // in-flight key, dispatched from OnNotificationDone.  Event loop only.
   std::unordered_map<std::string, CacheNotification> pending_origin_refresh_;
+  // Entry-dropped notices held the same way, one per URL, dispatched before
+  // a held origin-refreshed notice.
+  std::unordered_map<std::string, CacheNotification> pending_entry_dropped_;
   // The same for a stored-page notification from the module: a store frame
   // is often followed within milliseconds by the agent request that wants
   // its copy, and dropping that one would leave the copy unbuilt until the
@@ -1764,6 +1795,9 @@ class Worker {
   mutable std::mutex dedup_heal_mutex_;
   std::unordered_map<std::string, std::chrono::steady_clock::time_point>
       dedup_heal_last_;
+  // Test-only hooks; see SetHealClaimHookForTesting.
+  std::function<void()> heal_claim_hook_for_test_;
+  std::function<void()> variant_write_hook_for_test_;
   // Per-URL window for the recorded-original recheck (RecheckRecordedOriginal):
   // at most one restamp-or-decide per URL per kDedupHealMinIntervalSecs, so a
   // front end that re-records on every request cannot make every request a
@@ -1879,6 +1913,9 @@ class Worker {
   // sending the sentinel), clear dedup, then rebuild the variant set
   // inline from the preserved fresh identity.  Rate-limited per URL.
   void HandleOriginRefreshed(const CacheNotification& notification);
+  // Handle the kEntryDroppedSentinel notification: the front end dropped the
+  // URL's entries; fence and remove whatever the worker holds for it.
+  void HandleEntryDropped(const CacheNotification& notification);
 
   // Image incomplete-matrix retry tracking: allows re-processing when not all
   // variants were written, with a cap to prevent infinite retries.

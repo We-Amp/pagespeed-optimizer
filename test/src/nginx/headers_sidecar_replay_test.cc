@@ -9,6 +9,7 @@
 
 #include "src/nginx/headers_sidecar_replay.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -18,6 +19,8 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -215,11 +218,8 @@ TEST(HeadersSidecarReplayTest, ForeignBlockWithServePathNameIsAMiss) {
       {{"Referrer-Policy", "no-referrer"}, {"Cache-Control", "max-age=1"}});
   auto plan = PlanSidecarServe(kBoth, false, foreign);
   EXPECT_EQ(plan.outcome, SidecarServeOutcome::kMissing);
-  EXPECT_TRUE(plan.foreign_field);
   EXPECT_TRUE(plan.fields.empty());
   EXPECT_FALSE(plan.carried_vary);
-  // An ordinary missing block is not flagged foreign.
-  EXPECT_FALSE(PlanSidecarServe(kBoth, false, std::nullopt).foreign_field);
 }
 
 // --- Vary precedence -----------------------------------------------------
@@ -363,7 +363,7 @@ class HeadersSidecarRoundTripTest : public ::testing::Test {
   // What the handler does on a hit: read the entry, then the block by key
   // (when the entry requires it), and plan the serve.  `block_storage` keeps
   // the payload bytes alive for the plan's views.
-  SidecarServePlan Serve(std::string& block_storage) {
+  SidecarServePlan Serve(std::string& block_storage, bool* refused = nullptr) {
     const auto key =
         PageSpeedCache::ComposeKeyPreNormalized(kUrl, kHost, kScheme);
     auto entry =
@@ -372,7 +372,7 @@ class HeadersSidecarRoundTripTest : public ::testing::Test {
     const uint8_t flags = entry.has_value() ? entry->metadata.flags : 0;
     std::optional<std::string_view> payload;
     if (SidecarReadRequired(flags, false)) {
-      auto block = cache_->ReadHeadersSidecarByKey(key);
+      auto block = cache_->ReadHeadersSidecarByKey(key, refused);
       if (block.has_value() && block->is_valid()) {
         block_storage =
             std::string(PageSpeedCache::HeadersSidecarPayload(*block));
@@ -380,6 +380,35 @@ class HeadersSidecarRoundTripTest : public ::testing::Test {
       }
     }
     return PlanSidecarServe(flags, false, payload);
+  }
+
+  // The stored block, read the way the record arm and the 304 path read it
+  // (ReadHeadersSidecar), or nullopt when that read finds none.
+  std::optional<std::string> StoredBlock(bool* refused = nullptr) {
+    auto block = cache_->ReadHeadersSidecar(kUrl, kHost, kScheme, {}, refused);
+    if (!block.has_value() || !block->is_valid()) return std::nullopt;
+    return std::string(PageSpeedCache::HeadersSidecarPayload(*block));
+  }
+
+  // What the 304 path does for a stash that requires a block: read it, then
+  // plan the restamp against what the read returned.
+  RestampSidecarPlan Plan304(std::span<const HeaderField> response_304,
+                             std::string& block_storage, bool* refused) {
+    std::optional<std::string_view> stored_payload;
+    if (auto block = StoredBlock(refused)) {
+      block_storage = std::move(*block);
+      stored_payload = block_storage;
+    }
+    return PlanRestampSidecar(kBoth, stored_payload, response_304);
+  }
+
+  // Put `payload` at the block's id without going through the writer.
+  void Plant(std::string_view payload) {
+    auto wh = cache_->WriteSentinel(
+        kUrl, kHost, kScheme, SentinelId::kHeadersSidecar, payload.size());
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(payload))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
   }
 
   std::string cache_dir_;
@@ -410,6 +439,165 @@ TEST_F(HeadersSidecarRoundTripTest, NothingToCarryReadsNothing) {
   auto plan = Serve(storage);
   EXPECT_EQ(plan.outcome, SidecarServeOutcome::kNotRequired);
   EXPECT_TRUE(storage.empty());
+}
+
+TEST_F(HeadersSidecarRoundTripTest, The304RewriteReadsBackOnTheNextHit) {
+  // The 304 path's writer: the stored block merged with the 304's lines,
+  // written again, and replayed on the next hit.
+  const auto origin = OriginHeaders();
+  Record(origin);
+  auto stored = StoredBlock();
+  ASSERT_TRUE(stored.has_value());
+  const std::vector<HeaderField> response_304 = {
+      {"Referrer-Policy", "same-origin"}, {"ETag", "\"v1\""}};
+  auto plan = PlanRestampSidecar(kBoth, *stored, response_304);
+  ASSERT_EQ(plan.action, RestampSidecarAction::kRewriteThenRestamp);
+  auto written = cache_->WriteHeadersSidecar(kUrl, kHost, kScheme, plan.merged);
+  ASSERT_TRUE(written.has_value());
+  ASSERT_TRUE(written->stored);
+  std::string storage;
+  auto serve = Serve(storage);
+  ASSERT_EQ(serve.outcome, SidecarServeOutcome::kReplay);
+  ExpectSameFields(serve.fields, CarriedOnMiss(plan.merged));
+}
+
+// A block in the stored layout that the writer would never produce, in
+// format 1 or (with a pairing hash) format 2.
+std::string CraftBlock(int format, const std::vector<HeaderField>& fields) {
+  std::string body = EncodeUnchecked(fields);
+  if (format == 1) return body;
+  std::string out(1, static_cast<char>(kHeadersSidecarPairedFormatVersion));
+  out.append(kHeadersSidecarPairingHashBytes, '\x07');
+  out.append(body.substr(1));
+  return out;
+}
+
+TEST_F(HeadersSidecarRoundTripTest,
+       ABlockTheWriterNeverStoresIsAMissEverywhere) {
+  struct Case {
+    const char* label;
+    int format;
+    HeaderField bad;
+  };
+  const Case cases[] = {
+      {"set-cookie", 1, {"Set-Cookie", "id=1"}},
+      {"content-encoding", 1, {"Content-Encoding", "gzip"}},
+      {"content-range", 1, {"Content-Range", "bytes 0-1/2"}},
+      {"CR in value", 1, {"Referrer-Policy", "a\rb"}},
+      {"LF in value", 1, {"Referrer-Policy", "a\nb"}},
+      {"NUL in value", 1, {"Referrer-Policy", std::string_view("a\0b", 3)}},
+      {"non-token name", 1, {"X Bad", "v"}},
+      {"cache-control, format 1", 1, {"Cache-Control", "max-age=60"}},
+      {"cache-control, format 2", 2, {"Cache-Control", "max-age=60"}},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.label);
+    Record(OriginHeaders());
+    const std::string block =
+        CraftBlock(c.format, {{"Referrer-Policy", "no-referrer"}, c.bad});
+    ASSERT_NO_FATAL_FAILURE(Plant(block));
+    ASSERT_TRUE(cache_->AlternateExists(kUrl, kHost, kScheme,
+                                        kHeadersSidecarAlternateId));
+
+    // The hit: a MISS, never a hit with these lines, and reported as a
+    // refusal (the caller logs it), not as a plain missing block.
+    std::string storage;
+    bool refused = false;
+    auto serve = Serve(storage, &refused);
+    EXPECT_EQ(serve.outcome, SidecarServeOutcome::kMissing);
+    EXPECT_TRUE(serve.fields.empty());
+    EXPECT_TRUE(refused);
+
+    // The 304 path, through the same read the module does: no block to merge
+    // with, so the URL is dropped.
+    refused = false;
+    std::string storage_304;
+    const std::vector<HeaderField> response_304 = {{"ETag", "\"v1\""}};
+    EXPECT_EQ(Plan304(response_304, storage_304, &refused).action,
+              RestampSidecarAction::kRemove);
+    EXPECT_TRUE(refused);
+
+    // The record arm: the block is gone as far as it can tell, so it heals
+    // it from the origin, and the next hit replays the healed block.
+    AlternateMetadata meta;
+    meta.full_mask = kIdentityMask;
+    meta.content_type = ContentType::kCss;
+    meta.cache_inserted_at = 1000;
+    auto healed = RecordEntryWithHeadersSidecar(
+        *cache_, kUrl, kHost, kScheme, MaskToAlternateId(kIdentityMask), meta,
+        std::as_bytes(std::span(kBody)), OriginHeaders(),
+        StoredIdentityState{true, kBoth}, /*force_rewrite=*/false,
+        [] { return true; });
+    EXPECT_EQ(healed.reason, SidecarRecordReason::kSelfHeal);
+    EXPECT_EQ(healed.outcome, SidecarRecordOutcome::kWritten);
+    EXPECT_TRUE(healed.block_refused);
+    refused = true;
+    ASSERT_EQ(Serve(storage, &refused).outcome, SidecarServeOutcome::kReplay);
+    EXPECT_FALSE(refused);
+  }
+}
+
+TEST_F(HeadersSidecarRoundTripTest, AMissingBlockIsNotReportedAsRefused) {
+  Record(OriginHeaders());
+  ASSERT_TRUE(
+      cache_->RemoveAlternate(kUrl, kHost, kScheme, kHeadersSidecarAlternateId)
+          .has_value());
+  std::string storage;
+  bool refused = true;
+  EXPECT_EQ(Serve(storage, &refused).outcome, SidecarServeOutcome::kMissing);
+  EXPECT_FALSE(refused);
+  refused = true;
+  std::string storage_304;
+  const std::vector<HeaderField> response_304 = {{"ETag", "\"v1\""}};
+  EXPECT_EQ(Plan304(response_304, storage_304, &refused).action,
+            RestampSidecarAction::kRemove);
+  EXPECT_FALSE(refused);
+  // A good block: read, not refused, merged.
+  Record(OriginHeaders());
+  refused = true;
+  EXPECT_EQ(Plan304(response_304, storage_304, &refused).action,
+            RestampSidecarAction::kRestampOnly);
+  EXPECT_FALSE(refused);
+}
+
+// The one operator line for a refused block is rate-limited: the first
+// refusal logs, the next ones within the interval do not, and one after it
+// logs again.  (The line itself is an ngx_log_error call in the module, which
+// needs a running nginx; this is the limiter the module and the cache share.)
+TEST(HeadersSidecarReplayTest, TheRefusalLogIsRateLimited) {
+  HeadersSidecarRefusalLogLimiter limiter;
+  constexpr int64_t kInterval =
+      HeadersSidecarRefusalLogLimiter::kIntervalSeconds;
+  EXPECT_TRUE(limiter.Allow(1000));
+  EXPECT_FALSE(limiter.Allow(1000));
+  EXPECT_FALSE(limiter.Allow(1000 + kInterval - 1));
+  EXPECT_TRUE(limiter.Allow(1000 + kInterval));
+  EXPECT_FALSE(limiter.Allow(1000 + kInterval + 1));
+  // The first call logs whatever the clock says.
+  HeadersSidecarRefusalLogLimiter fresh;
+  EXPECT_TRUE(fresh.Allow(0));
+  // A clock stepped back counts as elapsed: the line is logged, and the
+  // interval runs from the new reading.
+  HeadersSidecarRefusalLogLimiter stepped;
+  EXPECT_TRUE(stepped.Allow(10000));
+  EXPECT_TRUE(stepped.Allow(9000));
+  EXPECT_FALSE(stepped.Allow(9001));
+  EXPECT_FALSE(stepped.Allow(9000 + kInterval - 1));
+  EXPECT_TRUE(stepped.Allow(9000 + kInterval));
+  // Many threads, one instant: exactly one line.
+  HeadersSidecarRefusalLogLimiter shared;
+  std::atomic<int> allowed{0};
+  std::vector<std::thread> threads;
+  threads.reserve(8);
+  for (int i = 0; i < 8; ++i) {
+    threads.emplace_back([&] {
+      for (int j = 0; j < 100; ++j) {
+        if (shared.Allow(5000)) allowed.fetch_add(1);
+      }
+    });
+  }
+  for (auto& t : threads) t.join();
+  EXPECT_EQ(allowed.load(), 1);
 }
 
 }  // namespace

@@ -22,6 +22,7 @@
 //     net/instaweb/rewriter/rewrite_filter_names.gperf      filter names
 //   this tree
 //     src/worker/main.cc                                    worker usage text
+//     src/worker/config_file.cc, worker.h                   pagespeed.json keys
 //     src/nginx/ngx_pagespeed_module.cc                     thin-module directives
 //     website/src/data/examples.ts                          demo per filter
 //     website/src/data/reference/filters-overlay.json       category and risk
@@ -44,6 +45,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
 import {
   parseWorkerUsage,
+  parseConfigKeys,
   parseThinModuleDirectives,
   parseConstants,
   parseEnumConstants,
@@ -78,6 +80,7 @@ export const OUTPUTS = [
   'source-pin.json',
   'module-directives.json',
   'worker-flags.json',
+  'config-keys.json',
   'thin-module-directives.json',
   'filters.json',
 ];
@@ -1315,6 +1318,10 @@ export function generate({ moduleSrc, tag }) {
   const { directives, enumValues } = buildModuleDirectives(moduleSrc, warnings);
   const filters = buildFilters(moduleSrc, warnings);
   const workerFlags = parseWorkerUsage(read(resolve(REPO_ROOT, 'src/worker/main.cc')));
+  const configKeys = parseConfigKeys(
+    read(resolve(REPO_ROOT, 'src/worker/config_file.cc')),
+    read(resolve(REPO_ROOT, 'src/worker/worker.h')),
+  );
   const thin = parseThinModuleDirectives(
     read(resolve(REPO_ROOT, 'src/nginx/ngx_pagespeed_module.cc')),
   );
@@ -1333,6 +1340,11 @@ export function generate({ moduleSrc, tag }) {
       source: treeSource('src/worker/main.cc'),
       generator,
       flags: workerFlags,
+    },
+    'config-keys.json': {
+      source: treeSource('src/worker/config_file.cc'),
+      generator,
+      keys: configKeys,
     },
     'thin-module-directives.json': {
       source: treeSource('src/nginx/ngx_pagespeed_module.cc'),
@@ -1461,6 +1473,7 @@ function main(argv) {
   const counts = {
     directives: files['module-directives.json'].directives.length,
     workerFlags: files['worker-flags.json'].flags.length,
+    configKeys: files['config-keys.json'].keys.length,
     thinDirectives: files['thin-module-directives.json'].directives.length,
     filters: files['filters.json'].filters.length,
     aliases: files['filters.json'].aliases.length,
