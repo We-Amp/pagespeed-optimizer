@@ -262,6 +262,18 @@ std::optional<std::string> PolicyHeadersSidecarPayload(
     std::span<const std::byte, kHeadersSidecarPairingHashBytes> hash,
     uint64_t policy_stamp);
 
+// ---- Read-side check ----
+//
+// True when every line of a parsed block is one the store could have written
+// for the block's format: a token field name, a value without CR, LF or NUL,
+// and a name the serving stack does not build itself (the entry-metadata
+// names, the per-response names, and Set-Cookie, Set-Cookie2,
+// Content-Encoding and Content-Range).  A format-3 block may also carry
+// Cache-Control and Expires, which that format stores verbatim.  A block
+// that fails this did not come from the store, and a reader treats it as
+// absent rather than replaying it.
+bool HeadersSidecarBlockReplayable(const HeadersSidecarBlock& block);
+
 }  // namespace pagespeed
 
 #endif  // PAGESPEED_LIB_CACHE_HEADERS_SIDECAR_H_

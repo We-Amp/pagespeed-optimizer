@@ -11,6 +11,11 @@ load event (long enough for Chrome's "preloaded but not used" warning,
 which fires about 3 s after load) and reads LCP, FCP and CLS collected by
 PerformanceObserver instances injected before any page script runs.
 
+Both kinds of throttling are checked on every run: the document response
+must carry the emulated latency, and on a profile with a CPU slowdown the
+same busy work is timed throttled and then unthrottled on the loaded page.
+A run where either did not take effect is marked ``throttle_suspect``.
+
 Warm-cache mode loads the page once, unthrottled, in the same browser
 context and measures a second navigation in a new tab.
 
@@ -102,6 +107,33 @@ READ_METRICS = """() => {
     ttfb: n ? n.responseStart - n.requestStart : null,
   };
 }"""
+
+# Counts fixed-size units of busy work done in ``ms`` milliseconds of wall
+# time, on the page's main thread.  CPU throttling slows the main thread, so
+# the count drops by about the throttling rate.
+CPU_CALIBRATION = """(ms) => {
+  const end = performance.now() + ms;
+  let n = 0, x = 0;
+  while (performance.now() < end) {
+    for (let i = 0; i < 2000; i++) x += Math.sqrt(i);
+    n++;
+  }
+  return x > 0 ? n : 0;
+}"""
+
+CPU_CALIBRATION_MS = 200
+
+
+def cpu_throttle_suspect(requested: float, measured: float | None) -> bool:
+    """True when a requested CPU slowdown did not take effect: the measured
+    slowdown is below the midpoint between none (1x) and the requested rate,
+    or could not be measured. An unthrottled profile is never suspect."""
+    if requested <= 1:
+        return False
+    if measured is None:
+        return True
+    return measured < 1 + (requested - 1) / 2
+
 
 UNUSED_PRELOAD_PATTERNS = (
     re.compile(r"preloaded using link preload but not used", re.I),
@@ -307,6 +339,17 @@ class Browser:
             load_ms = (time.monotonic() - t0) * 1000
             page.wait_for_timeout(settle_ms)
             m = page.evaluate(READ_METRICS)
+            # CPU throttling check, after the metrics are read: the same
+            # busy work throttled and then unthrottled on the loaded page.
+            cpu_rate = profile["cpu_slowdown"]
+            cpu_measured = None
+            if cpu_rate > 1:
+                throttled = page.evaluate(CPU_CALIBRATION, CPU_CALIBRATION_MS)
+                cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
+                unthrottled = page.evaluate(CPU_CALIBRATION, CPU_CALIBRATION_MS)
+                if throttled > 0 and unthrottled > 0:
+                    cpu_measured = round(unthrottled / throttled, 2)
+            cpu_suspect = cpu_throttle_suspect(cpu_rate, cpu_measured)
             unused, other = classify_console(console)
             doc_ms = net.doc_response_ms
             latency = profile["latency_ms"]
@@ -323,14 +366,18 @@ class Browser:
                     "load_wall_ms": round(load_ms, 1),
                     "lcp_entries": m.get("lcpEntries"),
                     "layout_shifts": m.get("shifts"),
+                    "cpu_slowdown_measured": cpu_measured,
                 },
                 # The document request carries the emulated latency, so its
                 # CDP-timed response (request sent -> headers) far below it
                 # means throttling did not apply. Navigation Timing cannot
                 # show this: Chrome adds the delay outside those marks.
+                # A CPU slowdown that did not take effect counts the same.
                 "throttle_suspect": bool(
                     latency and doc_ms is not None and doc_ms < 0.5 * latency
-                ),
+                )
+                or cpu_suspect,
+                "cpu_throttle_suspect": cpu_suspect,
                 "network": net.summary(),
                 "unused_preload_warnings": unused,
                 "preload_messages": other,
