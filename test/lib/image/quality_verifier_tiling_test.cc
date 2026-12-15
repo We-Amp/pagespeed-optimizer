@@ -630,7 +630,9 @@ TEST(QualityVerifierMemoryTest, DownsampledAtTheTileSizePeakIsBounded) {
 TEST(QualityVerifierMemoryTest, WideShortPeaksAreBounded) {
   if (!MemoryTestsApply()) GTEST_SKIP() << "memory is not measured here";
   ExpectComparisonPeakWithin(8192, 480, 3, 400 * kMiB);
-  ExpectComparisonPeakWithin(65500, 800, 3, 400 * kMiB);
+  // Past 16 tiles' worth: the downsampled copy (16375 x 200) is the
+  // largest part.
+  ExpectComparisonPeakWithin(65500, 800, 3, 600 * kMiB);
 }
 
 }  // namespace

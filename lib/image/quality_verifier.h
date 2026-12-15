@@ -28,19 +28,19 @@ class MessageHandler;
 // scales on one copy of the whole image downsampled that many times or until
 // it fits in a tile, whichever comes first.  VerifyPeakPixels gives the
 // largest part.  Up to 16 tiles' worth of pixels (about 33.5 MP) the check
-// needs about kVerifyBytesPerPixel * kVerifyTilePixels bytes (about 300 MiB);
+// needs about kVerifyBytesPerPixel * kVerifyTilePixels bytes (about 350 MiB);
 // beyond that the downsampled copy, a sixteenth of the image, is the largest
-// part: about 3.3 MP and 490 MiB for the largest gray image the decode
+// part: about 3.3 MP and 550 MiB for the largest gray image the decode
 // budget admits.  The figure per pixel covers the downsampled pass, which
-// also holds its float inputs.  Shared with the worker's memory estimate for
-// a job.
+// also holds its float inputs and measures about 155 bytes per pixel.
+// Shared with the worker's memory estimate for a job.
 inline constexpr uint64_t kVerifyTilePixels = uint64_t{1} << 21;  // 2 MP
-inline constexpr uint64_t kVerifyBytesPerPixel = 150;
+inline constexpr uint64_t kVerifyBytesPerPixel = 175;
 // The most scales taken from tiles.  Each tile is scored as an image of its
 // own, so the blur near its edges differs slightly from the whole image's;
 // the error grows at the coarser scales, where a seam is a larger part of
-// the tile, and it raises the score.  Two scales keep it to a few
-// hundredths of a point.
+// the tile, and it raises the score.  Two scales keep it to about a tenth
+// of a point.
 inline constexpr int kVerifyMaxTiledScales = 2;
 
 namespace quality_verifier_internal {
