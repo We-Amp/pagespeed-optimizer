@@ -25,6 +25,7 @@ interact with body modification.
 | `test_error_passthrough.py` | 4xx/5xx from origin | 12 |
 | `test_hop_by_hop.py` | Hop-by-hop header stripping | 8 |
 | `test_range_requests.py` | 206 Partial Content | 8 |
+| `test_refetch_variant.py` | Optimized copy after an expired stylesheet is refetched with a 200 | 2 |
 | `test_host_forwarding.py` | Host, X-Forwarded-For | 6 |
 | `test_encoding.py` | Accept-Encoding, Content-Encoding | 10 |
 | `test_method_handling.py` | POST/PUT/DELETE bypass | 8 |

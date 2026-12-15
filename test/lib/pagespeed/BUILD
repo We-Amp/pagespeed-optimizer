@@ -45,6 +45,7 @@ gtest_test(
     size = "medium",
     deps = [
         "//lib/cache:pagespeed_cache",
+        "//lib/cache:site_purge_epoch",
         "//lib/classify:alternate_id",
         "//lib/classify:alternate_metadata",
         "//lib/pagespeed:pagespeed_api",

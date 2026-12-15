@@ -230,6 +230,9 @@ def _check_records(records, runs, pages):
         # Throttling took effect: the document carries the 200 ms latency.
         assert r["nav"]["doc_response_ms"] >= 150, r["nav"]
         assert r["throttle_suspect"] is False
+        # The profile's 2x CPU slowdown took effect too.
+        assert r["cpu_throttle_suspect"] is False
+        assert r["nav"]["cpu_slowdown_measured"] >= 1.5, r["nav"]
         net = r["network"]
         if r["arm"] == "on":
             assert any(u.endswith("/f.woff2") for u in net["double_fetched"]), net

@@ -2873,6 +2873,52 @@ TEST(PopulateViewportFromPageAnalysisTest, OverlongTokensAreDropped) {
 // A render that measured nothing must leave the profile carrying no fold
 // tokens at all, which is what makes the extractor fall back cleanly to its
 // unmeasured behaviour instead of matching against a half-populated set.
+// The walk runs in the page and can name any URL; Chrome's request list is the
+// upper bound. Candidates keep their rank order, the ones the render never
+// requested are reported, and the stored list is held to its bound.
+TEST(PopulateViewportFromPageAnalysisTest,
+     KeepsOnlyFontCandidatesTheRenderRequested) {
+  PageAnalysisResult result;
+  result.font_requests = {
+      "https://a.test/f/1.woff2", "https://a.test/f/2.woff2",
+      "https://a.test/f/3.woff2", "https://a.test/f/4.woff2",
+      "https://a.test/f/5.woff2"};
+  result.font_candidates = {
+      {"https://a.test/f/2.woff2", "U+0-FF"},
+      {"https://evil.test/f.woff2", ""},
+      {"https://a.test/f/1.woff2", ""},
+      {"https://a.test/F/1.woff2", ""},  // a different URL: paths are exact
+      {"https://a.test/f/3.woff2", "U+400-4FF"},
+  };
+
+  ViewportProfile vp;
+  std::vector<std::string> dropped;
+  browser_internal::PopulateViewportFromPageAnalysis(result, vp, &dropped);
+
+  ASSERT_EQ(vp.font_preload_candidates.size(), 3u);
+  EXPECT_EQ(vp.font_preload_candidates[0].url, "https://a.test/f/2.woff2");
+  EXPECT_EQ(vp.font_preload_candidates[0].unicode_range, "U+0-FF");
+  EXPECT_EQ(vp.font_preload_candidates[1].url, "https://a.test/f/1.woff2");
+  EXPECT_EQ(vp.font_preload_candidates[2].url, "https://a.test/f/3.woff2");
+  EXPECT_EQ(vp.font_preload_candidates[2].unicode_range, "U+400-4FF");
+  EXPECT_EQ(dropped, (std::vector<std::string>{"https://evil.test/f.woff2",
+                                               "https://a.test/F/1.woff2"}));
+}
+
+TEST(PopulateViewportFromPageAnalysisTest, FontCandidatesAreCapped) {
+  PageAnalysisResult result;
+  for (int i = 0; i < 6; ++i) {
+    std::string url = "https://a.test/f/" + std::to_string(i) + ".woff2";
+    result.font_requests.push_back(url);
+    result.font_candidates.push_back({url, ""});
+  }
+  ViewportProfile vp;
+  browser_internal::PopulateViewportFromPageAnalysis(result, vp);
+  ASSERT_EQ(vp.font_preload_candidates.size(),
+            ViewportProfile::kMaxFontPreloadCandidates);
+  EXPECT_EQ(vp.font_preload_candidates.back().url, "https://a.test/f/3.woff2");
+}
+
 TEST(PopulateViewportFromPageAnalysisTest, NoElementsLeavesTheFoldUnmeasured) {
   PageAnalysisResult result;
   ViewportProfile vp;

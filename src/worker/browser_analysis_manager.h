@@ -314,6 +314,19 @@ class BrowserAnalysisManager {
     subresource_gate_ = std::move(gate);
   }
 
+  // Whether analyses started from now on measure font preload candidates
+  // (WorkerConfig::enable_font_preload; PageAnalyzer::
+  // set_collect_font_candidates). The worker sets it from the live config on
+  // every HTML notification, so a reload applies to the next analysis; a
+  // profile made while it was off carries no candidates until it is made
+  // again.
+  void set_collect_font_candidates(bool collect) {
+    collect_font_candidates_.store(collect, std::memory_order_relaxed);
+  }
+  [[nodiscard]] bool collect_font_candidates() const {
+    return collect_font_candidates_.load(std::memory_order_relaxed);
+  }
+
   // Test-only seam: the async half of one viewport's validation — hand it the
   // two documents, get back a verdict. Unset in production, where it is the
   // real render on `validation_gate_`.
@@ -442,6 +455,7 @@ class BrowserAnalysisManager {
 
   CombinedCssBuilder combined_css_builder_;
   std::shared_ptr<SubresourceGate> subresource_gate_;
+  std::atomic<bool> collect_font_candidates_{false};
   // A cache lookup for the analysis of `item` that returns only what the
   // gate admits; the lookup's url is a cache URL (or an absolute URL whose
   // host keys the read).  `may_fetch` false: memo only.  `shared_copy`: the

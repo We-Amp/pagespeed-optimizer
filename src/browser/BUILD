@@ -131,7 +131,10 @@ cc_library(
 cc_library(
     name = "page_analysis",
     srcs = ["page_analysis.cc"],
-    hdrs = ["page_analysis.h"],
+    hdrs = [
+        "font_candidate_walk.h",
+        "page_analysis.h",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":agent_fetcher",

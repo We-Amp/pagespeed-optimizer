@@ -495,11 +495,15 @@ TEST_F(SiteHtmlStoreTest, AnUnparseableFileIsAnErrorNeverZero) {
 }
 
 // The lock wait for every racing writer of the racing tests, threads and
-// processes alike: far past any flush on a busy machine, where the default
-// wait could run out while the other writer is still flushing its write (a
-// test of the lock and the record, not of the wait;
-// SitePurgeEpochLockWaitTest covers the wait).
-constexpr std::chrono::milliseconds kProcessTestLockWait{10'000};
+// processes alike.  These tests check the lock and the max-merge record, not
+// the wait (SitePurgeEpochLockWaitTest covers the wait), so no writer may
+// give up: with a wall-clock wait, a writer on a slow host (a sanitizer
+// build on a loaded machine) runs out of time while another writer flushes,
+// or while writers looping on the lock keep taking it between its retries,
+// and the outcome depends on the host's speed.  An hour is past the test
+// runner's own timeout, so a writer never gives up before the runner would
+// report a hang; a lock that is never released still fails the test.
+constexpr std::chrono::milliseconds kProcessTestLockWait{std::chrono::hours(1)};
 
 // Sets the lock wait for the scope of one test, then puts back the one
 // before.
@@ -516,28 +520,15 @@ class ScopedSitePurgeEpochLockWait {
   std::chrono::milliseconds before_;
 };
 
-// Writes one purge epoch, retrying a write that did not get the lock within
-// the wait (reported as IoError): on a very slow host (a sanitizer build
-// sharing a busy machine) one racing writer can outlast the other's flush.
-// The test checks the max-merge, not the wait.  A write that still fails
-// after the retries reports its error code.
-::testing::AssertionResult WriteEpochWithRetry(PageSpeedCache* c,
-                                               uint64_t value) {
-  constexpr int kAttempts = 5;
-  cyclone::CacheError last{};
-  for (int attempt = 0; attempt < kAttempts; ++attempt) {
-    auto r = c->WriteSitePurgeEpoch(kSiteA, value, kNow);
-    if (r.has_value()) {
-      return ::testing::AssertionSuccess();
-    }
-    last = r.error();
-    if (last != cyclone::CacheError::IoError) {
-      break;
-    }
+// Writes one purge epoch; a failed write reports its error code.
+::testing::AssertionResult WriteEpoch(PageSpeedCache* c, uint64_t value) {
+  auto r = c->WriteSitePurgeEpoch(kSiteA, value, kNow);
+  if (r.has_value()) {
+    return ::testing::AssertionSuccess();
   }
   return ::testing::AssertionFailure()
          << "write of " << value
-         << " failed, CacheError=" << static_cast<int>(last);
+         << " failed, CacheError=" << static_cast<int>(r.error());
 }
 
 TEST_F(SiteHtmlStoreTest, RacingThreadsOnSeparateHandlesLeaveTheLarger) {
@@ -555,7 +546,7 @@ TEST_F(SiteHtmlStoreTest, RacingThreadsOnSeparateHandlesLeaveTheLarger) {
       ready.fetch_add(1);
       while (ready.load() < 2) {
       }
-      EXPECT_TRUE(WriteEpochWithRetry(c, value));
+      EXPECT_TRUE(WriteEpoch(c, value));
     };
     std::thread t1(run, low, base);
     std::thread t2(run, high, base + 32);

@@ -10,17 +10,23 @@
 #ifndef PAGESPEED_SRC_WORKER_FONT_URL_EXTRACTOR_H_
 #define PAGESPEED_SRC_WORKER_FONT_URL_EXTRACTOR_H_
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace pagespeed {
 
+// The default cap on ExtractFontUrls.
+inline constexpr size_t kMaxFontUrls = 10;
+
 // Extract font URLs from CSS content by scanning @font-face blocks.
 // Prefers woff2 format when multiple sources are listed.
-// Deduplicates and caps at kMaxFontUrls (10).
+// Deduplicates and caps at `max_urls` (kMaxFontUrls unless a caller needs
+// every one, as the font preload check does).
 // Skips data: URLs.
-std::vector<std::string> ExtractFontUrls(std::string_view css);
+std::vector<std::string> ExtractFontUrls(std::string_view css,
+                                         size_t max_urls = kMaxFontUrls);
 
 }  // namespace pagespeed
 

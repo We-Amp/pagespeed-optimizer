@@ -25,10 +25,11 @@
 #   (d) in a workflow_call workflow every runs-on is either a hosted label
 #       (ubuntu-latest, ubuntu-24.04, ubuntu-24.04-arm, windows-2022,
 #       macos-15, macos-latest) or exactly the fork/Dependabot routing
-#       expression with a fleet class (fleet-heavy, fleet-light,
-#       fleet-windows, fleet-iis), or the switch routing expression, which
-#       also sends the job to the hosted side while the FLEET_ENABLED
-#       variable is 'false'. A job routed by the plain expression must
+#       expression with a fleet class (fleet-heavy, fleet-heavy-fast
+#       (never in pipeline-pr.yml: the full and nightly tiers only),
+#       fleet-light, fleet-windows, fleet-iis), or the switch routing
+#       expression, which also sends the job to the hosted side while the
+#       FLEET_ENABLED variable is 'false'. A job routed by the plain expression must
 #       carry one of the three fleet guards of docs/ci/pipelines.md (the
 #       FLEET_ENABLED kill switch in its general, fleet-only or
 #       dispatch-only form) verbatim as its if:, the general form optionally
@@ -100,7 +101,7 @@ ALLOWLIST="tools/ci/workflow-shape-allowlist.txt"
 WF_DIR=".github/workflows"
 
 HOSTED_LABELS="ubuntu-latest ubuntu-24.04 ubuntu-24.04-arm windows-2022 macos-15 macos-latest"
-FLEET_CLASSES="fleet-heavy fleet-light fleet-windows fleet-iis"
+FLEET_CLASSES="fleet-heavy fleet-heavy-fast fleet-light fleet-windows fleet-iis"
 TAB="$(printf '\t')"
 # The fleet guard of docs/ci/pipelines.md, required verbatim as the if: of
 # every job whose runs-on is the routing expression.
@@ -296,7 +297,7 @@ is_fleet_route() {
 is_fleet_switch_route() {
   local v="$1" h f want
   for h in ${HOSTED_LABELS}; do
-    for f in fleet-heavy fleet-light fleet-windows; do
+    for f in fleet-heavy fleet-heavy-fast fleet-light fleet-windows; do
       want="\${{ (vars.FLEET_ENABLED == 'false' || (github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork == true || github.actor == 'dependabot[bot]'))) && '${h}' || '${f}' }}"
       [ "${v}" = "${want}" ] && return 0
     done
@@ -434,6 +435,9 @@ EOT
       { [ "${kind}" = "KEY" ] && [ "${key}" = "runs-on" ]; } || continue
       if [ -z "${val}" ]; then
         err "${wf}:${lineno}: multi-line runs-on is not supported by this gate (job '${job}')"
+      elif [ "${base}" = "pipeline-pr.yml" ] && [[ "${val}" == *"'fleet-heavy-fast'"* ]]; then
+        # The long-job runner subset is for the full and nightly tiers only.
+        err "${wf}:${lineno}: job '${job}' names the fleet-heavy-fast class, which pipeline-pr.yml may not use; it is reserved for the long jobs of the full and nightly tiers (rule d)"
       elif ! is_hosted_label "${val}" && ! is_fleet_route "${val}" && ! is_fleet_switch_route "${val}" && ! is_fleet_queue_route "${val}"; then
         err "${wf}:${lineno}: runs-on '${val}' is neither a hosted label nor the routing expression with a fleet class (rule d)"
       elif [ "${base}" = "pipeline-pr.yml" ] && is_fleet_switch_route "${val}"; then

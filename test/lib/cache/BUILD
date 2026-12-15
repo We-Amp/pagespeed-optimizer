@@ -181,6 +181,7 @@ gtest_test(
 gtest_test(
     name = "origin_cache_control_test",
     deps = [
+        "//lib/cache:cache_control_header",
         "//lib/cache:origin_cache_control",
         "//lib/classify:alternate_metadata",
     ],

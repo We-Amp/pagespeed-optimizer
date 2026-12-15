@@ -60,6 +60,17 @@ inline constexpr uint32_t kLlmsTxtSentinel = 0xFFFFFFFD;
 // Viewport=3 (invalid), like the other sentinels.
 inline constexpr uint32_t kOriginRefreshedSentinel = 0xFFFFFFFC;
 
+// kEntryDroppedSentinel: sent by nginx when it DROPPED a URL's stored entries
+// and recorded nothing in their place (a 304 after which the stored headers
+// no longer apply or the response may no longer be stored, an unstorable
+// `Vary`).  The worker bumps the URL's purge generation and removes whatever
+// it holds for the URL, so a copy it was writing as the entries were dropped
+// does not outlive them.  Distinct from kOriginRefreshedSentinel, which
+// means "re-fetched and re-recorded".  Decodes to Viewport=3 (invalid), like
+// the other sentinels, so a worker that predates it rejects it as an unknown
+// sentinel-shaped mask and writes nothing.
+inline constexpr uint32_t kEntryDroppedSentinel = 0xFFFFFFEF;
+
 // kEarlyHintsSentinel: used to store preload hints for 103 Early Hints.
 inline constexpr uint32_t kEarlyHintsSentinel = 0xFFFFFFFF;
 

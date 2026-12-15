@@ -81,6 +81,7 @@
 #include "src/worker/cache_handlers.h"
 #include "src/worker/capture_handlers.h"
 #include "src/worker/critical_css_extractor.h"
+#include "src/worker/font_preload.h"
 #include "src/worker/host_aliases.h"
 #include "src/worker/html_css_injector.h"
 #include "src/worker/html_scanner.h"
@@ -3431,6 +3432,10 @@ void Worker::DispatchNotification(const CacheNotification& notification) {
       // still not allowed to run beside the item in flight.
       if (normalized.capability_mask == kOriginRefreshedSentinel) {
         pending_origin_refresh_[dedup_key] = std::move(normalized);
+      } else if (normalized.capability_mask == kEntryDroppedSentinel) {
+        // Held the same way, in its own slot: a drop notice must not be
+        // replaced by a later refresh, and is dispatched first.
+        pending_entry_dropped_[dedup_key] = std::move(normalized);
       } else if (normalized.from_module &&
                  normalized.content_type == ContentType::kHtml) {
         // Held, not dropped: see pending_module_html_.  A held agent request
@@ -3498,10 +3503,16 @@ void Worker::OnNotificationDone(uv_work_t* req, int status) {
   }
 
   Worker* worker = ctx->worker;
+  std::optional<CacheNotification> held_dropped;
   std::optional<CacheNotification> held_refresh;
   std::optional<CacheNotification> held_module_html;
   if (!ctx->dedup_key.empty()) {
     worker->in_flight_urls_.erase(ctx->dedup_key);
+    auto dropped = worker->pending_entry_dropped_.find(ctx->dedup_key);
+    if (dropped != worker->pending_entry_dropped_.end()) {
+      held_dropped = std::move(dropped->second);
+      worker->pending_entry_dropped_.erase(dropped);
+    }
     auto held = worker->pending_origin_refresh_.find(ctx->dedup_key);
     if (held != worker->pending_origin_refresh_.end()) {
       held_refresh = std::move(held->second);
@@ -3517,6 +3528,9 @@ void Worker::OnNotificationDone(uv_work_t* req, int status) {
 
   // Dispatch before releasing this item's in-flight count so the worker is
   // never observed idle between the two.
+  if (held_dropped) {
+    worker->DispatchNotification(*held_dropped);
+  }
   if (held_refresh) {
     worker->DispatchNotification(*held_refresh);
   }
@@ -3833,6 +3847,7 @@ Worker::ImageVariantResult Worker::WriteImageVariants(
     const std::function<bool()>& purge_check,
     const std::shared_ptr<const WorkerConfig>& cfg,
     const std::array<std::byte, 32>& origin_hash) {
+  if (variant_write_hook_for_test_) variant_write_hook_for_test_();
   ImageVariantResult result;
   result.smallest_raster_size = image_data.size();
 
@@ -4376,6 +4391,7 @@ void Worker::WriteTextVariant(
     std::atomic<uint64_t>& already_optimal_bytes,
     const std::function<bool()>& purge_check, const PurgeDispatchGen& purge_gen,
     const std::shared_ptr<const WorkerConfig>& cfg, bool record_source_hash) {
+  if (variant_write_hook_for_test_) variant_write_hook_for_test_();
   // Only a front end's own recording may seed the change oracle, and not for
   // a sheet that embeds other files (see the CSS caller).
   const bool source_genuine =
@@ -5543,9 +5559,10 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
 
   // Extraction from the stored bytes alone: no request leaves this process.
   std::string markdown;
+  bool token_limit_exceeded = false;
   try {
-    markdown =
-        net_instaweb::ExtractAgentMarkdown(html, ModulePageUrl(notification));
+    markdown = net_instaweb::ExtractAgentMarkdown(
+        html, ModulePageUrl(notification), &token_limit_exceeded);
   } catch (const std::bad_alloc&) {
     // Memory pressure says nothing about the page: no marker, a later
     // request tries again.
@@ -5555,6 +5572,12 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
   } catch (const std::exception& e) {
     LogWarning("Markdown extraction failed for %s: %s", url.c_str(), e.what());
     withhold(HtmlWithheldReason::kExtractFailed);
+    return;
+  }
+  // A token past the parser's limit cut the copy short: the page is too
+  // large to derive, not too short.
+  if (token_limit_exceeded) {
+    withhold(HtmlWithheldReason::kTooLarge);
     return;
   }
   if (MarkdownBelowFidelityFloor(markdown)) {
@@ -6113,7 +6136,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
     uint8_t viewport_bits = (notification.capability_mask >> 2) & 0x03;
     if (viewport_bits == 3 && notification.capability_mask != kWarmupSentinel &&
         notification.capability_mask != kLlmsTxtSentinel &&
-        notification.capability_mask != kOriginRefreshedSentinel) {
+        notification.capability_mask != kOriginRefreshedSentinel &&
+        notification.capability_mask != kEntryDroppedSentinel) {
       const auto sentinel_id =
           static_cast<AlternateId>(notification.capability_mask & 0xFF);
       const std::string_view sentinel_name = SentinelName(sentinel_id);
@@ -6197,6 +6221,10 @@ void Worker::HandleNotification(const CacheNotification& notification,
   // other sentinels do.
   if (notification.capability_mask == kOriginRefreshedSentinel) {
     HandleOriginRefreshed(notification);
+    return;
+  }
+  if (notification.capability_mask == kEntryDroppedSentinel) {
+    HandleEntryDropped(notification);
     return;
   }
 
@@ -6359,8 +6387,18 @@ void Worker::HandleNotification(const CacheNotification& notification,
       // URL that re-enters this path on every request.  Checked BEFORE the
       // ListAlternates traversal, so a rate-limited notification costs the
       // same O(1) as the skip it stands in for.
+      //
+      // The window is CLAIMED here, under the lock, before any cache I/O:
+      // checking here and setting it only after the traversal let two
+      // notifications for one URL both pass the check and both heal.  A
+      // notification that then finds nothing to heal gives the claim back
+      // (below), so only an actual heal starts a window.  A heal that runs
+      // and fails keeps its claim: the URL is retried in the next window
+      // rather than on every notification, which keeps the bound.
+      const auto heal_claimed_at = std::chrono::steady_clock::now();
+      std::optional<std::chrono::steady_clock::time_point> heal_window_before;
       {
-        auto now = std::chrono::steady_clock::now();
+        const auto now = heal_claimed_at;
         std::lock_guard<std::mutex> lock(dedup_heal_mutex_);
         auto it = dedup_heal_last_.find(dedup_key);
         if (it != dedup_heal_last_.end() &&
@@ -6372,7 +6410,34 @@ void Worker::HandleNotification(const CacheNotification& notification,
               1, std::memory_order_relaxed);
           return;
         }
+        if (it == dedup_heal_last_.end() &&
+            dedup_heal_last_.size() >= kMaxDedupHealEntries) {
+          // Overflow: sweep only EXPIRED windows, never live ones.  The
+          // origin-refresh limiter learned this the hard way — a wholesale
+          // clear() degraded it to a no-op under exactly the churn it was
+          // added to bound.
+          std::erase_if(dedup_heal_last_, [now](const auto& kv) {
+            return now - kv.second >=
+                   std::chrono::seconds(kDedupHealMinIntervalSecs);
+          });
+          if (dedup_heal_last_.size() >= kMaxDedupHealEntries) {
+            // Every tracked URL is in-window.  Defer rather than heal
+            // untracked: an untracked heal is an unbounded one.
+            stats_.notifications_dedup_heal_rate_limited.fetch_add(
+                1, std::memory_order_relaxed);
+            stats_.notifications_skipped_dedup.fetch_add(
+                1, std::memory_order_relaxed);
+            return;
+          }
+        }
+        if (it != dedup_heal_last_.end()) {
+          heal_window_before = it->second;
+          it->second = now;
+        } else {
+          dedup_heal_last_.emplace(dedup_key, now);
+        }
       }
+      if (heal_claim_hook_for_test_) heal_claim_hook_for_test_();
       bool variant_family_present = true;  // no cache: keep today's skip
       // MISSING COPY.  A family can be present and still lack the one copy
       // this entry stands for: the optimized copy of a stylesheet or script
@@ -6411,9 +6476,37 @@ void Worker::HandleNotification(const CacheNotification& notification,
           }
           expected_copy_missing =
               copy_expected && variant_family_present && !target_present;
+          // The copy can also be overwritten rather than lost.  The nginx
+          // front end records the origin's bytes in the identity slot, the
+          // slot the optimized copy of a stylesheet or script is written
+          // over; when an expired entry is fetched again with a full 200
+          // the slot holds the origin's bytes once more, while the
+          // compressed copies (restamped, not rebuilt, for unchanged bytes)
+          // keep the URL looking optimized.  A slot this process wrote that
+          // no longer carries the worker's mark is a missing copy too.
+          if (copy_expected && target_present &&
+              target_id == MaskToId(CapabilityMask())) {
+            expected_copy_missing = IdentityHoldsRawOriginal(
+                cache_.get(), notification.url, notification.hostname,
+                notification.scheme, notification.site,
+                {static_cast<uint8_t>(target_id)});
+          }
         }
       }
       if (variant_family_present && !expected_copy_missing) {
+        // Nothing to heal: give the claimed window back, unless it has
+        // been replaced since (then it is no longer this claim).
+        {
+          std::lock_guard<std::mutex> lock(dedup_heal_mutex_);
+          auto it = dedup_heal_last_.find(dedup_key);
+          if (it != dedup_heal_last_.end() && it->second == heal_claimed_at) {
+            if (heal_window_before.has_value()) {
+              it->second = *heal_window_before;
+            } else {
+              dedup_heal_last_.erase(it);
+            }
+          }
+        }
         LogInfo(
             "Variant already processed for %s (mask=0x%08x), "
             "skipping",
@@ -6421,30 +6514,6 @@ void Worker::HandleNotification(const CacheNotification& notification,
         stats_.notifications_skipped_dedup.fetch_add(1,
                                                      std::memory_order_relaxed);
         return;
-      }
-      {
-        auto now = std::chrono::steady_clock::now();
-        std::lock_guard<std::mutex> lock(dedup_heal_mutex_);
-        if (dedup_heal_last_.size() >= kMaxDedupHealEntries) {
-          // Overflow: sweep only EXPIRED windows, never live ones.  The
-          // origin-refresh limiter learned this the hard way — a wholesale
-          // clear() degraded it to a no-op under exactly the churn it was
-          // added to bound.
-          std::erase_if(dedup_heal_last_, [now](const auto& kv) {
-            return now - kv.second >=
-                   std::chrono::seconds(kDedupHealMinIntervalSecs);
-          });
-          if (dedup_heal_last_.size() >= kMaxDedupHealEntries) {
-            // Every tracked URL is in-window.  Defer rather than heal
-            // untracked: an untracked heal is an unbounded one.
-            stats_.notifications_dedup_heal_rate_limited.fetch_add(
-                1, std::memory_order_relaxed);
-            stats_.notifications_skipped_dedup.fetch_add(
-                1, std::memory_order_relaxed);
-            return;
-          }
-        }
-        dedup_heal_last_[dedup_key] = now;
       }
       {
         std::lock_guard<std::mutex> lock(processed_set_mutex_);
@@ -6840,6 +6909,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
 
       // Scan HTML to collect elements, stylesheet links, inline CSS.
       HtmlScanner scanner;
+      // The font preload checks' inputs cost a pass over the page's text:
+      // only when the option is on.
+      scanner.set_collect_font_preload_inputs(cfg->enable_font_preload);
       // The page's URL is the one the client asked for (the rewritten-target
       // parameter is part of the cache key only).
       HtmlScanResult scan_result =
@@ -6877,6 +6949,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
       uint64_t template_hash = 0;
       std::optional<OptimizationProfile> browser_profile;
       if (browser_manager_) {
+        // The live option decides whether the next analysis measures font
+        // preload candidates (off: the walk does not run).
+        browser_manager_->set_collect_font_candidates(cfg->enable_font_preload);
         template_hash = TemplateDetector::HashStructure(scan_result);
         browser_profile =
             browser_manager_->LookupProfile(template_hash, notification.site);
@@ -7497,9 +7572,47 @@ void Worker::HandleNotification(const CacheNotification& notification,
         has_speculation = !speculation_urls.empty();
       }
 
+      // Font preload: the analysis's ranked candidates for this viewport,
+      // checked against the page being served (font_preload.h). The filter
+      // applies the CSP, preload-URL and gate checks and the per-page cap.
+      std::vector<std::string> font_preload_urls;
+      if (cfg->enable_font_preload && browser_profile) {
+        CapabilityMask m = CapabilityMask::Decode(notification.capability_mask);
+        const ViewportProfile* vp = nullptr;
+        switch (m.viewport()) {
+          case CapabilityMask::Viewport::kMobile:
+            vp = &browser_profile->mobile;
+            break;
+          case CapabilityMask::Viewport::kTablet:
+            vp = &browser_profile->tablet;
+            break;
+          case CapabilityMask::Viewport::kDesktop:
+            vp = &browser_profile->desktop;
+            break;
+        }
+        if (vp != nullptr && !vp->font_preload_candidates.empty()) {
+          const FontPreloadPage page = FontPreloadPageFor(
+              scan_result, StripRewrittenKeyParam(notification.url),
+              notification.hostname, notification.scheme, combined_css,
+              external_css_missing || combined.layer_order.import_missing);
+          FontPreloadSelection selection =
+              SelectFontPreloadCandidates(vp->font_preload_candidates, page);
+          for (const FontPreloadDropped& d : selection.dropped) {
+            LogInfo("Font preload candidate %s for %s dropped: %s",
+                    FontPreloadUrlForLog(d.url).c_str(),
+                    notification.url.c_str(),
+                    std::string(FontPreloadDropName(d.reason)).c_str());
+          }
+          stats_.font_preload_dropped.fetch_add(selection.dropped.size(),
+                                                std::memory_order_relaxed);
+          font_preload_urls = std::move(selection.urls);
+        }
+      }
+      const bool has_font_preload = !font_preload_urls.empty();
+
       if (!has_critical_css && !has_lazy_load && !has_image_dims &&
           !has_lcp_preload && !has_preconnect && !has_speculation &&
-          !has_async_css && !has_script_deferral &&
+          !has_async_css && !has_script_deferral && !has_font_preload &&
           !worker_processed_identity) {
         stats_.html_assembly_skipped.fetch_add(1, std::memory_order_relaxed);
         LogInfo("No HTML transformations applicable for %s%s",
@@ -7541,11 +7654,15 @@ void Worker::HandleNotification(const CacheNotification& notification,
       transform_config.enable_speculation_rules = has_speculation;
       transform_config.enable_async_css = has_async_css;
       transform_config.enable_script_deferral = has_script_deferral;
+      transform_config.enable_font_preload = has_font_preload;
 
       HtmlTransformFilter transform_filter(
           &transform_parser, transform_config, critical_css, cache_.get(),
           notification.hostname, notification.scheme, scan_result.lcp_candidate,
-          scan_result.third_party_origins, speculation_urls, defer_scripts);
+          scan_result.third_party_origins, speculation_urls, defer_scripts,
+          font_preload_urls);
+      transform_filter.set_font_preload_page({},
+                                             scan_result.font_preload_count);
       transform_filter.set_cascade_layer_order(combined.layer_order);
       // The page is text/html only when the origin said so: an XHTML page
       // (application/xhtml+xml, also filed under kHtml) or one stored without
@@ -7558,9 +7675,11 @@ void Worker::HandleNotification(const CacheNotification& notification,
           MayRequestHostFetches(notification) && notification.host_vouched);
       // The origin's header CSP (headers sidecar) gates inline injections
       // like a <meta> CSP does. No sidecar (older entries) -> no change.
+      bool header_csps_known = false;
       transform_filter.set_header_csps(HtmlTransformFilter::ReadHeaderCsps(
           cache_.get(), notification.url, notification.hostname,
-          notification.scheme, notification.site));
+          notification.scheme, notification.site, &header_csps_known));
+      transform_filter.set_header_csps_known(header_csps_known);
       transform_parser.AddFilter(&transform_filter);
 
       std::string output_html;
@@ -7592,6 +7711,21 @@ void Worker::HandleNotification(const CacheNotification& notification,
             notification.url.c_str());
         finish_unchanged();
         return;
+      }
+
+      if (has_font_preload) {
+        for (const FontPreloadDropped& d :
+             transform_filter.font_preload_drops()) {
+          LogInfo("Font preload candidate %s for %s dropped: %s",
+                  FontPreloadUrlForLog(d.url).c_str(), notification.url.c_str(),
+                  std::string(FontPreloadDropName(d.reason)).c_str());
+        }
+        stats_.font_preload_dropped.fetch_add(
+            transform_filter.font_preload_drops().size(),
+            std::memory_order_relaxed);
+        stats_.font_preload_injected.fetch_add(
+            transform_filter.font_preloads_injected(),
+            std::memory_order_relaxed);
       }
 
       if (!transform_filter.modified()) {
@@ -9196,6 +9330,45 @@ bool Worker::ShouldLogJsParseError(const std::string& url,
   }
   js_parse_error_logged_urls_.insert(std::move(key));
   return true;
+}
+
+// The front end dropped this URL's entries and recorded nothing in their
+// place (kEntryDroppedSentinel).  Whatever the worker still holds for the URL
+// belongs to the dropped response: a copy it was writing as the entries were
+// dropped would otherwise stay servable with that response's freshness and
+// headers.  Bump the URL's purge generation and remove everything, together
+// under purge_gen_mutex_, so a write still in flight is fenced; then clear
+// the URL's processing state, so the next recording is optimized again
+// rather than skipped as already done.  Every notice is acted on, for every
+// content type: there is no rate limit in front of the fence.  The notice is
+// rare (one per drop) and the removal is one directory operation.
+void Worker::HandleEntryDropped(const CacheNotification& notification) {
+  if (!cache_) {
+    LogWarning("Entry-dropped: cache not initialized, skipping %s",
+               notification.url.c_str());
+    return;
+  }
+  std::expected<size_t, cyclone::CacheError> purged = 0;
+  {
+    const std::string key =
+        ComposeInternalKey(notification.url, notification.hostname,
+                           notification.scheme, notification.site);
+    std::lock_guard<std::mutex> lock(purge_gen_mutex_);
+    BumpPurgeGenerationLocked(key);
+    purged = cache_->RemoveAlternatesExcept(
+        notification.url, notification.hostname, notification.scheme, {},
+        notification.site);
+  }
+  ClearUrlProcessingState(notification.url, notification.hostname,
+                          notification.scheme, notification.site);
+  if (!purged.has_value()) {
+    LogWarning("Entry dropped for %s: removing the worker's copies failed (%s)",
+               notification.url.c_str(),
+               make_error_code(purged.error()).message().c_str());
+    return;
+  }
+  LogInfo("Entry dropped for %s: removed %zu remaining entries",
+          notification.url.c_str(), *purged);
 }
 
 void Worker::HandleOriginRefreshed(const CacheNotification& notification) {
