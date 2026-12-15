@@ -1831,6 +1831,45 @@ TEST(HtmlTransformFilterTest, PassedThroughTailIsTheEndOfTheOutput) {
   EXPECT_NE(html, output);
 }
 
+// A <style> or <script> in <head> larger than the parser's 10 MB token cap:
+// the token and the rest of the page are passed through as text, so </head>
+// is never seen. No critical CSS block is injected, a stylesheet deferred
+// before the token is restored, and the output is the input, byte for byte.
+TEST(HtmlTransformFilterTest, TokenOverParserCapInHeadLeavesThePageAsItIs) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = true;
+  config.enable_async_css = true;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+
+  constexpr size_t kOverTokenCap = (size_t{10} << 20) + 2;
+  for (const std::string& big :
+       {"<style>.a{color:red}" + std::string(kOverTokenCap, 'x') + "</style>",
+        "<script>var s=\"" + std::string(kOverTokenCap, 'x') +
+            "\";</script>"}) {
+    const std::string html =
+        "<html><head><link rel=\"stylesheet\" href=\"/style.css\">" + big +
+        "</head><body><p>tail</p></body></html>";
+
+    const std::string result = TransformHtml(html, "http://example.com/",
+                                             config, "body { color: red; }");
+
+    EXPECT_EQ(result.find("data-pagespeed-critical"), std::string::npos)
+        << big.substr(0, 8);
+    EXPECT_EQ(result.find("data-pagespeed-async"), std::string::npos)
+        << big.substr(0, 8);
+    EXPECT_EQ(result.find("/pagespeed_static/async_css."), std::string::npos)
+        << big.substr(0, 8);
+    EXPECT_NE(result.find("<link rel=\"stylesheet\" href=\"/style.css\">"),
+              std::string::npos)
+        << big.substr(0, 8);
+    EXPECT_TRUE(result == html)
+        << big.substr(0, 8) << ": " << result.substr(0, 300);
+  }
+}
+
 TEST(HtmlTransformFilterTest, SpeculationRulesDisabledByDefault) {
   HtmlTransformConfig config;
   config.enable_critical_css = false;

@@ -2736,6 +2736,24 @@ TEST(HtmlScannerTest, PinsIntegrityUrlsPastThePassThroughPoint) {
             result.integrity_pinned_urls);
 }
 
+// One token past the parser's 10 MB token cap: the parser passes the rest of
+// the page through as text from there, the scan reports it, and the text
+// sweep still pins an SRI reference after the token.
+TEST(HtmlScannerTest, TokenOverParserCapIsPassedThrough) {
+  std::string html = "<html><head><script>var s=\"";
+  html.append((size_t{10} << 20) + 2, 'x');
+  html +=
+      "\";</script><script src=\"/tail.js\" integrity=\"sha384-b\">"
+      "</script></head><body></body></html>";
+
+  HtmlScanner scanner;
+  HtmlScanResult result = scanner.Scan("http://example.com/", html);
+
+  ASSERT_TRUE(result.success) << result.error_message;
+  EXPECT_TRUE(result.passed_through);
+  EXPECT_EQ(std::vector<std::string>{"/tail.js"}, result.integrity_pinned_urls);
+}
+
 // A <base> past the pass-through point may set the document base, so an SRI
 // reference before it may resolve against either base: both are pinned.
 TEST(HtmlScannerTest, BaseIsUnknownWhenATailMayHoldIt) {
