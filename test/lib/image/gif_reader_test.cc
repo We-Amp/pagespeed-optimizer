@@ -2449,7 +2449,8 @@ TEST(GifFrameReaderInvalidInput,
      OversizedScreenPixelBudgetRejectedByInitialize) {
   NullMessageHandler handler;
   std::unique_ptr<MultipleFrameReader> reader(new TestGifFrameReader(&handler));
-  // 128 Mi pixels, over the 100 Mi pixel budget.
+  // 128 Mi pixels at 4 bytes each is far over the 50 MiB decode budget
+  // (kMaxDecodedImageBytes), though each side is within the per-side cap.
   std::string in = MakeGifWithScreenAndFrame(16384, 8192, 2, 2, false);
   EXPECT_FALSE(reader->Initialize(in.data(), in.length()).Success());
 }
@@ -2465,6 +2466,32 @@ TEST(GifFrameReaderInvalidInput, OversizedFrameRejectedByPrepareNextFrame) {
   ScanlineStatus status;
   EXPECT_FALSE(reader->PrepareNextFrame(&status));
   EXPECT_EQ(net_instaweb::SCANLINE_STATUS_UNSUPPORTED_FORMAT, status.type());
+}
+
+// A frame whose sides are each within the per-side cap can still declare
+// an area past the decode budget on a small screen, so the per-frame check
+// must apply the budget and not only the side cap.  4096 x 4096 at 4 bytes
+// per pixel is 64 MiB, over the 50 MiB budget.
+TEST(GifFrameReaderInvalidInput,
+     FrameOverBudgetOnSmallScreenRejectedByPrepareNextFrame) {
+  NullMessageHandler handler;
+  std::unique_ptr<MultipleFrameReader> reader(new TestGifFrameReader(&handler));
+  std::string in = MakeGifWithScreenAndFrame(2, 2, 4096, 4096, true);
+  ASSERT_TRUE(reader->Initialize(in.data(), in.length()).Success());
+  ScanlineStatus status;
+  EXPECT_FALSE(reader->PrepareNextFrame(&status));
+  EXPECT_EQ(net_instaweb::SCANLINE_STATUS_UNSUPPORTED_FORMAT, status.type());
+}
+
+// The same file in Chrome quirks mode: the screen grows to the first
+// frame, so initialization must refuse it.
+TEST(GifFrameReaderInvalidInput,
+     FrameOverBudgetOnSmallScreenInChromeQuirksRejectedByInitialize) {
+  NullMessageHandler handler;
+  std::unique_ptr<MultipleFrameReader> reader(new TestGifFrameReader(&handler));
+  std::string in = MakeGifWithScreenAndFrame(2, 2, 4096, 4096, true);
+  ASSERT_TRUE(reader->set_quirks_mode(QUIRKS_CHROME).Success());
+  EXPECT_FALSE(reader->Initialize(in.data(), in.length()).Success());
 }
 
 // In Chrome quirks mode the logical screen is resized to the first frame

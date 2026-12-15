@@ -732,5 +732,104 @@ TEST(HeadersSidecarTest, ThePolicyFormatStaysOutsideTheMetadataRange) {
   EXPECT_LT(kHeadersSidecarPolicyFormatVersion, 3);
 }
 
+// ---- the read-side check ---------------------------------------------------
+
+// A block as a reader sees it, without going through the gate.
+HeadersSidecarBlock BlockOf(const Fields& fields, bool policy_format) {
+  HeadersSidecarBlock block;
+  block.fields = fields;
+  if (policy_format) {
+    block.pairing_hash = TestHash(8);
+    block.policy_stamp = 1;
+  }
+  return block;
+}
+
+TEST(HeadersSidecarTest, EveryBlockTheStoreWritesPassesTheReadCheck) {
+  const Fields headers = {{"Content-Type", "text/html"},
+                          {"Cache-Control", "max-age=30"},
+                          {"Referrer-Policy", "  no-referrer \t"},
+                          {"Link", "</a.css>; rel=preload"},
+                          {"Expires", "Sun, 06 Nov 1994 08:49:37 GMT"},
+                          {"X-Powered-By", "caf\xc3\xa9"},
+                          {"Date", "Sun, 06 Nov 1994 08:49:07 GMT"}};
+  const SidecarClassification c = Classify(headers);
+  ASSERT_TRUE(c.swap_eligible());
+  const auto hash = TestHash(11);
+
+  auto format1 = ParseHeadersSidecarBlock(c.payload);
+  ASSERT_TRUE(format1.has_value());
+  EXPECT_TRUE(HeadersSidecarBlockReplayable(*format1));
+
+  const std::string paired = PairHeadersSidecarPayload(c.payload, hash);
+  auto format2 = ParseHeadersSidecarBlock(paired);
+  ASSERT_TRUE(format2.has_value());
+  EXPECT_TRUE(HeadersSidecarBlockReplayable(*format2));
+
+  const auto policy = PolicyHeadersSidecarPayload(c.payload, headers, hash, 3);
+  ASSERT_TRUE(policy.has_value());
+  auto format3 = ParseHeadersSidecarBlock(*policy);
+  ASSERT_TRUE(format3.has_value());
+  ASSERT_EQ(format3->fields.size(), 5u);
+  EXPECT_TRUE(HeadersSidecarBlockReplayable(*format3));
+
+  // An empty block (a paired write with nothing to carry) passes.
+  auto empty = ParseHeadersSidecarBlock(PairHeadersSidecarPayload("", hash));
+  ASSERT_TRUE(empty.has_value());
+  EXPECT_TRUE(HeadersSidecarBlockReplayable(*empty));
+}
+
+TEST(HeadersSidecarTest, TheReadCheckRefusesAValueTheStoreNeverWrites) {
+  const std::string cr("a\rb");
+  const std::string lf("a\nb");
+  const std::string nul("a\0b", 3);
+  for (const std::string* value : {&cr, &lf, &nul}) {
+    for (bool policy : {false, true}) {
+      EXPECT_FALSE(HeadersSidecarBlockReplayable(BlockOf(
+          {{"Referrer-Policy", "no-referrer"}, {"X-Frame-Options", *value}},
+          policy)));
+    }
+  }
+  // The control: the same block with a clean value passes.
+  EXPECT_TRUE(HeadersSidecarBlockReplayable(
+      BlockOf({{"Referrer-Policy", "no-referrer"}, {"X-Frame-Options", "DENY"}},
+              false)));
+}
+
+TEST(HeadersSidecarTest, TheReadCheckRefusesANameThatIsNotAToken) {
+  for (std::string_view name :
+       {std::string_view("X Frame"), std::string_view("X-Frame:"),
+        std::string_view("X-Frame\r"), std::string_view("\x01"),
+        std::string_view("caf\xc3\xa9")}) {
+    EXPECT_FALSE(HeadersSidecarBlockReplayable(BlockOf({{name, "v"}}, false)))
+        << name;
+  }
+  EXPECT_TRUE(HeadersSidecarBlockReplayable(
+      BlockOf({{"X-Frame-Options", "v"}}, false)));
+}
+
+TEST(HeadersSidecarTest, TheReadCheckRefusesANameTheServingStackBuilds) {
+  for (std::string_view name :
+       {"Content-Type", "content-length", "ETag", "Last-Modified", "Date",
+        "Server", "Connection", "Keep-Alive", "Transfer-Encoding", "Age",
+        "Accept-Ranges", "Set-Cookie", "SET-COOKIE2", "Content-Encoding",
+        "Content-Range"}) {
+    for (bool policy : {false, true}) {
+      EXPECT_FALSE(HeadersSidecarBlockReplayable(
+          BlockOf({{"Referrer-Policy", "no-referrer"}, {name, "x"}}, policy)))
+          << name << " policy=" << policy;
+    }
+  }
+}
+
+TEST(HeadersSidecarTest, OnlyThePolicyFormatMayCarryTheFreshnessLines) {
+  for (std::string_view name : {"Cache-Control", "expires"}) {
+    EXPECT_FALSE(HeadersSidecarBlockReplayable(BlockOf({{name, "x"}}, false)))
+        << name;
+    EXPECT_TRUE(HeadersSidecarBlockReplayable(BlockOf({{name, "x"}}, true)))
+        << name;
+  }
+}
+
 }  // namespace
 }  // namespace pagespeed
