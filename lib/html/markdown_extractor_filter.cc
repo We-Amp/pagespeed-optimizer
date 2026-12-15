@@ -1381,6 +1381,10 @@ void MarkdownExtractorFilter::EndDocument() {
 
 namespace {
 
+// Extraction runs (RunExtractorOnce) on this thread, for
+// MarkdownExtractorRunsForTest.
+thread_local size_t extractor_runs = 0;
+
 // Cheap detector: does the rendered DOM contain a <main>/<article>/role=main/
 // role=article content root? When it does, the markdown pass runs in
 // content-root-only mode so bare-<body> chrome (skip-links, promo banners) the
@@ -1421,7 +1425,8 @@ std::string RunExtractorOnce(std::string_view html,
                              const std::string& parse_url,
                              bool strip_soft_chrome, bool content_root_only,
                              const HtmlMetadata& meta, size_t fine_from,
-                             size_t* switch_at) {
+                             size_t* switch_at, bool* token_limit_hit) {
+  ++extractor_runs;
   MarkdownExtractorFilter filter(strip_soft_chrome, content_root_only);
   filter.SetFrontMatter(meta.title, meta.meta_description, meta.canonical);
   NullMessageHandler message_handler;
@@ -1442,6 +1447,12 @@ std::string RunExtractorOnce(std::string_view html,
     pos += n;
   }
   parser.FinishParse();
+  // A token past the parser's size cap stops the parse there, so the copy
+  // would end at that token and drop the rest of the page: no copy at all.
+  if (parser.size_limit_exceeded()) {
+    *token_limit_hit = true;
+    return std::string();
+  }
   // dropped_content_root signals a fail-open re-extract is needed; encode it by
   // returning empty so the caller re-runs (only meaningful on the strip pass).
   if (strip_soft_chrome && filter.dropped_content_root()) return std::string();
@@ -1450,19 +1461,23 @@ std::string RunExtractorOnce(std::string_view html,
 
 std::string RunExtractor(std::string_view html, const std::string& parse_url,
                          bool strip_soft_chrome, bool content_root_only,
-                         const HtmlMetadata& meta) {
+                         const HtmlMetadata& meta, bool* token_limit_hit) {
   size_t switch_at = std::string_view::npos;
   std::string md = RunExtractorOnce(
       html, parse_url, strip_soft_chrome, content_root_only, meta,
-      /*fine_from=*/std::string_view::npos, &switch_at);
-  if (switch_at == std::string_view::npos) return md;
+      /*fine_from=*/std::string_view::npos, &switch_at, token_limit_hit);
+  // Past the token limit no fine-grained run can make a copy either.
+  if (switch_at == std::string_view::npos || *token_limit_hit) return md;
   size_t unused;
   return RunExtractorOnce(html, parse_url, strip_soft_chrome, content_root_only,
-                          meta, switch_at, &unused);
+                          meta, switch_at, &unused, token_limit_hit);
 }
 }  // namespace
 
-std::string ExtractAgentMarkdown(std::string_view html, std::string_view url) {
+std::string ExtractAgentMarkdown(std::string_view html, std::string_view url,
+                                 bool* token_limit_exceeded) {
+  bool token_limit_hit = false;
+  if (token_limit_exceeded != nullptr) *token_limit_exceeded = false;
   const std::string parse_url =
       url.empty() ? std::string("http://localhost/") : std::string(url);
   // Issue F (2): collect <title>/<meta description>/<link canonical> once (this
@@ -1476,14 +1491,23 @@ std::string ExtractAgentMarkdown(std::string_view html, std::string_view url) {
   // its subtree). RunExtractor returns "" if it dropped a <main>/<article>
   // content root into the soft-chrome strip (kill-guard).
   std::string md = RunExtractor(html, parse_url, /*strip_soft_chrome=*/true,
-                                content_root_only, meta);
+                                content_root_only, meta, &token_limit_hit);
   if (!md.empty()) return md;
+  // The fail-open pass would stop at the same token: there is no copy to make.
+  if (token_limit_hit) {
+    if (token_limit_exceeded != nullptr) *token_limit_exceeded = true;
+    return md;
+  }
   // Pass 2 (fail-open): keep chrome AND drop content-root-only so content nested
   // in nav/header/footer — or a page whose entire content sits in chrome — is
   // still extracted (content-complete, boilerplate-included; P2's Readability
   // pass refines precision).
-  return RunExtractor(html, parse_url, /*strip_soft_chrome=*/false,
-                      /*content_root_only=*/false, meta);
+  md = RunExtractor(html, parse_url, /*strip_soft_chrome=*/false,
+                    /*content_root_only=*/false, meta, &token_limit_hit);
+  if (token_limit_exceeded != nullptr) *token_limit_exceeded = token_limit_hit;
+  return md;
 }
+
+size_t MarkdownExtractorRunsForTest() { return extractor_runs; }
 
 }  // namespace net_instaweb

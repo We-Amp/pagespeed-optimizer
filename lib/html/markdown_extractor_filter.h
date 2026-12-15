@@ -210,8 +210,16 @@ class MarkdownExtractorFilter : public EmptyHtmlFilter {
 // markdown. `url` only satisfies the parser (relative-link resolution); the
 // extractor emits sanitized href/src verbatim-ish. Two-pass fail-open: if the
 // boilerplate-stripped pass drops a content root or yields nothing, re-extract
-// keeping chrome. Returns "" on an unusable url / empty input.
-std::string ExtractAgentMarkdown(std::string_view html, std::string_view url);
+// keeping chrome. Returns "" on an unusable url / empty input, and when a token
+// past the parser's size limit (10 MB) stopped the parse: a copy cut short at
+// that token is not a copy of the page. `token_limit_exceeded`, when given,
+// is set to true in that last case, so a caller can tell it from an empty page.
+std::string ExtractAgentMarkdown(std::string_view html, std::string_view url,
+                                 bool* token_limit_exceeded = nullptr);
+
+// How many extraction passes ExtractAgentMarkdown has run on this thread, for
+// a test that counts the work.
+size_t MarkdownExtractorRunsForTest();
 
 }  // namespace net_instaweb
 
