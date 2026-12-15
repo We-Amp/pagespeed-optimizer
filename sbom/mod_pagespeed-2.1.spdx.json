@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "mod_pagespeed-2.1",
-  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-14T06:12:41Z",
+  "documentNamespace": "https://spdx.org/spdxdocs/mod_pagespeed-2.1-2026-12-15T05:50:23Z",
   "creationInfo": {
-    "created": "2026-12-14T06:12:41Z",
+    "created": "2026-12-15T05:50:23Z",
     "creators": [
       "Tool: generate-sbom.py-1.0",
       "Organization: We-Amp B.V."
@@ -127,9 +127,9 @@
     {
       "SPDXID": "SPDXRef-Package-jpegli",
       "name": "jpegli",
-      "versionInfo": "bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a",
+      "versionInfo": "fed5c1d92adf71aa8a757d4f50843323c81252fb",
       "supplier": "Organization: Google LLC",
-      "downloadLocation": "https://github.com/google/jpegli/archive/bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a.tar.gz",
+      "downloadLocation": "https://github.com/google/jpegli/archive/fed5c1d92adf71aa8a757d4f50843323c81252fb.tar.gz",
       "filesAnalyzed": false,
       "licenseConcluded": "BSD-3-Clause",
       "licenseDeclared": "BSD-3-Clause",
@@ -138,13 +138,14 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:github/google/jpegli@bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a"
+          "referenceLocator": "pkg:github/google/jpegli@fed5c1d92adf71aa8a757d4f50843323c81252fb"
         }
       ],
+      "sourceInfo": "Modified: built from the release archive with 1 patch applied: third_party/jpegli-hardening.patch (SHA-256 3703da3a9a208062e30492c64bbb1055b491c9e3158af1a09a99fd80df7410cf).",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "56e4ec63dc3a5351117f8508a323ab0a946820d37d3089c7e306ec2b4edac4c8"
+          "checksumValue": "c90ac6a8e3aa561852a7f78a40888f3277468e5d6e90b0835932efc3c48ccdb8"
         }
       ]
     },

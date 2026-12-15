@@ -5390,7 +5390,7 @@
    }
   ]
  },
- "generated": "2026-12-13T14:55:36Z",
+ "generated": "2026-12-13T18:51:20Z",
  "osv_commits": {
   "1aadfad932c98c069a1204261b1856f81f3bc199": [],
   "255c84dadd029fd8ad25c5efb5933e47beaa00c7": [],
@@ -5406,13 +5406,13 @@
   "ac0d5d297b13ab1b89f48484fc7911082d76a93f": [],
   "b1f19fab4aebe607805620d25a5e42566ce46a0e": [],
   "b556c0629d0fd250b5feefbc91b84c6f5e3dae48": [],
-  "bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a": [],
   "bd2a0d9ed676183212e3d998800fa1429ea4921c": [],
   "bf2d52b98a420c59d991ced59fef8b4243b7dc13": [],
   "cd952f49f95bb27154ae77dbb103032d95f6e580": [],
   "d23308a2a7442be8e559b1b471862fd7588d6a57": [],
   "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d": [],
-  "edff4aed17f857442ab0cac31566572ba08f93d3": []
+  "edff4aed17f857442ab0cac31566572ba08f93d3": [],
+  "fed5c1d92adf71aa8a757d4f50843323c81252fb": []
  },
  "osv_pins": {
   "abseil-cpp": {
@@ -5458,9 +5458,9 @@
    "repo": "https://github.com/google/highway"
   },
   "jpegli": {
-   "commit": "bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a",
-   "pin": "bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a",
-   "ref": "bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a",
+   "commit": "fed5c1d92adf71aa8a757d4f50843323c81252fb",
+   "pin": "fed5c1d92adf71aa8a757d4f50843323c81252fb",
+   "ref": "fed5c1d92adf71aa8a757d4f50843323c81252fb",
    "repo": "https://github.com/google/jpegli"
   },
   "libaom": {
