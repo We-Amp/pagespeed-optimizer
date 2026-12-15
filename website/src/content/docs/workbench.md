@@ -158,8 +158,9 @@ capture fields that the worker does not send, and the worker has no
 direct-versus-optimized capture mode. A fix is tracked in
 [#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
 [`POST /v1/capture/waterfall`](/docs/http-api/#post-v1capturewaterfall) does
-not produce a waterfall in this release either: the analysis browser's network
-is locked down, so it cannot load the page and every capture answers `504`.
+not produce a waterfall either: the analysis browser's network is
+locked down, so it cannot load the page and every capture currently answers
+`504`.
 :::
 
 - Enter a URL and choose a viewport width (Mobile 480px, Tablet 768px,
@@ -188,8 +189,9 @@ original and the optimized page separately, and it runs one capture at a time,
 so "Capture Both" fails. A fix is tracked in
 [#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
 [`POST /v1/capture/screenshot`](/docs/http-api/#post-v1capturescreenshot) does
-not produce a screenshot in this release either: the analysis browser's network
-is locked down, so it cannot load the page and every capture answers `504`.
+not produce a screenshot either: the analysis browser's network is
+locked down, so it cannot load the page and every capture currently answers
+`504`.
 :::
 
 - **Capture Original** -- screenshot from origin server

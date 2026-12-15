@@ -990,13 +990,11 @@ Each entry also carries the `scheme` it was stored under.
 These endpoints require `--enable-browser-analysis` and a running Chrome
 instance. If Chrome is unavailable, the API returns 503.
 
-:::caution[Captures answer 504 in this release]
-The capture endpoints answer `504` for every page in this release. The
-analysis browser runs with its network locked down: it is always started with
-`--host-resolver-rules="MAP * ~NOTFOUND"`, so it resolves no host name and
-cannot load the requested page. No option turns the lockdown off.
-`--allow-private-urls` only lifts the `400` check on private and loopback
-URLs; such a capture still answers `504`.
+:::caution[Captures currently answer 504]
+The capture endpoints currently answer `504` for every page. The analysis
+browser runs with its network locked down, so it cannot load the requested
+page. No option turns the lockdown off. `--allow-private-urls` allows private
+and loopback URLs past the request check; captures still answer `504`.
 :::
 
 ### POST /v1/capture/waterfall
@@ -1018,7 +1016,7 @@ curl -X POST http://localhost:9880/v1/capture/waterfall \
 | `url`            | string | (required) | Target URL (http or https)        |
 | `viewport_width` | int    | 1280       | Browser viewport width (320-3840) |
 
-**Response:** with the network lockdown on, every request answers `504`:
+**Response:** every request currently answers `504`:
 
 ```json
 {
@@ -1029,8 +1027,8 @@ curl -X POST http://localhost:9880/v1/capture/waterfall \
 }
 ```
 
-A capture that completes returns `page_load_time_ms`, `resource_count` and a
-`resources` array with one entry per request: URL, method, resource type, MIME
+When the browser can load the page, the response carries
+`page_load_time_ms`, `resource_count` and a `resources` array with one entry per request: URL, method, resource type, MIME
 type, status, `encoded_data_length` (bytes transferred), `data_length`
 (decoded size) and per-phase `timing` in milliseconds.
 
@@ -1054,11 +1052,11 @@ curl -X POST http://localhost:9880/v1/capture/screenshot \
 | `viewport_height` | int    | 800        | Browser viewport height (200-10000)     |
 | `full_page`       | bool   | false      | Capture entire page (not just viewport) |
 
-**Response:** with the network lockdown on, every request answers `504`, with
-the same error body as the waterfall capture above.
+**Response:** every request currently answers `504`, with the same error body
+as the waterfall capture above.
 
-A capture that completes returns `data` (the screenshot as a base64-encoded
-PNG image), `format`, `viewport_width` and `viewport_height`.
+When the browser can load the page, the response carries `data` (the
+screenshot as a base64-encoded PNG image), `format`, `viewport_width` and `viewport_height`.
 
 ### Browser capture errors
 
@@ -1070,7 +1068,7 @@ PNG image), `format`, `viewport_width` and `viewport_height`.
 | 503    | `--enable-browser-analysis` not set                     |
 | 503    | Chrome not running (crashed or still starting)          |
 | 503    | Another capture is running (one at a time); retry shortly |
-| 504    | The browser could not load the page (every page in this release, see above), a navigation timeout, or any other capture failure |
+| 504    | The browser could not load the page (currently every page, see above), a navigation timeout, or any other capture failure |
 
 ---
 

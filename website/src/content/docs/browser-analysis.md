@@ -446,11 +446,10 @@ Chrome is not running. Check:
 
 ### 504 from the capture endpoints
 
-In this release `POST /v1/capture/waterfall` and `POST /v1/capture/screenshot`
+`POST /v1/capture/waterfall` and `POST /v1/capture/screenshot` currently
 answer `504` for every page, with a message such as
 `navigation failed: net::ERR_NAME_NOT_RESOLVED`. The analysis browser's
-network is locked down (the `--host-resolver-rules` launch flag above), so it
-cannot load the requested page. This is expected, and no option turns the
+network is locked down, so it cannot load the requested page. This is expected, and no option turns the
 lockdown off. See [Browser capture](/docs/http-api/#browser-capture).
 
 ### High chrome_crashes count

@@ -10420,9 +10420,8 @@ Optimization profiles expire after this many seconds and are re-analyzed.
 Allow capture endpoints to target private/loopback URLs
 
 Off by default for security. Enable only in development, or when the worker
-has to analyze sites on private networks. In this release it only lifts the
-`400` answer for such URLs: the analysis browser's network is locked down, so
-every capture answers `504`, private URLs included (see
+has to analyze sites on private networks. `--allow-private-urls` allows private
+and loopback URLs past the request check; captures still answer `504` (see
 [Browser capture](https://modpagespeed.com/docs/http-api/#browser-capture)).
 
 #### --version
@@ -19669,8 +19668,9 @@ Network waterfall visualization powered by headless Chrome (requires
 > direct-versus-optimized capture mode. A fix is tracked in
 > [#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
 > [`POST /v1/capture/waterfall`](https://modpagespeed.com/docs/http-api/#post-v1capturewaterfall) does
-> not produce a waterfall in this release either: the analysis browser's network
-> is locked down, so it cannot load the page and every capture answers `504`.
+> not produce a waterfall either: the analysis browser's network is
+> locked down, so it cannot load the page and every capture currently answers
+> `504`.
 
 - Enter a URL and choose a viewport width (Mobile 480px, Tablet 768px,
   Desktop 1024px, Wide 1280px)
@@ -19699,8 +19699,9 @@ Screenshot comparison between original and optimized pages (requires
 > so "Capture Both" fails. A fix is tracked in
 > [#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
 > [`POST /v1/capture/screenshot`](https://modpagespeed.com/docs/http-api/#post-v1capturescreenshot) does
-> not produce a screenshot in this release either: the analysis browser's network
-> is locked down, so it cannot load the page and every capture answers `504`.
+> not produce a screenshot either: the analysis browser's network is
+> locked down, so it cannot load the page and every capture currently answers
+> `504`.
 
 - **Capture Original** -- screenshot from origin server
 - **Capture Optimized** -- screenshot through PageSpeed
@@ -20273,11 +20274,10 @@ Chrome is not running. Check:
 
 ### 504 from the capture endpoints
 
-In this release `POST /v1/capture/waterfall` and `POST /v1/capture/screenshot`
+`POST /v1/capture/waterfall` and `POST /v1/capture/screenshot` currently
 answer `504` for every page, with a message such as
 `navigation failed: net::ERR_NAME_NOT_RESOLVED`. The analysis browser's
-network is locked down (the `--host-resolver-rules` launch flag above), so it
-cannot load the requested page. This is expected, and no option turns the
+network is locked down, so it cannot load the requested page. This is expected, and no option turns the
 lockdown off. See [Browser capture](https://modpagespeed.com/docs/http-api/#browser-capture).
 
 ### High chrome_crashes count
@@ -25600,14 +25600,12 @@ Each entry also carries the `scheme` it was stored under.
 These endpoints require `--enable-browser-analysis` and a running Chrome
 instance. If Chrome is unavailable, the API returns 503.
 
-> **Captures answer 504 in this release**
+> **Captures currently answer 504**
 >
-> The capture endpoints answer `504` for every page in this release. The
-> analysis browser runs with its network locked down: it is always started with
-> `--host-resolver-rules="MAP * ~NOTFOUND"`, so it resolves no host name and
-> cannot load the requested page. No option turns the lockdown off.
-> `--allow-private-urls` only lifts the `400` check on private and loopback
-> URLs; such a capture still answers `504`.
+> The capture endpoints currently answer `504` for every page. The analysis
+> browser runs with its network locked down, so it cannot load the requested
+> page. No option turns the lockdown off. `--allow-private-urls` allows private
+> and loopback URLs past the request check; captures still answer `504`.
 
 ### POST /v1/capture/waterfall
 
@@ -25628,7 +25626,7 @@ curl -X POST http://localhost:9880/v1/capture/waterfall \
 | `url`            | string | (required) | Target URL (http or https)        |
 | `viewport_width` | int    | 1280       | Browser viewport width (320-3840) |
 
-**Response:** with the network lockdown on, every request answers `504`:
+**Response:** every request currently answers `504`:
 
 ```json
 {
@@ -25639,8 +25637,8 @@ curl -X POST http://localhost:9880/v1/capture/waterfall \
 }
 ```
 
-A capture that completes returns `page_load_time_ms`, `resource_count` and a
-`resources` array with one entry per request: URL, method, resource type, MIME
+When the browser can load the page, the response carries
+`page_load_time_ms`, `resource_count` and a `resources` array with one entry per request: URL, method, resource type, MIME
 type, status, `encoded_data_length` (bytes transferred), `data_length`
 (decoded size) and per-phase `timing` in milliseconds.
 
@@ -25664,11 +25662,11 @@ curl -X POST http://localhost:9880/v1/capture/screenshot \
 | `viewport_height` | int    | 800        | Browser viewport height (200-10000)     |
 | `full_page`       | bool   | false      | Capture entire page (not just viewport) |
 
-**Response:** with the network lockdown on, every request answers `504`, with
-the same error body as the waterfall capture above.
+**Response:** every request currently answers `504`, with the same error body
+as the waterfall capture above.
 
-A capture that completes returns `data` (the screenshot as a base64-encoded
-PNG image), `format`, `viewport_width` and `viewport_height`.
+When the browser can load the page, the response carries `data` (the
+screenshot as a base64-encoded PNG image), `format`, `viewport_width` and `viewport_height`.
 
 ### Browser capture errors
 
@@ -25680,7 +25678,7 @@ PNG image), `format`, `viewport_width` and `viewport_height`.
 | 503    | `--enable-browser-analysis` not set                     |
 | 503    | Chrome not running (crashed or still starting)          |
 | 503    | Another capture is running (one at a time); retry shortly |
-| 504    | The browser could not load the page (every page in this release, see above), a navigation timeout, or any other capture failure |
+| 504    | The browser could not load the page (currently every page, see above), a navigation timeout, or any other capture failure |
 
 ---
 

@@ -1447,9 +1447,8 @@ Optimization profiles expire after this many seconds and are re-analyzed.
 Allow capture endpoints to target private/loopback URLs
 
 Off by default for security. Enable only in development, or when the worker
-has to analyze sites on private networks. In this release it only lifts the
-`400` answer for such URLs: the analysis browser's network is locked down, so
-every capture answers `504`, private URLs included (see
+has to analyze sites on private networks. `--allow-private-urls` allows private
+and loopback URLs past the request check; captures still answer `504` (see
 [Browser capture](/docs/http-api/#browser-capture)).
 
 #### --version {#--version}
