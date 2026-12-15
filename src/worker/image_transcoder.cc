@@ -1933,7 +1933,11 @@ uint64_t ImageTranscoder::EstimateJobPeakBytes(std::string_view data,
     const uint64_t pixels = shape.valid
                                 ? VerifyPeakPixels(shape.width, shape.height)
                                 : kVerifyTilePixels;
-    bytes += kVerifyBytesPerPixel * pixels;
+    // Header dimensions are not checked against the decode budget, so the
+    // product saturates like the decode estimate instead of overflowing.
+    bytes += pixels > kMaxDecodeEstimateBytes / kVerifyBytesPerPixel
+                 ? kMaxDecodeEstimateBytes
+                 : kVerifyBytesPerPixel * pixels;
   }
   return bytes;
 }

@@ -11340,6 +11340,12 @@ TEST(ImageTranscoderVerifyMemoryTest, JobEstimateCountsVerifyPeakPart) {
   EXPECT_EQ((3 * ImageTranscoder::EstimateDeclaredDecodeBytes(huge)) +
                 (pagespeed::kVerifyBytesPerPixel * uint64_t{1808} * 1808),
             ImageTranscoder::EstimateJobPeakBytes(huge, true));
+  // Dimensions far past the decode budget: both shares saturate at the
+  // estimate's ceiling instead of overflowing.
+  EXPECT_EQ(
+      4 * ImageTranscoder::kMaxDecodeEstimateBytes,
+      ImageTranscoder::EstimateJobPeakBytes(
+          decode_budget::MakePngHeaderDeclaring(0x7FFFFFFF, 0x7FFFFFFF), true));
   // An animation is not checked.
   const std::string gif = stubs::MakeTinyFrameGif(2048, 1536, 3);
   EXPECT_EQ(3 * ImageTranscoder::EstimateDeclaredDecodeBytes(gif),

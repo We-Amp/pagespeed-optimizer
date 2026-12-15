@@ -337,17 +337,17 @@ const char* Name(Distortion kind) {
   return "?";
 }
 
-// How far a tiled score may rise above the whole-image score for blur and
-// blocking, the distortions a codec makes.  Tiles raise the score (their
-// edges are blurred as image edges), so a slightly worse candidate could
-// pass the quality floor; this bound catches that bias growing.
+// How far a tiled score may rise above the whole-image score, for every
+// distortion tested.  Tiles raise the score (their edges are blurred as
+// image edges), so a slightly worse candidate could pass the quality floor;
+// this bound catches that bias growing.
 constexpr float kMaxUpwardBias = 0.15f;
 
 // For each distortion at three strengths: the tiled score is within 0.5
-// points of the whole-image score, at most kMaxUpwardBias above it for
-// codec-like distortions, and both rank the strengths alike.  With
-// |log_uncapped|, the score with every scale it would take tiled (no cap on
-// tiled scales) is printed alongside, for comparison.
+// points of the whole-image score, at most kMaxUpwardBias above it, and
+// both rank the strengths alike.  With |log_uncapped|, the score with every
+// scale it would take tiled (no cap on tiled scales) is printed alongside,
+// for comparison.
 void ExpectTiledMatchesWhole(const std::vector<uint8_t>& ref, uint32_t width,
                              uint32_t height, int bpp, uint64_t tile_pixels,
                              bool log_uncapped = false) {
@@ -387,9 +387,7 @@ void ExpectTiledMatchesWhole(const std::vector<uint8_t>& ref, uint32_t width,
       }
       std::cout << "\n";
       EXPECT_NEAR(*whole, *tiled, 0.5f);
-      if (kind != Distortion::kNoise) {
-        EXPECT_LE(delta, kMaxUpwardBias);
-      }
+      EXPECT_LE(delta, kMaxUpwardBias);
       whole_scores.push_back(*whole);
       tiled_scores.push_back(*tiled);
     }
@@ -467,9 +465,8 @@ TEST(QualityVerifierTilingTest, TwoTiledScalesMatchWholeImage) {
 // above about 33.5 MP at the default tile size), reproduced at a small tile
 // size: tiles 256 wide and 256 or 288 rows tall, so at the third scale
 // they are 64 or 72 rows tall, as the default size's 288-row bands are in
-// a 7232-wide image.  With the
-// cap the score stays as close to the whole-image score as with two scales
-// at the default size.
+// a 7232-wide image.  With the cap the score stays as close to the
+// whole-image score as with two scales at the default size.
 TEST(QualityVerifierTilingTest, CappedThreeScaleCaseMatchesWholeImage) {
   const uint32_t w = 1280;
   const uint32_t h = 1088;
