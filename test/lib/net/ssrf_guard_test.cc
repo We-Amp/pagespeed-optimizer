@@ -579,6 +579,8 @@ TEST(SsrfGuardHardening, IsLinkLocalIpRanges) {
 // end-to-end verdict, as a literal host and as any resolved address, also in
 // its IPv6 forms.
 TEST(SsrfGuardResolve, MetadataAddressOutsideLinkLocalRefused) {
+  // Some of these were already private; 168.63.129.16 and its IPv6 forms
+  // are the ones the metadata check adds.
   for (const char* ip :
        {"168.63.129.16", "100.100.100.200", "192.0.0.192", "fd00:ec2::254",
         "64:ff9b::a83f:8110", "2002:a83f:8110::", "::a83f:8110",
@@ -665,11 +667,11 @@ TEST(SsrfGuardUrl, BracketedHostMustBeIpv6) {
 // Hosts are passed in their ASCII form; any non-ASCII byte is refused.
 TEST(SsrfGuardUrl, NonAsciiHostRejected) {
   for (const char* url :
-       {"http://\xef\xbc\x91\xef\xbc\x92\xef\xbc\x97.0.0.1/",  // fullwidth 127
+       {"http://\xef\xbc\x91\xef\xbc\x92\xef\xbc\x97.0.0.1/",  // fullwidth
         "http://127\xe3\x80\x82"
         "0\xe3\x80\x82"
         "0\xe3\x80\x82"
-        "1/",  // ideographic dots
+        "1/",  // ideographic full stops
         "http://127\xef\xbc\x8e"
         "0.0.1/",  // fullwidth full stop
         "http://example\xef\xbd\xa1"

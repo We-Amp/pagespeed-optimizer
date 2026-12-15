@@ -583,8 +583,7 @@ std::optional<UrlAuthority> ParseHttpUrl(std::string_view raw_url) {
   // over-match the upstream pin and skip the G2 guard — so a zoned (or '%'-bearing)
   // host is simply not a valid pin target here. Link-local upstreams are unsupported.
   // A non-ASCII byte is refused too: callers pass hosts in their ASCII
-  // (punycode) form, and a URL parser would otherwise map some Unicode
-  // characters (fullwidth digits, ideographic full stops) onto another host.
+  // (punycode) form, so a non-ASCII host form is not accepted.
   for (const unsigned char c : out.host) {
     if (c <= 0x20 || c >= 0x80 || c == '%') return std::nullopt;
   }
