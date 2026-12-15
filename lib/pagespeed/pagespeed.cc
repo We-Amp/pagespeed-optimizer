@@ -2686,6 +2686,13 @@ extern "C" ps_error_t ps_headers_sidecar_read(
     // ReadHeadersSidecar already refuses a block it cannot parse; this is
     // the same check on the bytes now owned.
     if (!parsed.has_value()) return PS_ERR_NOT_FOUND;
+    // The same checks the store applies on the way in, applied again on the
+    // way out: a block holding a line the store never writes (a malformed
+    // name, a CR, LF or NUL in a value, or a name the serving stack builds
+    // itself) did not come from it and reads as absent.
+    if (!pagespeed::HeadersSidecarBlockReplayable(*parsed)) {
+      return PS_ERR_NOT_FOUND;
+    }
     auto block = std::make_unique<ps_header_block_s>();
     block->names.reserve(parsed->fields.size());
     block->values.reserve(parsed->fields.size());
