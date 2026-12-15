@@ -136,6 +136,7 @@ gtest_test(
     size = "large",  # same volume/temp-dir shape as cache_test
     srcs = ["headers_sidecar_store_test.cc"],
     deps = [
+        "//lib/base:message_handler",
         "//lib/cache:headers_sidecar",
         "//lib/cache:pagespeed_cache",
         "//lib/classify:alternate_id",

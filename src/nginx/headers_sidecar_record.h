@@ -108,6 +108,9 @@ struct SidecarRecordResult {
   // A header block was stored for the URL (set even when the entry write
   // that follows it fails).
   bool block_written = false;
+  // The stored block was read and refused (it holds a line the writer never
+  // stores): the rewrite is kSelfHeal, and the caller logs it with the URL.
+  bool block_refused = false;
 };
 
 // Record the identity entry for a classified response.  The rules:
@@ -163,7 +166,19 @@ SidecarRecordResult RecordEntryWithHeadersSidecar(
       single_flight = true;
       remove_first = true;
     } else if (carry) {
-      auto block = cache.ReadHeadersSidecar(url, hostname, scheme);
+      bool* const refused = &result.block_refused;
+      // The site-scoped wrapper takes (url, host, scheme, refused); the cache
+      // itself takes a site before `refused`.
+      auto block = [&] {
+        if constexpr (requires {
+                        cache.ReadHeadersSidecar(url, hostname, scheme,
+                                                 refused);
+                      }) {
+          return cache.ReadHeadersSidecar(url, hostname, scheme, refused);
+        } else {
+          return cache.ReadHeadersSidecar(url, hostname, scheme, {}, refused);
+        }
+      }();
       if (!block.has_value() || !block->is_valid()) {
         result.reason = SidecarRecordReason::kSelfHeal;
         single_flight = true;
