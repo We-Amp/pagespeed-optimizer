@@ -29,8 +29,12 @@ if [[ "${1:-}" != "--inside" ]]; then
 fi
 
 export DEBIAN_FRONTEND=noninteractive
-apt-get -qq update >/dev/null
-apt-get -qq -y install --no-install-recommends systemd >/dev/null
+# The archive can fail or stall on a busy runner: the CI apt helper retries
+# the index download, and the install is retried the same way the PR tier's
+# toolchain install is.
+APT_RETRY_ATTEMPTS=4 APT_RETRY_DELAY='10 30 60' bash /repo/tools/ci/apt-robust.sh update >/dev/null
+retry() { "$@" && return 0; for d in 10 30 60; do echo "WARN: '$*' failed; retrying in ${d}s" >&2; sleep "$d"; "$@" && return 0; done; echo "ERROR: '$*' failed after 4 attempts" >&2; return 1; }
+retry apt-get -qq -y install --no-install-recommends systemd >/dev/null
 # shellcheck source=/dev/null
 echo "=== $(. /etc/os-release && echo "$PRETTY_NAME"), $(systemctl --version | head -1) ==="
 
@@ -38,14 +42,22 @@ UNIT=/etc/systemd/system/pagespeed-optimizer.service
 DROPINS="$UNIT.d"
 install -D -m 0644 /repo/deploy/pagespeed-optimizer.service "$UNIT"
 # verify checks that ExecStart= names an executable; the binary itself is
-# not under test here.
+# not under test here.  The account the package's sysusers.d drop-in would
+# create is made too, so a missing User=/Group= is never what is reported.
 install -D -m 0755 /dev/null /usr/bin/pagespeed-optimizer
+getent group pagespeed >/dev/null || groupadd --system pagespeed
+getent passwd pagespeed >/dev/null \
+  || useradd --system --gid pagespeed --no-create-home --shell /usr/sbin/nologin pagespeed
 
-# Everything systemd says about a unit it accepted anyway.  verify exits 0
-# for an unknown key or an unparsable value, so the text is the assertion.
+# What systemd says about the unit's own directives.  verify exits 0 for an
+# unknown key or an unparsable value, so the text is the assertion.  Only
+# lines systemd ties to a line of the unit or of one of its drop-ins
+# ("<file>:<line>: ...") count: messages about the container itself (not
+# booted with systemd, a unit named in Before= that is not installed) name
+# no such line and cannot fail the check.
 warnings() {
   SYSTEMD_COLORS=0 systemd-analyze verify "$UNIT" 2>&1 \
-    | grep -iE 'unknown|ignoring|failed to parse|invalid|not supported' || true
+    | grep -E "^${UNIT//./\\.}(\.d/[^:]+)?:[0-9]+: " || true
 }
 
 fails=0

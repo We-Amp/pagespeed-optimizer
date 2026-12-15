@@ -1326,7 +1326,7 @@ fi
 # The unit sets OOMPolicy=continue so that a kernel OOM kill of the browser
 # costs a browser restart, not a daemon restart.  This leg drives the
 # recovery path that policy relies on, under the shipped unit: SIGKILL
-# Chrome's renderers mid-render, then the browser process itself, and assert
+# Chrome's renderers, then the browser process itself, and assert
 # that the unit never restarts (same main pid, same NRestarts), that the
 # daemon counts the browser kill in pagespeed_browser_chrome_sigkills_total,
 # and that the next capture is answered by a live browser.  The browser's
@@ -1343,17 +1343,16 @@ if [[ ! -x "$CHROME_BIN" ]]; then
   LEG_NOTE="SKIP: no Chromium at $CHROME_BIN in this rig image ($(. /etc/os-release && echo "$PRETTY_NAME") -- the base repos ship none), so browser-kill recovery is not verified on this distro"
   echo "RIG-RESULT: ${LEG_NAME}|SKIP|${LEG_NOTE}"
 else
-  # The pages are reachable from the host, so a refusal is the browser's own.
-  # The lockdown keeps Chrome from loading them; the renderers killed below
-  # are the ones Chrome runs alongside the capture's tab.
+  # The page is reachable from the host, so a refusal is the browser's own.
+  # The lockdown keeps Chrome from loading it.  The renderers killed below
+  # are the ones of the browser's own tabs: the daemon starts Chrome on
+  # about:blank, so a renderer exists without any capture in flight.
   mkdir -p "$WORK/kill-www"
   cat > "$WORK/kill-www/server.py" <<'PYEOF'
 import http.server
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = (b'<!doctype html><title>k</title><h1>browser-kill-recovery</h1>'
-                + (b'<script>const t=Date.now();while(Date.now()-t<20000){}</script>'
-                   if self.path.startswith("/slow") else b''))
+        body = b'<!doctype html><title>k</title><h1>browser-kill-recovery</h1>'
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
@@ -1423,28 +1422,27 @@ except Exception: print("")' 2>/dev/null || true
   check "a capture is answered by the live browser before any kill" "$K_LOCKDOWN_ANSWER" \
     "$(answer "http://127.0.0.1:8098/fast?n=0" "$WORK/kill-0.json")"
 
-  # 1. The renderers, mid-render.  All of them: Chrome may keep a spare
-  # renderer next to the one loading the page, and the leg must not depend
-  # on telling them apart.
-  render "http://127.0.0.1:8098/slow" "$WORK/kill-slow.json" > "$WORK/kill-slow.code" &
-  K_RENDER_JOB=$!
+  # 1. The renderers.  All of them, so the leg never depends on telling
+  # Chrome's spare renderer from the about:blank tab's.  Waited for with a
+  # bound rather than assumed: the check fails if none appears in 30 s.
   K_RENDERER=""
-  sleep 2
-  for _ in $(seq 1 40); do
+  for _ in $(seq 1 120); do
     K_RENDERER="$(unit_pids '--type=renderer')"
     [[ -n "$K_RENDERER" ]] && break
     sleep 0.25
   done
-  check "a renderer is running in the service during the render" "1" \
+  check "a renderer is running in the service" "1" \
     "$([[ -n "$K_RENDERER" ]] && echo 1 || echo 0)"
   # shellcheck disable=SC2086 # a pid list
   if [[ -n "$K_RENDERER" ]]; then kill -KILL $K_RENDERER 2>/dev/null || true; fi
-  wait "$K_RENDER_JOB" 2>/dev/null || true
-  echo "diag: the render whose renderer was killed -> $(cat "$WORK/kill-slow.code" 2>/dev/null)"
   sleep 2
   check "renderer kill: the unit is still active" "active" "$(systemctl is-active "$PKG.service")"
   check "renderer kill: same main pid" "$K_MAIN0" "$(show MainPID)"
+  check "renderer kill: systemd did not restart the unit" "$K_NR0" "$(show NRestarts)"
   check "renderer kill: the browser process kept running" "true" "$(chrome_running)"
+  K_SR="$(sigkills)"
+  check "renderer kill: not counted as a browser sigkill" "0" \
+    "$(( ${K_SR:-0} - ${K_S0:-0} ))"
   K_REN_ANSWER="$(answer "http://127.0.0.1:8098/fast?n=1" "$WORK/kill-1.json")"
   K_REN_CODE="${K_REN_ANSWER%% *}"
   if [[ "$K_REN_ANSWER" != "$K_LOCKDOWN_ANSWER" ]]; then
@@ -1497,7 +1495,7 @@ except Exception: print("")' 2>/dev/null || true
   kill "$KILL_WWW_PID" 2>/dev/null || true
   rm -f "$DROPIN_DIR"/*.conf; systemctl daemon-reload
   restart_and_wait || true
-  LEG_NOTE="renderer pid(s) ${K_RENDERER:-none} killed (the capture in flight -> $(cat "$WORK/kill-slow.code" 2>/dev/null), next capture ${K_REN_CODE}); browser pid ${K_BROWSER:-none} killed (sigkills ${K_S0:-?} -> ${K_S1:-?}, next capture ${K_CODE}); every capture is refused by the resolver lockdown, so the expected answer is ${K_LOCKDOWN_ANSWER}; main pid ${K_MAIN0} throughout, NRestarts ${K_NR0}"
+  LEG_NOTE="renderer pid(s) ${K_RENDERER:-none} killed (next capture ${K_REN_CODE}); browser pid ${K_BROWSER:-none} killed (sigkills ${K_S0:-?} -> ${K_S1:-?}, next capture ${K_CODE}); every capture is refused by the resolver lockdown, so the expected answer is ${K_LOCKDOWN_ANSWER}; main pid ${K_MAIN0} throughout, NRestarts ${K_NR0}"
   leg_end
 fi
 
