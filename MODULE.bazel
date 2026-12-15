@@ -607,12 +607,22 @@ new_git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl"
 # //third_party:cyclone.BUILD is unchanged.  The other 5 commits are tests
 # and documentation only.
 #
+# Bumped to cyclone ff8102c (7 commits past bd2a0d9).  Copying a cached
+# document into the RAM tier no longer races the in-place header updates
+# (hit count, last access, alternate link): those three fields are now read
+# atomically.  An unsized volume open (size 0) no longer creates a 0-byte
+# volume file; with no file to attach to it fails as before.  Directory
+# lookups carry ThreadSanitizer annotations, which compile to nothing in
+# this build.  No on-disk format change, no new source file, define or link
+# flag, so //third_party:cyclone.BUILD is unchanged.  The other 5 commits
+# are documentation and CI only.
+#
 # mod_pagespeed 1.1 vendors its own copy of Cyclone and must move to the
 # same commit in lockstep wherever it shares a cache with this build.
 new_git_repository(
     name = "cyclone",
     build_file = "//third_party:cyclone.BUILD",
-    commit = "bd2a0d9ed676183212e3d998800fa1429ea4921c",
+    commit = "ff8102c16de696d140118d460a05139d11e4bc9a",
     remote = "https://github.com/We-Amp/cyclone-cache.git",
 )
 
