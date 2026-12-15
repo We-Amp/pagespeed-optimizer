@@ -1918,8 +1918,7 @@ uint64_t ImageTranscoder::DecodeBytesForShape(const DeclaredShape& shape) {
   if (!shape.valid) {
     return kMaxDecodedPixels;
   }
-  return DeclaredDecodeBytes(shape.width, shape.height,
-                             shape.animated ? 3 : 1);
+  return DeclaredDecodeBytes(shape.width, shape.height, shape.animated ? 3 : 1);
 }
 
 uint64_t ImageTranscoder::EstimateDeclaredDecodeBytes(std::string_view data) {
@@ -1931,9 +1930,10 @@ uint64_t ImageTranscoder::EstimateJobPeakBytes(std::string_view data,
   const DeclaredShape shape = ReadDeclaredShape(data);
   uint64_t bytes = 3 * DecodeBytesForShape(shape);
   if (quality_verify && !shape.animated) {
-    const uint64_t pixels =
-        shape.valid ? shape.width * shape.height : kVerifyTilePixels;
-    bytes += kVerifyBytesPerPixel * std::min(pixels, kVerifyTilePixels);
+    const uint64_t pixels = shape.valid
+                                ? VerifyPeakPixels(shape.width, shape.height)
+                                : kVerifyTilePixels;
+    bytes += kVerifyBytesPerPixel * pixels;
   }
   return bytes;
 }

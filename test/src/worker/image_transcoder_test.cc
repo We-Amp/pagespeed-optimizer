@@ -11318,7 +11318,7 @@ TEST(ImageTranscoderVerifyMemoryTest, JobEstimateCoversMeasuredPeak) {
   }
 }
 
-TEST(ImageTranscoderVerifyMemoryTest, JobEstimateCountsVerifyUpToOneTile) {
+TEST(ImageTranscoderVerifyMemoryTest, JobEstimateCountsVerifyPeakPart) {
   const std::string small = MakePhotoJpeg(1000, 1000);
   const std::string large = MakePhotoJpeg(4000, 2000);
   ASSERT_FALSE(small.empty());
@@ -11329,11 +11329,17 @@ TEST(ImageTranscoderVerifyMemoryTest, JobEstimateCountsVerifyUpToOneTile) {
             ImageTranscoder::EstimateJobPeakBytes(small, false));
   EXPECT_EQ((3 * small_decode) + (pagespeed::kVerifyBytesPerPixel * 1000000),
             ImageTranscoder::EstimateJobPeakBytes(small, true));
-  // Beyond the tile size the check's share stops growing.
+  // From the tile size up to 16 tiles' worth, the check's share is a tile.
   EXPECT_EQ(
       (3 * ImageTranscoder::EstimateDeclaredDecodeBytes(large)) +
           (pagespeed::kVerifyBytesPerPixel * pagespeed::kVerifyTilePixels),
       ImageTranscoder::EstimateJobPeakBytes(large, true));
+  // Past 16 tiles' worth of pixels the downsampled copy (a sixteenth of the
+  // image) is larger than a tile, and is what the check's share counts.
+  const std::string huge = stubs::MakeTinyFrameGif(7232, 7232, 1);
+  EXPECT_EQ((3 * ImageTranscoder::EstimateDeclaredDecodeBytes(huge)) +
+                (pagespeed::kVerifyBytesPerPixel * uint64_t{1808} * 1808),
+            ImageTranscoder::EstimateJobPeakBytes(huge, true));
   // An animation is not checked.
   const std::string gif = stubs::MakeTinyFrameGif(2048, 1536, 3);
   EXPECT_EQ(3 * ImageTranscoder::EstimateDeclaredDecodeBytes(gif),

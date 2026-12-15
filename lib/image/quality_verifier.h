@@ -23,13 +23,68 @@ class MessageHandler;
 // kVerifyBytesPerPixel bytes for every pixel it compares at once (float
 // working images of both inputs, plus the copies this wrapper makes).  Images
 // of up to kVerifyTilePixels pixels are compared whole; larger ones are
-// compared in parts of at most about that size, so the check needs about
-// kVerifyBytesPerPixel * kVerifyTilePixels bytes (about 300 MiB) whatever
-// the image size.  The figure covers the largest part: the coarse-scale
-// pass on a downsampled copy near the tile size also holds its float
-// inputs.  Shared with the worker's memory estimate for a job.
+// compared in parts: the finest scales (at most kVerifyMaxTiledScales of
+// them) in tiles of at most about kVerifyTilePixels pixels, and the coarser
+// scales on one copy of the whole image downsampled that many times or until
+// it fits in a tile, whichever comes first.  VerifyPeakPixels gives the
+// largest part.  Up to 16 tiles' worth of pixels (about 33.5 MP) the check
+// needs about kVerifyBytesPerPixel * kVerifyTilePixels bytes (about 300 MiB);
+// beyond that the downsampled copy, a sixteenth of the image, is the largest
+// part: about 3.3 MP and 490 MiB for the largest gray image the decode
+// budget admits.  The figure per pixel covers the downsampled pass, which
+// also holds its float inputs.  Shared with the worker's memory estimate for
+// a job.
 inline constexpr uint64_t kVerifyTilePixels = uint64_t{1} << 21;  // 2 MP
 inline constexpr uint64_t kVerifyBytesPerPixel = 150;
+// The most scales taken from tiles.  Each tile is scored as an image of its
+// own, so the blur near its edges differs slightly from the whole image's;
+// the error grows at the coarser scales, where a seam is a larger part of
+// the tile, and it raises the score.  Two scales keep it to a few
+// hundredths of a point.
+inline constexpr int kVerifyMaxTiledScales = 2;
+
+namespace quality_verifier_internal {
+
+// Pixels along one dimension after |levels| 2x2 halvings, rounding up as
+// the metric's downsampling does.
+constexpr uint64_t VerifyHalved(uint64_t extent, int levels) {
+  for (int i = 0; i < levels; ++i) extent = (extent + 1) / 2;
+  return extent;
+}
+
+// For an image larger than |tile_pixels|: how many of its finest scales
+// come from tiles, and so how many times the whole image is downsampled
+// for the coarser ones.  The fewest that make the downsampled copy fit in a
+// tile, but at most |max_tiled_scales|.
+constexpr int VerifyTiledScales(uint64_t width, uint64_t height,
+                                uint64_t tile_pixels,
+                                int max_tiled_scales = kVerifyMaxTiledScales) {
+  int levels = 1;
+  while (levels < max_tiled_scales &&
+         VerifyHalved(width, levels) * VerifyHalved(height, levels) >
+             tile_pixels) {
+    ++levels;
+  }
+  return levels;
+}
+
+}  // namespace quality_verifier_internal
+
+// The most pixels a quality check of a |width| x |height| image compares at
+// once: the whole image up to |tile_pixels|, otherwise the larger of a tile
+// and the downsampled copy.  Never smaller for a larger image in either
+// dimension, so it bounds the check of any resized copy too.
+constexpr uint64_t VerifyPeakPixels(uint64_t width, uint64_t height,
+                                    uint64_t tile_pixels = kVerifyTilePixels) {
+  const uint64_t pixels = width * height;
+  if (pixels <= tile_pixels) return pixels;
+  const int levels =
+      quality_verifier_internal::VerifyTiledScales(width, height, tile_pixels);
+  const uint64_t coarse =
+      quality_verifier_internal::VerifyHalved(width, levels) *
+      quality_verifier_internal::VerifyHalved(height, levels);
+  return coarse > tile_pixels ? coarse : tile_pixels;
+}
 
 // Compute SSIMULACRA2 score between original and encoded images.
 // Both buffers must be sRGB uint8 pixels (RGB or RGBA).
@@ -51,9 +106,9 @@ inline constexpr uint64_t kVerifyBytesPerPixel = 150;
 // rather than a reserved score (#1382): the caller must never read a
 // metric failure as a catastrophic measurement, or vice versa.
 //
-// Images larger than kVerifyTilePixels are compared in parts of at most
-// that size (see ComputeSSIMULACRA2Tiled); the score can then differ from a
-// whole-image comparison by a few tenths of a point.
+// Images larger than kVerifyTilePixels are compared in parts (see
+// ComputeSSIMULACRA2Tiled); the score can then differ very slightly from a
+// whole-image comparison.
 std::optional<float> ComputeSSIMULACRA2(const uint8_t* original,
                                         const uint8_t* encoded, uint32_t width,
                                         uint32_t height, int bpp,
@@ -86,17 +141,19 @@ std::vector<VerifyTile> PlanVerifyTiles(uint32_t width, uint32_t height,
 
 // ComputeSSIMULACRA2 with the tile size as a parameter.  An image larger
 // than |tile_pixels| is compared in two parts, each through the unmodified
-// metric: the fine scales tile by tile (PlanVerifyTiles), and the coarse
-// scales on the whole image, first downsampled the way the metric does it
-// until it fits in one tile.  Every statistic is a mean over the pixels of
-// its scale, so the tiles' statistics combine exactly by pixel-weighted
-// mean; only the blur near tile edges differs from a whole-image
-// comparison, and only at the fine scales.
-std::optional<float> ComputeSSIMULACRA2Tiled(const uint8_t* original,
-                                             const uint8_t* encoded,
-                                             uint32_t width, uint32_t height,
-                                             int bpp, uint64_t tile_pixels,
-                                             MessageHandler* handler);
+// metric: the finest VerifyTiledScales scales tile by tile
+// (PlanVerifyTiles), and the coarser scales on the whole image, first
+// downsampled that many times the way the metric does it.  The per-scale
+// statistics are means and 4-norms over the pixels of their scale; the
+// tiles' means combine exactly as pixel-weighted means, and their 4-norms
+// exactly as pixel-weighted means of fourth powers, before the root.  Only
+// the blur near tile edges differs from a whole-image comparison, and only
+// at the tiled scales.  |max_tiled_scales| is for tests; callers keep the
+// default.
+std::optional<float> ComputeSSIMULACRA2Tiled(
+    const uint8_t* original, const uint8_t* encoded, uint32_t width,
+    uint32_t height, int bpp, uint64_t tile_pixels, MessageHandler* handler,
+    int max_tiled_scales = kVerifyMaxTiledScales);
 
 }  // namespace quality_verifier_internal
 

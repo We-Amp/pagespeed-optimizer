@@ -25,6 +25,7 @@ namespace pagespeed {
 
 namespace {
 
+using quality_verifier_internal::VerifyHalved;
 using quality_verifier_internal::VerifyTile;
 
 // Tile origins are multiples of this many pixels: the metric halves the
@@ -168,13 +169,6 @@ std::optional<Msssim> ComputeTileStatistics(const uint8_t* original,
 // The metric's scales: the image is halved this many times at most.
 constexpr int kMetricScales = 6;
 
-// Pixels along one dimension after |levels| halvings, rounding up as the
-// metric's 2x2 downsampling does.
-uint64_t Halved(uint64_t extent, int levels) {
-  for (int i = 0; i < levels; ++i) extent = (extent + 1) / 2;
-  return extent;
-}
-
 // 8-bit sRGB to linear light.
 const std::array<float, 256>& SrgbToLinear() {
   static const std::array<float, 256> table = [] {
@@ -235,8 +229,8 @@ bool BuildDownsampledPPF(const uint8_t* pixels, uint32_t width, uint32_t height,
   const auto block_columns = static_cast<uint32_t>(std::min<uint64_t>(
       width, std::max<uint64_t>(kTileAlign, tile_pixels / kBlockRows /
                                                 kTileAlign * kTileAlign)));
-  const uint64_t out_w = Halved(width, levels);
-  const uint64_t out_h = Halved(height, levels);
+  const uint64_t out_w = VerifyHalved(width, levels);
+  const uint64_t out_h = VerifyHalved(height, levels);
 
   JxlPixelFormat format;
   format.num_channels = 3;
@@ -256,7 +250,7 @@ bool BuildDownsampledPPF(const uint8_t* pixels, uint32_t width, uint32_t height,
   }
   for (uint32_t y0 = 0; y0 < height; y0 += kBlockRows) {
     const uint32_t rows = std::min(kBlockRows, height - y0);
-    const uint64_t out_y0 = Halved(y0, levels);
+    const uint64_t out_y0 = VerifyHalved(y0, levels);
     for (uint32_t x0 = 0; x0 < width; x0 += block_columns) {
       const uint32_t columns = std::min(block_columns, width - x0);
       for (uint32_t y = 0; y < rows; ++y) {
@@ -273,7 +267,7 @@ bool BuildDownsampledPPF(const uint8_t* pixels, uint32_t width, uint32_t height,
       uint64_t w = columns;
       uint64_t h = rows;
       for (int i = 0; i < levels; ++i) DownsampleInPlace(block, &w, &h);
-      const uint64_t out_x0 = Halved(x0, levels);
+      const uint64_t out_x0 = VerifyHalved(x0, levels);
       for (uint64_t y = 0; y < h; ++y) {
         float* dst = out + ((((out_y0 + y) * out_w) + out_x0) * 3);
         for (uint64_t x = 0; x < w; ++x) {
@@ -460,7 +454,8 @@ std::optional<float> ComputeSSIMULACRA2Tiled(const uint8_t* original,
                                              const uint8_t* encoded,
                                              uint32_t width, uint32_t height,
                                              int bpp, uint64_t tile_pixels,
-                                             MessageHandler* handler) {
+                                             MessageHandler* handler,
+                                             int max_tiled_scales) {
   if (!ValidArguments(original, encoded, width, height, bpp, handler)) {
     return std::nullopt;
   }
@@ -476,14 +471,12 @@ std::optional<float> ComputeSSIMULACRA2Tiled(const uint8_t* original,
 
   // The coarse scales come from the whole image, downsampled first as the
   // metric would (so they are the whole-image values), at the first scale
-  // whose image fits in a tile; only the finer scales are taken from the
-  // tiles.  A tile's seams then touch only the scales at which they are a
-  // small part of it.
-  int levels = 1;
-  while (levels < kMetricScales &&
-         Halved(width, levels) * Halved(height, levels) > tile_pixels) {
-    ++levels;
-  }
+  // whose image fits in a tile but after at most max_tiled_scales halvings;
+  // only the finer scales are taken from the tiles.  A tile's seams then
+  // touch only the scales at which they are a small part of it.
+  const int levels =
+      VerifyTiledScales(width, height, tile_pixels,
+                        std::clamp(max_tiled_scales, 1, kMetricScales));
 
   TileStatisticsSum sum;
   for (const VerifyTile& t : tiles) {

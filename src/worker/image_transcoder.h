@@ -838,9 +838,9 @@ class ImageTranscoder {
   // its header alone: three times EstimateDeclaredDecodeBytes for the
   // decode, resize and encoders, plus, when `quality_verify` is on and the
   // image is not animated, the quality check's working memory
-  // (kVerifyBytesPerPixel for each pixel up to kVerifyTilePixels, beyond
-  // which the check works in tiles).  Input whose dimensions cannot be read
-  // counts a full decode budget and a full tile.
+  // (kVerifyBytesPerPixel for each pixel of the largest part it compares at
+  // once, VerifyPeakPixels).  Input whose dimensions cannot be read counts
+  // a full decode budget and a full tile.
   static uint64_t EstimateJobPeakBytes(std::string_view data,
                                        bool quality_verify);
 

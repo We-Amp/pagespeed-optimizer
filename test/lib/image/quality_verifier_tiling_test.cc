@@ -30,6 +30,7 @@ namespace {
 using quality_verifier_internal::ComputeSSIMULACRA2Tiled;
 using quality_verifier_internal::PlanVerifyTiles;
 using quality_verifier_internal::VerifyTile;
+using quality_verifier_internal::VerifyTiledScales;
 
 namespace stubs = image_compression::test_stubs;
 
@@ -150,6 +151,36 @@ TEST(VerifyTilePlanTest, WideImagesAreSplitIntoColumns) {
   ASSERT_EQ(2u, strip.size());
   EXPECT_EQ(288u, strip[0].height);
   EXPECT_EQ(288u, strip[1].height);
+}
+
+// At most two scales come from tiles: past 16 tiles' worth of pixels the
+// downsampled copy grows instead.
+TEST(VerifyTilePlanTest, AtMostTwoScalesAreTiled) {
+  // Up to 4 tiles' worth: one scale.
+  EXPECT_EQ(1, VerifyTiledScales(4096, 2048, kVerifyTilePixels));
+  EXPECT_EQ(1, VerifyTiledScales(2304, 1536, kVerifyTilePixels));
+  // Up to 16 tiles' worth: two.
+  EXPECT_EQ(2, VerifyTiledScales(4096, 2304, kVerifyTilePixels));
+  EXPECT_EQ(2, VerifyTiledScales(4800, 3640, kVerifyTilePixels));
+  // Beyond: still two, where three would make the copy fit in a tile.
+  EXPECT_EQ(2, VerifyTiledScales(7232, 7232, kVerifyTilePixels));
+  EXPECT_EQ(3, VerifyTiledScales(7232, 7232, kVerifyTilePixels, 6));
+}
+
+TEST(VerifyTilePlanTest, PeakPixels) {
+  EXPECT_EQ(1920u * 1080u, VerifyPeakPixels(1920, 1080));
+  EXPECT_EQ(kVerifyTilePixels, VerifyPeakPixels(2048, 1024));
+  EXPECT_EQ(kVerifyTilePixels, VerifyPeakPixels(4096, 2048));
+  EXPECT_EQ(kVerifyTilePixels, VerifyPeakPixels(4800, 3640));
+  // The largest gray image the decode budget admits: a sixteenth of it.
+  EXPECT_EQ(1808u * 1808u, VerifyPeakPixels(7232, 7232));
+  // Never smaller for a larger image, so it bounds any resized copy.
+  for (uint64_t w = 256; w <= 12288; w += 256) {
+    for (uint64_t h = 256; h <= 12288; h += 256) {
+      EXPECT_LE(VerifyPeakPixels(w, h), VerifyPeakPixels(w + 256, h));
+      EXPECT_LE(VerifyPeakPixels(w, h), VerifyPeakPixels(w, h + 256));
+    }
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -306,10 +337,20 @@ const char* Name(Distortion kind) {
   return "?";
 }
 
+// How far a tiled score may rise above the whole-image score for blur and
+// blocking, the distortions a codec makes.  Tiles raise the score (their
+// edges are blurred as image edges), so a slightly worse candidate could
+// pass the quality floor; this bound catches that bias growing.
+constexpr float kMaxUpwardBias = 0.15f;
+
 // For each distortion at three strengths: the tiled score is within 0.5
-// points of the whole-image score, and both rank the strengths alike.
+// points of the whole-image score, at most kMaxUpwardBias above it for
+// codec-like distortions, and both rank the strengths alike.  With
+// |log_uncapped|, the score with every scale it would take tiled (no cap on
+// tiled scales) is printed alongside, for comparison.
 void ExpectTiledMatchesWhole(const std::vector<uint8_t>& ref, uint32_t width,
-                             uint32_t height, int bpp, uint64_t tile_pixels) {
+                             uint32_t height, int bpp, uint64_t tile_pixels,
+                             bool log_uncapped = false) {
   if (!kLargeComparisonsAffordable) {
     GTEST_SKIP() << "the metric is not optimised in this build";
   }
@@ -332,10 +373,23 @@ void ExpectTiledMatchesWhole(const std::vector<uint8_t>& ref, uint32_t width,
           ref.data(), dist.data(), width, height, bpp, tile_pixels, &handler);
       ASSERT_TRUE(whole.has_value());
       ASSERT_TRUE(tiled.has_value());
-      std::cout << width << "x" << height << " bpp " << bpp << " " << Name(kind)
-                << " " << strength << ": whole " << *whole << " tiled "
-                << *tiled << " delta " << (*tiled - *whole) << "\n";
+      const float delta = *tiled - *whole;
+      std::cout << width << "x" << height << " bpp " << bpp << " tile "
+                << tile_pixels << " " << Name(kind) << " " << strength
+                << ": whole " << *whole << " tiled " << *tiled
+                << " delta(tiled-whole) " << delta;
+      if (log_uncapped) {
+        const std::optional<float> uncapped =
+            ComputeSSIMULACRA2Tiled(ref.data(), dist.data(), width, height, bpp,
+                                    tile_pixels, &handler, 6);
+        ASSERT_TRUE(uncapped.has_value());
+        std::cout << " uncapped delta " << (*uncapped - *whole);
+      }
+      std::cout << "\n";
       EXPECT_NEAR(*whole, *tiled, 0.5f);
+      if (kind != Distortion::kNoise) {
+        EXPECT_LE(delta, kMaxUpwardBias);
+      }
       whole_scores.push_back(*whole);
       tiled_scores.push_back(*tiled);
     }
@@ -398,6 +452,32 @@ TEST(QualityVerifierTilingTest, RgbaBandsMatchWholeImage) {
   const uint32_t h = 1536;
   ExpectTiledMatchesWhole(MakePhotoLike(w, h, 4, 7), w, h, 4,
                           kVerifyTilePixels);
+}
+
+// Above 8 MP: the two finest scales come from tiles.
+TEST(QualityVerifierTilingTest, TwoTiledScalesMatchWholeImage) {
+  const uint32_t w = 4096;
+  const uint32_t h = 2304;
+  ASSERT_EQ(2, VerifyTiledScales(w, h, kVerifyTilePixels));
+  ExpectTiledMatchesWhole(MakePhotoLike(w, h, 3, 8), w, h, 3,
+                          kVerifyTilePixels);
+}
+
+// An image that would take three scales from tiles without the cap (gray
+// above about 33.5 MP at the default tile size), reproduced at a small tile
+// size: tiles 256 wide and 256 or 288 rows tall, so at the third scale
+// they are 64 or 72 rows tall, as the default size's 288-row bands are in
+// a 7232-wide image.  With the
+// cap the score stays as close to the whole-image score as with two scales
+// at the default size.
+TEST(QualityVerifierTilingTest, CappedThreeScaleCaseMatchesWholeImage) {
+  const uint32_t w = 1280;
+  const uint32_t h = 1088;
+  constexpr uint64_t kTile = uint64_t{1} << 16;
+  ASSERT_EQ(3, VerifyTiledScales(w, h, kTile, 6));
+  ASSERT_EQ(2, VerifyTiledScales(w, h, kTile));
+  ExpectTiledMatchesWhole(MakePhotoLike(w, h, 1, 9), w, h, 1, kTile,
+                          /*log_uncapped=*/true);
 }
 
 // |src| repeated, mirrored at every edge so that the content stays
@@ -495,8 +575,7 @@ stubs::CallCost MeasureComparison(const std::vector<uint8_t>& ref,
 
 // The check's share of a job's memory estimate.
 uint64_t VerifyEstimate(uint32_t width, uint32_t height) {
-  return kVerifyBytesPerPixel *
-         std::min<uint64_t>(uint64_t{width} * height, kVerifyTilePixels);
+  return kVerifyBytesPerPixel * VerifyPeakPixels(width, height);
 }
 
 // Compares a photo-like |width| x |height| pair in a child and checks its
@@ -532,10 +611,18 @@ TEST(QualityVerifierMemoryTest, LargeRgbPeakIsBounded) {
 }
 
 // The largest gray image the decode budget admits (about 52 MP): gray is
-// compared as RGB, so per byte of input it is the costliest case.
+// compared as RGB, so per byte of input it is the costliest case, and its
+// downsampled copy (1808 x 1808, about 3.3 MP) is larger than a tile.
 TEST(QualityVerifierMemoryTest, LargeGrayPeakIsBounded) {
   if (!MemoryTestsApply()) GTEST_SKIP() << "memory is not measured here";
-  ExpectComparisonPeakWithin(7232, 7232, 1, 400 * kMiB);
+  ExpectComparisonPeakWithin(7232, 7232, 1, 600 * kMiB);
+}
+
+// An image whose downsampled copy is exactly a tile (2048 x 1024).
+TEST(QualityVerifierMemoryTest, DownsampledAtTheTileSizePeakIsBounded) {
+  if (!MemoryTestsApply()) GTEST_SKIP() << "memory is not measured here";
+  ExpectComparisonPeakWithin(4096, 2048, 3, 400 * kMiB);
+  ExpectComparisonPeakWithin(4096, 2048, 1, 400 * kMiB);
 }
 
 // Wide, short images, whose bands cannot be cut shorter: the columns are
