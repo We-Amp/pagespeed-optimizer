@@ -428,6 +428,8 @@ jobs:
         run: bash tools/ci/test_lint_scope_expand.sh
       - name: Lint scope selection - self-test
         run: bash tools/ci/test_lint_select_scope.sh
+      - name: Lint format selection - self-test
+        run: bash tools/ci/test_lint_format_select.sh
 
       - name: License headers (Apache-2.0 / SPDX) -- all tracked source files
         run: tools/check-license-headers.sh --all
@@ -612,7 +614,7 @@ jobs:
         working-directory: tools/perf-ab
         run: |
           python3 -m pip install -q -r requirements-dev.txt
-          python3 -m pytest -q -p no:cacheprovider tests/test_stats.py tests/test_gate.py tests/test_arms.py
+          python3 -m pytest -q -p no:cacheprovider tests/test_stats.py tests/test_gate.py tests/test_arms.py tests/test_runner.py
 
   # Path filters for the fuzz smokes: a hosted job diffs the pull request's
   # files and publishes one boolean per filter. A fleet job that needs a
@@ -2275,36 +2277,13 @@ jobs:
                 clang-format-20 --version || true
                 exit 1
               fi
-              # The ! -path excludes mirror the vendored-name invariants: the
-              # vendored 1.15 kernels keep their canonical formatting
-              # (style-lint carve-out ONLY; see lib/js/CLAUDE.md and
-              # lib/html/CLAUDE.md). The compat/ dirs stay format-checked.
-              # NOTE: the lib/js entries are find globs, deliberately broader
-              # than the js_[a-z_0-9]+ lint stems (find -path cannot express
-              # that class); the lib/html entries are the EXACT vendored
-              # names.
-              # On a pull request the list is narrowed to the files the pull
-              # request changes (.lint-format-files.txt, from the "Compute lint
-              # scope" step); the exclusions above still decide which of them
-              # are checked. FORMAT_MODE=full checks every file.
-              find lib src test/lib test/src test/test_util -type f \
-                \( -name "*.cc" -o -name "*.cpp" -o -name "*.h" -o -name "*.hpp" \) \
-                ! -path "lib/js/js_*" ! -path "lib/js/source_map.h" \
-                ! -path "lib/js/corpus/*" \
-                ! -path "lib/html/content_type.h" ! -path "lib/html/content_type.cc" \
-                ! -path "lib/html/doctype.h" ! -path "lib/html/doctype.cc" \
-                ! -path "lib/html/empty_html_filter.h" ! -path "lib/html/empty_html_filter.cc" \
-                ! -path "lib/html/html_element.h" ! -path "lib/html/html_element.cc" \
-                ! -path "lib/html/html_event.h" ! -path "lib/html/html_event.cc" \
-                ! -path "lib/html/html_filter.h" ! -path "lib/html/html_filter.cc" \
-                ! -path "lib/html/html_keywords.h" ! -path "lib/html/html_keywords.cc" \
-                ! -path "lib/html/html_lexer.h" ! -path "lib/html/html_lexer.cc" \
-                ! -path "lib/html/html_name.h" \
-                ! -path "lib/html/html_node.h" ! -path "lib/html/html_node.cc" \
-                ! -path "lib/html/html_parse.h" ! -path "lib/html/html_parse.cc" \
-                ! -path "lib/html/html_parse_probe.cc" ! -path "lib/html/html_parse_recorder.h" \
-                ! -path "lib/html/html_writer_filter.h" ! -path "lib/html/html_writer_filter.cc" \
-                | { if [ "${FORMAT_MODE}" = "changed" ]; then grep -Fxf .lint-format-files.txt || true; else cat; fi; } \
+              # The file selection (vendored-kernel exclusions, and on a pull
+              # request the narrowing to .lint-format-files.txt from the
+              # "Compute lint scope" step) lives in tools/ci/lint-format-select.sh,
+              # which is tested without Docker (test_lint_format_select.sh).
+              # An empty list selects nothing; xargs -r then runs no
+              # clang-format. A missing list fails the step.
+              bash tools/ci/lint-format-select.sh \
                 | xargs -r clang-format-20 --dry-run --Werror
             '
 

@@ -16,19 +16,23 @@
 //   5. Page.enable + Page.setLifecycleEventsEnabled
 //   6. Page.navigate({url})
 //   7. Collect Network.requestWillBeSent, responseReceived, loadingFinished
-//   8. Wait for Page.loadEventFired or timeout
+//   8. Wait for the page's own load (lifecycle "load" / "networkIdle" of
+//      the navigated document) or timeout
 //   9. Return HAR-like JSON
 //   10. Target.closeTarget
 //
 // Screenshot:
 //   1-6. Same as waterfall
-//   7. Wait for Page.lifecycleEvent("networkIdle") or loadEventFired
+//   7. Wait for the navigated document's Page.lifecycleEvent("networkIdle")
+//      (matched by the Page.navigate loaderId; the blank tab's replayed
+//      events are ignored)
 //   8. Page.captureScreenshot
 //   9. Return base64 PNG
 //   10. Target.closeTarget
 
 #include "src/worker/capture_handlers.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +43,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -394,6 +399,18 @@ struct CaptureState : public std::enable_shared_from_this<CaptureState> {
   double load_event_time = 0.0;
   bool got_load_event = false;
   bool is_waterfall = false;
+  // The document this capture navigated to. The tab starts at about:blank and
+  // enabling lifecycle events replays that blank document's events, so an
+  // idle or load event only counts once it belongs to the document the
+  // Page.navigate reply named (its loaderId). A client-side redirect commits a
+  // new document in the same frame: Page.frameNavigated moves the loaderId on.
+  // Idle and load events that arrive before the reply are remembered by
+  // loaderId and re-checked when it comes.
+  bool navigate_replied = false;
+  std::string nav_frame_id;
+  std::string nav_loader_id;
+  std::vector<std::string> early_idle_loader_ids;
+  std::vector<std::pair<std::string, double>> early_loads;
   // When false, abort if any response arrives from a private/loopback peer IP
   // (network-layer SSRF defense). Copied from CaptureContext::allow_private_urls.
   bool allow_private_urls = false;
@@ -432,15 +449,7 @@ struct CaptureState : public std::enable_shared_from_this<CaptureState> {
           auto s = wp->lock();
           delete wp;
           t->data = nullptr;
-          if (s) {
-            // For waterfall, a timeout after load event is fine --
-            // return what we have.
-            if (s->is_waterfall && s->got_load_event) {
-              s->FinishWaterfall();
-            } else {
-              s->FinishError("navigation timeout");  // 504
-            }
-          }
+          if (s) s->OnTimeout();
           uv_close(reinterpret_cast<uv_handle_t*>(t),
                    [](uv_handle_t* h) { delete (uv_timer_t*)h; });
         },
@@ -454,6 +463,18 @@ struct CaptureState : public std::enable_shared_from_this<CaptureState> {
       uv_close(reinterpret_cast<uv_handle_t*>(timeout_timer),
                [](uv_handle_t* h) { delete (uv_timer_t*)h; });
       timeout_timer = nullptr;
+    }
+  }
+
+  // The navigation deadline passed.
+  void OnTimeout() {
+    if (completed) return;
+    // For waterfall, a timeout after load event is fine -- return what we
+    // have.
+    if (is_waterfall && got_load_event) {
+      FinishWaterfall();
+    } else {
+      FinishError("navigation timeout");  // 504
     }
   }
 
@@ -630,6 +651,43 @@ struct CaptureState : public std::enable_shared_from_this<CaptureState> {
     }
   }
 
+  // Follow the navigation to `loader_id` (the reply's, or a redirect's) and act
+  // on any of its events that arrived first.
+  void AdoptLoader(const std::string& loader_id) {
+    nav_loader_id = loader_id;
+    if (loader_id.empty()) return;
+    for (const auto& [id, timestamp] : early_loads) {
+      if (id == loader_id) OnPageLoad(timestamp);
+    }
+    if (std::find(early_idle_loader_ids.begin(), early_idle_loader_ids.end(),
+                  loader_id) != early_idle_loader_ids.end()) {
+      OnPageIdle();
+    }
+  }
+
+  // The navigation's own document fired its load event.
+  void OnPageLoad(double timestamp) {
+    got_load_event = true;
+    load_event_time = timestamp;
+    if (!is_waterfall) return;
+    // For waterfall, wait a bit more for late resources.
+    // The timeout timer will finish collection.
+    // But if most resources are done, finish now.
+    for (const auto& [id, entry] : resources) {
+      if (!entry.finished) return;
+    }
+    FinishWaterfall();
+  }
+
+  // The navigation's own document went idle: finish the capture.
+  void OnPageIdle() {
+    if (is_waterfall) {
+      FinishWaterfall();
+    } else {
+      TakeScreenshot();
+    }
+  }
+
   // Take screenshot once the page is idle.
   void TakeScreenshot() {
     json clip = {{"x", 0},
@@ -760,8 +818,18 @@ void StartCdpSession(std::shared_ptr<CaptureState> state) {
                       self->FinishError("Page.navigate failed");
                       return;
                     }
-                    // Navigation started.
-                    // Events will drive completion.
+                    std::string error_text =
+                        result->result.value("errorText", "");
+                    if (!error_text.empty()) {
+                      self->FinishError(
+                          absl::StrCat("navigation failed: ", error_text));
+                      return;
+                    }
+                    // Navigation started. Events drive completion, but only
+                    // those of this navigation's own document.
+                    self->navigate_replied = true;
+                    self->nav_frame_id = result->result.value("frameId", "");
+                    self->AdoptLoader(result->result.value("loaderId", ""));
                   });
                 });
               });
@@ -818,37 +886,41 @@ void StartCdpSession(std::shared_ptr<CaptureState> state) {
       self->HandleNetworkEvent(event);
     }
 
-    // Page load events.
-    if (event.method == "Page.loadEventFired") {
-      self->got_load_event = true;
-      self->load_event_time = event.params.value("timestamp", 0.0);
-
-      if (self->is_waterfall) {
-        // For waterfall, wait a bit more for late resources.
-        // The timeout timer will finish collection.
-        // But if most resources are done, finish now.
-        bool all_done = true;
-        for (const auto& [id, entry] : self->resources) {
-          if (!entry.finished) {
-            all_done = false;
-            break;
-          }
+    // A client-side redirect (meta refresh, location change) commits a new
+    // document in the main frame; follow it. The blank tab never navigates
+    // again after the reply.
+    if (event.method == "Page.frameNavigated" && self->navigate_replied) {
+      const json frame = event.params.value("frame", json::object());
+      if (!frame.contains("parentId") &&
+          frame.value("id", "") == self->nav_frame_id) {
+        std::string loader_id = frame.value("loaderId", "");
+        if (!loader_id.empty() && loader_id != self->nav_loader_id) {
+          self->AdoptLoader(loader_id);
         }
-        if (all_done) {
-          self->FinishWaterfall();
-        }
-        // Otherwise wait for timeout or remaining resources.
       }
     }
 
     if (event.method == "Page.lifecycleEvent") {
       std::string name = event.params.value("name", "");
+      std::string loader_id = event.params.value("loaderId", "");
       if (name == "networkIdle") {
-        if (self->is_waterfall) {
-          self->FinishWaterfall();
-        } else {
-          // Screenshot: capture once idle.
-          self->TakeScreenshot();
+        if (!self->navigate_replied) {
+          // The reply may still be on its way: remember it. If it is the
+          // blank tab's, the reply's loaderId never matches and it is dropped.
+          self->early_idle_loader_ids.push_back(std::move(loader_id));
+        } else if (!self->nav_loader_id.empty() &&
+                   loader_id == self->nav_loader_id) {
+          self->OnPageIdle();
+        }
+        // Anything else belongs to another document: keep waiting (the
+        // worst case is the navigation timeout, never a blank capture).
+      } else if (name == "load") {
+        double timestamp = event.params.value("timestamp", 0.0);
+        if (!self->navigate_replied) {
+          self->early_loads.emplace_back(std::move(loader_id), timestamp);
+        } else if (!self->nav_loader_id.empty() &&
+                   loader_id == self->nav_loader_id) {
+          self->OnPageLoad(timestamp);
         }
       }
     }
@@ -898,10 +970,10 @@ void RunCapture(std::shared_ptr<CaptureState> state) {
 
 namespace capture_internal {
 
-void StartCaptureForTest(CdpClient* client, std::string url,
-                         uint32_t viewport_width, uint32_t viewport_height,
-                         bool is_waterfall, int timeout_ms,
-                         std::function<void(const CaptureOutcome&)> done) {
+std::function<void()> StartCaptureForTest(
+    CdpClient* client, std::string url, uint32_t viewport_width,
+    uint32_t viewport_height, bool is_waterfall, int timeout_ms,
+    std::function<void(const CaptureOutcome&)> done) {
   auto state = std::make_shared<CaptureState>();
   state->client = client;
   state->url = std::move(url);
@@ -923,6 +995,9 @@ void StartCaptureForTest(CdpClient* client, std::string url,
     done(outcome);
   };
   StartCdpSession(state);
+  return [weak] {
+    if (auto s = weak.lock()) s->OnTimeout();
+  };
 }
 
 }  // namespace capture_internal

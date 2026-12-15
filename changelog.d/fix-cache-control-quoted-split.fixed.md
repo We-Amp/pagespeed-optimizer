@@ -1,0 +1,1 @@
+Fixed: a Cache-Control header whose quoted parameter value contains a comma, such as `ext="a, max-age=0"`, is read as one directive. Text inside the quotes is no longer taken for directives such as `max-age`, so cached responses keep the lifetime the origin set.
