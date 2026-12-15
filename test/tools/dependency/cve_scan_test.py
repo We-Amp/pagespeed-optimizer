@@ -157,10 +157,11 @@ class NegativeControlTest(unittest.TestCase):
 
     def test_removing_an_ignore_entry_reports_the_finding(self):
         ignores = cve_scan.load_ignores()
-        self.assertIn(("CVE-2024-45993", "giflib"), ignores)
-        del ignores[("CVE-2024-45993", "giflib")]
-        r = scan_with([("giflib", "5.2.2")], ignores=ignores)["giflib"]
-        self.assertEqual([f["cve"] for f in r["findings"]], ["CVE-2024-45993"])
+        self.assertIn(("CVE-2023-2804", "libjpeg_turbo"), ignores)
+        del ignores[("CVE-2023-2804", "libjpeg_turbo")]
+        r = scan_with([("libjpeg_turbo", "2.1.5.1")],
+                      ignores=ignores)["libjpeg_turbo"]
+        self.assertEqual([f["cve"] for f in r["findings"]], ["CVE-2023-2804"])
 
 
 if __name__ == "__main__":
