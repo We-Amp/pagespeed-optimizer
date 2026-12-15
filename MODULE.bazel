@@ -651,15 +651,25 @@ http_archive(
 http_archive(
     name = "jpegli",
     build_file = "//third_party:jpegli.BUILD",
+    # Backports of two upstream hardening changes that are newer than the
+    # pinned revision (they sit behind a large upstream rename): the encoder
+    # Huffman code table is zero-initialised, and the external-buffer row size
+    # in ConvertFromExternal is overflow-checked. patch(1) fails the fetch when
+    # a hunk no longer applies. Drop it at the first pin that contains both.
+    patch_args = ["-p1"],
+    patches = ["//third_party:jpegli-hardening.patch"],
     patch_cmds = [
         "rm -f lib/BUILD lib/BUILD.bazel tools/BUILD tools/BUILD.bazel",
         # Fix ASan stack-buffer-overflow: row[kAlpha] reads row[-1] when
         # kAlpha==-1 (YCbCrToRGB). Guard the pointer load like the Store.
         "sed -i.bak 's/float\\* row_a = row\\[kAlpha\\];/float* row_a = kAlpha >= 0 ? row[kAlpha] : nullptr;/' lib/jpegli/color_transform.cc",
+        # The pinned revision includes a header path that does not exist in
+        # its own tree (lib/jxl/base/common.h moved to lib/base/common.h).
+        "grep -qx '#include \"lib/jxl/base/common.h\"' lib/jpegli/color_quantize.cc && sed -i.bak 's|^#include \"lib/jxl/base/common\\.h\"$|#include \"lib/base/common.h\"|' lib/jpegli/color_quantize.cc",
     ],
-    sha256 = "56e4ec63dc3a5351117f8508a323ab0a946820d37d3089c7e306ec2b4edac4c8",
-    strip_prefix = "jpegli-bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a",
-    urls = ["https://github.com/google/jpegli/archive/bc19ca2393f79bfe0a4a9518f77e4ad33ce1ab7a.tar.gz"],
+    sha256 = "c90ac6a8e3aa561852a7f78a40888f3277468e5d6e90b0835932efc3c48ccdb8",
+    strip_prefix = "jpegli-fed5c1d92adf71aa8a757d4f50843323c81252fb",
+    urls = ["https://github.com/google/jpegli/archive/fed5c1d92adf71aa8a757d4f50843323c81252fb.tar.gz"],
 )
 
 # libpng (not in BCR)

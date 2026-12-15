@@ -342,6 +342,14 @@ cc_library(
     name = "quality_verifier",
     srcs = ["quality_verifier.cc"],
     hdrs = ["quality_verifier.h"],
+    copts = select({
+        "@platforms//os:windows": [],
+        # The bundled jpegli headers name unused parameters; keep the
+        # warnings non-fatal in this consumer TU (they are found through
+        # the repository's quote-include path, so -isystem cannot demote
+        # them).
+        "//conditions:default": ["-Wno-error=unused-parameter"],
+    }),
     visibility = ["//:internal"],
     deps = [
         "//lib/base:message_handler",
