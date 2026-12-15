@@ -18591,6 +18591,37 @@ worker; give it an ordering drop-in of its own with
 - **`LimitNOFILE=65536`**: enough descriptors for large caches and many
   connections.
 
+### Memory limits
+
+The worker and the headless browser it starts for browser analysis share one
+memory limit. How you set it depends on how the worker runs:
+
+- **systemd (deb and rpm packages):** the unit sets `MemoryMax=75%`, three
+  quarters of the host's RAM, or of the container's limit when systemd itself
+  runs in one. Change it with a drop-in (`MemoryMax=90%`, a size such as
+  `MemoryMax=4G`, or `MemoryMax=infinity` for no limit), then run
+  `systemctl daemon-reload` and restart. `systemctl show -p MemoryMax
+  pagespeed-optimizer` shows the value in bytes.
+- **Docker:** no limit unless you set one: `docker run --memory=2g`, or
+  `mem_limit: 2g` on the `worker` service in Compose.
+- **Helm:** `worker.resources.limits.memory`, `1Gi` by default.
+
+When the limit is reached, the kernel stops one process. The packaged unit
+sets `OOMPolicy=continue`, so if that process belongs to the browser, the
+worker keeps running: a stopped page renderer fails only the page it was
+rendering, and a stopped browser is started again. If it is the worker
+itself, systemd restarts the unit. The unit's status does not show browser
+kills; each kill of the browser process is counted in
+`pagespeed_browser_chrome_sigkills_total` on `GET /v1/metrics` (and
+`chrome_sigkills` in the browser status). The kernel more often picks a page
+renderer than the browser process, and a renderer kill is not counted: it only
+fails the capture in progress. The counter therefore understates memory
+pressure. In Docker the container likewise keeps running as long as the worker
+does. On Kubernetes 1.28 or later with cgroup v2, the kubelet by default stops
+every process in the container when one runs out of memory, so a browser kill
+restarts the worker container, unless the kubelet's `singleProcessOOMKill`
+setting (Kubernetes 1.32 or later) is enabled.
+
 A worker outside the packages, a binary you built yourself, should mirror
 `deploy/pagespeed-optimizer.service` and the tmpfiles.d drop-in from the
 repository rather than recreate the modes by hand.
@@ -20218,6 +20249,7 @@ them; `GET /v1/health` reports whether Chrome is running:
 | `browser.profiles_used`                   | Cache hits on existing profiles        |
 | `browser.analysis_errors`                 | Failures (timeout, Chrome crash, etc.) |
 | `browser.chrome_crashes`                  | Chrome process crashes                 |
+| `browser.chrome_sigkills`                 | Chrome killed by `SIGKILL` (usually out of memory); see [memory limits](https://modpagespeed.com/docs/deployment/#memory-limits) |
 | `browser.queue_depth`                     | Current queue size                     |
 | `browser.scripts_analyzed`                | Scripts evaluated by browser analysis  |
 | `browser.scripts_deferrable`              | Scripts identified as safe to defer    |
@@ -20273,6 +20305,8 @@ Frequent Chrome crashes usually indicate memory pressure:
 - Lower `--chrome-recycle-interval` to restart Chrome more often
 - Lower `--chrome-max-memory` to catch leaks earlier
 - Check container memory limits -- Chrome needs at least 256MB headroom
+- A rising `browser.chrome_sigkills` means the browser is being killed at the
+  memory limit; raise the limit (see [memory limits](https://modpagespeed.com/docs/deployment/#memory-limits))
 
 ### Profiles not being generated
 
@@ -23791,6 +23825,7 @@ enabled, returns `{"enabled":false}`.
   "analysis_errors": 3,
   "chrome_restarts": 1,
   "chrome_crashes": 0,
+  "chrome_sigkills": 0,
   "queue_enqueued": 120,
   "queue_dropped": 5,
   "queue_processed": 113,
@@ -23817,6 +23852,7 @@ enabled, returns `{"enabled":false}`.
 | `analysis_errors`                                      | Total analysis failures                                |
 | `chrome_restarts`                                      | Times Chrome was restarted (planned)                   |
 | `chrome_crashes`                                       | Times Chrome crashed unexpectedly                      |
+| `chrome_sigkills`                                      | Of those, browser-process kills by `SIGKILL` the worker did not send (usually out of memory) |
 | `queue_enqueued` / `queue_dropped` / `queue_processed` | Queue lifecycle counters                               |
 | `css_inlining_*`                                       | Critical CSS inlining statistics                       |
 | `reanalyses_scheduled`                                 | Pages queued for re-analysis (e.g., after CSS changes) |
@@ -24937,6 +24973,20 @@ curl http://localhost:9880/v1/stats
     "inflight": 3,
     "size": 8
   },
+  "image_jobs": {
+    "duration_ms": {
+      "decoded": { "count": 410, "sum": 205000, "max": 9100,
+                   "p50": 330, "p90": 1200, "p99": 4600 },
+      "skipped": { "count": 956, "sum": 1900, "max": 40,
+                   "p50": 2, "p90": 4, "p99": 12 }
+    },
+    "decode_estimate_bytes": { "count": 410, "sum": 1640000000,
+                               "max": 48000000, "p50": 2100000,
+                               "p90": 9800000, "p99": 33000000 },
+    "heavy": 52,
+    "inflight": { "estimated_bytes": 6000000,
+                  "estimated_bytes_max": 96000000, "heavy": 0 }
+  },
   "connections": {
     "active": 2,
     "max": 32
@@ -25016,6 +25066,11 @@ Key fields:
 | `policy.computed`                | Optimization policies computed from browser profiles          |
 | `policy.async_css_enabled`       | Times async CSS was enabled by policy                         |
 | `policy.script_deferral_enabled` | Times script deferral was enabled by policy                   |
+| `image_jobs.duration_ms.decoded` / `.skipped` | Wall time of image optimization jobs in milliseconds, from the start of a job to its end: `decoded` for jobs that decoded the image, `skipped` for jobs that ended before (content unchanged with every variant stored, an unsupported type, a source that could not be read). `count`, `sum`, `max`, and the percentiles `p50` / `p90` / `p99`, exact up to 100 and within 10% of the true value above, up to 10,000,000 ms (beyond that, a percentile reports `max`) |
+| `image_jobs.decode_estimate_bytes` | Estimated decode memory of each job that decoded, in bytes, from the dimensions in the image header: 4 bytes per pixel, three canvases for an animated image, capped at 1 TiB. Same fields as above; percentiles hold up to 10,000,000,000 bytes, beyond that they report `max` |
+| `image_jobs.heavy`               | Jobs whose estimate was 8 MiB or more                         |
+| `image_jobs.inflight.estimated_bytes` / `.heavy` | The estimate summed over the jobs decoding now, and how many of them are heavy |
+| `image_jobs.inflight.estimated_bytes_max` | The highest `inflight.estimated_bytes` since the worker started |
 | `serve_savings.*.original_bytes`  | Origin bytes for worker-processed HITs of this type     |
 | `serve_savings.*.optimized_bytes` | Bytes served from cache for those HITs                  |
 | `serve_savings.*.hits`            | Optimized HITs served, per content type                 |
@@ -25088,6 +25143,14 @@ Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
 `known_sites`, `subresource_refusals`, `agent_markdown`, the `by_encoding`
 split of `serve_savings`, and the `rejected_empty_site`, `rejected_hostname`,
 `rejected_module_render` and `legacy_ex_caller` notification counters.
+
+Image job cost is `pagespeed_image_job_duration_seconds` (a histogram labelled
+`outcome`, `decoded` or `skipped`, with buckets from 0.01 to 300 seconds),
+`pagespeed_image_job_decode_estimate_bytes` (a histogram with buckets from
+1 MB to 1 GB), `pagespeed_image_decode_heavy_jobs_total`, and the gauges
+`pagespeed_image_decode_inflight_estimated_bytes`,
+`pagespeed_image_decode_inflight_estimated_bytes_max` and
+`pagespeed_image_decode_inflight_heavy_jobs`.
 
 Serve savings per host are `pagespeed_host_hits_served_total`,
 `pagespeed_host_original_bytes_served_total` and

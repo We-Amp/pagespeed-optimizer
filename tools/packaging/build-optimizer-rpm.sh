@@ -781,6 +781,9 @@ self_test() {
     "$(printf '%s' "$unit" | grep -c "^MemoryMax=75%\$")"
   check "unit does not throttle memory below the cap" "0" \
     "$(printf '%s' "$unit" | grep -c "^MemoryHigh=" || true)"
+  # A browser OOM kill restarts the browser, not the whole daemon.
+  check "unit keeps running when a child is OOM-killed" "1" \
+    "$(printf '%s' "$unit" | grep -c "^OOMPolicy=continue\$")"
   check "unit does not set PrivateUsers" "0" \
     "$(printf '%s' "$unit" | grep -c "^PrivateUsers=" || true)"
   # The daemon needs no namespace of its own; the browser-analysis drop-in
