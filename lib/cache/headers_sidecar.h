@@ -271,7 +271,9 @@ std::optional<std::string> PolicyHeadersSidecarPayload(
 // Content-Encoding and Content-Range).  A format-3 block may also carry
 // Cache-Control and Expires, which that format stores verbatim.  A block
 // that fails this did not come from the store, and a reader treats it as
-// absent rather than replaying it.
+// absent rather than replaying it.  PageSpeedCache::ReadHeadersSidecar and
+// ReadHeadersSidecarByKey apply it, so every reader that goes through them
+// does.
 bool HeadersSidecarBlockReplayable(const HeadersSidecarBlock& block);
 
 }  // namespace pagespeed

@@ -1298,7 +1298,20 @@ PageSpeedCache::ReadHeadersSidecarByKey(const cyclone::CacheKey& key) {
   // parse as this format is not this class — a peer speaking a version this
   // build does not have, or a slot someone else wrote — and the caller gets
   // the class or it gets nothing.
-  if (!ParseHeadersSidecarBlock(HeadersSidecarPayload(*result)).has_value()) {
+  auto block = ParseHeadersSidecarBlock(HeadersSidecarPayload(*result));
+  if (!block.has_value()) {
+    return std::unexpected(cyclone::CacheError::NotFound);
+  }
+  // Every reader replays these lines or acts on them, so the line checks the
+  // writer applies are applied again here, once, for all of them: a block
+  // holding a line the writer never stores did not come from it and reads as
+  // absent, so the caller's miss path runs and the page is stored again.
+  if (!HeadersSidecarBlockReplayable(*block)) {
+    if (handler_ != nullptr) {
+      handler_->Warning(
+          "Headers sidecar holds a line the store never writes (damaged "
+          "cache file?); treating it as a miss");
+    }
     return std::unexpected(cyclone::CacheError::NotFound);
   }
   return result;

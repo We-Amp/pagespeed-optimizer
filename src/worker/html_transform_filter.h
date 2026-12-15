@@ -143,7 +143,8 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   // Reads the URL's headers sidecar (sentinel 0x6C) and returns every
   // Content-Security-Policy field value in stored order. Empty when `cache`
   // is null, no sidecar exists for the URL (every entry recorded before the
-  // sidecar), or the stored block does not parse. `known`, when given, is
+  // sidecar), or the stored block does not parse or does not pass the read
+  // check (PageSpeedCache::ReadHeadersSidecar). `known`, when given, is
   // set to whether the response's headers were read: false in each of those
   // cases, where an empty result does not mean "no header CSP".
   static std::vector<std::string> ReadHeaderCsps(PageSpeedCache* cache,

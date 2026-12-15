@@ -382,6 +382,23 @@ class HeadersSidecarRoundTripTest : public ::testing::Test {
     return PlanSidecarServe(flags, false, payload);
   }
 
+  // The stored block, read the way the record arm and the 304 path read it
+  // (ReadHeadersSidecar), or nullopt when that read finds none.
+  std::optional<std::string> StoredBlock() {
+    auto block = cache_->ReadHeadersSidecar(kUrl, kHost, kScheme);
+    if (!block.has_value() || !block->is_valid()) return std::nullopt;
+    return std::string(PageSpeedCache::HeadersSidecarPayload(*block));
+  }
+
+  // Put `payload` at the block's id without going through the writer.
+  void Plant(std::string_view payload) {
+    auto wh = cache_->WriteSentinel(
+        kUrl, kHost, kScheme, SentinelId::kHeadersSidecar, payload.size());
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(payload))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+
   std::string cache_dir_;
   std::unique_ptr<PageSpeedCache> cache_;
 };
@@ -410,6 +427,93 @@ TEST_F(HeadersSidecarRoundTripTest, NothingToCarryReadsNothing) {
   auto plan = Serve(storage);
   EXPECT_EQ(plan.outcome, SidecarServeOutcome::kNotRequired);
   EXPECT_TRUE(storage.empty());
+}
+
+TEST_F(HeadersSidecarRoundTripTest, The304RewriteReadsBackOnTheNextHit) {
+  // The 304 path's writer: the stored block merged with the 304's lines,
+  // written again, and replayed on the next hit.
+  const auto origin = OriginHeaders();
+  Record(origin);
+  auto stored = StoredBlock();
+  ASSERT_TRUE(stored.has_value());
+  const std::vector<HeaderField> response_304 = {
+      {"Referrer-Policy", "same-origin"}, {"ETag", "\"v1\""}};
+  auto plan = PlanRestampSidecar(kBoth, *stored, response_304);
+  ASSERT_EQ(plan.action, RestampSidecarAction::kRewriteThenRestamp);
+  auto written = cache_->WriteHeadersSidecar(kUrl, kHost, kScheme, plan.merged);
+  ASSERT_TRUE(written.has_value());
+  ASSERT_TRUE(written->stored);
+  std::string storage;
+  auto serve = Serve(storage);
+  ASSERT_EQ(serve.outcome, SidecarServeOutcome::kReplay);
+  ExpectSameFields(serve.fields, CarriedOnMiss(plan.merged));
+}
+
+// A block in the stored layout that the writer would never produce, in
+// format 1 or (with a pairing hash) format 2.
+std::string CraftBlock(int format, const std::vector<HeaderField>& fields) {
+  std::string body = EncodeUnchecked(fields);
+  if (format == 1) return body;
+  std::string out(1, static_cast<char>(kHeadersSidecarPairedFormatVersion));
+  out.append(kHeadersSidecarPairingHashBytes, '\x07');
+  out.append(body.substr(1));
+  return out;
+}
+
+TEST_F(HeadersSidecarRoundTripTest,
+       ABlockTheWriterNeverStoresIsAMissEverywhere) {
+  struct Case {
+    const char* label;
+    int format;
+    HeaderField bad;
+  };
+  const Case cases[] = {
+      {"set-cookie", 1, {"Set-Cookie", "id=1"}},
+      {"content-encoding", 1, {"Content-Encoding", "gzip"}},
+      {"content-range", 1, {"Content-Range", "bytes 0-1/2"}},
+      {"CR in value", 1, {"Referrer-Policy", "a\rb"}},
+      {"LF in value", 1, {"Referrer-Policy", "a\nb"}},
+      {"NUL in value", 1, {"Referrer-Policy", std::string_view("a\0b", 3)}},
+      {"non-token name", 1, {"X Bad", "v"}},
+      {"cache-control, format 1", 1, {"Cache-Control", "max-age=60"}},
+      {"cache-control, format 2", 2, {"Cache-Control", "max-age=60"}},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.label);
+    Record(OriginHeaders());
+    const std::string block =
+        CraftBlock(c.format, {{"Referrer-Policy", "no-referrer"}, c.bad});
+    ASSERT_NO_FATAL_FAILURE(Plant(block));
+    ASSERT_TRUE(cache_->AlternateExists(kUrl, kHost, kScheme,
+                                        kHeadersSidecarAlternateId));
+
+    // The hit: a MISS, never a hit with these lines.
+    std::string storage;
+    auto serve = Serve(storage);
+    EXPECT_EQ(serve.outcome, SidecarServeOutcome::kMissing);
+    EXPECT_TRUE(serve.fields.empty());
+
+    // The 304 path: no block to merge with, so the URL is dropped.
+    EXPECT_FALSE(StoredBlock().has_value());
+    const std::vector<HeaderField> response_304 = {{"ETag", "\"v1\""}};
+    EXPECT_EQ(PlanRestampSidecar(kBoth, std::nullopt, response_304).action,
+              RestampSidecarAction::kRemove);
+
+    // The record arm: the block is gone as far as it can tell, so it heals
+    // it from the origin, and the next hit replays the healed block.
+    AlternateMetadata meta;
+    meta.full_mask = kIdentityMask;
+    meta.content_type = ContentType::kCss;
+    meta.cache_inserted_at = 1000;
+    auto healed = RecordEntryWithHeadersSidecar(
+        *cache_, kUrl, kHost, kScheme, MaskToAlternateId(kIdentityMask), meta,
+        std::as_bytes(std::span(kBody)), OriginHeaders(),
+        StoredIdentityState{true, kBoth}, /*force_rewrite=*/false,
+        [] { return true; });
+    EXPECT_EQ(healed.reason, SidecarRecordReason::kSelfHeal);
+    EXPECT_EQ(healed.outcome, SidecarRecordOutcome::kWritten);
+    ASSERT_EQ(Serve(storage).outcome, SidecarServeOutcome::kReplay);
+  }
 }
 
 }  // namespace

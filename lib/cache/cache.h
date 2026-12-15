@@ -870,7 +870,8 @@ class PageSpeedCache {
   //
   // A MISS, rather than a result, for anything that is not this class as this
   // build knows it: no entry, an empty blob, a payload format version this
-  // build does not recognise, or a payload that does not parse.  A reader
+  // build does not recognise, a payload that does not parse, or one holding
+  // a line the writer never stores (HeadersSidecarBlockReplayable).  A reader
   // that finds a version byte it does not know STOPS; the caller's miss path
   // then runs, which is the same thing it would do on a cold cache.
   //

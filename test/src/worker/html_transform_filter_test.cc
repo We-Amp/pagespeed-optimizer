@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -4872,6 +4873,84 @@ TEST(HtmlTransformFilterTest, HeaderCspIsReadFromTheSidecarAndGatesInjection) {
   std::string result =
       TransformWithHeaderCsps(kPlainHead, std::move(csps), "a{b:c}");
   EXPECT_EQ(result.find("data-pagespeed-critical"), std::string::npos);
+}
+
+TEST(HtmlTransformFilterTest, HeaderCspReaderTreatsABadBlockAsAbsent) {
+  // A block holding a line the writer never stores did not come from the
+  // store: the read check refuses it, and this reader sees what it sees for
+  // a URL with no block at all (no CSP, headers not known).
+  CacheHelper cache_helper;
+  ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
+  const std::string_view url = "https://example.com/page.html";
+
+  // Format 1 (version byte 1) and, with a pairing hash, format 2.
+  auto craft = [](int format, std::string_view bad_name,
+                  std::string_view bad_value) {
+    const HeaderField fields[] = {
+        {"Content-Security-Policy", "style-src 'self'"},
+        {bad_name, bad_value},
+    };
+    std::string out(1, static_cast<char>(format));
+    if (format == 2) out.append(kHeadersSidecarPairingHashBytes, '\x07');
+    out.push_back('\0');
+    out.push_back(static_cast<char>(std::size(fields)));
+    for (const HeaderField& f : fields) {
+      out.push_back(static_cast<char>(f.name.size()));
+      out.push_back(static_cast<char>((f.value.size() >> 8) & 0xFF));
+      out.push_back(static_cast<char>(f.value.size() & 0xFF));
+      out.append(f.name);
+      out.append(f.value);
+    }
+    return out;
+  };
+  struct Case {
+    const char* label;
+    int format;
+    std::string_view name;
+    std::string_view value;
+  };
+  const Case cases[] = {
+      {"set-cookie", 1, "Set-Cookie", "id=1"},
+      {"content-type", 2, "Content-Type", "text/html"},
+      {"CR in value", 1, "Referrer-Policy", "a\rb"},
+      {"LF in value", 2, "Referrer-Policy", "a\nb"},
+      {"NUL in value", 1, "Referrer-Policy", std::string_view("a\0b", 3)},
+      {"non-token name", 1, "X Bad", "v"},
+      {"cache-control, format 1", 1, "Cache-Control", "max-age=60"},
+      {"cache-control, format 2", 2, "Cache-Control", "max-age=60"},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.label);
+    const std::string block = craft(c.format, c.name, c.value);
+    ASSERT_TRUE(ParseHeadersSidecarBlock(block).has_value());
+    auto wh = cache_helper.cache()->WriteSentinel(
+        url, "example.com", "https", SentinelId::kHeadersSidecar, block.size());
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(block))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+
+    bool known = true;
+    EXPECT_TRUE(HtmlTransformFilter::ReadHeaderCsps(cache_helper.cache(), url,
+                                                    "example.com", "https", {},
+                                                    &known)
+                    .empty());
+    EXPECT_FALSE(known);
+  }
+
+  // The same CSP in a block the writer stored is read.
+  const HeaderField headers[] = {
+      {"Content-Security-Policy", "style-src 'self'"},
+      {"Referrer-Policy", "no-referrer"},
+  };
+  auto write = cache_helper.cache()->WriteHeadersSidecar(url, "example.com",
+                                                         "https", headers);
+  ASSERT_TRUE(write.has_value() && write->stored);
+  bool known = false;
+  auto csps = HtmlTransformFilter::ReadHeaderCsps(
+      cache_helper.cache(), url, "example.com", "https", {}, &known);
+  EXPECT_TRUE(known);
+  ASSERT_EQ(csps.size(), 1u);
+  EXPECT_EQ(csps[0], "style-src 'self'");
 }
 
 TEST(HtmlTransformFilterTest, RestrictiveMetaCspBlocksAsyncCssDeferral) {

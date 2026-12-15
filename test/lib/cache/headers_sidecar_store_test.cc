@@ -13,13 +13,17 @@
 //   3. a refused response leaves NOTHING behind, and is counted;
 //   4. the entry is never selectable — a block of headers is not a
 //      representation and no request can be served it by scoring;
-//   5. a blob at this id that is not this class reads as a MISS.
+//   5. a blob at this id that is not this class reads as a MISS;
+//   6. every block the writer stores, in every format, passes the read-side
+//      line check the read applies, and a block that fails it is a MISS.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <ios>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -477,6 +481,242 @@ TEST_F(HeadersSidecarStoreTest, ThePurgeDropsTheBlockWithTheVariants) {
   auto removed = cache_->RemoveAlternatesExcept(kUrl, kHost, kScheme, preserve);
   ASSERT_TRUE(removed.has_value());
   EXPECT_FALSE(cache_->AlternateExists(kUrl, kHost, kScheme, kSidecarId));
+}
+
+// ---- The read-side line check (HeadersSidecarBlockReplayable) ----
+//
+// The read applies the same line checks the writer applies, so a block the
+// writer stored must always read back: a check stricter than the writer would
+// turn every hit into a miss and re-record every page.  These tests write
+// through the real writer in each payload format and read back through the
+// checked read, then plant blocks the writer would never produce and expect a
+// miss.
+
+constexpr std::array<std::byte, kHeadersSidecarPairingHashBytes> kPairing = [] {
+  std::array<std::byte, kHeadersSidecarPairingHashBytes> h{};
+  for (size_t i = 0; i < h.size(); ++i) h[i] = static_cast<std::byte>(i + 1);
+  return h;
+}();
+
+// Every name the writer carries (in the case given and upper-cased), every
+// name it reproduces from entry metadata or leaves to the serving stack, and
+// values at the edges of what it stores: empty, padded, 8-bit.
+std::vector<std::string> WideOriginNames() {
+  std::vector<std::string> names;
+  for (std::string_view name : HeadersSidecarAllowlist()) {
+    names.emplace_back(name);
+    std::string upper(name);
+    for (char& c : upper) {
+      if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    }
+    names.push_back(upper);
+  }
+  for (std::string_view name : HeadersReproducedByEntryMetadata()) {
+    names.emplace_back(name);
+  }
+  for (std::string_view name : HeadersStampedPerResponse()) {
+    names.emplace_back(name);
+  }
+  return names;
+}
+
+std::string ValueFor(std::string_view name, size_t i) {
+  // A Vary the cache cannot key on stores nothing.
+  if (name == "vary" || name == "VARY") return "Accept-Encoding";
+  switch (i % 4) {
+    case 0:
+      return "";
+    case 1:
+      return "  padded \t value  ";
+    case 2:
+      return "obs-text \x80\xff";
+    default:
+      return "plain";
+  }
+}
+
+// Writes `headers` in the given format and reads it back through the checked
+// read.  Returns the stored field count, or nullopt when nothing was stored.
+std::optional<size_t> WriteInFormat(PageSpeedCache& cache, int format,
+                                    std::span<const HeaderField> headers) {
+  std::span<const std::byte> pairing;
+  std::optional<uint64_t> stamp;
+  if (format >= 2) pairing = kPairing;
+  if (format == 3) stamp = 0x0102030405060708ULL;
+  auto write = cache.WriteHeadersSidecar(kUrl, kHost, kScheme, headers, {},
+                                         pairing, stamp);
+  if (!write.has_value() || !write->stored) return std::nullopt;
+  return write->fields;
+}
+
+TEST_F(HeadersSidecarStoreTest, EveryFormatTheWriterStoresPassesTheReadCheck) {
+  const std::vector<std::string> names = WideOriginNames();
+  std::vector<std::string> values;
+  values.reserve(names.size());
+  for (size_t i = 0; i < names.size(); ++i) {
+    values.push_back(ValueFor(names[i], i));
+  }
+  std::vector<HeaderField> headers;
+  headers.reserve(names.size() + 2);
+  for (size_t i = 0; i < names.size(); ++i) {
+    headers.push_back({names[i], values[i]});
+  }
+  // Repeated lines stay separate entries.
+  headers.push_back({"Content-Security-Policy", "img-src *"});
+  headers.push_back({"Content-Security-Policy", "img-src *"});
+
+  for (int format = 1; format <= 3; ++format) {
+    SCOPED_TRACE(format);
+    auto fields = WriteInFormat(*cache_, format, headers);
+    ASSERT_TRUE(fields.has_value());
+    auto read = cache_->ReadHeadersSidecar(kUrl, kHost, kScheme);
+    ASSERT_TRUE(read.has_value()) << "a stored block must read back";
+    auto block =
+        ParseHeadersSidecarBlock(PageSpeedCache::HeadersSidecarPayload(*read));
+    ASSERT_TRUE(block.has_value());
+    EXPECT_EQ(block->fields.size(), *fields);
+    EXPECT_TRUE(HeadersSidecarBlockReplayable(*block));
+    EXPECT_EQ(block->pairing_hash.has_value(), format >= 2);
+    EXPECT_EQ(block->policy_stamp.has_value(), format == 3);
+    // 2 x the allowlist + the two repeated CSP lines, plus Cache-Control and
+    // Expires in format 3.
+    const size_t carried = 2 * HeadersSidecarAllowlist().size() + 2;
+    EXPECT_EQ(*fields, format == 3 ? carried + 2 : carried);
+  }
+
+  // A paired block with nothing to carry (formats 2 and 3) reads back too.
+  const std::vector<HeaderField> bare = {{"Cache-Control", "max-age=60"},
+                                         {"Expires", "0"},
+                                         {"Content-Type", "text/html"}};
+  for (int format = 2; format <= 3; ++format) {
+    SCOPED_TRACE(format);
+    auto fields = WriteInFormat(*cache_, format, bare);
+    ASSERT_TRUE(fields.has_value());
+    EXPECT_EQ(*fields, format == 3 ? 2u : 0u);
+    EXPECT_TRUE(cache_->ReadHeadersSidecar(kUrl, kHost, kScheme).has_value());
+  }
+}
+
+TEST_F(HeadersSidecarStoreTest, AnyHeaderSetTheWriterStoresReadsBack) {
+  // Generated header sets, mixing names and values the writer carries,
+  // reproduces, refuses or cannot encode.  Whatever the writer decides to
+  // store, in any format, the checked read must hand back.
+  std::vector<std::string> names = WideOriginNames();
+  for (std::string_view extra :
+       {"Set-Cookie", "Set-Cookie2", "Content-Encoding", "Content-Range",
+        "X-Request-Id", "Server-Timing", "Bad Name", "a:b", "x\x80",
+        "Cache-Control", "EXPIRES", "Vary"}) {
+    names.emplace_back(extra);
+  }
+  const std::string_view values[] = {
+      "",
+      "v",
+      " spaced\tvalue ",
+      "\x80\xfe",
+      "default-src 'self'",
+      "</x.js>; rel=preload; as=script",
+      "Accept-Encoding",
+      "max-age=60, must-revalidate",
+      std::string_view("a\0b", 3),
+      "a\r\nb",
+      "a\nb",
+      "'nonce-abc'",
+  };
+  uint64_t state = 0x9E3779B97F4A7C15ULL;
+  auto next = [&state](size_t bound) {
+    state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+    return static_cast<size_t>((state >> 33) % bound);
+  };
+  size_t stored[4] = {0, 0, 0, 0};
+  for (int round = 0; round < 300; ++round) {
+    std::vector<HeaderField> headers;
+    const size_t count = 1 + next(8);
+    headers.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+      headers.push_back({names[next(names.size())],
+                         values[next(sizeof(values) / sizeof(values[0]))]});
+    }
+    const int format = 1 + static_cast<int>(round % 3);
+    SCOPED_TRACE(::testing::Message() << "round " << round);
+    if (!WriteInFormat(*cache_, format, headers).has_value()) continue;
+    ++stored[format];
+    EXPECT_TRUE(cache_->ReadHeadersSidecar(kUrl, kHost, kScheme).has_value())
+        << "format " << format << ": a block the writer stored reads as absent";
+  }
+  // Not vacuous: each format stored some of the generated sets.
+  EXPECT_GT(stored[1], 10u);
+  EXPECT_GT(stored[2], 10u);
+  EXPECT_GT(stored[3], 10u);
+}
+
+// A block in the stored layout, built without the writer's checks.
+std::string CraftBlock(int format, const std::vector<HeaderField>& fields) {
+  std::string out;
+  if (format == 1) {
+    out.push_back(static_cast<char>(kHeadersSidecarFormatVersion));
+  } else {
+    out.push_back(static_cast<char>(format == 2
+                                        ? kHeadersSidecarPairedFormatVersion
+                                        : kHeadersSidecarPolicyFormatVersion));
+    for (std::byte b : kPairing) out.push_back(static_cast<char>(b));
+    if (format == 3) out.append(kHeadersSidecarPolicyStampBytes, '\x01');
+  }
+  out.push_back(static_cast<char>((fields.size() >> 8) & 0xFF));
+  out.push_back(static_cast<char>(fields.size() & 0xFF));
+  for (const HeaderField& f : fields) {
+    out.push_back(static_cast<char>(f.name.size()));
+    out.push_back(static_cast<char>((f.value.size() >> 8) & 0xFF));
+    out.push_back(static_cast<char>(f.value.size() & 0xFF));
+    out.append(f.name);
+    out.append(f.value);
+  }
+  return out;
+}
+
+TEST_F(HeadersSidecarStoreTest, ABlockTheWriterNeverStoresReadsAsAMiss) {
+  struct Case {
+    const char* label;
+    int format;
+    HeaderField bad;
+  };
+  const Case cases[] = {
+      {"set-cookie", 1, {"Set-Cookie", "id=1"}},
+      {"content-encoding", 2, {"Content-Encoding", "gzip"}},
+      {"content-type", 3, {"content-type", "text/html"}},
+      {"date", 1, {"Date", "Mon, 01 Jan 2024 00:00:00 GMT"}},
+      {"CR in value", 1, {"Referrer-Policy", "a\rb"}},
+      {"LF in value", 3, {"Referrer-Policy", "a\nb"}},
+      {"NUL in value", 2, {"Referrer-Policy", std::string_view("a\0b", 3)}},
+      {"non-token name", 1, {"X Bad", "v"}},
+      {"cache-control, format 1", 1, {"Cache-Control", "max-age=60"}},
+      {"expires, format 2", 2, {"Expires", "0"}},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.label);
+    const std::string block =
+        CraftBlock(c.format, {{"Referrer-Policy", "no-referrer"}, c.bad});
+    // It parses: only the line check refuses it.
+    ASSERT_TRUE(ParseHeadersSidecarBlock(block).has_value());
+    auto wh = cache_->WriteSentinel(kUrl, kHost, kScheme,
+                                    SentinelId::kHeadersSidecar, block.size());
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(block))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+    EXPECT_TRUE(cache_->AlternateExists(kUrl, kHost, kScheme, kSidecarId));
+    EXPECT_FALSE(cache_->ReadHeadersSidecar(kUrl, kHost, kScheme).has_value());
+  }
+
+  // The format-3 freshness lines are the store's own: they read back.
+  const std::string policy =
+      CraftBlock(3, {{"Cache-Control", "max-age=60"},
+                     {"Expires", "0"},
+                     {"Referrer-Policy", "no-referrer"}});
+  auto wh = cache_->WriteSentinel(kUrl, kHost, kScheme,
+                                  SentinelId::kHeadersSidecar, policy.size());
+  ASSERT_TRUE(wh.has_value());
+  ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(policy))).has_value());
+  ASSERT_TRUE(wh->close_sync().has_value());
+  EXPECT_TRUE(cache_->ReadHeadersSidecar(kUrl, kHost, kScheme).has_value());
 }
 
 }  // namespace

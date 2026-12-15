@@ -1,0 +1,1 @@
+Changed: the nginx module and the worker now apply the same check to cached response headers when they read them back. An entry that does not pass is treated as a cache miss and stored again; entries written by the store read exactly as before.
