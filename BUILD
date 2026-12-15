@@ -31,6 +31,7 @@ refresh_compile_commands(
         "//lib/cache:html_cache_policy_fuzz": "",
         "//lib/css:css_minify_fuzz": "",
         "//lib/html:html_fuzz": "",
+        "//lib/image:gif_decode_fuzz": "",
         "//src/nginx:pagespeed_module": "",
         "//test/src/worker:url_resolution_bench": "",
     },
