@@ -9,6 +9,7 @@
 
 #include "src/nginx/headers_sidecar_replay.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -18,6 +19,8 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -215,11 +218,8 @@ TEST(HeadersSidecarReplayTest, ForeignBlockWithServePathNameIsAMiss) {
       {{"Referrer-Policy", "no-referrer"}, {"Cache-Control", "max-age=1"}});
   auto plan = PlanSidecarServe(kBoth, false, foreign);
   EXPECT_EQ(plan.outcome, SidecarServeOutcome::kMissing);
-  EXPECT_TRUE(plan.foreign_field);
   EXPECT_TRUE(plan.fields.empty());
   EXPECT_FALSE(plan.carried_vary);
-  // An ordinary missing block is not flagged foreign.
-  EXPECT_FALSE(PlanSidecarServe(kBoth, false, std::nullopt).foreign_field);
 }
 
 // --- Vary precedence -----------------------------------------------------
@@ -363,7 +363,7 @@ class HeadersSidecarRoundTripTest : public ::testing::Test {
   // What the handler does on a hit: read the entry, then the block by key
   // (when the entry requires it), and plan the serve.  `block_storage` keeps
   // the payload bytes alive for the plan's views.
-  SidecarServePlan Serve(std::string& block_storage) {
+  SidecarServePlan Serve(std::string& block_storage, bool* refused = nullptr) {
     const auto key =
         PageSpeedCache::ComposeKeyPreNormalized(kUrl, kHost, kScheme);
     auto entry =
@@ -372,7 +372,7 @@ class HeadersSidecarRoundTripTest : public ::testing::Test {
     const uint8_t flags = entry.has_value() ? entry->metadata.flags : 0;
     std::optional<std::string_view> payload;
     if (SidecarReadRequired(flags, false)) {
-      auto block = cache_->ReadHeadersSidecarByKey(key);
+      auto block = cache_->ReadHeadersSidecarByKey(key, refused);
       if (block.has_value() && block->is_valid()) {
         block_storage =
             std::string(PageSpeedCache::HeadersSidecarPayload(*block));
@@ -384,10 +384,22 @@ class HeadersSidecarRoundTripTest : public ::testing::Test {
 
   // The stored block, read the way the record arm and the 304 path read it
   // (ReadHeadersSidecar), or nullopt when that read finds none.
-  std::optional<std::string> StoredBlock() {
-    auto block = cache_->ReadHeadersSidecar(kUrl, kHost, kScheme);
+  std::optional<std::string> StoredBlock(bool* refused = nullptr) {
+    auto block = cache_->ReadHeadersSidecar(kUrl, kHost, kScheme, {}, refused);
     if (!block.has_value() || !block->is_valid()) return std::nullopt;
     return std::string(PageSpeedCache::HeadersSidecarPayload(*block));
+  }
+
+  // What the 304 path does for a stash that requires a block: read it, then
+  // plan the restamp against what the read returned.
+  RestampSidecarPlan Plan304(std::span<const HeaderField> response_304,
+                             std::string& block_storage, bool* refused) {
+    std::optional<std::string_view> stored_payload;
+    if (auto block = StoredBlock(refused)) {
+      block_storage = std::move(*block);
+      stored_payload = block_storage;
+    }
+    return PlanRestampSidecar(kBoth, stored_payload, response_304);
   }
 
   // Put `payload` at the block's id without going through the writer.
@@ -487,17 +499,23 @@ TEST_F(HeadersSidecarRoundTripTest,
     ASSERT_TRUE(cache_->AlternateExists(kUrl, kHost, kScheme,
                                         kHeadersSidecarAlternateId));
 
-    // The hit: a MISS, never a hit with these lines.
+    // The hit: a MISS, never a hit with these lines, and reported as a
+    // refusal (the caller logs it), not as a plain missing block.
     std::string storage;
-    auto serve = Serve(storage);
+    bool refused = false;
+    auto serve = Serve(storage, &refused);
     EXPECT_EQ(serve.outcome, SidecarServeOutcome::kMissing);
     EXPECT_TRUE(serve.fields.empty());
+    EXPECT_TRUE(refused);
 
-    // The 304 path: no block to merge with, so the URL is dropped.
-    EXPECT_FALSE(StoredBlock().has_value());
+    // The 304 path, through the same read the module does: no block to merge
+    // with, so the URL is dropped.
+    refused = false;
+    std::string storage_304;
     const std::vector<HeaderField> response_304 = {{"ETag", "\"v1\""}};
-    EXPECT_EQ(PlanRestampSidecar(kBoth, std::nullopt, response_304).action,
+    EXPECT_EQ(Plan304(response_304, storage_304, &refused).action,
               RestampSidecarAction::kRemove);
+    EXPECT_TRUE(refused);
 
     // The record arm: the block is gone as far as it can tell, so it heals
     // it from the origin, and the next hit replays the healed block.
@@ -512,8 +530,66 @@ TEST_F(HeadersSidecarRoundTripTest,
         [] { return true; });
     EXPECT_EQ(healed.reason, SidecarRecordReason::kSelfHeal);
     EXPECT_EQ(healed.outcome, SidecarRecordOutcome::kWritten);
-    ASSERT_EQ(Serve(storage).outcome, SidecarServeOutcome::kReplay);
+    EXPECT_TRUE(healed.block_refused);
+    refused = true;
+    ASSERT_EQ(Serve(storage, &refused).outcome, SidecarServeOutcome::kReplay);
+    EXPECT_FALSE(refused);
   }
+}
+
+TEST_F(HeadersSidecarRoundTripTest, AMissingBlockIsNotReportedAsRefused) {
+  Record(OriginHeaders());
+  ASSERT_TRUE(
+      cache_->RemoveAlternate(kUrl, kHost, kScheme, kHeadersSidecarAlternateId)
+          .has_value());
+  std::string storage;
+  bool refused = true;
+  EXPECT_EQ(Serve(storage, &refused).outcome, SidecarServeOutcome::kMissing);
+  EXPECT_FALSE(refused);
+  refused = true;
+  std::string storage_304;
+  const std::vector<HeaderField> response_304 = {{"ETag", "\"v1\""}};
+  EXPECT_EQ(Plan304(response_304, storage_304, &refused).action,
+            RestampSidecarAction::kRemove);
+  EXPECT_FALSE(refused);
+  // A good block: read, not refused, merged.
+  Record(OriginHeaders());
+  refused = true;
+  EXPECT_EQ(Plan304(response_304, storage_304, &refused).action,
+            RestampSidecarAction::kRestampOnly);
+  EXPECT_FALSE(refused);
+}
+
+// The one operator line for a refused block is rate-limited: the first
+// refusal logs, the next ones within the interval do not, and one after it
+// logs again.  (The line itself is an ngx_log_error call in the module, which
+// needs a running nginx; this is the limiter the module and the cache share.)
+TEST(HeadersSidecarReplayTest, TheRefusalLogIsRateLimited) {
+  HeadersSidecarRefusalLogLimiter limiter;
+  constexpr int64_t kInterval =
+      HeadersSidecarRefusalLogLimiter::kIntervalSeconds;
+  EXPECT_TRUE(limiter.Allow(1000));
+  EXPECT_FALSE(limiter.Allow(1000));
+  EXPECT_FALSE(limiter.Allow(1000 + kInterval - 1));
+  EXPECT_TRUE(limiter.Allow(1000 + kInterval));
+  EXPECT_FALSE(limiter.Allow(1000 + kInterval + 1));
+  // The first call logs whatever the clock says.
+  HeadersSidecarRefusalLogLimiter fresh;
+  EXPECT_TRUE(fresh.Allow(0));
+  // Many threads, one instant: exactly one line.
+  HeadersSidecarRefusalLogLimiter shared;
+  std::atomic<int> allowed{0};
+  std::vector<std::thread> threads;
+  threads.reserve(8);
+  for (int i = 0; i < 8; ++i) {
+    threads.emplace_back([&] {
+      for (int j = 0; j < 100; ++j) {
+        if (shared.Allow(5000)) allowed.fetch_add(1);
+      }
+    });
+  }
+  for (auto& t : threads) t.join();
+  EXPECT_EQ(allowed.load(), 1);
 }
 
 }  // namespace

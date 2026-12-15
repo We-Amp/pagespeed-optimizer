@@ -146,18 +146,27 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   // sidecar), or the stored block does not parse or does not pass the read
   // check (PageSpeedCache::ReadHeadersSidecar). `known`, when given, is
   // set to whether the response's headers were read: false in each of those
-  // cases, where an empty result does not mean "no header CSP".
-  static std::vector<std::string> ReadHeaderCsps(PageSpeedCache* cache,
-                                                 std::string_view url,
-                                                 std::string_view hostname,
-                                                 std::string_view scheme,
-                                                 std::string_view site = {},
-                                                 bool* known = nullptr);
+  // cases, where an empty result does not mean "no header CSP". `refused`,
+  // when given, is set to whether a block IS stored but failed the read
+  // check (a damaged or foreign cache file): its CSP lines are not used, and
+  // the caller should not assume the page has none (set_header_csps_refused).
+  static std::vector<std::string> ReadHeaderCsps(
+      PageSpeedCache* cache, std::string_view url, std::string_view hostname,
+      std::string_view scheme, std::string_view site = {},
+      bool* known = nullptr, bool* refused = nullptr);
 
   // Whether the header CSPs given to set_header_csps are the response's
   // (ReadHeaderCsps' `known`). Not known: a font preload is not inserted,
   // since a header CSP may forbid the font. Known by default.
   void set_header_csps_known(bool known) { header_csps_known_ = known; }
+
+  // The URL's stored header block was refused (ReadHeaderCsps' `refused`):
+  // whatever policy the origin sent is not known, and a damaged block must
+  // not open what its CSP may have closed. Fail closed: no inline <style> or
+  // <script> is added (critical CSS, async CSS deferral, speculation rules)
+  // and no font preload, for this document. Not refused (no block at all,
+  // or a good one) changes nothing. False by default.
+  void set_header_csps_refused(bool refused) { header_csps_refused_ = refused; }
 
   // Whether the document is known to be text/html: the response's media type
   // is `text/html` (parameters aside), or the embedding API documents its
@@ -399,6 +408,7 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   // set_header_csps(). Evaluated together with meta_csps_.
   std::vector<std::string> header_csps_;
   bool header_csps_known_ = true;
+  bool header_csps_refused_ = false;
 };
 
 }  // namespace pagespeed

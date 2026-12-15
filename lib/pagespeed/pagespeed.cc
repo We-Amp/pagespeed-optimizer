@@ -2683,13 +2683,14 @@ extern "C" ps_error_t ps_headers_sidecar_read(
         pagespeed::PageSpeedCache::HeadersSidecarPayload(*read));
     read->release();
     auto parsed = pagespeed::ParseHeadersSidecarBlock(payload);
-    // ReadHeadersSidecar already refuses a block it cannot parse; this is
-    // the same check on the bytes now owned.
+    // ReadHeadersSidecar already refuses a block that does not parse or
+    // holds a line the store never writes (a malformed name, a CR, LF or NUL
+    // in a value, or a name the serving stack builds itself): those come
+    // back as NotFound above, which MapError turns into PS_ERR_NOT_FOUND with
+    // no last-error text.  The two checks below repeat that on the bytes
+    // this call now owns, so the contract of this function does not depend
+    // on what the read path happens to check.
     if (!parsed.has_value()) return PS_ERR_NOT_FOUND;
-    // The same checks the store applies on the way in, applied again on the
-    // way out: a block holding a line the store never writes (a malformed
-    // name, a CR, LF or NUL in a value, or a name the serving stack builds
-    // itself) did not come from it and reads as absent.
     if (!pagespeed::HeadersSidecarBlockReplayable(*parsed)) {
       return PS_ERR_NOT_FOUND;
     }

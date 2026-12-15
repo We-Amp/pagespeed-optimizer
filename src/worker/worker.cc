@@ -7674,12 +7674,17 @@ void Worker::HandleNotification(const CacheNotification& notification,
           subresource_gate_.get(),
           MayRequestHostFetches(notification) && notification.host_vouched);
       // The origin's header CSP (headers sidecar) gates inline injections
-      // like a <meta> CSP does. No sidecar (older entries) -> no change.
+      // like a <meta> CSP does. No sidecar (older entries) -> no change. A
+      // stored block that fails the read check -> no inline additions and
+      // no font preload for this document (fail closed).
       bool header_csps_known = false;
+      bool header_csps_refused = false;
       transform_filter.set_header_csps(HtmlTransformFilter::ReadHeaderCsps(
           cache_.get(), notification.url, notification.hostname,
-          notification.scheme, notification.site, &header_csps_known));
+          notification.scheme, notification.site, &header_csps_known,
+          &header_csps_refused));
       transform_filter.set_header_csps_known(header_csps_known);
+      transform_filter.set_header_csps_refused(header_csps_refused);
       transform_parser.AddFilter(&transform_filter);
 
       std::string output_html;

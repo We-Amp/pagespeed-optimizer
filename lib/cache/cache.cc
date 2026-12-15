@@ -1274,9 +1274,25 @@ std::expected<ReadResult, cyclone::CacheError>
 PageSpeedCache::ReadHeadersSidecar(std::string_view url,
                                    std::string_view hostname,
                                    std::string_view scheme,
-                                   std::string_view site) {
+                                   std::string_view site, bool* refused) {
   auto key = ComposeKey(url, hostname, scheme, site);
-  auto result = ReadHeadersSidecarByKey(key);
+  bool block_refused = false;
+  auto result = ReadHeadersSidecarByKey(key, &block_refused);
+  if (refused != nullptr) *refused = block_refused;
+  if (block_refused && handler_ != nullptr) {
+    // Rate-limited: a URL whose origin stops sending responses the cache can
+    // record never gets its block rewritten, and every request for it would
+    // otherwise log this again.
+    static HeadersSidecarRefusalLogLimiter limiter;
+    if (limiter.Allow(static_cast<int64_t>(std::time(nullptr)))) {
+      handler_->Warning(
+          "Headers sidecar for %.*s holds a line the store never writes "
+          "(damaged cache file?); not used, the response is stored again "
+          "(further reports suppressed for %d s)",
+          static_cast<int>(url.size()), url.data(),
+          static_cast<int>(HeadersSidecarRefusalLogLimiter::kIntervalSeconds));
+    }
+  }
   // A plain miss is the normal case (every entry recorded without a sidecar)
   // and stays silent; only a real read error is worth a log line.
   if (!result && result.error() != cyclone::CacheError::NotFound &&
@@ -1289,7 +1305,9 @@ PageSpeedCache::ReadHeadersSidecar(std::string_view url,
 }
 
 std::expected<ReadResult, cyclone::CacheError>
-PageSpeedCache::ReadHeadersSidecarByKey(const cyclone::CacheKey& key) {
+PageSpeedCache::ReadHeadersSidecarByKey(const cyclone::CacheKey& key,
+                                        bool* refused) {
+  if (refused != nullptr) *refused = false;
   auto result = ReadAlternateByKey(
       key, static_cast<AlternateId>(SentinelId::kHeadersSidecar));
   if (!result) return result;
@@ -1306,12 +1324,10 @@ PageSpeedCache::ReadHeadersSidecarByKey(const cyclone::CacheKey& key) {
   // writer applies are applied again here, once, for all of them: a block
   // holding a line the writer never stores did not come from it and reads as
   // absent, so the caller's miss path runs and the page is stored again.
+  // No log here: this overload has no URL to name; ReadHeadersSidecar and
+  // the callers of this one log it with theirs.
   if (!HeadersSidecarBlockReplayable(*block)) {
-    if (handler_ != nullptr) {
-      handler_->Warning(
-          "Headers sidecar holds a line the store never writes (damaged "
-          "cache file?); treating it as a miss");
-    }
+    if (refused != nullptr) *refused = true;
     return std::unexpected(cyclone::CacheError::NotFound);
   }
   return result;

@@ -18,6 +18,7 @@
 //      line check the read applies, and a block that fails it is a MISS.
 
 #include <array>
+#include <cstdarg>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -31,6 +32,7 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
 #include "lib/cache/headers_sidecar.h"
 #include "lib/classify/alternate_id.h"
@@ -717,6 +719,174 @@ TEST_F(HeadersSidecarStoreTest, ABlockTheWriterNeverStoresReadsAsAMiss) {
   ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(policy))).has_value());
   ASSERT_TRUE(wh->close_sync().has_value());
   EXPECT_TRUE(cache_->ReadHeadersSidecar(kUrl, kHost, kScheme).has_value());
+}
+
+// ---- Blocks written by an earlier build ----
+//
+// The bytes below are spelled out by hand in the stored layout, as a build
+// from before the read check wrote them; they must keep reading back.  Names
+// in mixed case, an empty value and 8-bit values are all things the writer
+// has always stored verbatim.
+
+void PlantRaw(PageSpeedCache& cache, std::string_view payload) {
+  auto wh = cache.WriteSentinel(kUrl, kHost, kScheme,
+                                SentinelId::kHeadersSidecar, payload.size());
+  ASSERT_TRUE(wh.has_value());
+  ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(payload))).has_value());
+  ASSERT_TRUE(wh->close_sync().has_value());
+}
+
+TEST_F(HeadersSidecarStoreTest, AFormat1BlockFromAnEarlierBuildReadsBack) {
+  // clang-format off
+  const std::string golden(
+      "\x01"                                 // format 1
+      "\x00\x03"                             // 3 fields
+      "\x17" "\x00\x12"                      // 23-byte name, 18-byte value
+      "Content-Security-Policy"
+      "default-src 'self'"
+      "\x0f" "\x00\x00"                      // 15-byte name, empty value
+      "X-Frame-OPTIONS"
+      "\x0c" "\x00\x09"                      // 12-byte name, 9-byte value
+      "x-ROBOTS-tag"
+      "noindex \xff",
+      1 + 2 + (3 + 23 + 18) + (3 + 15 + 0) + (3 + 12 + 9));
+  // clang-format on
+  ASSERT_NO_FATAL_FAILURE(PlantRaw(*cache_, golden));
+  bool refused = true;
+  auto read = cache_->ReadHeadersSidecar(kUrl, kHost, kScheme, {}, &refused);
+  ASSERT_TRUE(read.has_value());
+  EXPECT_FALSE(refused);
+  EXPECT_EQ(PageSpeedCache::HeadersSidecarPayload(*read), golden);
+  const auto block = ReadBlock();
+  ASSERT_EQ(block.size(), 3u);
+  EXPECT_EQ(block[0].first, "Content-Security-Policy");
+  EXPECT_EQ(block[0].second, "default-src 'self'");
+  EXPECT_EQ(block[1].first, "X-Frame-OPTIONS");
+  EXPECT_EQ(block[1].second, "");
+  EXPECT_EQ(block[2].first, "x-ROBOTS-tag");
+  EXPECT_EQ(block[2].second, "noindex \xff");
+
+  // And today's writer still produces exactly these bytes for that response.
+  const std::vector<HeaderField> origin = {
+      {"Content-Security-Policy", "default-src 'self'"},
+      {"X-Frame-OPTIONS", ""},
+      {"x-ROBOTS-tag", "noindex \xff"},
+  };
+  EXPECT_EQ(ClassifyForHeadersSidecar(origin).payload, golden);
+}
+
+TEST_F(HeadersSidecarStoreTest, AFormat3BlockFromAnEarlierBuildReadsBack) {
+  // clang-format off
+  const std::string golden(
+      "\x00"                                 // format 3 (policy)
+      "\x11\x11\x11\x11\x11\x11\x11\x11"     // 32-byte pairing hash
+      "\x11\x11\x11\x11\x11\x11\x11\x11"
+      "\x11\x11\x11\x11\x11\x11\x11\x11"
+      "\x11\x11\x11\x11\x11\x11\x11\x11"
+      "\x00\x00\x00\x00\x00\x00\x00\x2a"     // policy stamp 42
+      "\x00\x04"                             // 4 fields
+      "\x0d" "\x00\x0a"                      // 13-byte name, 10-byte value
+      "cache-CONTROL"
+      "max-age=60"
+      "\x0f" "\x00\x00"                      // 15-byte name, empty value
+      "referrer-POLICY"
+      "\x07" "\x00\x1d"                      // 7-byte name, 29-byte value
+      "EXPIRES"
+      "Thu, 01 Jan 1970 00:00:00 GMT"
+      "\x0c" "\x00\x05"                      // 12-byte name, 5-byte value
+      "X-Powered-By"
+      "\xe9t\xe9 \x80",
+      1 + 32 + 8 + 2 + (3 + 13 + 10) + (3 + 15 + 0) + (3 + 7 + 29) +
+          (3 + 12 + 5));
+  // clang-format on
+  ASSERT_NO_FATAL_FAILURE(PlantRaw(*cache_, golden));
+  bool refused = true;
+  auto read = cache_->ReadHeadersSidecar(kUrl, kHost, kScheme, {}, &refused);
+  ASSERT_TRUE(read.has_value());
+  EXPECT_FALSE(refused);
+  auto block =
+      ParseHeadersSidecarBlock(PageSpeedCache::HeadersSidecarPayload(*read));
+  ASSERT_TRUE(block.has_value());
+  ASSERT_TRUE(block->policy_stamp.has_value());
+  EXPECT_EQ(*block->policy_stamp, 42u);
+  ASSERT_EQ(block->fields.size(), 4u);
+  EXPECT_EQ(block->fields[0].name, "cache-CONTROL");
+  EXPECT_EQ(block->fields[1].value, "");
+  EXPECT_EQ(block->fields[2].name, "EXPIRES");
+  EXPECT_EQ(block->fields[3].value, "\xe9t\xe9 \x80");
+}
+
+// ---- Refused, not just absent ----
+
+class CapturingHandler : public MessageHandler {
+ public:
+  void Message(MessageType type, const char* format, ...) override {
+    va_list args;
+    va_start(args, format);
+    MessageV(type, format, args);
+    va_end(args);
+  }
+  std::vector<std::string> warnings;
+
+ protected:
+  void MessageV(MessageType type, const char* format, va_list args) override {
+    if (type == MessageType::kWarning) {
+      warnings.push_back(FormatMessage(format, args));
+    }
+  }
+};
+
+TEST_F(HeadersSidecarStoreTest, ARefusedBlockIsToldApartFromAnAbsentOne) {
+  CapturingHandler handler;
+  cache_->set_handler(&handler);
+
+  // Absent: not refused, nothing logged.
+  bool refused = true;
+  EXPECT_FALSE(cache_->ReadHeadersSidecar(kUrl, kHost, kScheme, {}, &refused)
+                   .has_value());
+  EXPECT_FALSE(refused);
+  // A block the writer stored: not refused.
+  const std::vector<HeaderField> good = {{"Referrer-Policy", "no-referrer"}};
+  ASSERT_TRUE(
+      cache_->WriteHeadersSidecar(kUrl, kHost, kScheme, good).has_value());
+  refused = true;
+  EXPECT_TRUE(cache_->ReadHeadersSidecar(kUrl, kHost, kScheme, {}, &refused)
+                  .has_value());
+  EXPECT_FALSE(refused);
+  // A block that does not parse: absent, not refused.
+  ASSERT_NO_FATAL_FAILURE(PlantRaw(*cache_, "not a sidecar payload"));
+  refused = true;
+  EXPECT_FALSE(cache_->ReadHeadersSidecar(kUrl, kHost, kScheme, {}, &refused)
+                   .has_value());
+  EXPECT_FALSE(refused);
+  EXPECT_TRUE(handler.warnings.empty());
+
+  // A block that parses but holds a line the writer never stores: refused,
+  // through either read, and logged once with the URL.
+  ASSERT_NO_FATAL_FAILURE(PlantRaw(
+      *cache_, CraftBlock(1, {{"Referrer-Policy", "a"}, {"Set-Cookie", "b"}})));
+  refused = false;
+  auto read = cache_->ReadHeadersSidecar(kUrl, kHost, kScheme, {}, &refused);
+  EXPECT_FALSE(read.has_value());
+  EXPECT_EQ(read.error(), cyclone::CacheError::NotFound);
+  EXPECT_TRUE(refused);
+  refused = false;
+  EXPECT_FALSE(
+      cache_
+          ->ReadHeadersSidecarByKey(
+              PageSpeedCache::ComposeKeyPreNormalized(kUrl, kHost, kScheme),
+              &refused)
+          .has_value());
+  EXPECT_TRUE(refused);
+  ASSERT_EQ(handler.warnings.size(), 1u);
+  EXPECT_NE(handler.warnings[0].find(kUrl), std::string::npos)
+      << handler.warnings[0];
+  // Rate-limited: more refusals within the minute log nothing more.
+  for (int i = 0; i < 5; ++i) {
+    (void)cache_->ReadHeadersSidecar(kUrl, kHost, kScheme);
+  }
+  EXPECT_EQ(handler.warnings.size(), 1u);
+  cache_->set_handler(nullptr);
 }
 
 }  // namespace

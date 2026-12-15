@@ -4930,11 +4930,13 @@ TEST(HtmlTransformFilterTest, HeaderCspReaderTreatsABadBlockAsAbsent) {
     ASSERT_TRUE(wh->close_sync().has_value());
 
     bool known = true;
+    bool refused = false;
     EXPECT_TRUE(HtmlTransformFilter::ReadHeaderCsps(cache_helper.cache(), url,
                                                     "example.com", "https", {},
-                                                    &known)
+                                                    &known, &refused)
                     .empty());
     EXPECT_FALSE(known);
+    EXPECT_TRUE(refused) << "a stored block that fails the check is refused";
   }
 
   // The same CSP in a block the writer stored is read.
@@ -4946,9 +4948,11 @@ TEST(HtmlTransformFilterTest, HeaderCspReaderTreatsABadBlockAsAbsent) {
                                                          "https", headers);
   ASSERT_TRUE(write.has_value() && write->stored);
   bool known = false;
+  bool refused = true;
   auto csps = HtmlTransformFilter::ReadHeaderCsps(
-      cache_helper.cache(), url, "example.com", "https", {}, &known);
+      cache_helper.cache(), url, "example.com", "https", {}, &known, &refused);
   EXPECT_TRUE(known);
+  EXPECT_FALSE(refused);
   ASSERT_EQ(csps.size(), 1u);
   EXPECT_EQ(csps[0], "style-src 'self'");
 }
@@ -6500,6 +6504,149 @@ TEST(HtmlTransformFilterTest, FontPreloadOffRemovesStoredPreloads) {
   const FontPreloadRun off =
       RunFontPreload(on.html, {}, 0, {}, AdmitAllGate(), /*enabled=*/false);
   EXPECT_EQ(off.html, kFontPage);
+}
+
+// --- A refused stored header block fails closed ---------------------------
+//
+// Every inline addition (critical CSS, async CSS deferral, speculation rules)
+// and the font preload, in one pass over a page that would get all of them.
+
+struct InlineAdditionsRun {
+  std::string html;
+  size_t fonts = 0;
+};
+
+InlineAdditionsRun RunInlineAdditions(std::vector<std::string> header_csps,
+                                      bool headers_known,
+                                      std::optional<bool> refused) {
+  net_instaweb::HtmlKeywords::Init();
+  net_instaweb::NullMessageHandler message_handler;
+  net_instaweb::HtmlParse parser(&message_handler);
+  HtmlTransformConfig config;
+  config.enable_critical_css = true;
+  config.enable_async_css = true;
+  config.enable_speculation_rules = true;
+  config.enable_font_preload = true;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+  const std::vector<std::string> speculation = {"https://example.com/next"};
+  HtmlTransformFilter transform(&parser, config, "h1{color:red}", nullptr,
+                                "example.com", "https", {}, {}, speculation, {},
+                                kFontUrls);
+  transform.set_subresource_gate(AdmitAllGate(), /*host_fetch_allowed=*/true);
+  transform.set_document_is_text_html(true);
+  transform.set_header_csps(std::move(header_csps));
+  transform.set_header_csps_known(headers_known);
+  // nullopt: the setter is never called (the behaviour before it existed).
+  if (refused.has_value()) transform.set_header_csps_refused(*refused);
+  transform.set_font_preload_page({}, 0);
+  parser.AddFilter(&transform);
+  InlineAdditionsRun run;
+  net_instaweb::StringWriter writer(&run.html);
+  net_instaweb::HtmlWriterFilter writer_filter(&parser);
+  writer_filter.set_writer(&writer);
+  parser.AddFilter(&writer_filter);
+  if (!parser.StartParse("https://example.com/page")) return run;
+  parser.ParseText(kFontPage);
+  parser.FinishParse();
+  run.fonts = transform.font_preloads_injected();
+  return run;
+}
+
+bool HasInlineStyle(const std::string& html) {
+  return html.find("data-pagespeed-critical") != std::string::npos;
+}
+bool HasAsyncCss(const std::string& html) {
+  return html.find("data-pagespeed-async") != std::string::npos;
+}
+bool HasInlineScript(const std::string& html) {
+  return html.find("speculationrules") != std::string::npos;
+}
+bool HasFontPreload(const std::string& html) {
+  return html.find("as=\"font\"") != std::string::npos;
+}
+
+TEST(HtmlTransformFilterTest, ARefusedHeaderBlockAddsNothingInline) {
+  CacheHelper cache_helper;
+  ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
+  const std::string_view url = "https://example.com/page";
+
+  // A stored block holding a restrictive CSP and a line the writer never
+  // stores.  Its CSP is not used, and nothing inline is added either.
+  const std::string_view csp = "style-src 'self'; script-src 'self'";
+  std::string block(1, static_cast<char>(kHeadersSidecarFormatVersion));
+  block.push_back('\0');
+  block.push_back('\2');
+  for (const HeaderField& f : {HeaderField{"Content-Security-Policy", csp},
+                               HeaderField{"Set-Cookie", "id=1"}}) {
+    block.push_back(static_cast<char>(f.name.size()));
+    block.push_back(static_cast<char>((f.value.size() >> 8) & 0xFF));
+    block.push_back(static_cast<char>(f.value.size() & 0xFF));
+    block.append(f.name);
+    block.append(f.value);
+  }
+  auto wh = cache_helper.cache()->WriteSentinel(
+      url, "example.com", "https", SentinelId::kHeadersSidecar, block.size());
+  ASSERT_TRUE(wh.has_value());
+  ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span(block))).has_value());
+  ASSERT_TRUE(wh->close_sync().has_value());
+
+  bool known = true;
+  bool refused = false;
+  auto csps = HtmlTransformFilter::ReadHeaderCsps(
+      cache_helper.cache(), url, "example.com", "https", {}, &known, &refused);
+  ASSERT_TRUE(refused);
+  EXPECT_FALSE(known);
+  EXPECT_TRUE(csps.empty());
+
+  const InlineAdditionsRun closed = RunInlineAdditions(csps, known, refused);
+  EXPECT_FALSE(HasInlineStyle(closed.html)) << closed.html;
+  EXPECT_FALSE(HasAsyncCss(closed.html)) << closed.html;
+  EXPECT_FALSE(HasInlineScript(closed.html)) << closed.html;
+  EXPECT_FALSE(HasFontPreload(closed.html)) << closed.html;
+  EXPECT_EQ(closed.fonts, 0u);
+  // The stylesheet stays as the author wrote it.
+  EXPECT_NE(closed.html.find("<link rel=\"stylesheet\" href=\"/site.css\">"),
+            std::string::npos)
+      << closed.html;
+
+  // The same read without the refusal would have added all of it: it is the
+  // refusal, not the page, that closes them.
+  const InlineAdditionsRun open = RunInlineAdditions(csps, known, false);
+  EXPECT_TRUE(HasInlineStyle(open.html)) << open.html;
+  EXPECT_TRUE(HasAsyncCss(open.html)) << open.html;
+  EXPECT_TRUE(HasInlineScript(open.html)) << open.html;
+}
+
+TEST(HtmlTransformFilterTest, AnAbsentHeaderBlockKeepsTodaysOutput) {
+  CacheHelper cache_helper;
+  ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
+  bool known = true;
+  bool refused = true;
+  auto csps = HtmlTransformFilter::ReadHeaderCsps(
+      cache_helper.cache(), "https://example.com/none", "example.com", "https",
+      {}, &known, &refused);
+  EXPECT_FALSE(known);
+  EXPECT_FALSE(refused);
+
+  // Byte for byte what a filter that never heard of a refusal produces:
+  // inline style, async CSS and speculation rules, and no font preload
+  // (the headers were not read).
+  const InlineAdditionsRun absent = RunInlineAdditions(csps, known, refused);
+  const InlineAdditionsRun before =
+      RunInlineAdditions(csps, known, std::nullopt);
+  EXPECT_EQ(absent.html, before.html);
+  EXPECT_TRUE(HasInlineStyle(absent.html)) << absent.html;
+  EXPECT_TRUE(HasAsyncCss(absent.html)) << absent.html;
+  EXPECT_TRUE(HasInlineScript(absent.html)) << absent.html;
+  EXPECT_FALSE(HasFontPreload(absent.html)) << absent.html;
+
+  // A good block that was read: the font preload too.
+  const InlineAdditionsRun read = RunInlineAdditions({}, true, false);
+  EXPECT_TRUE(HasFontPreload(read.html)) << read.html;
+  EXPECT_GT(read.fonts, 0u);
 }
 
 }  // namespace

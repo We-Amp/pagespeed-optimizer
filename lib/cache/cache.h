@@ -875,6 +875,14 @@ class PageSpeedCache {
   // that finds a version byte it does not know STOPS; the caller's miss path
   // then runs, which is the same thing it would do on a cold cache.
   //
+  // REFUSED, not just absent.  The last case is a block that IS stored and
+  // parses but did not come from the writer (a damaged or foreign cache
+  // file).  It reads as NotFound like the others, so a caller that does not
+  // care needs no change; `refused`, when given, is set to whether that is
+  // why (false on every other return), so a caller can log it with the URL
+  // or act more cautiously than on a plain miss.  ReadHeadersSidecar logs
+  // one Warning per minute for it through this cache's handler.
+  //
   // The returned ReadResult holds the RAW blob: this class carries a payload
   // format version, NOT an entry-metadata prefix, so the parsed `metadata` of
   // the result is meaningless and `content()` is not the accessor to use.
@@ -883,9 +891,11 @@ class PageSpeedCache {
   // absent there).
   [[nodiscard]] std::expected<ReadResult, cyclone::CacheError>
   ReadHeadersSidecar(std::string_view url, std::string_view hostname,
-                     std::string_view scheme, std::string_view site = {});
+                     std::string_view scheme, std::string_view site = {},
+                     bool* refused = nullptr);
   [[nodiscard]] std::expected<ReadResult, cyclone::CacheError>
-  ReadHeadersSidecarByKey(const cyclone::CacheKey& key);
+  ReadHeadersSidecarByKey(const cyclone::CacheKey& key,
+                          bool* refused = nullptr);
 
   // The stored sidecar payload of a ReadHeadersSidecar result, as bytes.
   // Named rather than left to the caller so that "use the raw blob, not
