@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 #include "lib/classify/alternate_metadata.h"
 
@@ -65,6 +66,68 @@ bool IsTchar(char c) {
   }
 }
 
+enum class ElementScan : uint8_t { kElement, kEnd, kMalformed };
+
+// Reads the next element of a line that is a list of
+// `token [OWS "=" OWS (token / quoted-string)]` elements, starting at *pos:
+// empty elements and optional whitespace are skipped, a quoted-string (with
+// backslash escapes) is kept whole, and the comma after the element is
+// consumed.  The one grammar both the split and the strict no-cache scan
+// read, so the two always agree on what a line's elements are.
+ElementScan ScanListElement(std::string_view line, size_t* pos,
+                            std::string_view* element) {
+  const size_t n = line.size();
+  size_t i = *pos;
+  auto skip_ows = [&] {
+    while (i < n && IsOws(line[i])) ++i;
+  };
+  while (true) {
+    skip_ows();
+    if (i == n) {
+      *pos = n;
+      return ElementScan::kEnd;
+    }
+    if (line[i] != ',') break;
+    ++i;  // an empty list element
+  }
+  const size_t start = i;
+  while (i < n && IsTchar(line[i])) ++i;
+  if (i == start) return ElementScan::kMalformed;
+  skip_ows();
+  if (i < n && line[i] == '=') {
+    ++i;
+    skip_ows();
+    if (i < n && line[i] == '"') {
+      ++i;
+      bool closed = false;
+      while (i < n) {
+        if (line[i] == '"') {
+          ++i;
+          closed = true;
+          break;
+        }
+        if (line[i] == '\\') {
+          // An escape as the last byte of the line.
+          if (i + 1 >= n) return ElementScan::kMalformed;
+          i += 2;
+          continue;
+        }
+        ++i;
+      }
+      if (!closed) return ElementScan::kMalformed;  // unterminated
+    } else {
+      const size_t t = i;
+      while (i < n && IsTchar(line[i])) ++i;
+      if (i == t) return ElementScan::kMalformed;  // no token argument
+    }
+    skip_ows();
+  }
+  if (i < n && line[i] != ',') return ElementScan::kMalformed;  // junk
+  *element = TrimOws(line.substr(start, i - start));
+  *pos = i < n ? i + 1 : n;
+  return ElementScan::kElement;
+}
+
 // A field name a `no-cache="..."` list may carry and still let the response
 // be reused while fresh: one that is never stored and never replayed.
 bool IsNeverReplayedFieldName(std::string_view name) {
@@ -72,108 +135,92 @@ bool IsNeverReplayedFieldName(std::string_view name) {
          AsciiEqualsIgnoreCase(name, "set-cookie2");
 }
 
-// A strict, quote-aware reading of one Cache-Control line, used only to
-// decide whether its qualified `no-cache` occurrences are safe to treat as
-// not blanket.  It never sets or changes any other bit: the comma split in
-// AccumulateOriginCacheControl stays the reader of record for everything
-// else.
+// A strict reading of one Cache-Control line, used only to decide whether
+// its qualified `no-cache` occurrences are safe to treat as not blanket.  It
+// never sets or changes any other bit: CacheControlDirectiveSplitter stays
+// the reader of record for everything else.
 struct StrictNoCacheScan {
-  // The line parsed as a list of `token [OWS "=" OWS (token /
-  // quoted-string)]` elements, and no quoted-string outside a safe
-  // `no-cache` list contains a comma.  A comma inside such a string is where
-  // the comma split reads a directive the origin did not send, so the line's
-  // `no-cache` occurrences are not trusted.
+  // The line is a well-formed list (the splitter's quote-aware reading), and
+  // no quoted-string outside a safe `no-cache` list contains a comma.  A line
+  // with such a comma is not trusted with a Verified no-cache: a reader that
+  // splits at every comma (a downstream cache, or an older build that wrote
+  // the same entries) reads a directive there that the origin did not send.
   bool well_formed = false;
   // `no-cache` elements whose argument is a quoted list of one or more
   // Set-Cookie / Set-Cookie2 tokens, or one such unquoted token.
   size_t safe_no_cache = 0;
 };
 
-StrictNoCacheScan ScanNoCacheStrict(std::string_view line) {
-  StrictNoCacheScan scan;
+// Whether the contents of a quoted-string (between the quotes, escapes
+// undecoded) are an OWS-separated comma list of never-replayed field names;
+// `has_comma` reports a comma anywhere in it, escaped or not.
+bool IsNeverReplayedFieldList(std::string_view list, bool* has_comma) {
+  bool list_ok = true;
+  size_t tokens = 0;
+  bool expect_token = true;
   size_t i = 0;
-  const size_t n = line.size();
-  auto skip_ows = [&] {
-    while (i < n && IsOws(line[i])) ++i;
-  };
-  while (true) {
-    skip_ows();
-    if (i == n) break;
-    if (line[i] == ',') {  // an empty list element
+  const size_t n = list.size();
+  while (i < n) {
+    const char c = list[i];
+    if (c == '\\') {
+      list_ok = false;
+      if (i + 1 < n && list[i + 1] == ',') *has_comma = true;
+      i += 2;
+      continue;
+    }
+    if (IsOws(c)) {
       ++i;
       continue;
     }
-    const size_t name_start = i;
-    while (i < n && IsTchar(line[i])) ++i;
-    if (i == name_start) return scan;
-    const std::string_view name = line.substr(name_start, i - name_start);
-    const bool is_no_cache = AsciiEqualsIgnoreCase(name, "no-cache");
-    skip_ows();
-    bool safe = false;
-    if (i < n && line[i] == '=') {
+    if (c == ',') {
+      *has_comma = true;
+      if (expect_token) list_ok = false;
+      expect_token = true;
       ++i;
-      skip_ows();
-      if (i < n && line[i] == '"') {
-        ++i;
-        // The quoted-string; record whether it holds only an OWS-separated
-        // comma list of never-replayed field names.
-        bool list_ok = true;
-        bool has_comma = false;
-        size_t tokens = 0;
-        bool expect_token = true;
-        bool closed = false;
-        while (i < n) {
-          const char c = line[i];
-          if (c == '"') {
-            ++i;
-            closed = true;
-            break;
-          }
-          if (c == '\\') {
-            list_ok = false;
-            if (i + 1 >= n) return scan;  // an escape at the end of the line
-            if (line[i + 1] == ',') has_comma = true;  // the split still cuts
-            i += 2;
-            continue;
-          }
-          if (IsOws(c)) {
-            ++i;
-            continue;
-          }
-          if (c == ',') {
-            has_comma = true;
-            if (expect_token) list_ok = false;
-            expect_token = true;
-            ++i;
-            continue;
-          }
-          if (IsTchar(c)) {
-            const size_t t = i;
-            while (i < n && IsTchar(line[i])) ++i;
-            if (!expect_token ||
-                !IsNeverReplayedFieldName(line.substr(t, i - t))) {
-              list_ok = false;
-            }
-            expect_token = false;
-            ++tokens;
-            continue;
-          }
-          list_ok = false;
-          ++i;
-        }
-        if (!closed) return scan;  // an unterminated quoted-string
-        if (tokens == 0 || expect_token) list_ok = false;
-        safe = is_no_cache && list_ok;
-        if (has_comma && !safe) return scan;
-      } else {
-        const size_t t = i;
-        while (i < n && IsTchar(line[i])) ++i;
-        if (i == t) return scan;  // `=` with no argument
-        safe = is_no_cache && IsNeverReplayedFieldName(line.substr(t, i - t));
-      }
-      skip_ows();
+      continue;
     }
-    if (i < n && line[i] != ',') return scan;  // junk after the element
+    if (IsTchar(c)) {
+      const size_t t = i;
+      while (i < n && IsTchar(list[i])) ++i;
+      if (!expect_token || !IsNeverReplayedFieldName(list.substr(t, i - t))) {
+        list_ok = false;
+      }
+      expect_token = false;
+      ++tokens;
+      continue;
+    }
+    list_ok = false;
+    ++i;
+  }
+  return list_ok && tokens > 0 && !expect_token;
+}
+
+StrictNoCacheScan ScanNoCacheStrict(std::string_view line) {
+  StrictNoCacheScan scan;
+  CacheControlDirectiveSplitter split(line);
+  if (!split.well_formed()) return scan;
+  std::string_view element;
+  while (split.Next(&element)) {
+    size_t name_end = 0;
+    while (name_end < element.size() && IsTchar(element[name_end])) {
+      ++name_end;
+    }
+    const bool is_no_cache =
+        AsciiEqualsIgnoreCase(element.substr(0, name_end), "no-cache");
+    const std::string_view rest = TrimOws(element.substr(name_end));
+    if (rest.empty()) continue;  // no argument
+    // A well-formed element: `=`, then a token or a quoted-string.
+    const std::string_view arg = TrimOws(rest.substr(1));
+    bool safe = false;
+    if (arg.front() == '"') {
+      bool has_comma = false;
+      const bool list_ok =
+          IsNeverReplayedFieldList(arg.substr(1, arg.size() - 2), &has_comma);
+      safe = is_no_cache && list_ok;
+      if (has_comma && !safe) return scan;
+    } else {
+      safe = is_no_cache && IsNeverReplayedFieldName(arg);
+    }
     if (safe) ++scan.safe_no_cache;
   }
   scan.well_formed = true;
@@ -181,6 +228,45 @@ StrictNoCacheScan ScanNoCacheStrict(std::string_view line) {
 }
 
 }  // namespace
+
+CacheControlDirectiveSplitter::CacheControlDirectiveSplitter(
+    std::string_view line)
+    : line_(line) {
+  size_t pos = 0;
+  std::string_view element;
+  ElementScan r;
+  while ((r = ScanListElement(line, &pos, &element)) == ElementScan::kElement) {
+  }
+  well_formed_ = (r == ElementScan::kEnd);
+}
+
+bool CacheControlDirectiveSplitter::Next(std::string_view* element) {
+  if (well_formed_) {
+    return ScanListElement(line_, &pos_, element) == ElementScan::kElement;
+  }
+  // Not a well-formed list: split at every comma.
+  while (pos_ < line_.size()) {
+    const size_t comma = line_.find(',', pos_);
+    const size_t end = comma == std::string_view::npos ? line_.size() : comma;
+    const std::string_view candidate = TrimOws(line_.substr(pos_, end - pos_));
+    pos_ = comma == std::string_view::npos ? line_.size() : comma + 1;
+    if (!candidate.empty()) {
+      *element = candidate;
+      return true;
+    }
+  }
+  return false;
+}
+
+std::vector<std::string_view> SplitCacheControlDirectives(
+    std::string_view line) {
+  std::vector<std::string_view> elements;
+  CacheControlDirectiveSplitter split(line);
+  for (std::string_view element; split.Next(&element);) {
+    elements.push_back(element);
+  }
+  return elements;
+}
 
 uint32_t ParseCacheControlSeconds(std::string_view val) {
   // Skip surrounding optional whitespace.
@@ -207,27 +293,14 @@ void AccumulateOriginCacheControl(std::string_view header_value,
   // but empty Cache-Control still answers "the origin sent one".
   out->cc_flags |= AlternateMetadata::kCCOriginHeaderPresent;
 
-  std::string_view val(header_value);
-  // `no-cache` occurrences the comma split sees on this line, and how many of
+  // `no-cache` occurrences the split sees on this line, and how many of
   // them carried an argument; checked against the strict scan below.
   size_t no_cache_seen = 0;
   size_t no_cache_qualified_seen = 0;
 
-  // Split on ',' and parse each directive.
-  while (!val.empty()) {
-    size_t comma = val.find(',');
-    std::string_view token;
-    if (comma == std::string_view::npos) {
-      token = val;
-      val = {};
-    } else {
-      token = val.substr(0, comma);
-      val.remove_prefix(comma + 1);
-    }
-    // Trim optional whitespace.
-    token = TrimOws(token);
-    if (token.empty()) continue;
-
+  // Parse each directive; elements arrive trimmed and non-empty.
+  CacheControlDirectiveSplitter split(header_value);
+  for (std::string_view token; split.Next(&token);) {
     // Split name=value.
     std::string_view name = token;
     std::string_view value;
@@ -261,10 +334,10 @@ void AccumulateOriginCacheControl(std::string_view header_value,
     // qualified form that restricts nothing — and must not be mistaken
     // for the blanket directive.
     //
-    // The comma split above is not quoted-string aware, but that cannot
-    // corrupt this classification: `private="A, B"` arrives as
+    // On a malformed line the split is not quoted-string aware, but that
+    // cannot corrupt this classification: `private="A, B` arrives as
     // `private="A` (still has '=', still qualified), and a stranded
-    // fragment like `B"` matches no directive name at all.  Critically,
+    // fragment like `B` matches no directive name at all.  Critically,
     // the split can never manufacture a BARE `private`/`no-cache` token
     // out of a quoted field list, which is what the bare bit relies on.
     const bool has_argument = (eq != std::string_view::npos);
@@ -309,7 +382,7 @@ void AccumulateOriginCacheControl(std::string_view header_value,
   }
 
   // Qualified `no-cache` (RFC 9111 section 5.2.2.4).  The line is marked
-  // Verified only when EVERY `no-cache` the comma split saw on it is matched
+  // Verified only when EVERY `no-cache` the split saw on it is matched
   // by a safe occurrence in the strict scan: a quoted list of, or a single
   // unquoted, Set-Cookie / Set-Cookie2 name, on a line the strict scan reads
   // the same way the split does.  Anything else qualified on the line counts

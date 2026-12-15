@@ -93,7 +93,7 @@ size_t ParseMetadataPrefix(std::span<const std::byte> content,
   if (consumed != parsed->WireSize() || consumed > content.size()) {
     return 0;
   }
-  *out = *parsed;
+  *out = std::move(*parsed);
   return consumed;
 }
 

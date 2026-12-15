@@ -350,6 +350,145 @@ TEST_F(AbiSitedHtmlTest, MalformedSidecarCallsAreRefused) {
   ps_header_block_free(nullptr);
 }
 
+// A stored block whose bytes did not come from the sidecar store reads as
+// absent when one of its lines is one the store never writes.
+
+using RawFields = std::vector<std::pair<std::string, std::string>>;
+
+// A header block payload in the stored layout: `prefix` (the version byte,
+// then the pairing hash and policy stamp of formats 2 and 3), the 2-byte
+// field count, then each field as name length, value length, name, value.
+std::string RawBlock(const std::string& prefix, const RawFields& fields) {
+  std::string out = prefix;
+  out.push_back(static_cast<char>((fields.size() >> 8) & 0xFF));
+  out.push_back(static_cast<char>(fields.size() & 0xFF));
+  for (const auto& [name, value] : fields) {
+    out.push_back(static_cast<char>(name.size()));
+    out.push_back(static_cast<char>((value.size() >> 8) & 0xFF));
+    out.push_back(static_cast<char>(value.size() & 0xFF));
+    out.append(name);
+    out.append(value);
+  }
+  return out;
+}
+
+std::string Format1Prefix() { return std::string(1, '\x01'); }
+
+std::string Format2Prefix() {
+  const auto h = Hash(60);
+  return std::string(1, '\x02') +
+         std::string(reinterpret_cast<const char*>(h.data()), h.size());
+}
+
+std::string Format3Prefix() {
+  const auto h = Hash(61);
+  return std::string(1, '\x00') +
+         std::string(reinterpret_cast<const char*>(h.data()), h.size()) +
+         std::string(7, '\x00') + std::string(1, '\x05');
+}
+
+TEST_F(AbiSitedHtmlTest, AStoredBlockIsCheckedAgainWhenItIsRead) {
+  pagespeed::PageSpeedCacheConfig config;
+  config.volume_path = path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto cpp = pagespeed::PageSpeedCache::Create(config);
+  ASSERT_TRUE(cpp.has_value());
+  pagespeed::PageSpeedCache& c = **cpp;
+
+  // Writes `payload` as a fresh URL's block, bypassing the store, then reads
+  // it through the C API.  Returns the read's result and the line count.
+  int next_url = 0;
+  auto store_and_read = [&](const std::string& payload,
+                            size_t* count) -> ps_error_t {
+    const std::string url = "/raw-" + std::to_string(next_url++) + ".html";
+    auto wh = c.WriteSentinel(url, kHost, kScheme,
+                              pagespeed::SentinelId::kHeadersSidecar,
+                              payload.size(), kSiteA);
+    EXPECT_TRUE(wh.has_value());
+    if (!wh.has_value()) return PS_ERR_INTERNAL;
+    EXPECT_TRUE(wh->write_sync(std::as_bytes(std::span(payload))).has_value());
+    EXPECT_TRUE(wh->close_sync().has_value());
+    ps_header_block_t* block = reinterpret_cast<ps_header_block_t*>(0x1);
+    const ps_error_t err = ps_headers_sidecar_read(
+        cache_, url.c_str(), kHost, kScheme, kSiteA.c_str(), &block);
+    if (err != PS_OK) {
+      EXPECT_EQ(block, nullptr);
+    }
+    *count = ps_header_block_count(block);
+    ps_header_block_free(block);
+    return err;
+  };
+
+  const std::pair<std::string, std::string> good = {"Referrer-Policy",
+                                                    "  no-referrer \t"};
+  size_t count = 0;
+
+  // The controls: well-formed blocks of each format read as stored, 8-bit
+  // value bytes included; format 3 carries the freshness lines verbatim.
+  for (const std::string& prefix :
+       {Format1Prefix(), Format2Prefix(), Format3Prefix()}) {
+    EXPECT_EQ(
+        PS_OK,
+        store_and_read(
+            RawBlock(prefix, {good, {"X-Powered-By", "caf\xc3\xa9"}}), &count));
+    EXPECT_EQ(count, 2u);
+  }
+  EXPECT_EQ(
+      PS_OK,
+      store_and_read(
+          RawBlock(Format3Prefix(),
+                   {{"Cache-Control", "max-age=30"}, good, {"Expires", "0"}}),
+          &count));
+  EXPECT_EQ(count, 3u);
+
+  const std::vector<RawFields> refused = {
+      // A value with a line terminator or a NUL.
+      {good, {"X-Frame-Options", "DENY\r\nX-Other: 1"}},
+      {good, {"X-Frame-Options", "DENY\n"}},
+      {good, {"X-Frame-Options", std::string("DE\0NY", 5)}},
+      // A name that is not a token.
+      {good, {"X Frame", "DENY"}},
+      {good, {"X-Frame:", "DENY"}},
+      // A name the serving stack builds itself, or never replays.
+      {good, {"Set-Cookie", "a=b"}},
+      {good, {"content-type", "text/plain"}},
+      {good, {"Content-Encoding", "gzip"}},
+      {good, {"Date", "Sun, 06 Nov 1994 08:49:37 GMT"}},
+      {good, {"Transfer-Encoding", "chunked"}},
+  };
+  for (const std::string& prefix :
+       {Format1Prefix(), Format2Prefix(), Format3Prefix()}) {
+    for (const RawFields& fields : refused) {
+      SCOPED_TRACE(fields.back().first + " format " +
+                   std::to_string(static_cast<int>(prefix[0])));
+      EXPECT_EQ(PS_ERR_NOT_FOUND,
+                store_and_read(RawBlock(prefix, fields), &count));
+    }
+  }
+  // Cache-Control and Expires only in the format that stores them.
+  for (const std::string& prefix : {Format1Prefix(), Format2Prefix()}) {
+    EXPECT_EQ(
+        PS_ERR_NOT_FOUND,
+        store_and_read(
+            RawBlock(prefix, {good, {"Cache-Control", "max-age=30"}}), &count));
+    EXPECT_EQ(
+        PS_ERR_NOT_FOUND,
+        store_and_read(RawBlock(prefix, {good, {"Expires", "0"}}), &count));
+  }
+
+  // A block the store writes still reads after the refused ones.
+  const char* names[] = {"Referrer-Policy"};
+  const char* values[] = {"no-referrer"};
+  const auto params = SidecarParams(kSiteA.c_str(), nullptr);
+  ASSERT_EQ(PS_OK, ps_cache_write_headers_sidecar_site(
+                       cache_, &params, names, values, 1, nullptr, nullptr));
+  ps_header_block_t* block = nullptr;
+  ASSERT_EQ(PS_OK, ps_headers_sidecar_read(cache_, kUrl, kHost, kScheme,
+                                           kSiteA.c_str(), &block));
+  EXPECT_EQ(ps_header_block_count(block), 1u);
+  ps_header_block_free(block);
+}
+
 // ------------------------------------------------------------ origin hash
 
 TEST_F(AbiSitedHtmlTest, An80BytePre113WriteParamsStillWorks) {

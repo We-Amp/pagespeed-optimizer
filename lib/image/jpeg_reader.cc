@@ -104,9 +104,60 @@ using ::net_instaweb::SCANLINE_STATUS_SUCCESS;
 using ::net_instaweb::SCANLINE_STATUS_UNSUPPORTED_FEATURE;
 using ::net_instaweb::ScanlineStatus;
 
+// A progress monitor that stops decoding once an image has more than
+// kMaxJpegScans scans. The decoder calls it while it consumes the input of a
+// multi-scan image, both when decoding to pixels (jpeg_start_decompress) and
+// when reading DCT coefficients (jpeg_read_coefficients).
+//
+// The limit relies on the decoder (jpegli) calling the monitor between scans
+// as it reads a multi-scan image to the end; the regression tests in
+// test/lib/image/jpeg_scan_limit_test.cc pin that behaviour.
+//
+// A single-scan (sequential, all components interleaved) file is decoded
+// without the monitor, and jpeg_finish_decompress() reads what follows its
+// scan unmonitored too. That is not a gap: jpegli rejects any further scan in
+// such a file as overlapping the first, so it cannot carry extra scans.
+struct JpegScanLimit {
+  // Must stay the first member: the monitor receives &progress_ back through
+  // cinfo->progress and recovers the enclosing struct from it.
+  jpeg_progress_mgr progress_;
+  MessageHandler* message_handler_;
+};
+
+namespace {
+
+void ScanLimitMonitor(j_common_ptr cinfo) {
+  if (cinfo->is_decompressor == FALSE) {
+    return;
+  }
+  const auto* decompress = reinterpret_cast<j_decompress_ptr>(cinfo);
+  if (decompress->input_scan_number <= kMaxJpegScans) {
+    return;
+  }
+  const auto* limit = reinterpret_cast<const JpegScanLimit*>(cinfo->progress);
+  PS_LOG_INFO(limit->message_handler_,
+              "JPEG image has more than %d scans; not decoding it.",
+              kMaxJpegScans);
+  // Does not return: ErrorExit() longjmps to the caller's setjmp.
+  (*cinfo->err->error_exit)(cinfo);
+}
+
+// Installs the scan limit on a decompress struct. jpeg_create_decompress()
+// clears cinfo->progress, so call this after every create.
+void InstallScanLimit(jpeg_decompress_struct* decompress, JpegScanLimit* limit,
+                      MessageHandler* handler) {
+  *limit = JpegScanLimit{};
+  limit->progress_.progress_monitor = &ScanLimitMonitor;
+  limit->message_handler_ = handler;
+  decompress->progress = &limit->progress_;
+}
+
+}  // namespace
+
 struct JpegEnv {
   jpeg_decompress_struct jpeg_decompress_;
   jpeg_error_mgr decompress_error_;
+  JpegScanLimit scan_limit_;
   jmp_buf jmp_buf_env_;
 };
 
@@ -115,14 +166,18 @@ JpegReader::JpegReader(MessageHandler* handler) : message_handler_(handler) {
       malloc(sizeof(jpeg_decompress_struct)));
   decompress_error_ =
       static_cast<jpeg_error_mgr*>(malloc(sizeof(jpeg_error_mgr)));
+  scan_limit_ = static_cast<JpegScanLimit*>(malloc(sizeof(JpegScanLimit)));
 
-  // Guard against OOM: if either allocation failed, null both and return
+  // Guard against OOM: if any allocation failed, null them all and return
   // early. Callers must check is_valid() before using this object.
-  if (jpeg_decompress_ == nullptr || decompress_error_ == nullptr) {
+  if (jpeg_decompress_ == nullptr || decompress_error_ == nullptr ||
+      scan_limit_ == nullptr) {
     free(jpeg_decompress_);
     free(decompress_error_);
+    free(scan_limit_);
     jpeg_decompress_ = nullptr;
     decompress_error_ = nullptr;
+    scan_limit_ = nullptr;
     return;
   }
 
@@ -133,16 +188,19 @@ JpegReader::JpegReader(MessageHandler* handler) : message_handler_(handler) {
   decompress_error_->error_exit = &ErrorExit;
   decompress_error_->output_message = &OutputMessage;
   jpeg_create_decompress(jpeg_decompress_);
+  InstallScanLimit(jpeg_decompress_, scan_limit_, handler);
 }
 
 bool JpegReader::is_valid() const {
-  return jpeg_decompress_ != nullptr && decompress_error_ != nullptr;
+  return jpeg_decompress_ != nullptr && decompress_error_ != nullptr &&
+         scan_limit_ != nullptr;
 }
 
 JpegReader::~JpegReader() {
   if (jpeg_decompress_ != nullptr) {
     jpeg_destroy_decompress(jpeg_decompress_);
   }
+  free(scan_limit_);
   free(decompress_error_);
   free(jpeg_decompress_);
 }
@@ -221,6 +279,9 @@ ScanlineStatus JpegScanlineReader::InitializeWithStatus(const void* image_data,
   decompress_error->error_exit = &ErrorExit;
   decompress_error->output_message = &OutputMessage;
   jpeg_create_decompress(jpeg_decompress);
+  // Reset() clears the whole JpegEnv and jpeg_create_decompress() clears
+  // cinfo->progress, so install the scan limit again on every initialize.
+  InstallScanLimit(jpeg_decompress, &jpeg_env_->scan_limit_, message_handler_);
 
   // Need to install env so that it will be longjmp()ed to on error.
   jpeg_decompress->client_data = static_cast<void*>(jpeg_env_->jmp_buf_env_);
