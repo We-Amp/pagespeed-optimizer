@@ -1237,6 +1237,13 @@ jobs:
               pytest test_user_stories.py test_configuration.py \
                 -v --tb=short --junitxml=results.xml"
 
+      - name: Container logs on failure
+        if: failure()
+        run: |
+          docker compose -f tools/e2e/docker-compose.yml -f tools/e2e/docker-compose.prebuilt.yml logs --no-color --timestamps worker nginx 2>/dev/null || true
+          # The nginx error log is written to a file inside the container, not to stderr.
+          docker compose -f tools/e2e/docker-compose.yml -f tools/e2e/docker-compose.prebuilt.yml exec -T nginx sh -c 'tail -n 400 /var/log/nginx/error.log' || true
+
       - name: Teardown
         if: always()
         run: |
@@ -1851,6 +1858,13 @@ jobs:
             bash -c "export PATH=/tmp/.local/bin:\$PATH && pip install -q -r requirements.txt && \
               pytest test_user_stories.py test_configuration.py \
                 -v --tb=short --junitxml=results.xml"
+
+      - name: Container logs on failure
+        if: failure()
+        run: |
+          docker compose -f tools/e2e/docker-compose.yml -f tools/e2e/docker-compose.prebuilt.yml logs --no-color --timestamps worker nginx 2>/dev/null || true
+          # The nginx error log is written to a file inside the container, not to stderr.
+          docker compose -f tools/e2e/docker-compose.yml -f tools/e2e/docker-compose.prebuilt.yml exec -T nginx sh -c 'tail -n 400 /var/log/nginx/error.log' || true
 
       - name: Teardown
         if: always()
