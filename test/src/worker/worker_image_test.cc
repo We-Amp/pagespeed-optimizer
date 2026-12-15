@@ -641,14 +641,11 @@ TEST_F(WorkerTest, ImageJobCostStatistics) {
   missing.url = "http://example.com/job-cost-not-cached.jpg";
   SendNotification(missing);
 
+  // Both jobs have ended, and recorded their statistics, once the worker
+  // has nothing in flight.
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 2,
+                                                           kWorkerStallBudget));
   const WorkerStats& stats = worker.stats();
-  for (int i = 0; i < 60 * kSanitizerBudgetScale; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    if (stats.image_job_duration_ms_decoded.Count() >= 1 &&
-        stats.image_job_duration_ms_skipped.Count() >= 1) {
-      break;
-    }
-  }
 
   const uint64_t estimate = ImageTranscoder::EstimateDeclaredDecodeBytes(jpeg);
   const uint64_t decoded = stats.image_job_duration_ms_decoded.Count();
@@ -696,16 +693,11 @@ TEST_F(WorkerTest, ImageJobCostStatisticsOnWarmup) {
   notification.capability_mask = kWarmupSentinel;
   SendNotification(notification);
 
+  // The warmup runs the whole variant matrix inside its work item, so its
+  // statistics are recorded once the worker has nothing in flight.
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
+                                                           kWorkerStallBudget));
   const WorkerStats& stats = worker.stats();
-  // The warmup runs the whole variant matrix, as long as the sibling tests
-  // allow for it.
-  for (int i = 0; i < kViewportSiblingPollIterations; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    if (stats.image_job_duration_ms_decoded.Count() >= 1 &&
-        stats.image_decode_inflight_estimated_bytes.load() == 0) {
-      break;
-    }
-  }
 
   const uint64_t estimate = ImageTranscoder::EstimateDeclaredDecodeBytes(jpeg);
   const uint64_t decoded = stats.image_job_duration_ms_decoded.Count();
@@ -764,14 +756,9 @@ TEST_F(WorkerTest, ImageJobCostStatisticsRefusedAndBrokenDecodes) {
   notification.url = broken_url;
   SendNotification(notification);
 
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 2,
+                                                           kWorkerStallBudget));
   const WorkerStats& stats = worker.stats();
-  for (int i = 0; i < 60 * kSanitizerBudgetScale; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    if (stats.image_job_duration_ms_decoded.Count() >= 2 &&
-        stats.image_decode_inflight_estimated_bytes.load() == 0) {
-      break;
-    }
-  }
 
   const uint64_t refused_estimate = uint64_t{16000} * 16000 * 4;
   ASSERT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(refused),
