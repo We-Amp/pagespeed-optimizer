@@ -11102,4 +11102,65 @@ TEST_F(ImageTranscoderTest, EstimateDeclaredDecodeBytesBeyondBudget) {
   static_assert(ImageTranscoder::kHeavyDecodeBytes < kBudget);
 }
 
+// The estimate multiplies declared dimensions, so it saturates at the
+// ceiling instead of wrapping: 2^31 x 2^31 x 4 bytes is exactly 2^64.
+TEST_F(ImageTranscoderTest, DeclaredDecodeBytesSaturates) {
+  constexpr uint64_t kCap = ImageTranscoder::kMaxDecodeEstimateBytes;
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(1000, 500, 1),
+            uint64_t{1000} * 500 * 4);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(1000, 500, 3),
+            uint64_t{1000} * 500 * 4 * 3);
+  // 2^19 x 2^19 x 4 is the ceiling itself; one more row is over it.
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(uint64_t{1} << 19,
+                                                 uint64_t{1} << 19, 1),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(uint64_t{1} << 19,
+                                                 (uint64_t{1} << 19) + 1, 1),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(uint64_t{1} << 31,
+                                                 uint64_t{1} << 31, 1),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT32_MAX, UINT32_MAX, 3),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT64_MAX, UINT64_MAX, 3),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(0, UINT64_MAX, 3), 0u);
+}
+
+// Appends a CRC-correct PNG chunk.
+void AppendPngChunk(std::string* out, std::string_view type,
+                    std::string_view data) {
+  AppendBE32(out, static_cast<uint32_t>(data.size()));
+  std::string typed(type);
+  typed.append(data);
+  out->append(typed);
+  AppendBE32(out, PngCrc32(typed));
+}
+
+// A PNG of a few dozen bytes whose IHDR declares |width| x |height| 8-bit
+// RGB, with an empty IDAT: the header parses, there is nothing to decode.
+std::string MakePngHeaderDeclaring(uint32_t width, uint32_t height) {
+  std::string ihdr;
+  AppendBE32(&ihdr, width);
+  AppendBE32(&ihdr, height);
+  ihdr.append({'\x08', '\x02', '\x00', '\x00', '\x00'});
+  std::string png("\x89PNG\r\n\x1a\n", 8);
+  AppendPngChunk(&png, "IHDR", ihdr);
+  AppendPngChunk(&png, "IDAT", "");
+  AppendPngChunk(&png, "IEND", "");
+  return png;
+}
+
+// A tiny file declaring huge dimensions yields an estimate no larger than
+// the ceiling, so the statistics built from it stay meaningful.
+TEST_F(ImageTranscoderTest, EstimateDeclaredDecodeBytesHugeHeaderIsCapped) {
+  constexpr uint64_t kCap = ImageTranscoder::kMaxDecodeEstimateBytes;
+  for (const uint32_t side : {600000u, 1000000u, 0x7FFFFFFFu}) {
+    const std::string png = MakePngHeaderDeclaring(side, side);
+    const uint64_t estimate = ImageTranscoder::EstimateDeclaredDecodeBytes(png);
+    EXPECT_GT(estimate, 0u) << side;
+    EXPECT_LE(estimate, kCap) << side;
+  }
+}
+
 }  // namespace decode_budget

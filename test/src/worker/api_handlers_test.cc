@@ -1572,7 +1572,7 @@ TEST_F(ApiHandlersIntegrationTest, ImageJobCostOnStatsAndMetrics) {
   EXPECT_EQ(jobs["duration_ms"]["decoded"]["count"], 3);
   EXPECT_EQ(jobs["duration_ms"]["decoded"]["sum"], 46240);
   EXPECT_EQ(jobs["duration_ms"]["decoded"]["max"], 45000);
-  EXPECT_EQ(jobs["duration_ms"]["decoded"]["p50"], 1300);
+  EXPECT_EQ(jobs["duration_ms"]["decoded"]["p50"], 1200);
   EXPECT_EQ(jobs["duration_ms"]["decoded"]["p99"], 45000);
   EXPECT_EQ(jobs["duration_ms"]["skipped"]["count"], 1);
   EXPECT_EQ(jobs["decode_estimate_bytes"]["count"], 2);
@@ -1624,6 +1624,74 @@ TEST_F(ApiHandlersIntegrationTest, ImageJobCostOnStatsAndMetrics) {
            "pagespeed_image_decode_inflight_estimated_bytes 48000000\n",
            "pagespeed_image_decode_inflight_estimated_bytes_max 52000000\n",
            "pagespeed_image_decode_inflight_heavy_jobs 1\n",
+       }) {
+    EXPECT_NE(m.find(line), std::string::npos) << line << "\n" << m;
+  }
+}
+
+// A value exactly on a bucket bound counts in that `le` bucket (Prometheus
+// counts values at or below the bound), for both histograms, and the sums
+// print every digit.
+TEST_F(ApiHandlersIntegrationTest, ImageJobHistogramBoundsAreInclusive) {
+  for (uint64_t ms : {10u, 50u, 100u, 101u, 2500u}) {
+    stats_.image_job_duration_ms_decoded.Add(ms);
+  }
+  stats_.image_job_duration_ms_skipped.Add(123456789);
+  for (uint64_t bytes : {1000000u, 2000000u, 2000001u, 1000000000u}) {
+    stats_.image_job_decode_estimate_bytes.Add(bytes);
+  }
+  stats_.image_job_decode_estimate_bytes.Add(uint64_t{1} << 40);  // 1 TiB.
+
+  PrometheusMetricsInputs in{
+      .stats = stats_,
+      .cache_entries = 0,
+      .cache_bytes = 0,
+      .active_connections = 0,
+      .max_connections = 1,
+      .in_flight_work = 0,
+      .serve_stats = nullptr,
+      .web_bot_auth_verified_bots = "",
+  };
+  const std::string m = BuildPrometheusMetricsText(in);
+  for (const char* line : {
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"0.01\"} 1\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"0.05\"} 2\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"0.1\"} 3\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"0.25\"} 4\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"1\"} 4\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"2.5\"} 5\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"decoded\","
+           "le=\"+Inf\"} 5\n",
+           "pagespeed_image_job_duration_seconds_sum{outcome=\"decoded\"} "
+           "2.761\n",
+           "pagespeed_image_job_duration_seconds_count{outcome=\"decoded\"} "
+           "5\n",
+           // Above the top bound: only in +Inf.  The sum keeps every digit.
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"skipped\","
+           "le=\"300\"} 0\n",
+           "pagespeed_image_job_duration_seconds_bucket{outcome=\"skipped\","
+           "le=\"+Inf\"} 1\n",
+           "pagespeed_image_job_duration_seconds_sum{outcome=\"skipped\"} "
+           "123456.789\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"1000000\"} "
+           "1\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"2000000\"} "
+           "2\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"5000000\"} "
+           "3\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"500000000\"} "
+           "3\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le="
+           "\"1000000000\"} 4\n",
+           "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"+Inf\"} 5\n",
+           "pagespeed_image_job_decode_estimate_bytes_sum 1100516627777\n",
+           "pagespeed_image_job_decode_estimate_bytes_count 5\n",
        }) {
     EXPECT_NE(m.find(line), std::string::npos) << line << "\n" << m;
   }

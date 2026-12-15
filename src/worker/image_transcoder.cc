@@ -1847,6 +1847,22 @@ DecodedImage ImageTranscoder::ResizeForViewport(
   return result;
 }
 
+uint64_t ImageTranscoder::DeclaredDecodeBytes(uint64_t width, uint64_t height,
+                                              uint64_t canvases) {
+  static_assert(kMaxDecodedPixels <= kMaxDecodeEstimateBytes);
+  uint64_t bytes = 1;
+  for (const uint64_t factor : {width, height, uint64_t{4}, canvases}) {
+    if (factor == 0) {
+      return 0;
+    }
+    if (bytes > kMaxDecodeEstimateBytes / factor) {
+      return kMaxDecodeEstimateBytes;
+    }
+    bytes *= factor;
+  }
+  return bytes;
+}
+
 uint64_t ImageTranscoder::EstimateDeclaredDecodeBytes(std::string_view data) {
   const auto image_type = ComputeImageType(data);
   if (image_type == net_instaweb::IMAGE_AVIF) {
@@ -1864,11 +1880,8 @@ uint64_t ImageTranscoder::EstimateDeclaredDecodeBytes(std::string_view data) {
     uint64_t bytes = kMaxDecodedPixels;
     if (result == AVIF_RESULT_OK && decoder->image != nullptr &&
         decoder->image->width > 0 && decoder->image->height > 0) {
-      bytes = static_cast<uint64_t>(decoder->image->width) *
-              decoder->image->height * 4;
-      if (decoder->imageCount > 1) {
-        bytes *= 3;
-      }
+      bytes = DeclaredDecodeBytes(decoder->image->width, decoder->image->height,
+                                  decoder->imageCount > 1 ? 3 : 1);
     }
     avifDecoderDestroy(decoder);
     return bytes;
@@ -1889,13 +1902,12 @@ uint64_t ImageTranscoder::EstimateDeclaredDecodeBytes(std::string_view data) {
   if (!dims.valid) {
     return kMaxDecodedPixels;
   }
-  uint64_t bytes = static_cast<uint64_t>(dims.width) *
-                   static_cast<uint64_t>(dims.height) * 4;
-  if (image_type == net_instaweb::IMAGE_WEBP_ANIMATED ||
-      (image_type == net_instaweb::IMAGE_GIF && IsAnimatedGif(data))) {
-    bytes *= 3;
-  }
-  return bytes;
+  const bool animated =
+      image_type == net_instaweb::IMAGE_WEBP_ANIMATED ||
+      (image_type == net_instaweb::IMAGE_GIF && IsAnimatedGif(data));
+  return DeclaredDecodeBytes(static_cast<uint64_t>(dims.width),
+                             static_cast<uint64_t>(dims.height),
+                             animated ? 3 : 1);
 }
 
 bool ImageTranscoder::IsAnimatedGif(std::string_view data) {

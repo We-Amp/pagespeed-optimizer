@@ -5,6 +5,7 @@
 
 #include "src/worker/api_handlers.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <exception>
@@ -424,7 +425,8 @@ json BuildStatsJson(ApiContext& ctx) {
   j["thread_pool"] = {{"inflight", ctx.in_flight_work()},
                       {"size", ctx.num_threads}};
   // Image job cost.  Percentiles are read from two-digit buckets: the upper
-  // bound of the bucket, within 10% of the value and never above the max.
+  // end of the bucket, exact up to 100, within 10% of the value above, and
+  // never above the max.
   auto summary = [](const auto& h) {
     return json{{"count", h.Count()},       {"sum", h.Sum()},
                 {"max", h.Max()},           {"p50", h.Percentile(0.5)},
@@ -757,13 +759,28 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
   gauge("pagespeed_thread_pool_inflight", "In-flight thread pool items.",
         in.in_flight_work);
 
-  // Image job cost.  The histograms keep two-digit buckets; they are exposed
-  // with a fixed set of cumulative buckets whose bounds are bucket
-  // boundaries, so every count below is exact.
+  // Image job cost.  The histograms keep two-digit buckets that include
+  // their upper end; they are exposed with a fixed set of cumulative buckets
+  // whose bounds are bucket ends, so each `le` count (values at or below the
+  // bound) is exact.  The total is read once and used for +Inf and _count,
+  // and no bucket is shown above it, so a scrape racing an Add stays a
+  // consistent histogram.
   {
     struct Bound {
       uint64_t value;
       const char* label;
+    };
+    // Milliseconds as decimal seconds, exactly: 46240 -> "46.24".
+    auto millis_as_seconds = [](uint64_t ms) {
+      std::string out = absl::StrCat(ms / 1000);
+      if (const uint64_t frac = ms % 1000; frac != 0) {
+        std::string digits = absl::StrCat(frac + 1000).substr(1);
+        while (digits.back() == '0') {
+          digits.pop_back();
+        }
+        absl::StrAppend(&out, ".", digits);
+      }
+      return out;
     };
     static constexpr Bound kDurationBoundsMs[] = {
         {10, "0.01"},   {50, "0.05"},  {100, "0.1"},  {250, "0.25"},
@@ -775,18 +792,19 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
                     "optimization job wall time, by outcome: decoded (the job "
                     "decoded the image) or skipped (it ended before).\n"
                     "# TYPE pagespeed_image_job_duration_seconds histogram\n");
-    auto duration = [&m](const char* outcome, const auto& h) {
+    auto duration = [&m, &millis_as_seconds](const char* outcome,
+                                             const auto& h) {
+      const uint64_t count = h.Count();
       for (const Bound& b : kDurationBoundsMs) {
         absl::StrAppend(&m, "pagespeed_image_job_duration_seconds_bucket{",
                         "outcome=\"", outcome, "\",le=\"", b.label, "\"} ",
-                        h.CountBelow(b.value), "\n");
+                        std::min(h.CountAtMost(b.value), count), "\n");
       }
-      const uint64_t count = h.Count();
       absl::StrAppend(&m,
                       "pagespeed_image_job_duration_seconds_bucket{outcome=\"",
                       outcome, "\",le=\"+Inf\"} ", count,
                       "\npagespeed_image_job_duration_seconds_sum{outcome=\"",
-                      outcome, "\"} ", static_cast<double>(h.Sum()) / 1e3,
+                      outcome, "\"} ", millis_as_seconds(h.Sum()),
                       "\npagespeed_image_job_duration_seconds_count{outcome=\"",
                       outcome, "\"} ", count, "\n");
     };
@@ -800,6 +818,7 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
         {100000000, "100000000"}, {200000000, "200000000"},
         {500000000, "500000000"}, {1000000000, "1000000000"}};
     const auto& e = s.image_job_decode_estimate_bytes;
+    const uint64_t estimate_count = e.Count();
     absl::StrAppend(&m,
                     "# HELP pagespeed_image_job_decode_estimate_bytes "
                     "Estimated decode memory of image jobs that decode, from "
@@ -808,12 +827,14 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
                     "histogram\n");
     for (const Bound& b : kEstimateBoundsBytes) {
       absl::StrAppend(&m, "pagespeed_image_job_decode_estimate_bytes_bucket{",
-                      "le=\"", b.label, "\"} ", e.CountBelow(b.value), "\n");
+                      "le=\"", b.label, "\"} ",
+                      std::min(e.CountAtMost(b.value), estimate_count), "\n");
     }
     absl::StrAppend(
         &m, "pagespeed_image_job_decode_estimate_bytes_bucket{le=\"+Inf\"} ",
-        e.Count(), "\npagespeed_image_job_decode_estimate_bytes_sum ", e.Sum(),
-        "\npagespeed_image_job_decode_estimate_bytes_count ", e.Count(), "\n");
+        estimate_count, "\npagespeed_image_job_decode_estimate_bytes_sum ",
+        e.Sum(), "\npagespeed_image_job_decode_estimate_bytes_count ",
+        estimate_count, "\n");
   }
   counter("pagespeed_image_decode_heavy_jobs_total",
           "Image jobs with an estimated decode memory of 8 MiB or more.",

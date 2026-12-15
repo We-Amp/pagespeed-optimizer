@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 
-// A lock-free histogram for values that span several orders of magnitude,
-// such as job durations and memory sizes.
+// A lock-free histogram for whole-number values that span several orders of
+// magnitude, such as job durations and memory sizes.
 //
-// Buckets are one unit wide below 100 and two significant digits wide from
-// there up to 10^kMaxPowerOfTen: [0, 1), ..., [99, 100), [100, 110),
-// [110, 120), ..., [1000, 1100), and so on.  A bucket is never wider than a
-// tenth of its lower bound, so a percentile read from the buckets is within
-// 10% of the recorded value.  Values at or above the upper bound go to the
-// last bucket.  This is the layout of the two-digit histograms elsewhere in
-// PageSpeed, so the numbers read the same way.
+// Every bucket includes its upper end.  Up to 100 each bucket holds one
+// value: {0}, {1}, ..., {100}.  Above 100 the buckets are two significant
+// digits wide up to 10^kMaxPowerOfTen: (100, 110], (110, 120], ...,
+// (990, 1000], (1000, 1100], and so on.  A bucket above 100 is never wider
+// than a tenth of its lower end, so a percentile read from the buckets is
+// exact up to 100 and within 10% of the recorded value above.  Values above
+// the range go to the last bucket.
+//
+// Because a bucket includes its upper end, the number of values at or below
+// any bucket end is exact: this is what a Prometheus `le` bucket counts.
 //
 // Add() is safe from any thread (relaxed atomics).  Readers see each counter
 // atomically but not the set as one snapshot; a reader racing a writer may
 // see the count and a bucket differ by the in-flight Add, which is fine for
-// statistics.
+// statistics.  The sum saturates at UINT64_MAX instead of wrapping.
 
 #ifndef SRC_WORKER_TWO_DIGIT_HISTOGRAM_H_
 #define SRC_WORKER_TWO_DIGIT_HISTOGRAM_H_
@@ -24,13 +27,15 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace pagespeed {
 
 // Bucket arithmetic, shared by every TwoDigitHistogram size.
 namespace two_digit_buckets {
 
-inline constexpr int kUnitBuckets = 100;
+// One bucket per value from 0 to 100 inclusive.
+inline constexpr int kUnitBuckets = 101;
 inline constexpr int kBucketsPerDecade = 90;
 inline constexpr int kMinPowerOfTen = 2;
 // Whole numbers up to 10^18 fit in a uint64_t.
@@ -43,12 +48,14 @@ constexpr size_t NumBuckets(int max_power_of_ten) {
 }
 
 // Index of the bucket for `value` in a layout that ends at
-// 10^max_power_of_ten; values at or above that bound map to the last bucket.
+// 10^max_power_of_ten; values above that bound map to the last bucket.
 size_t BucketIndex(uint64_t value, int max_power_of_ten);
 
-// Lower bound of bucket `index`.  For the index one past the last bucket this
-// is the upper bound of the range, 10^max_power_of_ten.
-uint64_t BucketStart(size_t index);
+// Upper end of bucket `index`, the largest value it holds; the bucket holds
+// the values above BucketEnd(index - 1) up to this.  For the last bucket
+// this is the top of the range, 10^max_power_of_ten, though that bucket also
+// holds the values above it.
+uint64_t BucketEnd(size_t index);
 
 }  // namespace two_digit_buckets
 
@@ -66,7 +73,13 @@ class TwoDigitHistogram {
     buckets_[two_digit_buckets::BucketIndex(value, kMaxPowerOfTen)].fetch_add(
         1, std::memory_order_relaxed);
     count_.fetch_add(1, std::memory_order_relaxed);
-    sum_.fetch_add(value, std::memory_order_relaxed);
+    uint64_t sum = sum_.load(std::memory_order_relaxed);
+    uint64_t next = 0;
+    do {
+      next = std::numeric_limits<uint64_t>::max() - sum < value
+                 ? std::numeric_limits<uint64_t>::max()
+                 : sum + value;
+    } while (!sum_.compare_exchange_weak(sum, next, std::memory_order_relaxed));
     uint64_t seen = max_.load(std::memory_order_relaxed);
     while (value > seen && !max_.compare_exchange_weak(
                                seen, value, std::memory_order_relaxed)) {
@@ -83,15 +96,15 @@ class TwoDigitHistogram {
     return max_.load(std::memory_order_relaxed);
   }
 
-  // Number of recorded values below `bound`.  Exact when `bound` is a bucket
-  // boundary (any whole number below 100, any two-significant-digit number
+  // Number of recorded values at or below `bound`.  Exact when `bound` is a
+  // bucket end (any whole number up to 100, any two-significant-digit number
   // from there up) below the top of the range; otherwise it counts the
   // values in the buckets that end at or below `bound`.  The last bucket
   // also holds the values above the range, so it is never counted.
-  [[nodiscard]] uint64_t CountBelow(uint64_t bound) const {
+  [[nodiscard]] uint64_t CountAtMost(uint64_t bound) const {
     uint64_t total = 0;
     for (size_t i = 0; i + 1 < kNumBuckets; ++i) {
-      if (two_digit_buckets::BucketStart(i + 1) > bound) {
+      if (two_digit_buckets::BucketEnd(i) > bound) {
         break;
       }
       total += buckets_[i].load(std::memory_order_relaxed);
@@ -99,8 +112,8 @@ class TwoDigitHistogram {
     return total;
   }
 
-  // The value at quantile `q` (0..1): the upper bound of the bucket that
-  // holds it, never above the largest value recorded.  0 when empty.
+  // The value at quantile `q` (0..1): the upper end of the bucket that holds
+  // it, never above the largest value recorded.  0 when empty.
   [[nodiscard]] uint64_t Percentile(double q) const {
     const uint64_t n = Count();
     if (n == 0) {
@@ -128,7 +141,7 @@ class TwoDigitHistogram {
         if (i + 1 == kNumBuckets) {
           return max;  // The last bucket also holds the values above it.
         }
-        const uint64_t end = two_digit_buckets::BucketStart(i + 1);
+        const uint64_t end = two_digit_buckets::BucketEnd(i);
         return end < max ? end : max;
       }
     }

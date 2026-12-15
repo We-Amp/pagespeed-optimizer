@@ -587,6 +587,7 @@ gtest_test(
         "//src/worker:worker_lib",
         "@com_google_absl//absl/strings",
         "@libavif",
+        "//test/lib/image:oversized_image_stubs",
         "//test/test_util:cache_test_peer",
         "//test/test_util:pipe_client",
         "//test/test_util:tcp_client",

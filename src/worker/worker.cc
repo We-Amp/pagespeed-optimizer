@@ -286,7 +286,9 @@ class ImageJobTimer {
 
 // Counts a job's estimated decode memory as in flight for the rest of the
 // scope, and records the estimate (see WorkerStats).  Statistics only: it
-// limits nothing.
+// limits nothing.  The in-flight sum cannot overflow: each estimate is at
+// most ImageTranscoder::kMaxDecodeEstimateBytes (2^40), and one is held per
+// job running on a thread, far fewer than the 2^24 it would take.
 class InflightDecodeEstimate {
  public:
   InflightDecodeEstimate(WorkerStats& stats, uint64_t bytes)

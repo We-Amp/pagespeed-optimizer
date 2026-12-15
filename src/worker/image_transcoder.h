@@ -828,9 +828,21 @@ class ImageTranscoder {
   // per pixel.  An animated GIF or WebP counts three canvases, because the
   // animation encoder keeps about three.  AVIF is parsed (not decoded) with
   // the limits DecodeAvifToPixels applies.  Input whose dimensions cannot
-  // be read counts as one full decode budget (kMaxDecodedPixels).  Used for
-  // statistics; it refuses nothing.
+  // be read counts as one full decode budget (kMaxDecodedPixels).  The
+  // header is not checked against the decode limits, so the estimate is
+  // capped at kMaxDecodeEstimateBytes.  Used for statistics; it refuses
+  // nothing.
   static uint64_t EstimateDeclaredDecodeBytes(std::string_view data);
+
+  // Ceiling of the decode-memory estimate, 1 TiB: far above anything the
+  // decode budget lets through, and low enough that summing the estimates
+  // of every job in flight cannot overflow a uint64_t.
+  static constexpr uint64_t kMaxDecodeEstimateBytes = uint64_t{1} << 40;
+
+  // width * height * 4 bytes * canvases, saturating at
+  // kMaxDecodeEstimateBytes instead of overflowing.
+  static uint64_t DeclaredDecodeBytes(uint64_t width, uint64_t height,
+                                      uint64_t canvases);
 
   // Jobs whose estimate is at least this many bytes count as heavy in the
   // statistics: about a 2.8 megapixel RGB image.
