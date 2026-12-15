@@ -689,11 +689,20 @@ def _extract_balanced_block(text, start):
     return text[idx:]
 
 
+_MODULE_CACHE = {}
+
+
 def parse_module_bazel():
-    """Parse MODULE.bazel and return a list of C++ dependency dicts."""
+    """Parse MODULE.bazel and return a list of C++ dependency dicts. The
+    result is cached per file content, so generating reads it once."""
     with open(MODULE_BAZEL) as f:
         content = f.read()
+    if content not in _MODULE_CACHE:
+        _MODULE_CACHE[content] = _parse_module_bazel(content)
+    return _MODULE_CACHE[content]
 
+
+def _parse_module_bazel(content):
     deps = []
 
     # --- bazel_dep entries ---
@@ -858,28 +867,41 @@ def _strip_starlark_comments(text):
     return "".join(out)
 
 
+class UnreadableUrlError(Exception):
+    """An http_archive url/urls key the generator cannot read."""
+
+
+_URL_KEY = re.compile(r"(?<![\w.])(urls?)\s*=(?!=)\s*")
+_URLS_FIRST = re.compile(r'\[\s*"([^"\\\n]+)"\s*([,\]])')
+_URL_ONLY = re.compile(r'"([^"\\\n]+)"\s*([,)]|$)')
+
+
 def archive_download_url(name, block):
     """The primary download URL of an http_archive block: the first entry of
     `urls = [...]` (one-line or multi-line, trailing comma and comments
-    allowed) or the value of `url = "..."`. Empty when there is none; the
-    caller then falls back to the homepage. Warns on stderr when the block has
-    a `urls`/`url` key that could not be read, so a silent fallback to the
-    homepage cannot hide a parser gap again."""
+    allowed) or the value of `url = "..."`. Empty when the block has no
+    url/urls key; the caller then falls back to the homepage.
+
+    A key that is present but not a plain double-quoted literal raises
+    UnreadableUrlError, so a silent fallback to the homepage cannot hide a
+    parser gap (and a --verify run cannot agree with a committed SBOM that
+    fell back the same way). The first literal of the list must be followed
+    by `,` or `]`; a `%`, `.format`, `+` or an adjacent literal after it makes
+    the entry unreadable. Whatever follows the closing `]` is not read:
+    `urls = ["a"] + MIRRORS` is accepted because the first entry is the
+    primary and the appended names are mirrors."""
     text = _strip_starlark_comments(block)
-    m = re.search(r'\burls\s*=\s*\[\s*"([^"]+)"', text)
-    if m:
-        return m.group(1)
-    m = re.search(r'\burl\s*=\s*"([^"]+)"', text)
-    if m:
-        return m.group(1)
-    if re.search(r"\burls?\s*=", text):
-        print(
-            f"WARNING: {name}: http_archive has a url/urls key that "
-            "generate-sbom.py could not parse; downloadLocation falls back "
-            "to the homepage",
-            file=sys.stderr,
-        )
-    return ""
+    m = _URL_KEY.search(text)
+    if not m:
+        return ""
+    rest = text[m.end():]
+    r = (_URLS_FIRST if m.group(1) == "urls" else _URL_ONLY).match(rest)
+    if r:
+        return r.group(1)
+    raise UnreadableUrlError(
+        f"{name}: http_archive has a url/urls key the SBOM generator cannot "
+        "read; write it as a literal list of strings"
+    )
 
 
 def archive_patches(block):
@@ -1247,7 +1269,11 @@ def main():
     if verify and (args.output or args.name != DEFAULT_NAME or args.version):
         parser.error("--verify checks the committed copy; it takes no other option")
 
-    doc = generate_sbom(args.name, args.version)
+    try:
+        doc = generate_sbom(args.name, args.version)
+    except UnreadableUrlError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(1)
     output = json.dumps(doc, indent=2) + "\n"
 
     if verify:
