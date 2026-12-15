@@ -11125,6 +11125,9 @@ TEST_F(ImageTranscoderTest, DeclaredDecodeBytesSaturates) {
   EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT64_MAX, UINT64_MAX, 3),
             kCap);
   EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(0, UINT64_MAX, 3), 0u);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT64_MAX, 0, 1), 0u);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT64_MAX, UINT64_MAX, 0),
+            0u);
 }
 
 // Appends a CRC-correct PNG chunk.
@@ -11151,16 +11154,23 @@ std::string MakePngHeaderDeclaring(uint32_t width, uint32_t height) {
   return png;
 }
 
-// A tiny file declaring huge dimensions yields an estimate no larger than
-// the ceiling, so the statistics built from it stay meaningful.
+// A tiny file declaring huge dimensions parses, and its estimate is the
+// ceiling rather than the wrapped or unbounded product; just under the
+// ceiling it is exact, and a header that does not parse counts one budget.
 TEST_F(ImageTranscoderTest, EstimateDeclaredDecodeBytesHugeHeaderIsCapped) {
   constexpr uint64_t kCap = ImageTranscoder::kMaxDecodeEstimateBytes;
   for (const uint32_t side : {600000u, 1000000u, 0x7FFFFFFFu}) {
-    const std::string png = MakePngHeaderDeclaring(side, side);
-    const uint64_t estimate = ImageTranscoder::EstimateDeclaredDecodeBytes(png);
-    EXPECT_GT(estimate, 0u) << side;
-    EXPECT_LE(estimate, kCap) << side;
+    EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                  MakePngHeaderDeclaring(side, side)),
+              kCap)
+        << side;
   }
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                MakePngHeaderDeclaring(500000, 500000)),
+            uint64_t{500000} * 500000 * 4);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                MakePngHeaderDeclaring(0, 500000)),
+            uint64_t{kBudget});
 }
 
 }  // namespace decode_budget

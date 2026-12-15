@@ -675,6 +675,7 @@ TEST_F(WorkerTest, ImageJobCostStatisticsOnWarmup) {
   config.cache_path = cache_path_;
   config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
   config.enable_warmup = true;
+  config.proactive_image_variants = false;
 
   NullMessageHandler handler;
   Worker worker(config, &handler);

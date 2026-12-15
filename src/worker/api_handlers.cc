@@ -426,7 +426,9 @@ json BuildStatsJson(ApiContext& ctx) {
                       {"size", ctx.num_threads}};
   // Image job cost.  Percentiles are read from two-digit buckets: the upper
   // end of the bucket, exact up to 100, within 10% of the value above, and
-  // never above the max.
+  // never above the max.  That holds inside the range (durations up to 10^7
+  // ms, estimates up to 10^10 bytes); a percentile that falls beyond it
+  // reports the max.
   auto summary = [](const auto& h) {
     return json{{"count", h.Count()},       {"sum", h.Sum()},
                 {"max", h.Max()},           {"p50", h.Percentile(0.5)},

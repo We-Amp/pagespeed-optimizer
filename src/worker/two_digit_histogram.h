@@ -9,8 +9,9 @@
 // digits wide up to 10^kMaxPowerOfTen: (100, 110], (110, 120], ...,
 // (990, 1000], (1000, 1100], and so on.  A bucket above 100 is never wider
 // than a tenth of its lower end, so a percentile read from the buckets is
-// exact up to 100 and within 10% of the recorded value above.  Values above
-// the range go to the last bucket.
+// exact up to 100 and within 10% of the recorded value above, inside the
+// range.  Values above the range go to the last bucket, where a percentile
+// reports the largest value recorded.
 //
 // Because a bucket includes its upper end, the number of values at or below
 // any bucket end is exact: this is what a Prometheus `le` bucket counts.
@@ -96,9 +97,9 @@ class TwoDigitHistogram {
     return max_.load(std::memory_order_relaxed);
   }
 
-  // Number of recorded values at or below `bound`.  Exact when `bound` is a
-  // bucket end (any whole number up to 100, any two-significant-digit number
-  // from there up) below the top of the range; otherwise it counts the
+  // Number of recorded values at or below `bound`.  Exact for every bucket
+  // end (any whole number up to 100, any two-significant-digit number from
+  // there up) strictly below the top of the range; otherwise it counts the
   // values in the buckets that end at or below `bound`.  The last bucket
   // also holds the values above the range, so it is never counted.
   [[nodiscard]] uint64_t CountAtMost(uint64_t bound) const {

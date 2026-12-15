@@ -1850,11 +1850,11 @@ DecodedImage ImageTranscoder::ResizeForViewport(
 uint64_t ImageTranscoder::DeclaredDecodeBytes(uint64_t width, uint64_t height,
                                               uint64_t canvases) {
   static_assert(kMaxDecodedPixels <= kMaxDecodeEstimateBytes);
+  if (width == 0 || height == 0 || canvases == 0) {
+    return 0;
+  }
   uint64_t bytes = 1;
   for (const uint64_t factor : {width, height, uint64_t{4}, canvases}) {
-    if (factor == 0) {
-      return 0;
-    }
     if (bytes > kMaxDecodeEstimateBytes / factor) {
       return kMaxDecodeEstimateBytes;
     }

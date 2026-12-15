@@ -840,7 +840,7 @@ class ImageTranscoder {
   static constexpr uint64_t kMaxDecodeEstimateBytes = uint64_t{1} << 40;
 
   // width * height * 4 bytes * canvases, saturating at
-  // kMaxDecodeEstimateBytes instead of overflowing.
+  // kMaxDecodeEstimateBytes instead of overflowing; 0 when any factor is 0.
   static uint64_t DeclaredDecodeBytes(uint64_t width, uint64_t height,
                                       uint64_t canvases);
 
