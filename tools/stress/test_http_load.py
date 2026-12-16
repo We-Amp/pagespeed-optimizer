@@ -5,13 +5,22 @@
 
 Tests nginx + cache serving performance under various load patterns,
 including ramp-up, steady state, cold/warm cache, and mixed workloads.
+
+STRESS_LATENCY_FACTOR (float, default 1.0) scales the warm-cache latency
+bounds for hosts shared with other CI jobs; the default keeps the real
+requirement.  On a loaded host a single request can wait out a TCP
+retransmission (at least 200 ms on Linux), which lands right on the
+unscaled p95 bound without any change in the serving path.
 """
 
+import os
 import random
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
+
+LATENCY_FACTOR = float(os.environ.get("STRESS_LATENCY_FACTOR", "1.0"))
 
 # Test image/content paths available in the stress testdata
 IMAGE_PATHS = [
@@ -231,9 +240,12 @@ class TestHttpLoad:
         p99 = percentile(lats, 99)
         hit_rate = sum(1 for h in ps_headers if h == "HIT") / len(ps_headers)
 
-        assert p50 < 50, f"p50 latency {p50:.0f}ms exceeds 50ms"
-        assert p95 < 200, f"p95 latency {p95:.0f}ms exceeds 200ms"
-        assert p99 < 500, f"p99 latency {p99:.0f}ms exceeds 500ms"
+        p50_bound = 50 * LATENCY_FACTOR
+        p95_bound = 200 * LATENCY_FACTOR
+        p99_bound = 500 * LATENCY_FACTOR
+        assert p50 < p50_bound, f"p50 latency {p50:.0f}ms exceeds {p50_bound:.0f}ms"
+        assert p95 < p95_bound, f"p95 latency {p95:.0f}ms exceeds {p95_bound:.0f}ms"
+        assert p99 < p99_bound, f"p99 latency {p99:.0f}ms exceeds {p99_bound:.0f}ms"
         # Some may still be MISS if worker hasn't processed yet
         assert hit_rate > 0.5, f"Hit rate {hit_rate:.1%} below 50%"
 
