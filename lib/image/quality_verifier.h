@@ -143,7 +143,9 @@ std::vector<VerifyTile> PlanVerifyTiles(uint32_t width, uint32_t height,
 // than |tile_pixels| is compared in two parts, each through the unmodified
 // metric: the finest VerifyTiledScales scales tile by tile
 // (PlanVerifyTiles), and the coarser scales on the whole image, first
-// downsampled that many times the way the metric does it.  The per-scale
+// converted to linear light by the metric's own colour code and
+// downsampled that many times the way the metric does it, so those scales
+// are bit for bit the whole-image comparison's.  The per-scale
 // statistics are means and 4-norms over the pixels of their scale; the
 // tiles' means combine exactly as pixel-weighted means, and their 4-norms
 // exactly as pixel-weighted means of fourth powers, before the root.  Only

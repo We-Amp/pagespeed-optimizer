@@ -17,8 +17,15 @@
 #include <vector>
 
 #include "lib/base/message_handler.h"
+#include "lib/base/rect.h"
+#include "lib/cms/cms.h"
+#include "lib/cms/color_encoding_internal.h"
 #include "lib/extras/codestream_header.h"
+#include "lib/extras/image.h"
+#include "lib/extras/image_color_transform.h"
 #include "lib/extras/packed_image.h"
+#include "lib/extras/packed_image_convert.h"
+#include "tools/no_memory_manager.h"
 #include "tools/ssimulacra2.h"
 
 namespace pagespeed {
@@ -169,14 +176,48 @@ std::optional<Msssim> ComputeTileStatistics(const uint8_t* original,
 // The metric's scales: the image is halved this many times at most.
 constexpr int kMetricScales = 6;
 
-// 8-bit sRGB to linear light.
-const std::array<float, 256>& SrgbToLinear() {
-  static const std::array<float, 256> table = [] {
-    std::array<float, 256> t{};
-    for (size_t i = 0; i < t.size(); ++i) {
-      const double v = static_cast<double>(i) / 255.0;
-      t[i] = static_cast<float>(
-          v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4));
+// 8-bit sRGB to linear light, per colour channel, exactly as the metric
+// converts its 8-bit input: the same conversion and colour transform,
+// run on every 8-bit value once.  The metric's own linear values carry the
+// rounding of its colour code on this machine; a downsampled copy built
+// from them is bit for bit the image the metric downsamples itself, so the
+// coarse scales match a whole-image comparison exactly instead of drawing
+// their own rounding noise.  Empty when the conversion fails.
+using LinearTable = std::array<std::array<float, 256>, 3>;
+const std::optional<LinearTable>& MetricSrgbToLinear() {
+  static const std::optional<LinearTable> table =
+      []() -> std::optional<LinearTable> {
+    std::array<uint8_t, 256 * 3> ramp{};
+    for (size_t i = 0; i < 256; ++i) {
+      for (size_t c = 0; c < 3; ++c) {
+        ramp[(i * 3) + c] = static_cast<uint8_t>(i);
+      }
+    }
+    jxl::extras::PackedPixelFile ppf;
+    if (!BuildPPF(ramp.data(), ramp.size(), 256, 1, 3, &ppf)) {
+      return std::nullopt;
+    }
+    auto image_or =
+        jxl::Image3F::Create(jpegxl::tools::NoMemoryManager(), 256, 1);
+    if (!image_or.ok()) return std::nullopt;
+    jxl::Image3F image = std::move(image_or).value_();
+    if (!jxl::extras::ConvertPackedPixelFileToImage3F(ppf, &image, nullptr)) {
+      return std::nullopt;
+    }
+    jxl::ColorEncoding current;
+    if (!jxl::extras::GetColorEncoding(ppf, &current)) return std::nullopt;
+    const jxl::ColorEncoding& linear = jxl::ColorEncoding::LinearSRGB(false);
+    if (!current.SameColorEncoding(linear) &&
+        !jxl::ApplyColorTransform(current,
+                                  jxl::extras::GetIntensityTarget(ppf, current),
+                                  image, nullptr, jxl::Rect(image), linear,
+                                  *JxlGetDefaultCms(), nullptr, &image)) {
+      return std::nullopt;
+    }
+    LinearTable t{};
+    for (size_t c = 0; c < 3; ++c) {
+      const float* row = image.ConstPlaneRow(c, 0);
+      std::copy_n(row, 256, t[c].begin());
     }
     return t;
   }();
@@ -242,7 +283,8 @@ bool BuildDownsampledPPF(const uint8_t* pixels, uint32_t width, uint32_t height,
   auto image = std::move(image_or).value_();
   auto* out = static_cast<float*>(image.pixels());
 
-  const std::array<float, 256>& linear = SrgbToLinear();
+  const std::optional<LinearTable>& linear = MetricSrgbToLinear();
+  if (!linear.has_value()) return false;
   const size_t stride = static_cast<size_t>(width) * bpp;
   std::array<std::vector<float>, 3> block;
   for (std::vector<float>& plane : block) {
@@ -260,7 +302,7 @@ bool BuildDownsampledPPF(const uint8_t* pixels, uint32_t width, uint32_t height,
           const size_t at = (static_cast<size_t>(y) * columns) + x;
           const uint8_t* px = src + (static_cast<size_t>(x) * bpp);
           for (size_t c = 0; c < 3; ++c) {
-            block[c][at] = linear[px[bpp == 1 ? 0 : c]];
+            block[c][at] = (*linear)[c][px[bpp == 1 ? 0 : c]];
           }
         }
       }
