@@ -18,7 +18,7 @@
 
 #include "lib/base/message_handler.h"
 #include "lib/base/rect.h"
-#include "lib/cms/cms.h"
+#include "lib/cms/cms_interface.h"
 #include "lib/cms/color_encoding_internal.h"
 #include "lib/extras/codestream_header.h"
 #include "lib/extras/image.h"
@@ -27,6 +27,12 @@
 #include "lib/extras/packed_image_convert.h"
 #include "tools/no_memory_manager.h"
 #include "tools/ssimulacra2.h"
+
+// The metric's default colour management, declared in lib/cms/cms.h.  That
+// header also includes an export header the build generates, which tools
+// reading the sources alone (the linter) cannot find, so the one function
+// used here is declared directly; the generated export macro is empty.
+extern "C" const JxlCmsInterface* JxlGetDefaultCms();
 
 namespace pagespeed {
 
