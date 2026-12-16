@@ -43,7 +43,42 @@ struct CallCost {
   // False where the platform cannot measure memory in a child process
   // (peak_resident_growth is then 0 and says nothing).
   bool memory_measured = false;
+  // True where the child could drop the heap and peak it inherited, so
+  // that peak_resident_growth is the call's own and not an underestimate.
+  bool peak_reset = false;
 };
+
+// True in a build whose sanitizer inflates resident memory (shadow memory,
+// allocation quarantine), where a tight bound on peak growth says nothing
+// about the code under test.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+inline constexpr bool kResidentMemoryInflated = true;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || \
+    __has_feature(memory_sanitizer) || __has_feature(hwaddress_sanitizer)
+inline constexpr bool kResidentMemoryInflated = true;
+#else
+inline constexpr bool kResidentMemoryInflated = false;
+#endif
+#else
+inline constexpr bool kResidentMemoryInflated = false;
+#endif
+
+// True where MeasureInChild measures memory (it forks a child).
+#if defined(__linux__) || defined(__APPLE__)
+inline constexpr bool kMemoryMeasurable = true;
+#else
+inline constexpr bool kMemoryMeasurable = false;
+#endif
+
+// True where MeasureInChild must be able to reset the child's inherited
+// peak (Linux, through /proc/self/clear_refs).  A failed reset there is an
+// error in the test environment, not a reason to skip a memory bound.
+#if defined(__linux__)
+inline constexpr bool kPeakResetExpected = true;
+#else
+inline constexpr bool kPeakResetExpected = false;
+#endif
 
 // A wall-time bound for a refusal, set far above any build's run time so
 // it cannot flake on a slow or loaded machine.  It only catches a hang; the

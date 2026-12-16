@@ -396,6 +396,7 @@ them; `GET /v1/health` reports whether Chrome is running:
 | `browser.profiles_used`                   | Cache hits on existing profiles        |
 | `browser.analysis_errors`                 | Failures (timeout, Chrome crash, etc.) |
 | `browser.chrome_crashes`                  | Chrome process crashes                 |
+| `browser.chrome_sigkills`                 | Chrome killed by `SIGKILL` (usually out of memory); see [memory limits](/docs/deployment/#memory-limits) |
 | `browser.queue_depth`                     | Current queue size                     |
 | `browser.scripts_analyzed`                | Scripts evaluated by browser analysis  |
 | `browser.scripts_deferrable`              | Scripts identified as safe to defer    |
@@ -459,6 +460,8 @@ Frequent Chrome crashes usually indicate memory pressure:
 - Lower `--chrome-recycle-interval` to restart Chrome more often
 - Lower `--chrome-max-memory` to catch leaks earlier
 - Check container memory limits -- Chrome needs at least 256MB headroom
+- A rising `browser.chrome_sigkills` means the browser is being killed at the
+  memory limit; raise the limit (see [memory limits](/docs/deployment/#memory-limits))
 
 ### Profiles not being generated
 

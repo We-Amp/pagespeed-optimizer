@@ -11050,4 +11050,311 @@ TEST_F(ImageTranscoderTest, AvifBeyondBudgetRefusedBeforeFrameDecode) {
   EXPECT_FALSE(transcoder_.DecodeToPixels(small).pixel_buffer.empty());
 }
 
+// The decode-memory estimate reads only the header: 4 bytes per declared
+// pixel, three canvases for an animation, one full budget when the
+// dimensions cannot be read.
+TEST_F(ImageTranscoderTest, EstimateDeclaredDecodeBytesFromHeader) {
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                stubs::MakeHeaderOnlyJpeg(4000, 3000, /*progressive=*/false)),
+            uint64_t{4000} * 3000 * 4);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                stubs::MakeZeroFilledPng(1000, 500, 8, /*color_type=*/2)),
+            uint64_t{1000} * 500 * 4);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                stubs::MakeTinyFrameGif(100, 50, 1)),
+            uint64_t{100} * 50 * 4);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                stubs::MakeTinyFrameGif(100, 50, 3)),
+            uint64_t{100} * 50 * 4 * 3);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                MakeAlphaAvifDeclaring(1000, 500)),
+            uint64_t{1000} * 500 * 4);
+
+  std::string rgb(static_cast<size_t>(64) * 32 * 3, '\x40');
+  uint8_t* webp_out = nullptr;
+  const size_t webp_size =
+      WebPEncodeRGB(reinterpret_cast<const uint8_t*>(rgb.data()), 64, 32,
+                    64 * 3, 75.0f, &webp_out);
+  ASSERT_GT(webp_size, 0u);
+  const std::string webp(reinterpret_cast<const char*>(webp_out), webp_size);
+  WebPFree(webp_out);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(webp),
+            uint64_t{64} * 32 * 4);
+
+  // Nothing readable: count a full decode budget.
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes("not an image"),
+            uint64_t{kBudget});
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(""),
+            uint64_t{kBudget});
+  const std::string jpeg =
+      stubs::MakeHeaderOnlyJpeg(4000, 3000, /*progressive=*/false);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(jpeg.substr(0, 20)),
+            uint64_t{kBudget});
+}
+
+// A header that declares more than the budget is estimated at what it
+// declares (the estimate refuses nothing), and the heavy threshold sits
+// well below the budget.
+TEST_F(ImageTranscoderTest, EstimateDeclaredDecodeBytesBeyondBudget) {
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                stubs::MakeHeaderOnlyJpeg(16000, 16000, /*progressive=*/true)),
+            uint64_t{16000} * 16000 * 4);
+  static_assert(ImageTranscoder::kHeavyDecodeBytes < kBudget);
+}
+
+// The estimate multiplies declared dimensions, so it saturates at the
+// ceiling instead of wrapping: 2^31 x 2^31 x 4 bytes is exactly 2^64.
+TEST_F(ImageTranscoderTest, DeclaredDecodeBytesSaturates) {
+  constexpr uint64_t kCap = ImageTranscoder::kMaxDecodeEstimateBytes;
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(1000, 500, 1),
+            uint64_t{1000} * 500 * 4);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(1000, 500, 3),
+            uint64_t{1000} * 500 * 4 * 3);
+  // 2^19 x 2^19 x 4 is the ceiling itself; one more row is over it.
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(uint64_t{1} << 19,
+                                                 uint64_t{1} << 19, 1),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(uint64_t{1} << 19,
+                                                 (uint64_t{1} << 19) + 1, 1),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(uint64_t{1} << 31,
+                                                 uint64_t{1} << 31, 1),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT32_MAX, UINT32_MAX, 3),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT64_MAX, UINT64_MAX, 3),
+            kCap);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(0, UINT64_MAX, 3), 0u);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT64_MAX, 0, 1), 0u);
+  EXPECT_EQ(ImageTranscoder::DeclaredDecodeBytes(UINT64_MAX, UINT64_MAX, 0),
+            0u);
+}
+
+// Appends a CRC-correct PNG chunk.
+void AppendPngChunk(std::string* out, std::string_view type,
+                    std::string_view data) {
+  AppendBE32(out, static_cast<uint32_t>(data.size()));
+  std::string typed(type);
+  typed.append(data);
+  out->append(typed);
+  AppendBE32(out, PngCrc32(typed));
+}
+
+// A PNG of a few dozen bytes whose IHDR declares |width| x |height| 8-bit
+// RGB, with an empty IDAT: the header parses, there is nothing to decode.
+std::string MakePngHeaderDeclaring(uint32_t width, uint32_t height) {
+  std::string ihdr;
+  AppendBE32(&ihdr, width);
+  AppendBE32(&ihdr, height);
+  ihdr.append({'\x08', '\x02', '\x00', '\x00', '\x00'});
+  std::string png("\x89PNG\r\n\x1a\n", 8);
+  AppendPngChunk(&png, "IHDR", ihdr);
+  AppendPngChunk(&png, "IDAT", "");
+  AppendPngChunk(&png, "IEND", "");
+  return png;
+}
+
+// A tiny file declaring huge dimensions parses, and its estimate is the
+// ceiling rather than the wrapped or unbounded product; just under the
+// ceiling it is exact, and a header that does not parse counts one budget.
+TEST_F(ImageTranscoderTest, EstimateDeclaredDecodeBytesHugeHeaderIsCapped) {
+  constexpr uint64_t kCap = ImageTranscoder::kMaxDecodeEstimateBytes;
+  for (const uint32_t side : {600000u, 1000000u, 0x7FFFFFFFu}) {
+    EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                  MakePngHeaderDeclaring(side, side)),
+              kCap)
+        << side;
+  }
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                MakePngHeaderDeclaring(500000, 500000)),
+            uint64_t{500000} * 500000 * 4);
+  EXPECT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(
+                MakePngHeaderDeclaring(0, 500000)),
+            uint64_t{kBudget});
+}
+
 }  // namespace decode_budget
+
+// ================================================================
+// Memory of the quality check on large images
+// ================================================================
+
+namespace verify_memory {
+
+namespace stubs = pagespeed::image_compression::test_stubs;
+
+constexpr uint64_t kMiB = uint64_t{1} << 20;
+
+// A textured gray JPEG (smooth gradient plus grain).
+std::string MakeTexturedGrayJpeg(int width, int height) {
+  pagespeed::NullMessageHandler handler;
+  JpegCompressionOptions options;
+  options.lossy = true;
+  options.lossy_options.quality = 85;
+  std::string out;
+  std::unique_ptr<net_instaweb::ScanlineWriterInterface> writer(
+      CreateScanlineWriter(pagespeed::image_compression::IMAGE_JPEG, GRAY_8,
+                           static_cast<size_t>(width),
+                           static_cast<size_t>(height), &options, &out,
+                           &handler));
+  if (writer == nullptr) return {};
+  NoiseSource noise(9);
+  std::string row(static_cast<size_t>(width), '\0');
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const float v =
+          40.0f + (150.0f * static_cast<float>(x) / static_cast<float>(width)) +
+          (30.0f * static_cast<float>(y) / static_cast<float>(height)) +
+          (4.0f * noise.Next());
+      row[x] = static_cast<char>(
+          static_cast<uint8_t>(std::lround(std::clamp(v, 0.0f, 255.0f))));
+    }
+    if (!writer->WriteNextScanline(row.data())) return {};
+  }
+  if (!writer->FinalizeWrite()) return {};
+  return out;
+}
+
+std::string MakePhotoJpeg(int width, int height) {
+  return EncodeRgbJpeg(MakeNoisyImage(width, height, 3.0f, 1, 11), 85);
+}
+
+// Peak resident growth of a default-config WebP conversion of |jpeg|,
+// measured in a child process.  With |require_score| the child exits
+// non-zero, which MeasureInChild reports as the maximum cost, unless the
+// conversion succeeded with a quality score: a bound cannot be met by not
+// checking.  Without it, the conversion may decline.
+stubs::CallCost MeasureWebpJob(const std::string& jpeg, bool require_score) {
+  return stubs::MeasureInChild([&] {
+    NullMessageHandler handler;
+    ImageTranscoder transcoder(ImageTranscoderConfig{}, &handler);
+    const MultiTranscodeResult result =
+        transcoder.TranscodeMulti(jpeg, {CapabilityMask::ImageFormat::kWebP});
+    if (require_score &&
+        (!result.webp.success || !(result.webp_ssimulacra2_score >= 0.0f))) {
+      std::_Exit(3);
+    }
+  });
+}
+
+// The largest RGB image the decode budget admits, converted with the
+// quality check on: its peak stays far below the check's whole-image cost
+// (about 2.2 GiB), and is covered by the job estimate.
+TEST(ImageTranscoderVerifyMemoryTest, AtBudgetRgbJobPeakIsBounded) {
+  if (!stubs::kMemoryMeasurable) {
+    GTEST_SKIP() << "memory is not measured on this platform";
+  }
+  const std::string jpeg = MakePhotoJpeg(4800, 3640);
+  ASSERT_FALSE(jpeg.empty());
+  if (stubs::kResidentMemoryInflated) {
+    // No memory bound under a sanitizer; the check must still score.
+    NullMessageHandler handler;
+    ImageTranscoder transcoder(ImageTranscoderConfig{}, &handler);
+    const MultiTranscodeResult result =
+        transcoder.TranscodeMulti(jpeg, {CapabilityMask::ImageFormat::kWebP});
+    ASSERT_TRUE(result.webp.success);
+    EXPECT_GE(result.webp_ssimulacra2_score, 0.0f);
+    return;
+  }
+  const stubs::CallCost cost = MeasureWebpJob(jpeg, true);
+  std::cout << "at-budget RGB job peak growth "
+            << cost.peak_resident_growth / kMiB << " MiB, estimate "
+            << ImageTranscoder::EstimateJobPeakBytes(jpeg, true) / kMiB
+            << " MiB\n";
+  if (!cost.memory_measured) GTEST_SKIP() << "memory not measured here";
+  if (!cost.peak_reset) {
+    if (stubs::kPeakResetExpected) {
+      FAIL() << "the child could not reset its peak (/proc/self/clear_refs)";
+    }
+    GTEST_SKIP() << "the call's own peak is not measured here";
+  }
+  EXPECT_LT(cost.peak_resident_growth, 600 * kMiB)
+      << "the maximum means the conversion failed or did not score";
+  EXPECT_LE(cost.peak_resident_growth,
+            ImageTranscoder::EstimateJobPeakBytes(jpeg, true));
+}
+
+// The job estimate covers the measured peak across sizes, below and above
+// the check's tile size, and for the largest gray image the budget admits.
+TEST(ImageTranscoderVerifyMemoryTest, JobEstimateCoversMeasuredPeak) {
+  if (stubs::kResidentMemoryInflated) {
+    GTEST_SKIP() << "resident memory is inflated by the sanitizer";
+  }
+  if (!stubs::kMemoryMeasurable) {
+    GTEST_SKIP() << "memory is not measured on this platform";
+  }
+  struct Case {
+    const char* name;
+    std::string jpeg;
+    bool require_score;
+  };
+  const Case cases[] = {
+      {"1 MP", MakePhotoJpeg(1024, 1024), true},
+      {"2 MP", MakePhotoJpeg(2048, 1024), true},
+      {"8 MP", MakePhotoJpeg(3264, 2448), true},
+      // Wide and short: the check narrows its columns to stay in a tile.
+      {"8192x480", MakePhotoJpeg(8192, 480), true},
+      // A gray candidate decodes back as RGB, over the budget at this size,
+      // so the check declines without scoring; the estimate still counts it.
+      {"at-budget gray", MakeTexturedGrayJpeg(7232, 7232), false},
+  };
+  for (const Case& c : cases) {
+    SCOPED_TRACE(c.name);
+    ASSERT_FALSE(c.jpeg.empty());
+    const stubs::CallCost cost = MeasureWebpJob(c.jpeg, c.require_score);
+    const uint64_t estimate =
+        ImageTranscoder::EstimateJobPeakBytes(c.jpeg, true);
+    std::cout << c.name << " job peak growth "
+              << cost.peak_resident_growth / kMiB << " MiB, estimate "
+              << estimate / kMiB << " MiB\n";
+    if (!cost.memory_measured) GTEST_SKIP() << "memory not measured here";
+    if (!cost.peak_reset) {
+      if (stubs::kPeakResetExpected) {
+        FAIL() << "the child could not reset its peak (/proc/self/clear_refs)";
+      }
+      GTEST_SKIP() << "the call's own peak is not measured here";
+    }
+    EXPECT_LE(cost.peak_resident_growth, estimate);
+  }
+}
+
+TEST(ImageTranscoderVerifyMemoryTest, JobEstimateCountsVerifyPeakPart) {
+  const std::string small = MakePhotoJpeg(1000, 1000);
+  const std::string large = MakePhotoJpeg(4000, 2000);
+  ASSERT_FALSE(small.empty());
+  ASSERT_FALSE(large.empty());
+  const uint64_t small_decode =
+      ImageTranscoder::EstimateDeclaredDecodeBytes(small);
+  EXPECT_EQ(3 * small_decode,
+            ImageTranscoder::EstimateJobPeakBytes(small, false));
+  EXPECT_EQ((3 * small_decode) + (pagespeed::kVerifyBytesPerPixel * 1000000),
+            ImageTranscoder::EstimateJobPeakBytes(small, true));
+  // From the tile size up to 16 tiles' worth, the check's share is a tile.
+  EXPECT_EQ(
+      (3 * ImageTranscoder::EstimateDeclaredDecodeBytes(large)) +
+          (pagespeed::kVerifyBytesPerPixel * pagespeed::kVerifyTilePixels),
+      ImageTranscoder::EstimateJobPeakBytes(large, true));
+  // Past 16 tiles' worth of pixels the downsampled copy (a sixteenth of the
+  // image) is larger than a tile, and is what the check's share counts.
+  const std::string huge = stubs::MakeTinyFrameGif(7232, 7232, 1);
+  EXPECT_EQ((3 * ImageTranscoder::EstimateDeclaredDecodeBytes(huge)) +
+                (pagespeed::kVerifyBytesPerPixel * uint64_t{1808} * 1808),
+            ImageTranscoder::EstimateJobPeakBytes(huge, true));
+  // Dimensions far past the decode budget: both shares saturate at the
+  // estimate's ceiling instead of overflowing.
+  EXPECT_EQ(
+      4 * ImageTranscoder::kMaxDecodeEstimateBytes,
+      ImageTranscoder::EstimateJobPeakBytes(
+          decode_budget::MakePngHeaderDeclaring(0x7FFFFFFF, 0x7FFFFFFF), true));
+  // An animation is not checked.
+  const std::string gif = stubs::MakeTinyFrameGif(2048, 1536, 3);
+  EXPECT_EQ(3 * ImageTranscoder::EstimateDeclaredDecodeBytes(gif),
+            ImageTranscoder::EstimateJobPeakBytes(gif, true));
+  // Unreadable input counts a full decode budget and a full tile.
+  EXPECT_EQ(
+      (3 * ImageTranscoder::kMaxDecodedPixels) +
+          (pagespeed::kVerifyBytesPerPixel * pagespeed::kVerifyTilePixels),
+      ImageTranscoder::EstimateJobPeakBytes("not an image", true));
+}
+
+}  // namespace verify_memory

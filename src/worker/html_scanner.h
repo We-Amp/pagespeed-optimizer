@@ -439,7 +439,8 @@ struct HtmlScanResult {
   // True when the parser passed the rest of the document through as text
   // (past its size or nesting limit, or where browsers end a <noscript>,
   // <noembed> or <noframes> at an end tag the parser reads as something
-  // else). Nothing past that point was scanned, so a text sweep of the
+  // else), or stopped at a token over its size limit. Nothing past that
+  // point was scanned, so a text sweep of the
   // document adds the href/src of every <link> and <script> tag with an
   // integrity attribute it finds to integrity_pinned_urls.
   bool passed_through = false;

@@ -647,6 +647,9 @@ self_test() {
     "$(printf '%s' "$unit" | grep -c "^MemoryMax=75%\$")"
   check "unit does not throttle memory below the cap" "0" \
     "$(printf '%s' "$unit" | grep -c "^MemoryHigh=" || true)"
+  # A browser OOM kill restarts the browser, not the whole daemon.
+  check "unit keeps running when a child is OOM-killed" "1" \
+    "$(printf '%s' "$unit" | grep -c "^OOMPolicy=continue\$")"
   # PrivateUsers= would kill the headless-Chrome sandbox (H4); the comment
   # in the unit says so, and this keeps it true.
   check "unit does not set PrivateUsers" "0" \

@@ -71,17 +71,21 @@ SidecarServePlan PlanSidecarServe(uint8_t entry_flags, bool agent_markdown,
     // By construction the gate never stores a name the serve path builds
     // (Cache-Control, validators, Expires, Content-*, Date, Age, ...): the
     // builder owns those and the block owns the rest, so the two cannot
-    // produce conflicting lines.  A block that breaks this did not come from
-    // the gate (a damaged or foreign cache file).  Every build refuses to
-    // serve with it — the request becomes a MISS, the caller logs it, and the
-    // record arm rewrites the block from the origin.  Deliberately not an
-    // assert: a damaged file on disk must not take a debug server down.
+    // produce conflicting lines.  The cache's read refuses a block that
+    // breaks this (HeadersSidecarBlockReplayable), and the handler logs that
+    // refusal with the URL, so a payload read through the cache never fails
+    // here.  That check is a superset of this one for the blocks this planner
+    // sees: ParseHeadersSidecar above passes only unpaired (format-1) blocks,
+    // and only format 3 lets Cache-Control and Expires through.  Kept as a second line of defence
+    // for a payload that reaches this function some other way: the request
+    // becomes a MISS and the record arm rewrites the block from the origin.
+    // Deliberately not an assert: a damaged file on disk must not take a
+    // debug server down.
     if (SidecarFieldCollidesWithServePath(field.name)) {
       plan.outcome = SidecarServeOutcome::kMissing;
       plan.fields.clear();
       plan.carried_vary = false;
       plan.carried_nosniff = false;
-      plan.foreign_field = true;
       return plan;
     }
     if (HeaderNameEquals(field.name, "vary")) {

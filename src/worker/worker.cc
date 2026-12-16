@@ -254,6 +254,83 @@ struct MgmtClientContext {
   bool authenticated = false;  // AUTH token accepted on this connection
 };
 
+// Records one image job's wall time, from `start` to the end of the scope,
+// in the duration histogram of its outcome (see WorkerStats).
+class ImageJobTimer {
+ public:
+  ImageJobTimer(WorkerStats& stats, std::chrono::steady_clock::time_point start)
+      : stats_(stats), start_(start) {}
+  ~ImageJobTimer() {
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - start_)
+                        .count();
+    const uint64_t value = ms > 0 ? static_cast<uint64_t>(ms) : 0;
+    if (decoded_) {
+      stats_.image_job_duration_ms_decoded.Add(value);
+    } else {
+      stats_.image_job_duration_ms_skipped.Add(value);
+    }
+  }
+  ImageJobTimer(const ImageJobTimer&) = delete;
+  ImageJobTimer& operator=(const ImageJobTimer&) = delete;
+  ImageJobTimer(ImageJobTimer&&) = delete;
+  ImageJobTimer& operator=(ImageJobTimer&&) = delete;
+
+  void MarkDecoded() { decoded_ = true; }
+
+ private:
+  WorkerStats& stats_;
+  const std::chrono::steady_clock::time_point start_;
+  bool decoded_ = false;
+};
+
+// Counts a job's estimated decode memory as in flight for the rest of the
+// scope, and records the estimate (see WorkerStats).  Statistics only: it
+// limits nothing.  The in-flight sum cannot overflow: each estimate is at
+// most ImageTranscoder::kMaxDecodeEstimateBytes (2^40), and one is held per
+// job running on a thread, far fewer than the 2^24 it would take.
+class InflightDecodeEstimate {
+ public:
+  InflightDecodeEstimate(WorkerStats& stats, uint64_t bytes)
+      : stats_(stats),
+        bytes_(bytes),
+        heavy_(bytes >= ImageTranscoder::kHeavyDecodeBytes) {
+    stats_.image_job_decode_estimate_bytes.Add(bytes_);
+    const uint64_t now = stats_.image_decode_inflight_estimated_bytes.fetch_add(
+                             bytes_, std::memory_order_relaxed) +
+                         bytes_;
+    uint64_t seen = stats_.image_decode_inflight_estimated_bytes_max.load(
+        std::memory_order_relaxed);
+    while (
+        now > seen &&
+        !stats_.image_decode_inflight_estimated_bytes_max.compare_exchange_weak(
+            seen, now, std::memory_order_relaxed)) {
+    }
+    if (heavy_) {
+      stats_.image_decode_inflight_heavy_jobs.fetch_add(
+          1, std::memory_order_relaxed);
+      stats_.image_decode_heavy_jobs.fetch_add(1, std::memory_order_relaxed);
+    }
+  }
+  ~InflightDecodeEstimate() {
+    stats_.image_decode_inflight_estimated_bytes.fetch_sub(
+        bytes_, std::memory_order_relaxed);
+    if (heavy_) {
+      stats_.image_decode_inflight_heavy_jobs.fetch_sub(
+          1, std::memory_order_relaxed);
+    }
+  }
+  InflightDecodeEstimate(const InflightDecodeEstimate&) = delete;
+  InflightDecodeEstimate& operator=(const InflightDecodeEstimate&) = delete;
+  InflightDecodeEstimate(InflightDecodeEstimate&&) = delete;
+  InflightDecodeEstimate& operator=(InflightDecodeEstimate&&) = delete;
+
+ private:
+  WorkerStats& stats_;
+  const uint64_t bytes_;
+  const bool heavy_;
+};
+
 // Convert CapabilityMask to AlternateId (low byte of encoded mask).
 AlternateId MaskToId(const CapabilityMask& mask) {
   return MaskToAlternateId(static_cast<uint8_t>(mask.Encode() & 0xFF));
@@ -5559,9 +5636,10 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
 
   // Extraction from the stored bytes alone: no request leaves this process.
   std::string markdown;
+  bool token_limit_exceeded = false;
   try {
-    markdown =
-        net_instaweb::ExtractAgentMarkdown(html, ModulePageUrl(notification));
+    markdown = net_instaweb::ExtractAgentMarkdown(
+        html, ModulePageUrl(notification), &token_limit_exceeded);
   } catch (const std::bad_alloc&) {
     // Memory pressure says nothing about the page: no marker, a later
     // request tries again.
@@ -5571,6 +5649,12 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
   } catch (const std::exception& e) {
     LogWarning("Markdown extraction failed for %s: %s", url.c_str(), e.what());
     withhold(HtmlWithheldReason::kExtractFailed);
+    return;
+  }
+  // A token past the parser's limit cut the copy short: the page is too
+  // large to derive, not too short.
+  if (token_limit_exceeded) {
+    withhold(HtmlWithheldReason::kTooLarge);
     return;
   }
   if (MarkdownBelowFidelityFloor(markdown)) {
@@ -7667,12 +7751,17 @@ void Worker::HandleNotification(const CacheNotification& notification,
           subresource_gate_.get(),
           MayRequestHostFetches(notification) && notification.host_vouched);
       // The origin's header CSP (headers sidecar) gates inline injections
-      // like a <meta> CSP does. No sidecar (older entries) -> no change.
+      // like a <meta> CSP does. No sidecar (older entries) -> no change. A
+      // stored block that fails the read check -> no inline additions and
+      // no font preload for this document (fail closed).
       bool header_csps_known = false;
+      bool header_csps_refused = false;
       transform_filter.set_header_csps(HtmlTransformFilter::ReadHeaderCsps(
           cache_.get(), notification.url, notification.hostname,
-          notification.scheme, notification.site, &header_csps_known));
+          notification.scheme, notification.site, &header_csps_known,
+          &header_csps_refused));
       transform_filter.set_header_csps_known(header_csps_known);
+      transform_filter.set_header_csps_refused(header_csps_refused);
       transform_parser.AddFilter(&transform_filter);
 
       std::string output_html;
@@ -7693,14 +7782,16 @@ void Worker::HandleNotification(const CacheNotification& notification,
       transform_parser.ParseText(html_content);
       transform_parser.FinishParse();
 
-      // A token past the parser's size cap stops the parse there, so the
-      // output lacks the rest of the page: never store it, keep serving the
-      // original.
+      // A token past the parser's 10 MB token cap does not stop the parse:
+      // the page is optimized up to that token, and the token and the rest
+      // of the page are passed through unchanged. Only a parse-size limit
+      // sets size_limit_exceeded() and drops the rest of the page; then
+      // never store the output, keep serving the original.
       if (transform_parser.size_limit_exceeded()) {
         stats_.html_assembly_skipped.fetch_add(1, std::memory_order_relaxed);
         LogInfo(
-            "HTML transform left %s unchanged: a token exceeds the "
-            "parser's size limit",
+            "HTML transform left %s unchanged: the parse-size limit was "
+            "exceeded",
             notification.url.c_str());
         finish_unchanged();
         return;
@@ -7871,6 +7962,7 @@ void Worker::HandleNotification(const CacheNotification& notification,
     }
 
     case ContentType::kImage: {
+      ImageJobTimer job_timer(stats_, notif_start);
       if (cfg->disable_image) {
         LogInfo("Image processing disabled, skipping %s",
                 notification.url.c_str());
@@ -8325,6 +8417,11 @@ void Worker::HandleNotification(const CacheNotification& notification,
         origin_meta = pristine.meta;
         image_data = origin_bytes;
       }
+      // From here the job decodes: count its estimated decode memory as in
+      // flight until the end of the branch, and time it as a decoded job.
+      job_timer.MarkDecoded();
+      const InflightDecodeEstimate decode_estimate(
+          stats_, ImageTranscoder::EstimateDeclaredDecodeBytes(image_data));
       // Source binding (issue #434): every variant of this pass (the raster
       // matrix, the SVG vectorization) derives from origin_meta, so one
       // stamp here binds them all.  origin_hash is SHA-256 of the pristine
@@ -9962,6 +10059,7 @@ void Worker::HandleWarmupRequest(const CacheNotification& notification,
 
   switch (notification.content_type) {
     case ContentType::kImage: {
+      ImageJobTimer job_timer(stats_, std::chrono::steady_clock::now());
       if (cfg->disable_image || !image_transcoder_) return;
 
       // Skip warmup for images already processed by the proactive handler
@@ -10031,6 +10129,9 @@ void Worker::HandleWarmupRequest(const CacheNotification& notification,
       }
       img_read->release();
       image_data = origin_bytes;
+      job_timer.MarkDecoded();
+      const InflightDecodeEstimate decode_estimate(
+          stats_, ImageTranscoder::EstimateDeclaredDecodeBytes(image_data));
       // Source binding (issue #434), same rule as the notification pass:
       // stamp the warmup matrix with the SHA-256 of the raw input; a
       // worker-processed source keeps the inherited stamp.
@@ -10715,6 +10816,8 @@ void Worker::HandleMgmtCommand(uv_stream_t* client,
           bs.analysis_errors.load(std::memory_order_relaxed),
           ",\"chrome_crashes\":",
           bs.chrome_crashes.load(std::memory_order_relaxed),
+          ",\"chrome_sigkills\":",
+          bs.chrome_sigkills.load(std::memory_order_relaxed),
           ",\"chrome_consecutive_failures\":",
           bs.chrome_consecutive_failures.load(std::memory_order_relaxed),
           ",\"chrome_restart_delay_ms\":",

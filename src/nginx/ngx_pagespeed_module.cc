@@ -3005,11 +3005,13 @@ class SiteScopedCache {
   }
   Result<ReadResult> ReadHeadersSidecar(std::string_view url,
                                         std::string_view hostname,
-                                        std::string_view scheme) {
+                                        std::string_view scheme,
+                                        bool* refused = nullptr) {
+    if (refused != nullptr) *refused = false;
     if (site_.empty()) {
       return std::unexpected(cyclone::CacheError::NotFound);
     }
-    return cache_.ReadHeadersSidecar(url, hostname, scheme, site_);
+    return cache_.ReadHeadersSidecar(url, hostname, scheme, site_, refused);
   }
   Result<PageSpeedCache::HeadersSidecarWrite> WriteHeadersSidecar(
       std::string_view url, std::string_view hostname, std::string_view scheme,
@@ -3721,6 +3723,30 @@ static void ngx_http_pagespeed_drop_on_vary_refusal(ngx_http_request_t* r) {
 // glue: the one block read per flagged hit, its pool copy, and the replay.
 // =====================================================================
 
+// A stored header block that was read and refused (it holds a line the
+// writer never stores: a damaged or foreign cache file).  Every reader
+// treats it as absent; this is the one operator-facing line for it, logged
+// with the request's URL from the serve, 304 and re-record paths.  Rate-
+// limited per process: a URL whose origin stops sending responses the cache
+// can record is never rewritten, and would otherwise log on every request.
+// (The nginx cache has no message handler, so the cache's own line for this
+// never prints here.)
+static pagespeed::HeadersSidecarRefusalLogLimiter g_sidecar_refusal_log;
+
+static void ngx_http_pagespeed_warn_sidecar_refused(ngx_http_request_t* r) {
+  if (!g_sidecar_refusal_log.Allow(static_cast<int64_t>(ngx_time()))) {
+    return;
+  }
+  ngx_log_error(
+      NGX_LOG_WARN, r->connection->log, 0,
+      "pagespeed: stored headers for %V hold a line the cache never "
+      "stores (damaged cache file?) — not used; the response is "
+      "recorded again (further reports suppressed for %d s)",
+      &r->uri,
+      static_cast<int>(
+          pagespeed::HeadersSidecarRefusalLogLimiter::kIntervalSeconds));
+}
+
 // Read the URL's stored header block for an entry that requires one and
 // copy its lines into the request pool (ctx->sidecar_fields).  Returns false
 // when the entry requires a block and none can be served with — the caller
@@ -3737,20 +3763,15 @@ static bool ngx_http_pagespeed_load_sidecar(
   }
   // The block's ReadResult is released when this function returns, so every
   // byte the response needs is copied into the pool first.
-  auto block = cache.ReadHeadersSidecarByKey(key);
+  bool refused = false;
+  auto block = cache.ReadHeadersSidecarByKey(key, &refused);
+  if (refused) ngx_http_pagespeed_warn_sidecar_refused(r);
   std::optional<std::string_view> payload;
   if (block.has_value() && block->is_valid()) {
     payload = PageSpeedCache::HeadersSidecarPayload(*block);
   }
   const pagespeed::SidecarServePlan plan =
       pagespeed::PlanSidecarServe(entry_flags, agent_markdown, payload);
-  if (plan.foreign_field) {
-    ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
-                  "pagespeed: stored headers for %V name a field the cache "
-                  "builds itself (damaged cache file?) — treating as miss; "
-                  "the response is recorded again",
-                  &r->uri);
-  }
   if (plan.outcome != pagespeed::SidecarServeOutcome::kReplay) {
     return plan.outcome == pagespeed::SidecarServeOutcome::kNotRequired;
   }
@@ -4120,6 +4141,7 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
           return ngx_http_pagespeed_acquire_refresh_slot(
               slot_key, ngx_time(), kRefreshGraceWindowSecs);
         });
+    if (recorded.block_refused) ngx_http_pagespeed_warn_sidecar_refused(r);
     if (recorded.block_written) {
       pagespeed::RecordHeadersSidecarStored(g_serve_stats);
     }
@@ -4985,7 +5007,10 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
         std::optional<std::string_view> stored_payload;
         if ((stash_flags & AlternateMetadata::kFlagHeadersSidecarRequired) !=
             0) {
-          auto block = site_cache.ReadHeadersSidecar(url, hostname, scheme);
+          bool refused = false;
+          auto block =
+              site_cache.ReadHeadersSidecar(url, hostname, scheme, &refused);
+          if (refused) ngx_http_pagespeed_warn_sidecar_refused(r);
           if (block.has_value() && block->is_valid()) {
             stored_block =
                 std::string(PageSpeedCache::HeadersSidecarPayload(*block));

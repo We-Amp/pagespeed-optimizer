@@ -263,6 +263,7 @@ cc_library(
         "//lib/image:exif_orientation",
         "//lib/image:gif",
         "//lib/image:image_converter",
+        "//lib/image:image_dimensions",
         "//lib/image:image_resizer",
         "//lib/image:image_util",
         "//lib/image:jpeg",
@@ -589,6 +590,15 @@ cc_library(
     ],
 )
 
+# Lock-free histogram with two-significant-digit buckets, for statistics whose
+# values span several orders of magnitude (job durations, memory sizes)
+cc_library(
+    name = "two_digit_histogram",
+    srcs = ["two_digit_histogram.cc"],
+    hdrs = ["two_digit_histogram.h"],
+    visibility = ["//visibility:public"],
+)
+
 # Default thread count from the container CPU budget (affinity, cgroup quota).
 cc_library(
     name = "cpu_budget",
@@ -668,6 +678,7 @@ cc_library(
         ":html_mode",
         ":image_transcoder",
         ":serve_stats",
+        ":two_digit_histogram",
         ":webbotauth_warmer",
         "//lib/cache:pagespeed_cache",
         "//lib/classify:url_normalizer",
@@ -795,6 +806,7 @@ cc_library(
         ":subresource_gate",
         ":syscall_filter",
         ":text_compressor",
+        ":two_digit_histogram",
         ":unsafe_force_async_css",
         ":url_registry",
         ":uv_helpers",

@@ -5,8 +5,10 @@
 #define PAGESPEED_LIB_CACHE_HEADERS_SIDECAR_H_
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -271,8 +273,35 @@ std::optional<std::string> PolicyHeadersSidecarPayload(
 // Content-Encoding and Content-Range).  A format-3 block may also carry
 // Cache-Control and Expires, which that format stores verbatim.  A block
 // that fails this did not come from the store, and a reader treats it as
-// absent rather than replaying it.
+// absent rather than replaying it.  PageSpeedCache::ReadHeadersSidecar and
+// ReadHeadersSidecarByKey apply it, so every reader that goes through them
+// does.
 bool HeadersSidecarBlockReplayable(const HeadersSidecarBlock& block);
+
+// One log line per interval for a refused block, per instance.  A refused
+// block on a URL whose origin stops sending recordable responses is never
+// rewritten, so a per-request line would repeat for as long as the URL is
+// requested.  Thread-safe; the first call always logs, and so does a call
+// whose clock reads earlier than the last logged line (a clock stepped back
+// must not silence the line until it catches up).
+class HeadersSidecarRefusalLogLimiter {
+ public:
+  static constexpr int64_t kIntervalSeconds = 60;
+
+  // True when a line may be logged at `now_s` (seconds), and records it.
+  bool Allow(int64_t now_s) {
+    int64_t last = last_s_.load(std::memory_order_relaxed);
+    if (last != kNever && now_s >= last && now_s - last < kIntervalSeconds) {
+      return false;
+    }
+    return last_s_.compare_exchange_strong(last, now_s,
+                                           std::memory_order_relaxed);
+  }
+
+ private:
+  static constexpr int64_t kNever = std::numeric_limits<int64_t>::min();
+  std::atomic<int64_t> last_s_{kNever};
+};
 
 }  // namespace pagespeed
 

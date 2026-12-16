@@ -309,6 +309,101 @@ check "no world-writable entry under the cache root" "0" \
 
 leg_end
 
+# --------------------------------------------------- memory ceiling ----
+# The unit's MemoryMax=75% is a percentage systemd resolves against the
+# host's RAM, or against the container's own limit where one is set.  The
+# directive being in the file (h6-unit-hardening) is not the same as the
+# limit being in force: assert the value systemd computed AND the value the
+# kernel holds for the service's cgroup.  A container rig whose memory
+# controller is not delegated to the service has no such cgroup file; that is
+# reported as unavailable, never as a pass or a failure.
+leg_begin memory-ceiling \
+  "MemoryMax=75% resolves to 0.75 x the host's (or container's) memory and is applied to the service's cgroup; OOMPolicy=continue is in force"
+# Echoes the first argument when it is a finite byte count, nothing otherwise
+# ("max", "infinity", v1's near-2^63 "unlimited" sentinel, unreadable).
+finite_bytes() {
+  [[ "${1:-}" =~ ^[0-9]+$ ]] && [[ "${#1}" -lt 19 ]] && echo "$1" || true
+}
+# The memory limit of the cgroup systemd treats as its root (PID 1's cgroup
+# without the init.scope leaf), on v2 or v1 -- what systemd caps the
+# percentage base with inside a container.  Empty when there is none.
+root_memory_limit() {
+  local cg v1cg
+  v1cg="$(awk -F: '$2 ~ /(^|,)memory(,|$)/ {print $3}' /proc/1/cgroup)"
+  if [[ -n "$v1cg" ]]; then
+    v1cg="${v1cg%/init.scope}"
+    finite_bytes "$(cat "/sys/fs/cgroup/memory${v1cg%/}/memory.limit_in_bytes" 2>/dev/null)"
+    return 0
+  fi
+  cg="$(awk -F: '$1 == "0" {print $3}' /proc/1/cgroup)"
+  cg="${cg%/init.scope}"
+  finite_bytes "$(cat "/sys/fs/cgroup${cg%/}/memory.max" 2>/dev/null)"
+}
+# The cgroup file holding the service's effective limit: v1's memory
+# controller when the host mounts it (legacy or hybrid layout), else v2.
+service_limit_file() { # pid
+  local cg
+  cg="$(awk -F: '$2 ~ /(^|,)memory(,|$)/ {print $3}' "/proc/$1/cgroup" 2>/dev/null)"
+  if [[ -n "$cg" ]]; then
+    echo "/sys/fs/cgroup/memory${cg}/memory.limit_in_bytes"
+    return 0
+  fi
+  cg="$(awk -F: '$1 == "0" {print $3}' "/proc/$1/cgroup" 2>/dev/null)"
+  [[ -n "$cg" ]] && echo "/sys/fs/cgroup${cg}/memory.max"
+}
+within_half_percent() { # actual expected -> 1 when |a - e| <= e / 200; 0 for a non-number
+  python3 -c 'import sys; a, e = int(sys.argv[1]), int(sys.argv[2]); print(1 if abs(a - e) * 200 <= e else 0)' "$1" "$2" 2>/dev/null || echo 0
+}
+MEM_TOTAL=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) * 1024 ))
+MEM_BASE="$MEM_TOTAL"
+MEM_ROOT_LIMIT="$(root_memory_limit)"
+if [[ -n "$MEM_ROOT_LIMIT" && "$MEM_ROOT_LIMIT" -lt "$MEM_TOTAL" ]]; then
+  MEM_BASE="$MEM_ROOT_LIMIT"
+fi
+MEM_EXPECTED=$(( MEM_BASE * 3 / 4 ))
+MEM_SHOWN="$(show MemoryMax)"
+check "systemd resolves MemoryMax to a byte count" "1" \
+  "$([[ -n "$(finite_bytes "$MEM_SHOWN")" ]] && echo 1 || echo 0)"
+check "systemd's MemoryMax is 0.75 x ${MEM_BASE} within 0.5% (got ${MEM_SHOWN})" "1" \
+  "$(within_half_percent "$MEM_SHOWN" "$MEM_EXPECTED")"
+check "systemd applies OOMPolicy=continue" "continue" "$(show OOMPolicy)"
+# Whether systemd itself has the memory controller: on v1 the memory
+# hierarchy is mounted; on v2 it is listed in the controllers of systemd's
+# root cgroup.  Where it has, the limit MUST reach the service -- an absent
+# file there is a failure, not an unavailable detector.
+memory_controller_at_root() { # -> 1 or 0
+  local cg
+  if [[ -n "$(awk -F: '$2 ~ /(^|,)memory(,|$)/ {print $3}' /proc/1/cgroup)" ]]; then
+    echo 1; return 0
+  fi
+  cg="$(awk -F: '$1 == "0" {print $3}' /proc/1/cgroup)"
+  cg="${cg%/init.scope}"
+  if grep -qw memory "/sys/fs/cgroup${cg%/}/cgroup.controllers" 2>/dev/null; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+MEM_FILE="$(service_limit_file "$(show MainPID)")"
+MEM_APPLIED="$(cat "$MEM_FILE" 2>/dev/null || true)"
+MEM_AT_ROOT="$(memory_controller_at_root)"
+if [[ -z "$MEM_FILE" || -z "$MEM_APPLIED" ]]; then
+  MEM_STATUS=SKIP
+  MEM_NOTE="effective limit unavailable: no memory controller for the service's cgroup (${MEM_FILE:-no cgroup path}) -- the container does not delegate it"
+  check "no memory controller at systemd's root either (where there is one, it must reach the service)" "0" "$MEM_AT_ROOT"
+else
+  check "the service's cgroup holds the limit (${MEM_FILE})" "1" \
+    "$(within_half_percent "$MEM_APPLIED" "$MEM_EXPECTED")"
+  MEM_STATUS=PASS
+  MEM_NOTE="effective limit ${MEM_APPLIED} bytes in ${MEM_FILE}"
+fi
+LEG_NOTE="MemTotal ${MEM_TOTAL}, container limit ${MEM_ROOT_LIMIT:-none}, expected ${MEM_EXPECTED}, systemd ${MEM_SHOWN}; ${MEM_NOTE}; memory controller at systemd's root: ${MEM_AT_ROOT}; OOMPolicy=$(show OOMPolicy)"
+if [[ "$fails" -gt "$LEG_FAILS" ]]; then
+  leg_end
+else
+  echo "RIG-RESULT: ${LEG_NAME}|${MEM_STATUS}|${LEG_NOTE}"
+fi
+
 # ------------------------------------------------- restart-backoff latch ----
 leg_begin restart-backoff \
   "a permanent refusal latches failed (start-limit-hit) instead of looping"
@@ -506,6 +601,7 @@ for d in "ProtectKernelTunables=yes" "ProtectKernelModules=yes" \
          "ProtectClock=yes" "ProtectHostname=yes" "ProtectProc=invisible" \
          "RestrictSUIDSGID=yes" "RestrictRealtime=yes" "LockPersonality=yes" \
          "SystemCallArchitectures=native" "LimitCORE=0" "MemoryMax=75%" \
+         "OOMPolicy=continue" \
          "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6" \
          "SystemCallFilter=@system-service mincore" \
          "SystemCallFilter=~@privileged @resources" \
@@ -992,8 +1088,10 @@ leg_end
 # (require -- never off):
 #
 #   1. the shipped default -- the enforcing unit + the vendor browser
-#      profile, nothing under /etc: Chrome starts sandboxed, renders pages
-#      across a service restart, and keeps running -- so the browser
+#      profile, nothing under /etc: Chrome starts sandboxed, runs its
+#      renderer and network service, answers page captures (with its
+#      resolver lockdown refusing every target, as shipped) across a service
+#      restart, and keeps running -- so the browser
 #      profile's re-admission list is proven SUFFICIENT, not just necessary.
 #      This is the half a log-only soak cannot see (the @resources and
 #      @privileged subtractions are inside @system-service and are never
@@ -1010,15 +1108,28 @@ leg_end
 # skip that names a blocker, like the SELinux leg, not a quiet pass: the
 # result row still says the claim was not verified on that distro.
 leg_begin h6-browser-analysis \
-  "a real headless Chrome, sandbox=require, under the enforcing unit with the browser profile and under the documented opt-out"
+  "a real headless Chrome, sandbox=require, with its resolver lockdown, under the enforcing unit with the browser profile and under the documented opt-out"
 if [[ ! -x "$CHROME_BIN" ]]; then
   LEG_NOTE="SKIP: no Chromium at $CHROME_BIN in this rig image ($(. /etc/os-release && echo "$PRETTY_NAME") -- the base repos ship none), so neither half of the browser claim is verified on this distro"
   echo "RIG-RESULT: ${LEG_NAME}|SKIP|${LEG_NOTE}"
 else
-  # A page for Chrome to render, served on loopback; the daemon needs
-  # --allow-private-urls to be pointed at it.  The API screenshot route is
-  # the one full render path reachable without the serving module: CDP
-  # navigate, renderer + GPU + network children, a captured frame.
+  # A page served on loopback, reachable from this host (checked below); the
+  # daemon needs --allow-private-urls to pass it on to Chrome.  The API
+  # capture route is the one browser path reachable without the serving
+  # module: CDP tab create + attach, device emulation, navigate.
+  #
+  # The browser itself still refuses the page.  Chrome is always started
+  # with a resolver that resolves nothing (--host-resolver-rules in
+  # src/browser/chrome_process.cc, unconditional, IP literals and
+  # "localhost" included), and a capture whose navigation fails is answered
+  # 504 "navigation failed: <Chrome's error>".  So the leg expects exactly
+  # that answer for every capture, and it proves two things under each
+  # profile: the lockdown holds (a target that is reachable from the host
+  # is still refused, and no image comes back), and the browser is alive
+  # (that error is produced by a running, sandboxed Chrome's own network
+  # service after a tab was created and navigated; a browser that is down
+  # or was killed gives a different answer).  Its renderer, GPU and network
+  # service children are then counted directly.
   mkdir -p "$WORK/www"
   printf '<!doctype html><title>rig</title><style>h1{color:#123}</style><h1>h6-browser-analysis</h1><script>document.title="ok"</script>\n' \
     > "$WORK/www/index.html"
@@ -1028,8 +1139,36 @@ else
 Environment="OPTIMIZER_OPTS=--api-socket --enable-browser-analysis --allow-private-urls"
 EOF
   systemctl daemon-reload
+  H6_LOCKDOWN_ANSWER="504 navigation failed: net::ERR_NAME_NOT_RESOLVED"
+  h6_urls=("http://127.0.0.1:8099/index.html" "http://localhost:8099/index.html")
+  for _ in $(seq 1 20); do
+    [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "${h6_urls[0]}" 2>/dev/null || true)" == 200 ]] && break
+    sleep 0.25
+  done
+  check "the page is reachable from the host by IP literal and by name (so a refusal is the browser's)" \
+    "200 200" \
+    "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${h6_urls[0]}" 2>/dev/null || true) $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${h6_urls[1]}" 2>/dev/null || true)"
 
-  browser_half() { # label -> sets B_HEALTH B_RENDER B_EXITED B_SIGSYS B_KILLS
+  # The daemon's Chrome processes whose command line carries $1 (a --type
+  # or sub-type switch).  Read from /proc, so no procps is needed.  Chrome
+  # rewrites its children's process title into one space-separated string,
+  # so the switch is matched as a word, not as an argv entry.
+  chrome_cmdlines() { # -> one line per Chrome process
+    local p
+    for p in /proc/[0-9]*; do
+      [[ "$(readlink "$p/exe" 2>/dev/null)" == *chrom* ]] || continue
+      echo " $(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) "
+    done
+  }
+  chrome_children() { # switch -> count
+    local c=0 line
+    while IFS= read -r line; do
+      [[ "$line" == *" $1 "* ]] && c=$((c + 1))
+    done < <(chrome_cmdlines)
+    echo "$c"
+  }
+
+  browser_half() { # label -> sets B_HEALTH B_RENDER B_RENDERERS B_GPU B_NETSVC B_EXITED B_SIGSYS B_KILLS
     restart_and_wait || true
     wait_for_api || true
     wait_for_browser
@@ -1047,9 +1186,10 @@ import json,sys
 b=json.load(sys.stdin).get("browser",{})
 print("%s/%s" % (b.get("chrome_running"), b.get("chrome_consecutive_failures")))' 2>/dev/null || true)"
     check "$1: chrome_running=true with chrome_consecutive_failures=0" "True/0" "$browser"
-    # Three renders with a service restart between the second and third:
-    # the cycle the measurement behind the drop-in used, and enough for a
-    # renderer child (spawned per render) to hit a subtracted syscall.
+    # Three captures with a service restart between the second and third:
+    # the cycle the measurement behind the drop-in used.  Each one creates,
+    # attaches and navigates a tab in the sandboxed browser.  The second
+    # asks for the page by name, the others by IP literal.
     B_RENDER=""; B_RETRIED=0; B_ERRS=""
     # Self-test of the retry decision against canned failures, so the branch
     # runs on every rig run without a real timeout.
@@ -1065,24 +1205,26 @@ print("%s/%s" % (b.get("chrome_running"), b.get("chrome_consecutive_failures")))
       "$(should_retry_render 504 'captureScreenshot failed' 0 0 0)"
     check "$1: retry decision: non-504 is not retried" "no" \
       "$(should_retry_render 500 'navigation timeout' 1 0 0)"
-    local n code code2 msg msg2 label t_a t_b ms
+    local n code code2 msg msg2 label t_a t_b ms url
     for n in 1 2 3; do
+      url="${h6_urls[0]}?n=$n"
+      [[ "$n" -eq 2 ]] && url="${h6_urls[1]}?n=$n"
       render_once() { # outfile -> prints http code
         curl -s -o "$1" -w '%{http_code}' --max-time 90 \
           --unix-socket "$RUN_DIR/api.sock" -H 'Content-Type: application/json' \
           -H 'X-Requested-With: XMLHttpRequest' -X POST \
           http://localhost/v1/capture/screenshot \
-          -d "{\"url\":\"http://127.0.0.1:8099/index.html?n=$n\"}" 2>/dev/null || echo 000
+          -d "{\"url\":\"$url\"}" 2>/dev/null || echo 000
       }
       rm -f "$WORK/h6-shot-$n.json" "$WORK/h6-shot-$n-retry.json"
       t_a="$(date +%s%3N)"
       code="$(render_once "$WORK/h6-shot-$n.json")"
       t_b="$(date +%s%3N)"; ms=$(( t_b - t_a ))
       cp "$WORK/h6-shot-$n.json" "$WORK/h6-shot.json" 2>/dev/null || true
+      msg="$(error_message "$WORK/h6-shot-$n.json")"
       label="$code"
-      if [[ "$code" != "200" ]]; then
-        msg="$(error_message "$WORK/h6-shot-$n.json")"
-        echo "diag: $1: render $n -> $code after ${ms} ms: ${msg:-<no error message>}"
+      echo "diag: $1: capture $n of $url -> $code after ${ms} ms: ${msg:-<no error message>}"
+      if [[ "$code $msg" != "$H6_LOCKDOWN_ANSWER" ]]; then
         journalctl -u "$PKG.service" --no-pager --since "$t0" -o cat 2>/dev/null \
           | tail -40 | sed 's/^/diag:   /' || true
         sleep 1
@@ -1093,21 +1235,22 @@ print("%s/%s" % (b.get("chrome_running"), b.get("chrome_consecutive_failures")))
           code2="$(render_once "$WORK/h6-shot-$n-retry.json")"
           cp "$WORK/h6-shot-$n-retry.json" "$WORK/h6-shot.json" 2>/dev/null || true
           msg2="$(error_message "$WORK/h6-shot-$n-retry.json")"
-          echo "diag: $1: render $n retried once -> $code2${msg2:+: $msg2}"
+          echo "diag: $1: capture $n retried once -> $code2${msg2:+: $msg2}"
           if [[ "$msg" == *"navigation timeout"* ]]; then
             label="${code}(navigation timeout)->${code2}"
           else
             label="${code}(fast, no kill)->${code2}"
           fi
           B_RETRIED=1
-          code="$code2"; [[ "$code" != "200" ]] && msg="$msg2"
+          code="$code2"; msg="$msg2"
         fi
-        if [[ "$code" != "200" ]]; then
-          B_ERRS="${B_ERRS}${B_ERRS:+; }render $n: $code ${msg:-no message}"
+        if [[ "$code $msg" != "$H6_LOCKDOWN_ANSWER" ]]; then
+          B_ERRS="${B_ERRS}${B_ERRS:+; }capture $n: $code ${msg:-no message}"
         fi
       fi
-      check "$1: render $n through Chrome (screenshot 200)" "200" "$code"
-      check "$1: render $n returns image data" "1" \
+      check "$1: capture $n of a host-reachable page is refused by the browser's resolver lockdown" \
+        "$H6_LOCKDOWN_ANSWER" "$code $msg"
+      check "$1: capture $n returns no image" "0" \
         "$(grep -c '"data":"iVBOR' "$WORK/h6-shot.json" 2>/dev/null || true)"
       B_RENDER="${B_RENDER}${B_RENDER:+,}${label}"
       if [[ "$n" -eq 2 ]]; then
@@ -1119,6 +1262,19 @@ print("%s/%s" % (b.get("chrome_running"), b.get("chrome_consecutive_failures")))
       fi
     done
     sleep 3
+    # The browser's children are up under this profile: a renderer (the
+    # browser's own start page), the GPU process (software compositing) and
+    # the network service that produced the refusals above.
+    echo "diag: $1: Chrome processes by type: $(chrome_cmdlines | grep -oE -- ' --(type|utility-sub-type)=[^ ]+' | sort | uniq -c | tr -s ' \n' ' ')"
+    B_RENDERERS="$(chrome_children --type=renderer)"
+    B_GPU="$(chrome_children --type=gpu-process)"
+    B_NETSVC="$(chrome_children --utility-sub-type=network.mojom.NetworkService)"
+    check "$1: a Chrome renderer process is running" "1" \
+      "$([[ "$B_RENDERERS" -ge 1 ]] && echo 1 || echo 0)"
+    check "$1: Chrome's GPU process is running" "1" \
+      "$([[ "$B_GPU" -ge 1 ]] && echo 1 || echo 0)"
+    check "$1: Chrome's network service process is running" "1" \
+      "$([[ "$B_NETSVC" -ge 1 ]] && echo 1 || echo 0)"
     B_KILLS=$(( $(chrome_kills) - k0 ))
     if [[ "$KILL_DETECTOR" -eq 1 ]]; then
       check "$1: no Chrome process killed by the kernel over the cycle (SIGSYS record delta)" "0" "$B_KILLS"
@@ -1151,18 +1307,195 @@ import json,sys; print(str(json.load(sys.stdin).get("browser",{}).get("chrome_ru
   check "shipped default: the vendor browser drop-in is what systemd loaded" "1" \
     "$([[ -n "$(browser_shipped_path)" ]] && echo 1 || echo 0)"
   browser_half "shipped default (enforcing unit + vendor browser profile)"
-  ENFORCE_NOTE="shipped default (enforcing unit + vendor browser profile): renders=${B_RENDER} exited=${B_EXITED} sigsys=${B_SIGSYS} kills=${B_KILLS} retried=${B_RETRIED:-0} errors=${B_ERRS:-none}"
+  ENFORCE_NOTE="shipped default (enforcing unit + vendor browser profile): captures=${B_RENDER} (expected: ${H6_LOCKDOWN_ANSWER}) renderers=${B_RENDERERS} gpu=${B_GPU} network_service=${B_NETSVC} exited=${B_EXITED} sigsys=${B_SIGSYS} kills=${B_KILLS} retried=${B_RETRIED:-0} errors=${B_ERRS:-none}"
 
   optout_on
   check "documented opt-out: systemd shows no allow-list" "~" "$(scf)"
   browser_half "documented opt-out (log-only)"
-  OPTOUT_NOTE="opt-out (log-only): renders=${B_RENDER} exited=${B_EXITED} kills=${B_KILLS} retried=${B_RETRIED:-0} errors=${B_ERRS:-none}"
+  OPTOUT_NOTE="opt-out (log-only): captures=${B_RENDER} renderers=${B_RENDERERS} gpu=${B_GPU} network_service=${B_NETSVC} exited=${B_EXITED} kills=${B_KILLS} retried=${B_RETRIED:-0} errors=${B_ERRS:-none}"
   optout_off
 
   kill "$(cat "$WORK/www.pid" 2>/dev/null)" 2>/dev/null || true
   rm -f "$DROPIN_DIR"/*.conf; systemctl daemon-reload
   restart_and_wait || true
   LEG_NOTE="$(chrome_version="$("$CHROME_BIN" --version 2>/dev/null | head -1)"; echo "${chrome_version:-chromium}; ${ENFORCE_NOTE}; ${OPTOUT_NOTE} (kills = delta of kernel SIGSYS records for Chrome processes across the leg's own cycle)")"
+  leg_end
+fi
+
+# ------------------------------------------- leg: browser kill recovery ----
+# The unit sets OOMPolicy=continue so that a kernel OOM kill of the browser
+# costs a browser restart, not a daemon restart.  This leg drives the
+# recovery path that policy relies on, under the shipped unit: SIGKILL
+# Chrome's renderers, then the browser process itself, and assert
+# that the unit never restarts (same main pid, same NRestarts), that the
+# daemon counts the browser kill in pagespeed_browser_chrome_sigkills_total,
+# and that the next capture is answered by a live browser.  The browser's
+# resolver lockdown refuses every navigation (see h6-browser-analysis), so a
+# live browser answers each capture with exactly 504 "navigation failed:
+# net::ERR_NAME_NOT_RESOLVED" from its own network service; a browser that is
+# down or was killed gives a different answer.  A SIGKILL sent from here is
+# not an OOM event, so systemd's OOMPolicy itself is asserted in the
+# memory-ceiling leg; what this pins is that nothing else in the unit or the
+# daemon turns a dead browser into a dead service.
+leg_begin browser-kill-recovery \
+  "SIGKILL of the Chrome renderers and then of the browser process leaves the unit active, is counted, and the next capture is answered by a live browser"
+if [[ ! -x "$CHROME_BIN" ]]; then
+  LEG_NOTE="SKIP: no Chromium at $CHROME_BIN in this rig image ($(. /etc/os-release && echo "$PRETTY_NAME") -- the base repos ship none), so browser-kill recovery is not verified on this distro"
+  echo "RIG-RESULT: ${LEG_NAME}|SKIP|${LEG_NOTE}"
+else
+  # The page is reachable from the host, so a refusal is the browser's own.
+  # The lockdown keeps Chrome from loading it.  The renderers killed below
+  # are the ones of the browser's own tabs: the daemon starts Chrome on
+  # about:blank, so a renderer exists without any capture in flight.
+  mkdir -p "$WORK/kill-www"
+  cat > "$WORK/kill-www/server.py" <<'PYEOF'
+import http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b'<!doctype html><title>k</title><h1>browser-kill-recovery</h1>'
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass
+http.server.ThreadingHTTPServer(("127.0.0.1", 8098), H).serve_forever()
+PYEOF
+  python3 "$WORK/kill-www/server.py" >/dev/null 2>&1 &
+  KILL_WWW_PID=$!
+  install -D -m 0644 /dev/stdin "$DROPIN_DIR/00-rig-api.conf" <<EOF
+[Service]
+Environment="OPTIMIZER_OPTS=--api-socket --enable-browser-analysis --allow-private-urls"
+EOF
+  browser_profile_on
+  restart_and_wait || true
+  wait_for_api || true
+  wait_for_browser
+  sleep 5
+
+  sigkills() {
+    api_get /v1/metrics | awk '$1 == "pagespeed_browser_chrome_sigkills_total" {print $2}'
+  }
+  chrome_running() {
+    api_get /v1/health | python3 -c '
+import json,sys
+try: print(str(json.load(sys.stdin).get("browser",{}).get("chrome_running")).lower())
+except Exception: print("")' 2>/dev/null || true
+  }
+  # The processes matching a pattern in this service's cgroup, space
+  # separated, so nothing else in the container can be picked.
+  unit_pids() { # pgrep-pattern
+    local p out=""
+    for p in $(pgrep -f -- "$1" 2>/dev/null || true); do
+      if grep -q "/$PKG.service" "/proc/$p/cgroup" 2>/dev/null; then
+        out="${out:+$out }$p"
+      fi
+    done
+    echo "$out"
+  }
+  # The browser process: the daemon's direct child running Chrome, not one
+  # of Chrome's own --type= children.
+  browser_pid() { # main-pid
+    local p
+    for p in $(pgrep -P "$1" 2>/dev/null || true); do
+      if [[ "$(readlink "/proc/$p/exe" 2>/dev/null)" == *chrom* ]] \
+         && [[ "$(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null)" != *--type=* ]]; then
+        echo "$p"; return 0
+      fi
+    done
+    return 0
+  }
+  render() { # url outfile -> http code
+    curl -s -o "$2" -w '%{http_code}' --max-time 90 \
+      --unix-socket "$RUN_DIR/api.sock" -H 'Content-Type: application/json' \
+      -H 'X-Requested-With: XMLHttpRequest' -X POST \
+      http://localhost/v1/capture/screenshot -d "{\"url\":\"$1\"}" 2>/dev/null || echo 000
+  }
+  K_LOCKDOWN_ANSWER="504 navigation failed: net::ERR_NAME_NOT_RESOLVED"
+  answer() { # url outfile -> "http-code error-message"
+    local code; code="$(render "$1" "$2")"
+    echo "$code $(error_message "$2")"
+  }
+
+  K_MAIN0="$(show MainPID)"; K_NR0="$(show NRestarts)"; K_S0="$(sigkills)"
+  check "the sigkill counter is exported" "1" \
+    "$([[ "$K_S0" =~ ^[0-9]+$ ]] && echo 1 || echo 0)"
+  check "a capture is answered by the live browser before any kill" "$K_LOCKDOWN_ANSWER" \
+    "$(answer "http://127.0.0.1:8098/fast?n=0" "$WORK/kill-0.json")"
+
+  # 1. The renderers.  All of them, so the leg never depends on telling
+  # Chrome's spare renderer from the about:blank tab's.  Waited for with a
+  # bound rather than assumed: the check fails if none appears in 30 s.
+  K_RENDERER=""
+  for _ in $(seq 1 120); do
+    K_RENDERER="$(unit_pids '--type=renderer')"
+    [[ -n "$K_RENDERER" ]] && break
+    sleep 0.25
+  done
+  check "a renderer is running in the service" "1" \
+    "$([[ -n "$K_RENDERER" ]] && echo 1 || echo 0)"
+  # shellcheck disable=SC2086 # a pid list
+  if [[ -n "$K_RENDERER" ]]; then kill -KILL $K_RENDERER 2>/dev/null || true; fi
+  sleep 2
+  check "renderer kill: the unit is still active" "active" "$(systemctl is-active "$PKG.service")"
+  check "renderer kill: same main pid" "$K_MAIN0" "$(show MainPID)"
+  check "renderer kill: systemd did not restart the unit" "$K_NR0" "$(show NRestarts)"
+  check "renderer kill: the browser process kept running" "true" "$(chrome_running)"
+  K_SR="$(sigkills)"
+  check "renderer kill: not counted as a browser sigkill" "0" \
+    "$(( ${K_SR:-0} - ${K_S0:-0} ))"
+  K_REN_ANSWER="$(answer "http://127.0.0.1:8098/fast?n=1" "$WORK/kill-1.json")"
+  K_REN_CODE="${K_REN_ANSWER%% *}"
+  if [[ "$K_REN_ANSWER" != "$K_LOCKDOWN_ANSWER" ]]; then
+    # One retry, as for the browser kill below: right after its renderers
+    # die, Chromium can refuse the first new target (measured on Debian 12:
+    # a fast "createTarget failed" 504).
+    echo "diag: first capture after the renderer kill -> ${K_REN_ANSWER}"
+    sleep 3
+    K_REN_ANSWER="$(answer "http://127.0.0.1:8098/fast?n=1b" "$WORK/kill-1.json")"
+    K_REN_CODE="${K_REN_CODE}->${K_REN_ANSWER%% *}"
+  fi
+  check "renderer kill: the next capture is answered by the live browser (one retry allowed)" \
+    "$K_LOCKDOWN_ANSWER" "$K_REN_ANSWER"
+
+  # 2. The browser process.
+  K_BROWSER="$(browser_pid "$K_MAIN0")"
+  check "the browser process is the daemon's child" "1" \
+    "$([[ -n "$K_BROWSER" ]] && echo 1 || echo 0)"
+  if [[ -n "$K_BROWSER" ]]; then kill -KILL "$K_BROWSER" 2>/dev/null || true; fi
+  # The daemon starts a new browser after its restart delay (2 s for one
+  # that had been up a while); wait for that, bounded.
+  K_BACK=0
+  for _ in $(seq 1 60); do
+    sleep 0.5
+    K_NOW="$(browser_pid "$K_MAIN0")"
+    if [[ -n "$K_NOW" && "$K_NOW" != "$K_BROWSER" && "$(chrome_running)" == true ]]; then
+      K_BACK=1; break
+    fi
+  done
+  check "browser kill: the unit is still active" "active" "$(systemctl is-active "$PKG.service")"
+  check "browser kill: same main pid" "$K_MAIN0" "$(show MainPID)"
+  check "browser kill: systemd did not restart the unit" "$K_NR0" "$(show NRestarts)"
+  check "browser kill: the daemon started a new browser" "1" "$K_BACK"
+  K_S1="$(sigkills)"
+  check "browser kill: counted once in pagespeed_browser_chrome_sigkills_total" "1" \
+    "$(( ${K_S1:-0} - ${K_S0:-0} ))"
+  sleep 3
+  K_ANSWER="$(answer "http://127.0.0.1:8098/fast?n=2" "$WORK/kill-2.json")"
+  K_CODE="${K_ANSWER%% *}"
+  if [[ "$K_ANSWER" != "$K_LOCKDOWN_ANSWER" ]]; then
+    # One retry: the first capture can race the new browser's first target.
+    echo "diag: first capture after the browser kill -> ${K_ANSWER}"
+    sleep 3
+    K_ANSWER="$(answer "http://127.0.0.1:8098/fast?n=3" "$WORK/kill-2.json")"
+    K_CODE="${K_CODE}->${K_ANSWER%% *}"
+  fi
+  check "browser kill: the next capture is answered by the new browser (one retry allowed)" \
+    "$K_LOCKDOWN_ANSWER" "$K_ANSWER"
+
+  kill "$KILL_WWW_PID" 2>/dev/null || true
+  rm -f "$DROPIN_DIR"/*.conf; systemctl daemon-reload
+  restart_and_wait || true
+  LEG_NOTE="renderer pid(s) ${K_RENDERER:-none} killed (next capture ${K_REN_CODE}); browser pid ${K_BROWSER:-none} killed (sigkills ${K_S0:-?} -> ${K_S1:-?}, next capture ${K_CODE}); every capture is refused by the resolver lockdown, so the expected answer is ${K_LOCKDOWN_ANSWER}; main pid ${K_MAIN0} throughout, NRestarts ${K_NR0}"
   leg_end
 fi
 

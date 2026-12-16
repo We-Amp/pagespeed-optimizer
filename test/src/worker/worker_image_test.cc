@@ -36,6 +36,7 @@
 #include "src/worker/browser_analysis_manager.h"
 #include "src/worker/critical_css_extractor.h"
 #include "src/worker/worker.h"
+#include "test/lib/image/oversized_image_stubs.h"
 #include "test/test_util/pipe_client.h"
 #include "test/test_util/tcp_client.h"
 #include "test/test_util/worker_quiescence.h"
@@ -596,6 +597,181 @@ TEST_F(WorkerTest, ImageNonProactiveGeneratesAllFormatsAtRequestedDimension) {
     EXPECT_EQ(webp_variant.substr(0, 4), "RIFF")
         << "WebP variant should start with RIFF header";
   }
+
+  worker.Shutdown();
+  worker_thread.join();
+}
+
+// Image job cost statistics: a job that decodes records its duration under
+// "decoded" and its decode-memory estimate, and leaves nothing in flight; a
+// job that ends before the decode records its duration under "skipped".
+TEST_F(WorkerTest, ImageJobCostStatistics) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.proactive_image_variants = false;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string url = "http://example.com/job-cost.jpg";
+  const std::string jpeg = ReadTestFile("jpeg/quality100.jpg");
+  ASSERT_FALSE(jpeg.empty()) << "Test JPEG not found";
+  CacheOriginal(worker.cache(), url, jpeg);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kImage;
+  notification.capability_mask =
+      CapabilityMask(CapabilityMask::ImageFormat::kWebP,
+                     CapabilityMask::Viewport::kDesktop,
+                     CapabilityMask::PixelDensity::k1x,
+                     CapabilityMask::SaveData::kOff,
+                     CapabilityMask::TransferEncoding::kIdentity)
+          .Encode();
+  SendNotification(notification);
+
+  CacheNotification missing = notification;
+  missing.url = "http://example.com/job-cost-not-cached.jpg";
+  SendNotification(missing);
+
+  // Both jobs have ended, and recorded their statistics, once the worker
+  // has nothing in flight.
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 2,
+                                                           kWorkerStallBudget));
+  const WorkerStats& stats = worker.stats();
+
+  const uint64_t estimate = ImageTranscoder::EstimateDeclaredDecodeBytes(jpeg);
+  const uint64_t decoded = stats.image_job_duration_ms_decoded.Count();
+  EXPECT_GE(decoded, 1u);
+  // A missing source may be retried later, as a further skipped job.
+  EXPECT_GE(stats.image_job_duration_ms_skipped.Count(), 1u);
+  EXPECT_EQ(stats.image_job_decode_estimate_bytes.Count(), decoded);
+  EXPECT_EQ(stats.image_job_decode_estimate_bytes.Sum(), decoded * estimate);
+  EXPECT_EQ(stats.image_decode_inflight_estimated_bytes_max.load(), estimate);
+  EXPECT_EQ(stats.image_decode_inflight_estimated_bytes.load(), 0u);
+  EXPECT_EQ(stats.image_decode_inflight_heavy_jobs.load(), 0u);
+  EXPECT_EQ(stats.image_decode_heavy_jobs.load(),
+            estimate >= ImageTranscoder::kHeavyDecodeBytes ? 1u : 0u);
+
+  worker.Shutdown();
+  worker_thread.join();
+}
+
+// The warmup path is an image job too: it records a decoded job and its
+// estimate, and leaves nothing in flight.
+TEST_F(WorkerTest, ImageJobCostStatisticsOnWarmup) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.enable_warmup = true;
+  config.proactive_image_variants = false;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string url = "http://example.com/job-cost-warmup.jpg";
+  const std::string jpeg = ReadTestFile("jpeg/quality100.jpg");
+  ASSERT_FALSE(jpeg.empty()) << "Test JPEG not found";
+  CacheOriginal(worker.cache(), url, jpeg);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kImage;
+  notification.capability_mask = kWarmupSentinel;
+  SendNotification(notification);
+
+  // The warmup runs the whole variant matrix inside its work item, so its
+  // statistics are recorded once the worker has nothing in flight.
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
+                                                           kWorkerStallBudget));
+  const WorkerStats& stats = worker.stats();
+
+  const uint64_t estimate = ImageTranscoder::EstimateDeclaredDecodeBytes(jpeg);
+  const uint64_t decoded = stats.image_job_duration_ms_decoded.Count();
+  EXPECT_GE(decoded, 1u);
+  EXPECT_EQ(stats.image_job_decode_estimate_bytes.Count(), decoded);
+  EXPECT_EQ(stats.image_job_decode_estimate_bytes.Max(), estimate);
+  EXPECT_EQ(stats.image_decode_inflight_estimated_bytes_max.load(), estimate);
+  EXPECT_EQ(stats.image_decode_inflight_estimated_bytes.load(), 0u);
+  EXPECT_EQ(stats.image_decode_inflight_heavy_jobs.load(), 0u);
+
+  worker.Shutdown();
+  worker_thread.join();
+}
+
+// A job whose decode is refused (the header declares more than the decode
+// budget) and one whose data ends mid-image both end with nothing left in
+// flight, and the refused one still counts as a heavy decoded job.
+TEST_F(WorkerTest, ImageJobCostStatisticsRefusedAndBrokenDecodes) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.proactive_image_variants = false;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string refused_url = "http://example.com/job-cost-refused.jpg";
+  const std::string refused =
+      pagespeed::image_compression::test_stubs::MakeHeaderOnlyJpeg(
+          16000, 16000, /*progressive=*/false);
+  CacheOriginal(worker.cache(), refused_url, refused);
+
+  const std::string broken_url = "http://example.com/job-cost-broken.jpg";
+  const std::string jpeg = ReadTestFile("jpeg/quality100.jpg");
+  ASSERT_GT(jpeg.size(), 1000u) << "Test JPEG not found";
+  const std::string broken = jpeg.substr(0, jpeg.size() / 3);
+  CacheOriginal(worker.cache(), broken_url, broken);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kImage;
+  notification.capability_mask =
+      CapabilityMask(CapabilityMask::ImageFormat::kWebP,
+                     CapabilityMask::Viewport::kDesktop,
+                     CapabilityMask::PixelDensity::k1x,
+                     CapabilityMask::SaveData::kOff,
+                     CapabilityMask::TransferEncoding::kIdentity)
+          .Encode();
+  notification.url = refused_url;
+  SendNotification(notification);
+  notification.url = broken_url;
+  SendNotification(notification);
+
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 2,
+                                                           kWorkerStallBudget));
+  const WorkerStats& stats = worker.stats();
+
+  const uint64_t refused_estimate = uint64_t{16000} * 16000 * 4;
+  ASSERT_EQ(ImageTranscoder::EstimateDeclaredDecodeBytes(refused),
+            refused_estimate);
+  const uint64_t decoded = stats.image_job_duration_ms_decoded.Count();
+  EXPECT_GE(decoded, 2u);
+  EXPECT_EQ(stats.image_job_decode_estimate_bytes.Count(), decoded);
+  EXPECT_EQ(stats.image_job_decode_estimate_bytes.Max(), refused_estimate);
+  EXPECT_GE(stats.image_decode_heavy_jobs.load(), 1u);
+  EXPECT_GE(stats.image_decode_inflight_estimated_bytes_max.load(),
+            refused_estimate);
+  EXPECT_EQ(stats.image_decode_inflight_estimated_bytes.load(), 0u);
+  EXPECT_EQ(stats.image_decode_inflight_heavy_jobs.load(), 0u);
 
   worker.Shutdown();
   worker_thread.join();

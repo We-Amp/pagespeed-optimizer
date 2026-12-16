@@ -2683,13 +2683,14 @@ extern "C" ps_error_t ps_headers_sidecar_read(
         pagespeed::PageSpeedCache::HeadersSidecarPayload(*read));
     read->release();
     auto parsed = pagespeed::ParseHeadersSidecarBlock(payload);
-    // ReadHeadersSidecar already refuses a block it cannot parse; this is
-    // the same check on the bytes now owned.
+    // ReadHeadersSidecar already refuses a block that does not parse or
+    // holds a line the store never writes (a malformed name, a CR, LF or NUL
+    // in a value, or a name the serving stack builds itself): those come
+    // back as NotFound above, which MapError turns into PS_ERR_NOT_FOUND with
+    // no last-error text.  The two checks below repeat that on the bytes
+    // this call now owns, so the contract of this function does not depend
+    // on what the read path happens to check.
     if (!parsed.has_value()) return PS_ERR_NOT_FOUND;
-    // The same checks the store applies on the way in, applied again on the
-    // way out: a block holding a line the store never writes (a malformed
-    // name, a CR, LF or NUL in a value, or a name the serving stack builds
-    // itself) did not come from it and reads as absent.
     if (!pagespeed::HeadersSidecarBlockReplayable(*parsed)) {
       return PS_ERR_NOT_FOUND;
     }
@@ -4455,9 +4456,12 @@ extern "C" ps_error_t ps_html_transform_run(ps_html_transform_t* transform,
     parser.ParseText(std::string_view(html, html_len));
     parser.FinishParse();
 
-    // A token past the parser's size cap stops the parse there, so the
-    // output lacks the rest of the page: report the page as unchanged and
-    // let the caller serve the original.
+    // A token past the parser's 10 MB token cap does not stop the parse:
+    // the page is optimized up to that token, and the token and the rest of
+    // the page are passed through unchanged, so the output is complete. Only
+    // a parse-size limit sets size_limit_exceeded() and drops the rest of
+    // the page; then report the page as unchanged and let the caller serve
+    // the original.
     transform->last_modified =
         filter.modified() && !parser.size_limit_exceeded();
 
@@ -4736,9 +4740,11 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
     parser.StartParse(url);
     parser.ParseText(std::string_view(html, html_len));
     parser.FinishParse();
-    // A token past the parser's size cap stops the parse there, so the
-    // output lacks the rest of the page: the page is reported unchanged and
-    // the caller serves the original.
+    // A token past the parser's 10 MB token cap does not stop the parse:
+    // the page is optimized up to that token, and the token and the rest of
+    // the page are passed through unchanged. Only a parse-size limit sets
+    // size_limit_exceeded() and drops the rest of the page; then the page
+    // is reported unchanged and the caller serves the original.
     const bool parse_complete = !parser.size_limit_exceeded();
 
     critical_css_injected = parse_complete && filter.critical_css_injected();
