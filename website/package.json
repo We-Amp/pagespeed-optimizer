@@ -59,7 +59,9 @@
     },
     "satori": {
       "fflate": "0.7.5"
-    }
+    },
+    "cross-spawn": "^7.1.1",
+    "css-what": "^8.1.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
