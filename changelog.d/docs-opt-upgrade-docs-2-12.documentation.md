@@ -1,1 +1,0 @@
-Documentation: the upgrade guide and UPGRADING.md now list the operator actions for each release from 2.9 to 2.12, including `pagespeed_vouch_hosts` for regular-expression server names, the HTML cache starting by itself, and qualifying `WebBotAuthVerifiedBots` and `RslCapIssuer` entries.

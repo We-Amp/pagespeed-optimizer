@@ -1,1 +1,0 @@
-Fixed: the worker's API now sends "502 Bad Gateway" instead of "502 Unknown" in the status line, and an idle keep-alive connection is closed quietly after the request timeout instead of receiving an unsolicited "504 Request timeout". A "purge all" that fails to reset the cache no longer empties the cache API's URL list and known-sites list while the old entries keep being served.

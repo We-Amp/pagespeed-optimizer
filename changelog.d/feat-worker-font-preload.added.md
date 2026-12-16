@@ -1,1 +1,0 @@
-Added: a new experimental worker option, `enable_font_preload` (off by default), preloads up to two web fonts that visible text above the fold is set in, as measured by the browser analysis for each viewport.

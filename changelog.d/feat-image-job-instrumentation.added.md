@@ -1,1 +1,0 @@
-Added: new statistics: image optimization job duration and estimated decode memory in flight. `GET /v1/stats` has an `image_jobs` block and `/v1/metrics` has the `pagespeed_image_job_duration_seconds` and `pagespeed_image_job_decode_estimate_bytes` histograms and the `pagespeed_image_decode_*` series. Nothing about how images are processed changes.
