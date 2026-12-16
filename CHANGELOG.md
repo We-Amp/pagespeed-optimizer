@@ -4,6 +4,112 @@ All notable changes to mod_pagespeed are documented in this file.
 
 ## Unreleased
 
+## 2.13.0 - 2026-12-16
+
+Security: **Image optimization now enforces its decode size budget on every format and code path; update recommended.** This bounds the memory and CPU a malformed or oversized image can make the optimizer use. See Changed and Upgrading for the behaviour changes.
+
+Security: **A crafted JPEG image could make image optimization use excessive CPU; such images are now served unchanged. Update recommended.**
+
+Security: **Image optimization now also bounds the memory a GIF's declared screen size can require; update recommended.**
+
+Security: **Outbound fetches refuse more non-public destinations; update recommended.** This covers a cloud metadata address outside the link-local range, the documentation and other special-purpose ranges, IPv6 addresses outside the global unicast space, and malformed or non-ASCII host names.
+
+Security: **The bundled JPEG codec is updated to a newer upstream revision and picks up upstream memory-safety fixes, including one in chroma upsampling; update recommended.**
+
+Security: **Bundled libraries updated: zlib 1.4 and libpng 1.6.59.** zlib 1.4 includes the upstream fixes for CVE-2026-85091, CVE-2026-4738 and several other memory-safety issues; libpng 1.6.59 includes the upstream fix for CVE-2026-46675 and an additional memory-safety fix. These vulnerabilities are not known to affect the optimizer as shipped, so this is a hardening update that keeps the bundled versions current.
+
+Upgrade: **Flush the cache after upgrading.** Purge the HTML cache and the optimizer's cache once the new version is running. Cached entries from earlier releases are not guaranteed to match the new behaviour (for example, a Markdown copy cut off at the token limit stays in use until its page changes or the cache is purged).
+
+Upgrade: **Upgrade the nginx module and the worker together.** A worker from 2.6 through 2.12 paired with a newer nginx module logs a warning each time nginx drops a cached entry, and may leave a re-fetched page not optimized until the worker is restarted or upgraded; responses stay correct.
+
+Upgrade: **HTML cache grace window.** With an optimizer library that publishes C API 1.18, `DaemonHtmlCache serve-cached-html` with `DaemonHtmlCacheServeScope agents` answers agents a stored page past a shorter origin lifetime, up to `DaemonHtmlCacheMaxAge`. A stored page past its lifetime is also removed when its origin now answers with something the cache would not store, or with a redirect or a 4xx other than 429. Removal on these answers applies only while `DaemonHtmlCacheGrace` is not 0. On IIS the same applies to Markdown copies under `serve-variants` too. Other modes are unchanged. Set `DaemonHtmlCacheGrace 0` to keep the earlier behaviour. With an older library nothing changes.
+
+Upgrade: **Optimizer service unit (Linux packages):** the packaged systemd unit now sets `MemoryMax=75%` as a memory backstop for the daemon; raise it with a drop-in if needed (see the comment in the unit). It also sets `OOMPolicy=continue`: when the browser used for browser analysis is killed for running out of memory, only the browser restarts and the service keeps running. The unit status no longer shows such a kill; watch the new `pagespeed_browser_chrome_sigkills_total` metric (`chrome_sigkills` in the browser status) instead.
+
+Upgrade: **Optimizer images over the decode budget** get no converted formats; a PNG or animated GIF beyond it is served unchanged (see Changed).
+
+Upgrade: **Image quality-check scores may differ very slightly** from earlier releases, because large images are now compared in tiles.
+
+Upgrade: **Quick-start (combined) Docker image:** 16 `PAGESPEED_*` variables that were ignored before now take effect (among them `PAGESPEED_AGENT_OPTIMIZE`, `PAGESPEED_WEB_BOT_AUTH`, `PAGESPEED_RSL_CAP_*`, `PAGESPEED_SVG_MODE`). Check their values first, because the optimizer does not start with an invalid value.
+
+Upgrade: **Docker images and Helm `worker.extraArgs`:** container arguments now reach the worker and come after the environment variables, so for single-value options the argument wins; repeatable options add up, and a switch turned on by an environment variable cannot be turned off by an argument.
+
+Upgrade: **Helm chart:** `cache.sizeLimit` now defaults to `1536Mi`. If you set `cache.sizeLimit` yourself, nothing changes; if you raise `worker.cacheSize`, keep `cache.sizeLimit` at 1.5 times it or more.
+
+Upgrade: **rpm-based systems:** `dnf remove pagespeed-optimizer` now keeps `/etc/pagespeed-optimizer/daemon.env` and `/var/cache/pagespeed-optimizer`. To delete them run `sudo rm -rf /etc/pagespeed-optimizer /var/cache/pagespeed-optimizer` after removing the package.
+
+Upgrade: **Critical CSS:** pages are re-validated once after upgrading, because the fingerprint of their combined CSS changes.
+
+Upgrade: **Screenshot and waterfall captures** answer 504 for every page in this release, because the optimizer's browser is isolated from the network (see the Fixed entry and the API reference).
+
+Upgrade: **Documentation:** the upgrade guide and UPGRADING.md now list the operator actions for each release from 2.9 to 2.12, including `pagespeed_vouch_hosts` for regular-expression server names, the HTML cache starting by itself, and qualifying `WebBotAuthVerifiedBots` and `RslCapIssuer` entries.
+
+Added: A new experimental worker option, `enable_font_preload` (off by default), preloads up to two web fonts that visible text above the fold is set in, as measured by the browser analysis for each viewport.
+
+Added: C API 1.18 lets a front end serve a stored HTML page, or its Markdown copy, for a short grace window after its lifetime ends while a later request refreshes it (see `DaemonHtmlCacheGrace` above). The window is the smallest of the operator's setting, the origin's `stale-while-revalidate` and one day, never runs past the operator's maximum age, and is off for a request with `max-age`, `min-fresh` or a blocking cookie and for a page marked `must-revalidate`, `proxy-revalidate`, or `s-maxage` without `stale-while-revalidate`. A served stale page is reported with the reason `stale_grace` and its staleness in seconds. Grace is off unless the front end asks for it. A front end or library built before 1.18 serves fresh pages only, as before. The 1.18 structures also carry stale-if-error fields, which are reserved and have no effect in this release.
+
+Added: C API 1.19 lets an HTML cache decision line name the per-path rule that matched, with the `rule` key, and adds the reasons `rule_off` and `rule_noncanonical`. The key carries only the rule's position and a short identifier, never the rule's path pattern or settings; any other value is refused.
+
+Added: New statistics: image optimization job duration and estimated decode memory in flight. `GET /v1/stats` has an `image_jobs` block and `/v1/metrics` has the `pagespeed_image_job_duration_seconds` and `pagespeed_image_job_decode_estimate_bytes` histograms and the `pagespeed_image_decode_*` series. Nothing about how images are processed changes.
+
+Added: Each release package, the SBOM and the VEX file now ship with their own Sigstore bundle (`<file>.sigstore.json`), so one downloaded file can be verified offline with `cosign verify-blob`, without `SHA256SUMS`. RELEASING.md lists the command.
+
+Changed: **Image decode budget (see Security).** An image beyond the budget gets no converted formats; a PNG or animated GIF beyond it is served unchanged, while large JPEG photographs still get an optimized original. This now also applies to large PNG images that were recompressed before, and to animated GIFs whose frame count times canvas size exceeds a new animation budget, which were converted to WebP before. The packaged systemd unit also sets `MemoryMax=75%` as a memory backstop for the daemon (see Upgrading).
+
+Changed: **The optimizer service keeps running when its browser is killed for running out of memory;** only the browser restarts. The packaged systemd unit sets `OOMPolicy=continue`, and each such kill of the browser is counted in the new `pagespeed_browser_chrome_sigkills_total` metric (`chrome_sigkills` in the browser status), because the unit status no longer shows it.
+
+Changed: **Quality checks on large images use much less memory;** their scores can differ very slightly from a whole-image comparison.
+
+Changed: **Cached response headers are checked again when they are read back, by the nginx module and the worker alike.** A damaged stored header block is not used: nginx treats the request as a cache miss and stores the response again, and logs at most one such warning a minute per worker process, naming the URL; the worker optimizes the page without inline additions (inline critical CSS, deferred stylesheets, speculation rules, font preloads) until the headers are stored again. Entries written by the store read exactly as before.
+
+Changed: On AlmaLinux, RHEL, Rocky and other rpm-based systems, `dnf remove pagespeed-optimizer` now keeps `/etc/pagespeed-optimizer/daemon.env` (the generated API and PURGE tokens) and the worker cache at `/var/cache/pagespeed-optimizer`, the way `apt-get remove` keeps them on Debian and Ubuntu. A later reinstall uses the same tokens. Earlier releases deleted both on removal; see Upgrading for how to delete them.
+
+Changed: The bundled giflib is updated to 6.1.3. Scanners no longer report CVE-2026-23868, CVE-2026-26740 or CVE-2024-45993 against it; PageSpeed was not affected by them.
+
+Changed: The published SBOM now also lists the nginx modules the container images build from source (ngx_brotli with its bundled brotli, and ngx_http_geoip2_module) and the Rust standard library linked into the daemon, so a vulnerability scan of the SBOM covers them. THIRD-PARTY-NOTICES adds the geoip2 module.
+
+Fixed: **Cache-Control:** a header whose quoted parameter value contains a comma, such as `ext="a, max-age=0"`, is read as one directive. Text inside the quotes is no longer taken for directives such as `max-age`, so cached responses keep the lifetime the origin set.
+
+Fixed: **Cache-Control `no-cache="Set-Cookie"`** (a common ASP.NET and IIS default): responses are now served from the cache while they are fresh, instead of being revalidated with the origin on every request; a cached copy never carries the cookie, and a response that sets a cookie is still never stored. A `no-cache` that names any other header, or that cannot be read unambiguously, is treated as plain `no-cache`: those responses are revalidated on every request as before, and the Cache-Control this cache sends downstream now carries plain `no-cache` for them. Integrations that call the C API see the same change through `ps_parse_cache_control`, `ps_evaluate_freshness` and the stored HTML facts, and the new flag `PS_CC_ORIGIN_NO_CACHE_VERIFIED`.
+
+Fixed: **Stale-if-error on nginx:** when the nginx module served a stale cached copy because the origin answered with an error, the response still carried the error page's `ETag`, `Last-Modified` and `Expires`. It now carries the same `ETag` a cache hit of that copy carries, and no `Last-Modified` or `Expires` from the error page. A client that revalidates with a matching `If-None-Match` while the origin is erroring now gets a `304 Not Modified` instead of the full body.
+
+Fixed: **Clients that do not accept compressed responses** get the optimized CSS and JavaScript again after a cached copy expires and is refetched; previously they could keep receiving the copy that was not optimized.
+
+Fixed: **Critical CSS:** background images and web fonts that a stylesheet in another directory than the page references with relative URLs now load correctly from the inlined critical CSS, instead of being requested at the wrong address until the full stylesheet arrives. A stylesheet whose URLs cannot be rewritten for certain (`image-set()`, a `url()` spelled with a CSS escape, or a URL such as `https:img.png`) stays render-blocking and is not inlined. Pages are re-validated once after upgrading.
+
+Fixed: **CSS minification** no longer rewrites the value of a custom property that directly follows a preserved comment (`/*! ... */`, or a comment containing `@license` or `@preserve`). In `a{/*! note */--x:0.5}`, the value became `.5`; it is now kept as written.
+
+Fixed: **Large HTML pages:** a page with one oversized item (over 10 MB, for example a very large inline script, style block, comment or data: URI) is now optimized up to that item, and the item and the rest of the page are passed through as is; before, such a page was not optimized at all, and in earlier releases it could be stored and served cut off after the first 10 MB. This only affects sites that raised `max_html_size` above 10 MB, and integrations calling the HTML C API with pages that large. On such a page no font preload hints are added, and a resource that the rest of the page, left as is, references with an `integrity` attribute is left unchanged, so its integrity check still passes. Such a page also no longer gets a Markdown copy that stops at the oversized item: no copy is stored, and agents are served the page itself. A cut-off copy stored before upgrading stays in use until the page changes; purge the cache after upgrading to replace it sooner.
+
+Fixed: **Save-Data:** with learned quality on, a Save-Data image could come out larger than the same image without Save-Data, so it was not stored and Save-Data clients were served the normal image. The Save-Data quality prediction is now held below the normal one, the reduction applied for Save-Data never takes a JPEG below quality 30, and `learned_quality.savedata_held` in `/v1/stats` and `pagespeed_learned_quality_savedata_held_total` count how often the hold lowers a prediction.
+
+Fixed: Capture requests (screenshots and waterfalls) now answer 504 when the page cannot be loaded, instead of returning an image of the browser's error page. With the browser isolated from the network, that is currently every page (see Upgrading).
+
+Fixed: **Browser analysis:** the optimizer worker could crash when the browser failed to start, or while shutting down. A browser that fails to start is now retried with the same back-off as one that exits right after starting, instead of staying off until the worker restarts.
+
+Fixed: `GET /v1/stats` and the stats WebSocket now carry a `browser` block (Chrome status, profiles generated and used, queue depth, errors, crashes and the CSS inlining counters) when browser analysis is on, so the console's browser analysis section shows data. C API: `ps_scan_element` and `ps_scan_stylesheet` are now marked `PS_NODISCARD` like the other fallible functions, so a compiler warns when a caller ignores their result.
+
+Fixed: **Worker API:** the status line says "502 Bad Gateway" instead of "502 Unknown", and an idle keep-alive connection is closed quietly after the request timeout instead of receiving an unsolicited "504 Request timeout". A "purge all" that fails to reset the cache no longer empties the cache API's URL list and known-sites list while the old entries keep being served.
+
+Fixed: **Worker flags:** `--desktop-width`, `--mobile-width` and `--tablet-width` now accept `0` to turn resizing off for that viewport class, as the config file already did. The `--help` text now gives the correct defaults and descriptions for `--api-socket`, `--agent-optimize-paths`, `--agent-optimize-sitemap-url` and `--web-bot-auth-public-counter`.
+
+Fixed: The optimizer now prints a startup warning when an agent-optimize option such as `--agent-optimize-llms-txt` is given without `--agent-optimize`, instead of silently serving no `/llms.txt`.
+
+Fixed: **Console configuration panel** now matches the worker: the AVIF quality sliders cover 0-100 with higher meaning better quality, the SVG Mode select offers the values the worker accepts (detect, preview, auto), the SVG Preset select sends the number the worker expects, the viewport widths can be set to 0 (off), the size limits stop at what the worker accepts, the Brotli tooltip states the real default of 6, and the startup-only Browser Analysis settings are shown as read-only.
+
+Fixed: **Docker images:** arguments given to the container (`docker run IMAGE --flag`, and the Helm chart's `worker.extraArgs`) now reach the worker; before, they were dropped. `PAGESPEED_HTML_MODE` and `PAGESPEED_WEB_BOT_AUTH_PUBLIC_COUNTER` are added to both images, and the bundled nginx configuration now passes `PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN` to the module. See Upgrading for how arguments and variables combine.
+
+Fixed: **Quick-start (combined) Docker image:** 16 `PAGESPEED_*` variables that the worker image honors were ignored, among them `PAGESPEED_AGENT_OPTIMIZE`, `PAGESPEED_AGENT_OPTIMIZE_LLMS_TXT`, `PAGESPEED_WEB_BOT_AUTH` with its key-directory and verified-bots variables, `PAGESPEED_RSL_CAP_*`, `PAGESPEED_NO_ASYNC_CSS`, `PAGESPEED_ASYNC_CSS_MIN_*`, `PAGESPEED_SVG_MODE` and `PAGESPEED_PROACTIVE_IMAGE_VARIANTS`. Both images now apply the same variables with the same meaning (see Upgrading).
+
+Fixed: **Helm chart:** the cache volume limit (`cache.sizeLimit`) now defaults to `1536Mi`, 1.5 times the default `worker.cacheSize` of 1 GiB. The old default of `1Gi` matched the cache size exactly and left no room for the worker's socket and temporary files, and Kubernetes evicts a pod whose emptyDir volume grows past its limit.
+
+Fixed: **Update the bundled Cyclone cache:** fixes a rare data race when copying cached entries into memory, and opening a cache volume that does not exist yet without a size no longer leaves an empty file in its place.
+
+Fixed: The SBOM now records the primary download URL for the bundled giflib (and any other bundled library whose source list spans several lines) instead of the project homepage.
+
+Fixed: The Windows zip (`pagespeed-optimizer-<version>-win-x64.zip`) now includes `THIRD-PARTY-NOTICES`, the licence notices of the third-party libraries built into `pagespeed.dll`, next to `LICENSE` and `NOTICE`.
+
 ## 2.12.0 - 2026-12-11
 
 Security: the nginx bundled in the container images (`pagespeed-nginx` and the combined image) is updated to 1.30.9, which fixes seven security issues in nginx (CVE-2026-132779, CVE-2026-137663, CVE-2026-141128, CVE-2026-141132, CVE-2026-141133, CVE-2026-141135, CVE-2026-141138). Update recommended.

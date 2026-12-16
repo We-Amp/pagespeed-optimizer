@@ -1,1 +1,0 @@
-Fixed: clients that do not accept compressed responses get the optimized CSS and JavaScript again after a cached copy expires and is refetched; previously they could keep receiving the unoptimized copy.

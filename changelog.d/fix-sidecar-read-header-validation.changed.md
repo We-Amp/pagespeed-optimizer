@@ -1,1 +1,0 @@
-Changed: cached response headers are now checked again when they are read back. An entry that does not pass the check is treated as a cache miss and fetched again; entries written by the store read exactly as before.
