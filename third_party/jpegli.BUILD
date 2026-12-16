@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2024-2026 We-Amp B.V.
 
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 
 # Generated export header stub for lib/cms (cmake normally generates this).
@@ -133,6 +134,29 @@ cc_library(
     alwayslink = True,
 )
 
+# The quality metric (:ssimulacra2 and the :cms and :extras code only it
+# uses) works on every pixel of the images it compares; unoptimised it is
+# about 30 times slower, too slow for tests that compare multi-megapixel
+# images.  Optimise it in the other compilation modes too.  An opt build
+# keeps its own flags, and MSVC keeps its defaults.
+config_setting(
+    name = "opt_mode",
+    values = {"compilation_mode": "opt"},
+)
+
+selects.config_setting_group(
+    name = "metric_default_flags",
+    match_any = [
+        ":opt_mode",
+        "@platforms//os:windows",
+    ],
+)
+
+_METRIC_COPTS = ["-DJPEGXL_ENABLE_SKCMS=1"] + select({
+    ":metric_default_flags": [],
+    "//conditions:default": ["-O2"],
+})
+
 # Color Management System — bridges skcms into the jxl color pipeline.
 # Required by SSIMULACRA2 for perceptual quality measurement.
 cc_library(
@@ -149,7 +173,7 @@ cc_library(
         "lib/cms/tone_mapping.h",
         "lib/cms/transfer_functions.h",
     ],
-    copts = ["-DJPEGXL_ENABLE_SKCMS=1"],
+    copts = _METRIC_COPTS,
     includes = ["."],
     textual_hdrs = [
         "lib/cms/tone_mapping-inl.h",
@@ -186,7 +210,7 @@ cc_library(
         "lib/extras/simd_util.h",
         "lib/extras/xyb_transform.h",
     ],
-    copts = ["-DJPEGXL_ENABLE_SKCMS=1"],
+    copts = _METRIC_COPTS,
     includes = ["."],
     textual_hdrs = [
         "lib/extras/convolve.h",
@@ -213,7 +237,7 @@ cc_library(
         "tools/no_memory_manager.h",
         "tools/ssimulacra2.h",
     ],
-    copts = ["-DJPEGXL_ENABLE_SKCMS=1"],
+    copts = _METRIC_COPTS,
     includes = ["."],
     visibility = ["//visibility:public"],
     deps = [

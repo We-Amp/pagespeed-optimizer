@@ -398,6 +398,21 @@ gtest_test(
 )
 
 image_codec_test(
+    name = "quality_verifier_tiling_test",
+    size = "large",
+    shard_count = 4,
+    data_globs = ["testdata/jpeg/*"],
+    deps = [
+        ":oversized_image_stubs",
+        ":test_utils",
+        "//lib/base:message_handler",
+        "//lib/image:image_util",
+        "//lib/image:quality_verifier",
+        "//lib/image:read_image",
+    ],
+)
+
+image_codec_test(
     name = "image_analysis_test",
     data_globs = [
         "testdata/jpeg/*",
