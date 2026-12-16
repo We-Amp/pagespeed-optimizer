@@ -1,0 +1,57 @@
+diff --git a/lib/base/common.h b/lib/base/common.h
+--- a/lib/base/common.h
++++ b/lib/base/common.h
+@@ -13,6 +13,7 @@
+ #include <cstddef>
+ #include <cstdint>
+ #include <cstdio>
++#include <limits>
+ #include <memory>
+ #include <string>
+ #include <type_traits>
+@@ -39,6 +40,16 @@ static inline bool JXL_MAYBE_UNUSED SafeAdd(const uint64_t a, const uint64_t b,
+   return sum >= a;  // no need to check b - either sum >= both or < both.
+ }
+ 
++template <typename U,
++          class = typename std::enable_if<std::is_unsigned<U>::value>::type>
++static inline bool SafeMul(const U a, const U b, U& product) {
++  product = 0;
++  if (a == 0 || b == 0) return true;
++  if (b > (std::numeric_limits<U>::max() / a)) return false;
++  product = a * b;
++  return true;
++}
++
+ template <typename T1, typename T2>
+ constexpr inline T1 DivCeil(T1 a, T2 b) {
+   return (a + b - 1) / b;
+diff --git a/lib/extras/packed_image_convert.cc b/lib/extras/packed_image_convert.cc
+--- a/lib/extras/packed_image_convert.cc
++++ b/lib/extras/packed_image_convert.cc
+@@ -381,7 +381,10 @@ Status ConvertFromExternal(const uint8_t* data, size_t size, size_t xsize,
+                            ImageF* channel) {
+   size_t bytes_per_channel = JxlDataTypeBytes(format.data_type);
+   size_t bytes_per_pixel = format.num_channels * bytes_per_channel;
+-  const size_t last_row_size = xsize * bytes_per_pixel;
++  size_t last_row_size;
++  if (!SafeMul(xsize, bytes_per_pixel, last_row_size)) {
++    return JXL_FAILURE("Image dimensions are too large");
++  }
+   const size_t align = format.align;
+   const size_t row_size =
+       (align > 1 ? jxl::DivCeil(last_row_size, align) * align : last_row_size);
+diff --git a/lib/jpegli/entropy_coding.cc b/lib/jpegli/entropy_coding.cc
+--- a/lib/jpegli/entropy_coding.cc
++++ b/lib/jpegli/entropy_coding.cc
+@@ -842,7 +842,9 @@ void InitEntropyCoder(j_compress_ptr cinfo) {
+   m->coding_tables =
+       Allocate<HuffmanCodeTable>(cinfo, m->num_huffman_tables, JPOOL_IMAGE);
+   for (size_t i = 0; i < m->num_huffman_tables; ++i) {
+-    BuildHuffmanCodeTable(m->huffman_tables[i], &m->coding_tables[i]);
++    HuffmanCodeTable* code = &m->coding_tables[i];
++    memset(code, 0, sizeof(HuffmanCodeTable));
++    BuildHuffmanCodeTable(m->huffman_tables[i], code);
+   }
+ }
+ 

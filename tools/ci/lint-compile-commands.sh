@@ -72,9 +72,10 @@ cd "${WORKSPACE}"
 
 # ---------- Step 1: build generated headers first ----------
 # clang-tidy needs build_commit.h, product_version_string.h, html_name.gp.h,
-# pnglibconf.h, jconfig.h under bazel-bin/. Building these BEFORE refresh_all
-# means refresh_all is the last operation that touches bazel state — nothing
-# can run after it that might invalidate the analysis cache it just produced.
+# pnglibconf.h, jconfig.h and jpegli's jxl/jxl_cms_export.h under bazel-bin/.
+# Building these BEFORE refresh_all means refresh_all is the last operation
+# that touches bazel state — nothing can run after it that might invalidate
+# the analysis cache it just produced.
 # product_version_string.h is included by version.h (a very widely-included
 # header), so if it's missing clang-tidy fails to parse every dependent TU.
 echo "::group::lint-compile-commands: build generated headers"
@@ -84,7 +85,8 @@ bazel build \
   //src/product_version:gen_product_version \
   //lib/html:html_name_gperf \
   //lib/image:png \
-  //lib/image:jpeg
+  //lib/image:jpeg \
+  @jpegli//:jxl_cms_export_header
 echo "::endgroup::"
 
 # ---------- Step 2: capture bazel-bin path + ensure build_commit.h ----------

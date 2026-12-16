@@ -293,6 +293,13 @@ gtest_test(
 )
 
 gtest_test(
+    name = "two_digit_histogram_test",
+    deps = [
+        "//src/worker:two_digit_histogram",
+    ],
+)
+
+gtest_test(
     name = "cpu_budget_test",
     deps = [
         "//src/worker:cpu_budget",
@@ -580,6 +587,7 @@ gtest_test(
         "//src/worker:worker_lib",
         "@com_google_absl//absl/strings",
         "@libavif",
+        "//test/lib/image:oversized_image_stubs",
         "//test/test_util:cache_test_peer",
         "//test/test_util:pipe_client",
         "//test/test_util:tcp_client",

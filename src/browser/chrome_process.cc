@@ -80,6 +80,8 @@ ChromeProcess::~ChromeProcess() {
   // worker's shutdown walk got to it first.
   if (running_) {
     if (!IsClosing(&process_)) {
+      // The daemon's own kill: never counted as an unrequested SIGKILL.
+      stop_requested_ = true;
       uv_process_kill(&process_, SIGKILL);
     }
   }
@@ -360,6 +362,8 @@ absl::Status ChromeProcess::Start() {
   cdp_client_ = std::make_unique<CdpClient>(loop_);
   auto status = cdp_client_->AttachPipes(&read_pipe_, &write_pipe_);
   if (!status.ok()) {
+    // The daemon's own kill: never counted as an unrequested SIGKILL.
+    stop_requested_ = true;
     uv_process_kill(&process_, SIGKILL);
     CleanupProcess();
     return status;

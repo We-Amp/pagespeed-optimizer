@@ -776,8 +776,8 @@ void HtmlTransformFilter::InjectFontPreload(
   std::vector<std::string> csps = header_csps_;
   csps.insert(csps.end(), meta_csps_.begin(), meta_csps_.end());
   // Headers not read: a header CSP may forbid the font.
-  const bool csp_allows =
-      header_csps_known_ && FontPreloadAllowedByCsps(csps, origin);
+  const bool csp_allows = header_csps_known_ && !header_csps_refused_ &&
+                          FontPreloadAllowedByCsps(csps, origin);
   size_t budget = font_preload_author_count_ >= kMaxFontPreloadsPerPage
                       ? 0
                       : kMaxFontPreloadsPerPage - font_preload_author_count_;
@@ -1389,11 +1389,13 @@ void HtmlTransformFilter::CollectMetaCsp(net_instaweb::HtmlElement* element) {
 // static
 std::vector<std::string> HtmlTransformFilter::ReadHeaderCsps(
     PageSpeedCache* cache, std::string_view url, std::string_view hostname,
-    std::string_view scheme, std::string_view site, bool* known) {
+    std::string_view scheme, std::string_view site, bool* known,
+    bool* refused) {
   std::vector<std::string> out;
   if (known != nullptr) *known = false;
+  if (refused != nullptr) *refused = false;
   if (cache == nullptr) return out;
-  auto read = cache->ReadHeadersSidecar(url, hostname, scheme, site);
+  auto read = cache->ReadHeadersSidecar(url, hostname, scheme, site, refused);
   if (!read.has_value()) return out;
   // Either format: this reader gathers restrictions, so missing a CSP is the
   // unsafe direction, and a paired block's policy applies whether or not it
@@ -1413,6 +1415,7 @@ std::vector<std::string> HtmlTransformFilter::ReadHeaderCsps(
 }
 
 bool HtmlTransformFilter::MetaCspAllowsInlineStyle() const {
+  if (header_csps_refused_) return false;
   for (const std::string& csp : header_csps_) {
     if (!net_instaweb::InlineStyleAllowed(csp)) return false;
   }
@@ -1423,6 +1426,7 @@ bool HtmlTransformFilter::MetaCspAllowsInlineStyle() const {
 }
 
 bool HtmlTransformFilter::MetaCspAllowsInlineScript() const {
+  if (header_csps_refused_) return false;
   for (const std::string& csp : header_csps_) {
     if (!net_instaweb::InlineScriptAllowed(csp)) return false;
   }

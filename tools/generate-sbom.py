@@ -689,11 +689,20 @@ def _extract_balanced_block(text, start):
     return text[idx:]
 
 
+_MODULE_CACHE = {}
+
+
 def parse_module_bazel():
-    """Parse MODULE.bazel and return a list of C++ dependency dicts."""
+    """Parse MODULE.bazel and return a list of C++ dependency dicts. The
+    result is cached per file content, so generating reads it once."""
     with open(MODULE_BAZEL) as f:
         content = f.read()
+    if content not in _MODULE_CACHE:
+        _MODULE_CACHE[content] = _parse_module_bazel(content)
+    return _MODULE_CACHE[content]
 
+
+def _parse_module_bazel(content):
     deps = []
 
     # --- bazel_dep entries ---
@@ -743,7 +752,7 @@ def parse_module_bazel():
 
         # Extract version from strip_prefix by stripping the project name prefix.
         # Patterns: "libpng-1.6.40", "libjpeg-turbo-2.1.5.1",
-        #           "jpegli-bc19ca2...", "llhttp-release-v9.2.1"
+        #           "jpegli-fed5c1d...", "llhttp-release-v9.2.1"
         version = ""
         sp = re.search(r'strip_prefix\s*=\s*"([^"]+)"', block)
         if sp:
@@ -763,10 +772,7 @@ def parse_module_bazel():
         if sh:
             sha256 = sh.group(1)
 
-        download = ""
-        ul = re.search(r'urls\s*=\s*\["([^"]+)"', block)
-        if ul:
-            download = ul.group(1)
+        download = archive_download_url(name, block)
 
         lic, holder, url = LICENSE_MAP[name]
 
@@ -832,6 +838,70 @@ def parse_module_bazel():
         )
 
     return deps
+
+
+def _strip_starlark_comments(text):
+    """Drop `#` comments outside string literals (a `#` inside a URL stays)."""
+    out = []
+    quote = None
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and i + 1 < len(text):
+                out.append(text[i + 1])
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+            out.append(c)
+        elif c == "#":
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
+class UnreadableUrlError(Exception):
+    """An http_archive url/urls key the generator cannot read."""
+
+
+_URL_KEY = re.compile(r"(?<![\w.])(urls?)\s*=(?!=)\s*")
+_URLS_FIRST = re.compile(r'\[\s*"([^"\\\n]+)"\s*([,\]])')
+_URL_ONLY = re.compile(r'"([^"\\\n]+)"\s*([,)]|$)')
+
+
+def archive_download_url(name, block):
+    """The primary download URL of an http_archive block: the first entry of
+    `urls = [...]` (one-line or multi-line, trailing comma and comments
+    allowed) or the value of `url = "..."`. Empty when the block has no
+    url/urls key; the caller then falls back to the homepage.
+
+    A key that is present but not a plain double-quoted literal raises
+    UnreadableUrlError, so a silent fallback to the homepage cannot hide a
+    parser gap (and a --verify run cannot agree with a committed SBOM that
+    fell back the same way). The first literal of the list must be followed
+    by `,` or `]`; a `%`, `.format`, `+` or an adjacent literal after it makes
+    the entry unreadable. Whatever follows the closing `]` is not read:
+    `urls = ["a"] + MIRRORS` is accepted because the first entry is the
+    primary and the appended names are mirrors."""
+    text = _strip_starlark_comments(block)
+    m = _URL_KEY.search(text)
+    if not m:
+        return ""
+    rest = text[m.end():]
+    r = (_URLS_FIRST if m.group(1) == "urls" else _URL_ONLY).match(rest)
+    if r:
+        return r.group(1)
+    raise UnreadableUrlError(
+        f"{name}: http_archive has a url/urls key the SBOM generator cannot "
+        "read; write it as a literal list of strings"
+    )
 
 
 def archive_patches(block):
@@ -1199,7 +1269,11 @@ def main():
     if verify and (args.output or args.name != DEFAULT_NAME or args.version):
         parser.error("--verify checks the committed copy; it takes no other option")
 
-    doc = generate_sbom(args.name, args.version)
+    try:
+        doc = generate_sbom(args.name, args.version)
+    except UnreadableUrlError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(1)
     output = json.dumps(doc, indent=2) + "\n"
 
     if verify:

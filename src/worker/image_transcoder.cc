@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -20,6 +21,7 @@
 #include "lib/image/content_analyzer.h"
 #include "lib/image/exif_orientation.h"
 #include "lib/image/image_converter.h"
+#include "lib/image/image_dimensions.h"
 #include "lib/image/image_resizer.h"
 #include "lib/image/image_util.h"
 #include "lib/image/jpeg_optimizer.h"
@@ -1843,6 +1845,101 @@ DecodedImage ImageTranscoder::ResizeForViewport(
   }
 
   return result;
+}
+
+uint64_t ImageTranscoder::DeclaredDecodeBytes(uint64_t width, uint64_t height,
+                                              uint64_t canvases) {
+  static_assert(kMaxDecodedPixels <= kMaxDecodeEstimateBytes);
+  if (width == 0 || height == 0 || canvases == 0) {
+    return 0;
+  }
+  uint64_t bytes = 1;
+  for (const uint64_t factor : {width, height, uint64_t{4}, canvases}) {
+    if (bytes > kMaxDecodeEstimateBytes / factor) {
+      return kMaxDecodeEstimateBytes;
+    }
+    bytes *= factor;
+  }
+  return bytes;
+}
+
+ImageTranscoder::DeclaredShape ImageTranscoder::ReadDeclaredShape(
+    std::string_view data) {
+  DeclaredShape shape;
+  const auto image_type = ComputeImageType(data);
+  if (image_type == net_instaweb::IMAGE_AVIF) {
+    avifDecoder* decoder = avifDecoderCreate();
+    if (decoder == nullptr) {
+      return shape;
+    }
+    decoder->imageSizeLimit = static_cast<uint32_t>(kMaxDecodedPixels / 3);
+    decoder->imageDimensionLimit = image_compression::kScanlineMaxDimension;
+    avifResult result = avifDecoderSetIOMemory(
+        decoder, reinterpret_cast<const uint8_t*>(data.data()), data.size());
+    if (result == AVIF_RESULT_OK) {
+      result = avifDecoderParse(decoder);
+    }
+    if (result == AVIF_RESULT_OK && decoder->image != nullptr &&
+        decoder->image->width > 0 && decoder->image->height > 0) {
+      shape.valid = true;
+      shape.width = decoder->image->width;
+      shape.height = decoder->image->height;
+      shape.animated = decoder->imageCount > 1;
+    }
+    avifDecoderDestroy(decoder);
+    return shape;
+  }
+  switch (image_type) {
+    case net_instaweb::IMAGE_JPEG:
+    case net_instaweb::IMAGE_PNG:
+    case net_instaweb::IMAGE_GIF:
+    case net_instaweb::IMAGE_WEBP:
+    case net_instaweb::IMAGE_WEBP_LOSSLESS_OR_ALPHA:
+    case net_instaweb::IMAGE_WEBP_ANIMATED:
+      break;
+    default:
+      return shape;
+  }
+  const ImageDimensions dims = ReadImageDimensions(std::span<const uint8_t>(
+      reinterpret_cast<const uint8_t*>(data.data()), data.size()));
+  if (!dims.valid) {
+    return shape;
+  }
+  shape.valid = true;
+  shape.width = dims.width;
+  shape.height = dims.height;
+  shape.animated =
+      image_type == net_instaweb::IMAGE_WEBP_ANIMATED ||
+      (image_type == net_instaweb::IMAGE_GIF && IsAnimatedGif(data));
+  return shape;
+}
+
+uint64_t ImageTranscoder::DecodeBytesForShape(const DeclaredShape& shape) {
+  if (!shape.valid) {
+    return kMaxDecodedPixels;
+  }
+  return DeclaredDecodeBytes(shape.width, shape.height, shape.animated ? 3 : 1);
+}
+
+uint64_t ImageTranscoder::EstimateDeclaredDecodeBytes(std::string_view data) {
+  return DecodeBytesForShape(ReadDeclaredShape(data));
+}
+
+uint64_t ImageTranscoder::EstimateJobPeakBytes(std::string_view data,
+                                               bool quality_verify) {
+  const DeclaredShape shape = ReadDeclaredShape(data);
+  uint64_t bytes = 3 * DecodeBytesForShape(shape);
+  if (quality_verify && !shape.animated) {
+    const uint64_t pixels = shape.valid
+                                ? VerifyPeakPixels(shape.width, shape.height)
+                                : kVerifyTilePixels;
+    // Header dimensions are not checked against the decode budget, so the
+    // product saturates like the decode estimate instead of overflowing.
+    bytes += pixels > kMaxDecodeEstimateBytes / kVerifyBytesPerPixel
+                 ? kMaxDecodeEstimateBytes
+                 : kVerifyBytesPerPixel * pixels;
+  }
+  return bytes;
 }
 
 bool ImageTranscoder::IsAnimatedGif(std::string_view data) {
