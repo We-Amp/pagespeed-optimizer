@@ -219,6 +219,9 @@ const std::optional<LinearTable>& MetricSrgbToLinear() {
       const float* row = image.ConstPlaneRow(c, 0);
       std::copy_n(row, 256, t[c].begin());
     }
+    // A gray ramp must give one curve for all three channels: gray input is
+    // expanded to equal channels, and each channel is looked up on its own.
+    if (t[0] != t[1] || t[1] != t[2]) return std::nullopt;
     return t;
   }();
   return table;
@@ -542,7 +545,9 @@ std::optional<float> ComputeSSIMULACRA2Tiled(const uint8_t* original,
         !BuildDownsampledPPF(encoded, width, height, bpp, levels, tile_pixels,
                              &dist_ppf)) {
       if (handler != nullptr) {
-        handler->Warning("SSIMULACRA2: failed to build downsampled PPF");
+        handler->Warning(MetricSrgbToLinear().has_value()
+                             ? "SSIMULACRA2: failed to build downsampled PPF"
+                             : "SSIMULACRA2: metric colour table unavailable");
       }
       return std::nullopt;
     }
