@@ -2447,7 +2447,7 @@ jobs:
       - name: Ensure age
         continue-on-error: true
         run: |
-          command -v age >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq age; }
+          command -v age >/dev/null 2>&1 || { bash tools/ci/apt-robust.sh update || echo "::warning::apt index refresh failed; trying the install anyway"; bash tools/ci/apt-robust.sh install -qq age; }
           age --version
 
       - name: Resolve scratch dirs
@@ -2920,7 +2920,7 @@ jobs:
       - name: Ensure age
         continue-on-error: true
         run: |
-          command -v age >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq age; }
+          command -v age >/dev/null 2>&1 || { bash tools/ci/apt-robust.sh update || echo "::warning::apt index refresh failed; trying the install anyway"; bash tools/ci/apt-robust.sh install -qq age; }
           age --version
 
       - name: Build replay and libFuzzer binaries (pinned ada)
@@ -3209,7 +3209,7 @@ jobs:
       - name: Ensure age
         continue-on-error: true
         run: |
-          command -v age >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq age; }
+          command -v age >/dev/null 2>&1 || { bash tools/ci/apt-robust.sh update || echo "::warning::apt index refresh failed; trying the install anyway"; bash tools/ci/apt-robust.sh install -qq age; }
           age --version
 
       - name: Build replay and libFuzzer binaries (pinned ada)

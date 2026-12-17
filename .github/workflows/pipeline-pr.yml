@@ -67,7 +67,6 @@ jobs:
         env:
           UBUNTU_MIRROR: ${{ vars.UBUNTU_MIRROR }}
         run: |
-          retry() { "$@" && return 0; for d in 30 90 180; do echo "WARN: '$*' failed; retrying in ${d}s" >&2; sleep "$d"; "$@" && return 0; done; echo "ERROR: '$*' failed after 4 attempts" >&2; return 1; }
           bash tools/ci/fetch_retry.sh https://apt.llvm.org/llvm-snapshot.gpg.key "${RUNNER_TEMP}/llvm-snapshot.gpg.key"
           # Trust only the pinned key (the one https://apt.llvm.org/ publishes),
           # scoped to this source with signed-by.
@@ -83,8 +82,11 @@ jobs:
           rm -rf "${gnupg_home}"
           echo "deb [signed-by=/usr/share/keyrings/llvm-snapshot.gpg] http://apt.llvm.org/noble/ llvm-toolchain-noble-20 main" \
             | sudo tee /etc/apt/sources.list.d/llvm-toolchain-noble-20.list
-          APT_RETRY_ATTEMPTS=4 APT_RETRY_DELAY='30 90 180' bash tools/ci/apt-robust.sh update
-          retry sudo apt-get install -y --no-install-recommends \
+          export APT_RETRY_ATTEMPTS=4 APT_RETRY_DELAY='30 90 180'
+          bash tools/ci/apt-robust.sh update
+          # A package the archive superseded after the update is a 404:
+          # install refreshes the index and retries.
+          bash tools/ci/apt-robust.sh install \
             clang-20 libc++-20-dev libc++abi-20-dev \
             build-essential gperf cmake perl nasm
 
@@ -367,6 +369,9 @@ jobs:
 
       - name: Download retry helper - self-test
         run: bash tools/ci/test_fetch_retry.sh
+
+      - name: apt retry helper - self-test
+        run: bash tools/ci/test_apt_robust.sh
 
       - name: Name-resolution retry helper - self-test
         run: bash tools/ci/test_retry_on_resolve_failure.sh

@@ -30,11 +30,11 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 # The archive can fail or stall on a busy runner: the CI apt helper retries
-# the index download, and the install is retried the same way the PR tier's
-# toolchain install is.
-APT_RETRY_ATTEMPTS=4 APT_RETRY_DELAY='10 30 60' bash /repo/tools/ci/apt-robust.sh update >/dev/null
-retry() { "$@" && return 0; for d in 10 30 60; do echo "WARN: '$*' failed; retrying in ${d}s" >&2; sleep "$d"; "$@" && return 0; done; echo "ERROR: '$*' failed after 4 attempts" >&2; return 1; }
-retry apt-get -qq -y install --no-install-recommends systemd >/dev/null
+# the index download, and retries the install after a fresh index when a
+# package could not be fetched.
+export APT_RETRY_ATTEMPTS=4 APT_RETRY_DELAY='10 30 60'
+bash /repo/tools/ci/apt-robust.sh update >/dev/null
+bash /repo/tools/ci/apt-robust.sh install -qq systemd >/dev/null
 # shellcheck source=/dev/null
 echo "=== $(. /etc/os-release && echo "$PRETTY_NAME"), $(systemctl --version | head -1) ==="
 
