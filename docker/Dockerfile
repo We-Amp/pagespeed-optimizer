@@ -90,9 +90,12 @@ RUN ARCH=$(dpkg --print-architecture) && \
     curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/download/v1.20.0/bazelisk-linux-${BAZEL_ARCH}" \
     -o /usr/local/bin/bazel && chmod +x /usr/local/bin/bazel
 
-# Install .NET 9 SDK (used by NuGet package smoke tests)
+# Install .NET 9 SDK (used by NuGet package smoke tests). The SDK bundles the
+# dotnet-user-jwts tool, which nothing here uses and which carries its own
+# copy of Microsoft.Bcl.Cryptography; leave it out.
 RUN curl -fsSL --http1.1 https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
     && bash /tmp/dotnet-install.sh --channel 9.0 --install-dir /usr/share/dotnet \
+    && rm -rf /usr/share/dotnet/sdk/*/DotnetTools/dotnet-user-jwts \
     && ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet \
     && rm /tmp/dotnet-install.sh
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1
