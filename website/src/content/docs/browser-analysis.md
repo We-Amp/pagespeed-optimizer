@@ -3,7 +3,7 @@ title: 'Browser analysis with headless Chrome'
 description: 'How the optimizer worker renders pages in headless Chrome to extract critical CSS, find the LCP element, measure JS coverage and gate visual regressions.'
 order: 54
 group: 'Operate'
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-15
 ---
 
 The optimizer worker can render pages in headless Chrome instead of relying on
@@ -444,6 +444,14 @@ Chrome is not running. Check:
 1. Is `--enable-browser-analysis` set?
 2. Does the Chrome binary exist at the configured path?
 3. In Docker: is the worker image the full variant (not the minimal image)?
+
+### 504 from the capture endpoints
+
+`POST /v1/capture/waterfall` and `POST /v1/capture/screenshot` currently
+answer `504` for every page, with a message such as
+`navigation failed: net::ERR_NAME_NOT_RESOLVED`. The analysis browser's
+network is locked down, so it cannot load the requested page. This is expected, and no option turns the
+lockdown off. See [Browser capture](/docs/http-api/#browser-capture).
 
 ### High chrome_crashes count
 

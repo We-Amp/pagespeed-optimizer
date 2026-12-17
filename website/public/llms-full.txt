@@ -10463,7 +10463,9 @@ Optimization profiles expire after this many seconds and are re-analyzed.
 Allow capture endpoints to target private/loopback URLs
 
 Off by default for security. Enable only in development, or when the worker
-has to analyze sites on private networks.
+has to analyze sites on private networks. `--allow-private-urls` allows private
+and loopback URLs past the request check; captures still answer `504` (see
+[Browser capture](https://modpagespeed.com/docs/http-api/#browser-capture)).
 
 #### --version
 
@@ -19737,9 +19739,12 @@ Network waterfall visualization powered by headless Chrome (requires
 >
 > In this release the Waterfall page does not work against the worker: it reads
 > capture fields that the worker does not send, and the worker has no
-> direct-versus-optimized capture mode. Use `POST /v1/capture/waterfall` from the
-> [HTTP API](https://modpagespeed.com/docs/http-api/#post-v1capturewaterfall) instead. A fix is tracked in
+> direct-versus-optimized capture mode. A fix is tracked in
 > [#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
+> [`POST /v1/capture/waterfall`](https://modpagespeed.com/docs/http-api/#post-v1capturewaterfall) does
+> not produce a waterfall either: the analysis browser's network is
+> locked down, so it cannot load the page and every capture currently answers
+> `504`.
 
 - Enter a URL and choose a viewport width (Mobile 480px, Tablet 768px,
   Desktop 1024px, Wide 1280px)
@@ -19765,9 +19770,12 @@ Screenshot comparison between original and optimized pages (requires
 > In this release the Visual diff page does not work against the worker: it reads
 > a screenshot field that the worker does not send, the worker cannot capture the
 > original and the optimized page separately, and it runs one capture at a time,
-> so "Capture Both" fails. Use `POST /v1/capture/screenshot` from the
-> [HTTP API](https://modpagespeed.com/docs/http-api/#post-v1capturescreenshot) instead. A fix is tracked in
+> so "Capture Both" fails. A fix is tracked in
 > [#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
+> [`POST /v1/capture/screenshot`](https://modpagespeed.com/docs/http-api/#post-v1capturescreenshot) does
+> not produce a screenshot either: the analysis browser's network is
+> locked down, so it cannot load the page and every capture currently answers
+> `504`.
 
 - **Capture Original** -- screenshot from origin server
 - **Capture Optimized** -- screenshot through PageSpeed
@@ -20338,6 +20346,14 @@ Chrome is not running. Check:
 1. Is `--enable-browser-analysis` set?
 2. Does the Chrome binary exist at the configured path?
 3. In Docker: is the worker image the full variant (not the minimal image)?
+
+### 504 from the capture endpoints
+
+`POST /v1/capture/waterfall` and `POST /v1/capture/screenshot` currently
+answer `504` for every page, with a message such as
+`navigation failed: net::ERR_NAME_NOT_RESOLVED`. The analysis browser's
+network is locked down, so it cannot load the requested page. This is expected, and no option turns the
+lockdown off. See [Browser capture](https://modpagespeed.com/docs/http-api/#browser-capture).
 
 ### High chrome_crashes count
 
@@ -25678,6 +25694,13 @@ Each entry also carries the `scheme` it was stored under.
 These endpoints require `--enable-browser-analysis` and a running Chrome
 instance. If Chrome is unavailable, the API returns 503.
 
+> **Captures currently answer 504**
+>
+> The capture endpoints currently answer `504` for every page. The analysis
+> browser runs with its network locked down, so it cannot load the requested
+> page. No option turns the lockdown off. `--allow-private-urls` allows private
+> and loopback URLs past the request check; captures still answer `504`.
+
 ### POST /v1/capture/waterfall
 
 Capture a network waterfall (HAR-like timing data) for a URL using headless
@@ -25697,37 +25720,21 @@ curl -X POST http://localhost:9880/v1/capture/waterfall \
 | `url`            | string | (required) | Target URL (http or https)        |
 | `viewport_width` | int    | 1280       | Browser viewport width (320-3840) |
 
-**Response:**
+**Response:** every request currently answers `504`:
 
 ```json
 {
-  "page_load_time_ms": 1240,
-  "resources": [
-    {
-      "url": "https://example.com/",
-      "method": "GET",
-      "resource_type": "Document",
-      "mime_type": "text/html",
-      "status": 200,
-      "encoded_data_length": 12400,
-      "data_length": 45000,
-      "timing": {
-        "dns_ms": 12,
-        "connect_ms": 20,
-        "tls_ms": 31,
-        "send_ms": 1,
-        "ttfb_ms": 85,
-        "total_ms": 140,
-        "download_ms": 22
-      }
-    }
-  ],
-  "resource_count": 1
+  "error": {
+    "code": "GATEWAY_TIMEOUT",
+    "message": "navigation failed: net::ERR_NAME_NOT_RESOLVED"
+  }
 }
 ```
 
-`encoded_data_length` is the bytes transferred and `data_length` the decoded
-size.
+When the browser can load the page, the response carries
+`page_load_time_ms`, `resource_count` and a `resources` array with one entry per request: URL, method, resource type, MIME
+type, status, `encoded_data_length` (bytes transferred), `data_length`
+(decoded size) and per-phase `timing` in milliseconds.
 
 ### POST /v1/capture/screenshot
 
@@ -25749,18 +25756,11 @@ curl -X POST http://localhost:9880/v1/capture/screenshot \
 | `viewport_height` | int    | 800        | Browser viewport height (200-10000)     |
 | `full_page`       | bool   | false      | Capture entire page (not just viewport) |
 
-**Response:**
+**Response:** every request currently answers `504`, with the same error body
+as the waterfall capture above.
 
-```json
-{
-  "data": "iVBORw0KGgoAAAANSUhEUgAA...",
-  "format": "png",
-  "viewport_width": 1440,
-  "viewport_height": 800
-}
-```
-
-The `data` field contains the screenshot as a base64-encoded PNG image.
+When the browser can load the page, the response carries `data` (the
+screenshot as a base64-encoded PNG image), `format`, `viewport_width` and `viewport_height`.
 
 ### Browser capture errors
 
@@ -25772,7 +25772,7 @@ The `data` field contains the screenshot as a base64-encoded PNG image.
 | 503    | `--enable-browser-analysis` not set                     |
 | 503    | Chrome not running (crashed or still starting)          |
 | 503    | Another capture is running (one at a time); retry shortly |
-| 504    | Any other capture failure, such as a navigation timeout |
+| 504    | The browser could not load the page (currently every page, see above), a navigation timeout, or any other capture failure |
 
 ---
 
@@ -26080,7 +26080,7 @@ Some errors include a `details` field with additional context:
 | 500         | `INTERNAL_ERROR`      | Server-side failure                                  |
 | 502         | `BAD_GATEWAY`         | Upstream (browser) failed while handling the request |
 | 503         | `SERVICE_UNAVAILABLE` | Feature not enabled or dependency unavailable        |
-| 504         | `GATEWAY_TIMEOUT`     | Request timed out                                    |
+| 504         | `GATEWAY_TIMEOUT`     | Request timed out, or the browser could not load the page for a capture |
 
 When the connection limit (32) is reached, new connections are closed without
 a response, so there is no status code for it.

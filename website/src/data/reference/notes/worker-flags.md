@@ -474,7 +474,9 @@ Optimization profiles expire after this many seconds and are re-analyzed.
 ## --allow-private-urls
 
 Off by default for security. Enable only in development, or when the worker
-has to analyze sites on private networks.
+has to analyze sites on private networks. `--allow-private-urls` allows private
+and loopback URLs past the request check; captures still answer `504` (see
+[Browser capture](/docs/http-api/#browser-capture)).
 
 ## --strip-query-extensions
 

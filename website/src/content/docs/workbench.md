@@ -3,7 +3,7 @@ title: 'Use the web console'
 description: 'Inspect cache contents, monitor live throughput and bandwidth savings, and hot-reload configuration from the mod_pagespeed web console at /console/.'
 order: 53
 group: 'Operate'
-lastUpdated: 2026-11-15
+lastUpdated: 2026-12-15
 ---
 
 The web console is a SvelteKit application served directly by the worker
@@ -155,9 +155,12 @@ Network waterfall visualization powered by headless Chrome (requires
 :::caution
 In this release the Waterfall page does not work against the worker: it reads
 capture fields that the worker does not send, and the worker has no
-direct-versus-optimized capture mode. Use `POST /v1/capture/waterfall` from the
-[HTTP API](/docs/http-api/#post-v1capturewaterfall) instead. A fix is tracked in
+direct-versus-optimized capture mode. A fix is tracked in
 [#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
+[`POST /v1/capture/waterfall`](/docs/http-api/#post-v1capturewaterfall) does
+not produce a waterfall either: the analysis browser's network is
+locked down, so it cannot load the page and every capture currently answers
+`504`.
 :::
 
 - Enter a URL and choose a viewport width (Mobile 480px, Tablet 768px,
@@ -183,9 +186,12 @@ Screenshot comparison between original and optimized pages (requires
 In this release the Visual diff page does not work against the worker: it reads
 a screenshot field that the worker does not send, the worker cannot capture the
 original and the optimized page separately, and it runs one capture at a time,
-so "Capture Both" fails. Use `POST /v1/capture/screenshot` from the
-[HTTP API](/docs/http-api/#post-v1capturescreenshot) instead. A fix is tracked in
+so "Capture Both" fails. A fix is tracked in
 [#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
+[`POST /v1/capture/screenshot`](/docs/http-api/#post-v1capturescreenshot) does
+not produce a screenshot either: the analysis browser's network is
+locked down, so it cannot load the page and every capture currently answers
+`504`.
 :::
 
 - **Capture Original** -- screenshot from origin server
