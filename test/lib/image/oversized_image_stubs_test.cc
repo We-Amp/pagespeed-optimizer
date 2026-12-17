@@ -5,7 +5,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 
 #include "gtest/gtest.h"
@@ -16,13 +15,17 @@ namespace stubs = pagespeed::image_compression::test_stubs;
 
 constexpr size_t kMiB = size_t{1} << 20;
 
-// Allocates |bytes| and touches every page, so it counts as resident.
+// Allocates |bytes| and touches every page, so it counts as resident. The
+// stores go through a volatile pointer: an optimizing build may otherwise
+// drop an allocation whose contents it can see are never used.
 void HoldResident(size_t bytes) {
+  constexpr size_t kPage = 4096;
   std::unique_ptr<char[]> block(new char[bytes]);
-  std::memset(block.get(), 1, bytes);
-  // Keep the stores observable.
-  volatile char sink = block[bytes - 1];
-  (void)sink;
+  volatile char* pages = block.get();
+  for (size_t i = 0; i < bytes; i += kPage) {
+    pages[i] = 1;
+  }
+  pages[bytes - 1] = 1;
 }
 
 // The memory bound the decode-budget tests assert is only meaningful if the

@@ -1,1 +1,0 @@
-Fixed: capture requests (screenshots and waterfalls) now answer 504 when the page cannot be loaded, instead of returning an image of the browser's error page. With the browser isolated from the network, that is currently every page (see Upgrading).
