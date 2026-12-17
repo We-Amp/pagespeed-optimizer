@@ -1,8 +1,8 @@
 {
   "source": {
     "repo": "https://github.com/We-Amp/mod_pagespeed",
-    "tag": "v2.12.0",
-    "commit": "189bca82c51ec8f4dd319bb14855ed082214146a"
+    "tag": "v2.13.0",
+    "commit": "5ca23bff75a1f9defcfd37f33d63d8dc665c8acb"
   },
   "generator": "website/scripts/generate-references.mjs",
   "areas": [
@@ -302,6 +302,45 @@
       "origin": "nginx",
       "deprecated": false,
       "safeToPrint": false
+    },
+    {
+      "name": "AgentClassCounters",
+      "kind": "option",
+      "area": "Other",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedAgentClassCounters on|off",
+        "nginx": "pagespeed AgentClassCounters on|off;",
+        "iis": "pagespeed AgentClassCounters on|off"
+      },
+      "default": "on",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "Count HTML page responses and Markdown answers by agent class (signed agent, known AI agent, other) in the daemon_html_agent_class_* statistics: on (default) or off. Independent of DaemonHtmlCache: counting needs no optimizer and copies no response.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "bool",
+      "id": "dhacc",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
     },
     {
       "name": "AgentOptimize",
@@ -1178,7 +1217,7 @@
         ]
       },
       "since": null,
-      "description": "If the X-PSA-Pagespeed-Blocking-Rewrite header is present, and its value matches the configured value, ensure that all rewrites are completed before sending the response to the client.",
+      "description": "If the X-PSA-Blocking-Rewrite header is present, and its value matches the configured value, ensure that all rewrites are completed before sending the response to the client.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
@@ -1257,7 +1296,7 @@
         ]
       },
       "since": null,
-      "description": "Name of file to check for timestamp updates used to flush cache. This file will be relative to the ModPagespeedFileCachePath if it does not begin with a slash.",
+      "description": "Name of file to check for timestamp updates used to flush cache. This file will be relative to the FileCachePath if it does not begin with a slash.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
@@ -2379,7 +2418,7 @@
         ]
       },
       "since": null,
-      "description": "The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (experimental) stores a page with when neither the origin nor the server configuration sent any caching header (no Cache-Control or targeted Cache-Control such as CDN-Cache-Control, Edge-Control, Expires, Pragma, Surrogate-Control or X-Accel-Expires; an ETag or Last-Modified alone counts as none), for a request without credentials or a blocking cookie. Such a page is answered only to agents under DaemonHtmlCacheServeScope agents, never under all, and never past DaemonHtmlCacheMaxAge. Every other refusal still applies. Safe only when such pages are the same for every anonymous visitor. Needs optimizer C API 1.15.",
+      "description": "The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (experimental) stores a page with when neither the origin nor the server configuration sent any caching header (no Cache-Control or targeted Cache-Control such as CDN-Cache-Control, Edge-Control, Expires, Pragma, Surrogate-Control or X-Accel-Expires; an ETag or Last-Modified alone counts as none), for a request without credentials or a blocking cookie. Such a page is answered only to agents under DaemonHtmlCacheServeScope agents, never under all, and never past DaemonHtmlCacheMaxAge, grace included. Every other refusal still applies. Safe only when such pages are the same for every anonymous visitor. Needs optimizer C API 1.15.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "int",
@@ -2423,6 +2462,45 @@
       "scope": "server",
       "valueType": "enum",
       "id": "dhccr",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCacheGrace",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCacheGrace number",
+        "nginx": "pagespeed DaemonHtmlCacheGrace number;",
+        "iis": "pagespeed DaemonHtmlCacheGrace number"
+      },
+      "default": "-1",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "How long, in seconds, 0 to 86400, a page stored by DaemonHtmlCache serve-cached-html (experimental) may still be answered past its lifetime while a later request refreshes it from the origin; no effect in another mode. On IIS, which answers Markdown copies only, the grace window also applies under serve-variants. Never past DaemonHtmlCacheMaxAge, never for a page whose origin says must-revalidate, proxy-revalidate or no-cache, never past the origin's own stale-while-revalidate, and never for a request that sends max-age or min-fresh. Default: 3600 under DaemonHtmlCacheServeScope agents, 0 under all, and 0 for pages stored under DaemonHtmlCacheAgentDefaultMaxAge. 0 turns it off. Needs optimizer C API 1.18; with an older library only fresh pages are answered.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "int",
+      "id": "dhcg",
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": true
@@ -2535,7 +2613,7 @@
         ]
       },
       "since": null,
-      "description": "The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is served, in seconds, 0 to 86400 (default 3600; 0 means no cap). It only shortens the lifetime the origin gives a page, never extends it. Applies to the stored-page answer, which Apache and nginx give.",
+      "description": "The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is served, fresh or within DaemonHtmlCacheGrace, in seconds, 0 to 86400 (default 3600; 0 means no cap). It only shortens the lifetime the origin gives a page, never extends it, and bounds a grace answer of the stored page and of its Markdown copy alike. Applies to the stored-page answer, which Apache and nginx give.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "int",
@@ -2543,6 +2621,80 @@
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": true
+    },
+    {
+      "name": "DaemonHtmlCachePolicy",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedDaemonHtmlCachePolicy value",
+        "nginx": "pagespeed DaemonHtmlCachePolicy value;",
+        "iis": "pagespeed DaemonHtmlCachePolicy value"
+      },
+      "default": "",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "<pattern> <key>[,<key>]*: a path rule for DaemonHtmlCache (experimental). The pattern starts with / (or is *, every path), * matching any run of characters; it is matched against the path without its query string, ignoring ASCII case, and the first rule that matches decides. Keys, comma-separated: off keeps the path out of the HTML cache (neither looked up nor stored, and a page stored for it earlier is removed at the next plain request); default-max-age=N stores the path's pages with that lifetime in seconds when the origin sent no caching header, capped by DaemonHtmlCacheMaxAge (0: no default lifetime here, DaemonHtmlCacheAgentDefaultMaxAge's included; it does not turn caching off), and such a page is answered to every visitor only when the same rule says scope=all; a lifetime a rule fills is safe only when such pages are the same for every anonymous visitor; grace=N sets the path's grace window in seconds in place of DaemonHtmlCacheGrace, within its limits; scope=agents|all sets who the path's stored page is answered to in place of DaemonHtmlCacheServeScope (a rule that opens a path of an agents virtual host to all does not take that host's grace: its own grace=, else none). Repeatable; a virtual host that sets any rule replaces the rules it would inherit. With optimizer C API 1.19 or later the decision log names the rule that matched.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "empty",
+      "id": "dhcp",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": false
+    },
+    {
+      "name": "DaemonHtmlCachePolicyRefused",
+      "kind": "option",
+      "area": "Optimizer worker",
+      "platforms": [
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": null,
+        "nginx": "pagespeed DaemonHtmlCachePolicyRefused value;",
+        "iis": "pagespeed DaemonHtmlCachePolicyRefused value"
+      },
+      "default": "",
+      "context": {
+        "apache": null,
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": null,
+      "descriptionSource": null,
+      "scope": "server",
+      "valueType": "empty",
+      "id": "dhcpr",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": false
     },
     {
       "name": "DaemonHtmlCacheServeScope",
@@ -3687,7 +3839,7 @@
         ]
       },
       "since": null,
-      "description": "Threshold for percentage of rewriting to be finished before the response is served out and simultaneously stored in the downstream cache, beyond which the response will not be purged from the cache evenif more rewriting is possible now",
+      "description": "Threshold for percentage of rewriting to be finished before the response is served out and simultaneously stored in the downstream cache, beyond which the response will not be purged from the cache even if more rewriting is possible now",
       "descriptionSource": "source",
       "scope": "directory",
       "valueType": "int",
@@ -5521,7 +5673,7 @@
         ]
       },
       "since": null,
-      "description": "Compression level for HTTPCache. [-1-9] where 0 is off, 1 is minimumcompression, and 9 (the default) is maximum compression.",
+      "description": "Compression level for HTTPCache. [-1-9] where 0 is off, 1 is minimum compression, and 9 (the default) is maximum compression.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "int",
@@ -5717,7 +5869,7 @@
         ]
       },
       "since": null,
-      "description": "Number of progressive scans [1,10] to emit when rewriting images asten-scan progressive jpegs for small screens. A value of -1 falls back to kImageJpegNumProgressiveScans.",
+      "description": "Number of progressive scans [1,10] to emit when rewriting images as ten-scan progressive jpegs for small screens. A value of -1 falls back to kImageJpegNumProgressiveScans.",
       "descriptionSource": "source",
       "scope": "directory",
       "valueType": "int",
@@ -6061,6 +6213,49 @@
       "scope": "query",
       "valueType": "int",
       "id": "irq",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "ImageResizeTargetDensityPercent",
+      "kind": "option",
+      "area": "Images",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedImageResizeTargetDensityPercent number",
+        "nginx": "pagespeed ImageResizeTargetDensityPercent number;",
+        "iis": "pagespeed ImageResizeTargetDensityPercent number"
+      },
+      "default": "100",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory",
+          ".htaccess"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "Pixel density, in percent of the displayed size, that resized images target [100,300]. 100 (the default) keeps the displayed size. 200 serves up to twice the displayed width and height (never more than the original), at about double the image bytes for visitors on standard-density screens; responsive_images (a 1x/2x srcset) is the better way to sharp images on high-density screens.",
+      "descriptionSource": "source",
+      "scope": "directory",
+      "valueType": "int",
+      "id": "itd",
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": true
@@ -7179,7 +7374,7 @@
         ]
       },
       "since": null,
-      "description": "Number of bytes above which inline Javascript resources willbe outlined.",
+      "description": "Number of bytes above which inline Javascript resources will be outlined.",
       "descriptionSource": "source",
       "scope": "directory",
       "valueType": "int",
@@ -11703,7 +11898,7 @@
         ]
       },
       "since": null,
-      "description": "Threshold for serving serving stale responses while revalidating in background. 0 means don't serve stale content.Note: Stale response will be served only for non-html requests.",
+      "description": "Threshold for serving stale responses while revalidating in background. 0 means don't serve stale content. Note: Stale response will be served only for non-html requests.",
       "descriptionSource": "source",
       "scope": "directory",
       "valueType": "int",
