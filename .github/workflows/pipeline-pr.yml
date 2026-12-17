@@ -615,6 +615,8 @@ jobs:
         run: tools/ci/test_failing_targets.sh
       - name: Nightly red report self-test
         run: tools/ci/test_nightly_red_report.sh
+      - name: Findings issue body size cap self-test
+        run: tools/ci/test_post_findings_issue.sh
       # Perf A/B harness unit tests (tools/perf-ab/): about a second, stdlib
       # plus the pinned pytest, no browser. The browser smoke test
       # (tests/test_smoke.py) needs Chromium and stays a local check.
