@@ -3,7 +3,7 @@ title: 'Domain configuration'
 description: 'Domain mapping in mod_pagespeed on nginx, Apache and IIS: Domain, MapOriginDomain, MapRewriteDomain, MapProxyDomain, ShardDomain and LoadFromFile.'
 order: 25
 group: 'Configure'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-14
 ---
 
 mod_pagespeed rewrites and optimizes resources referenced by HTML pages. To do this safely, it must know which domains it is allowed to fetch from and how domain names map between the public-facing URL and the actual origin.
@@ -118,6 +118,36 @@ pagespeed MapRewriteDomain cdn.example.com www.example.com
 </div>
 
 The URLs of resources the module optimizes are written with `cdn.example.com` in the HTML output. To move the URLs of other resources too, enable the `rewrite_domains` filter. The target domain (`cdn.example.com`) must serve the same optimized resources — typically by proxying back to the mod_pagespeed server or by using `MapOriginDomain` on the CDN's origin.
+
+### JavaScript module scripts {#module-scripts}
+
+With `rewrite_domains` on, the URL of a `<script type="module">` moves to the target domain like any other script. Two things then need attention. Most pages need only the first, the CORS header: the second matters only when an inline module or an import map imports a module script, or when a module file imports another by an absolute URL.
+
+**The target domain must send CORS headers.** Browsers fetch module scripts, and every module they import, in CORS mode. A module from another host loads only if its response carries an `Access-Control-Allow-Origin` header that allows your page; without it, the browser blocks the script and the code in it does not run. Add the header to JavaScript files on the server the CDN pulls from (or in the CDN's own settings). If your CDN has already cached these files, purge them so the header is served.
+
+```nginx
+# nginx: map goes in the http block
+map $uri $js_cors_origin {
+    ~*\.m?js$  "*";
+    default    "";
+}
+
+# in the server block, at the same level as your other add_header lines
+add_header Access-Control-Allow-Origin $js_cors_origin;
+```
+
+```apache
+# Apache, with mod_headers
+<FilesMatch "\.m?js$">
+    Header set Access-Control-Allow-Origin "*"
+</FilesMatch>
+```
+
+nginx sends no header when the value is empty, so other files are unaffected. A `location` block with an `add_header` line of its own does not inherit the `add_header` lines of the `server` or `http` level, so if your JavaScript is served from such a location, add the line there too. On nginx, `add_header` adds a header next to any the response already has: if you also set `Access-Control-Allow-Origin` with [`AddResourceHeader`](/docs/configuration/#addresourceheader), the files the module optimizes can carry it twice, which browsers reject, so set it one way only. `AddResourceHeader` alone is not enough, because it covers only the optimized files the module serves, and module scripts keep their own URLs.
+
+`*` suits public script files. To allow only your own site, send its origin instead, for example `https://www.example.com`.
+
+**Keep the entry script under one URL.** Browsers keep one copy of a module per URL, so the same file reached through two hosts is loaded and run twice, once from each host, and an app built from it starts twice. Inside the module files, import other modules with relative URLs such as `./index.js`: they resolve against the importing file's own address, so they follow it to the target domain. The module does not rewrite URLs inside JavaScript, so an absolute URL on the origin host, such as `https://www.example.com/assets/index.js`, stays as it is, and the browser loads that module from the origin host as well. An inline module or an import map in the page resolves its URLs against the document's base URL (the page URL, or a `<base href>` if the page sets one), so even a relative URL there usually names the origin host. If one of them imports the entry script, keep that script on the origin host with [`Disallow`](/docs/configuration/#disallow), for example `pagespeed Disallow "*/assets/index.js";` (Apache: `ModPagespeedDisallow "*/assets/index.js"`).
 
 ## ShardDomain
 
