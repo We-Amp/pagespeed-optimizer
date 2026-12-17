@@ -4,7 +4,7 @@ description: 'Serve AI agents a Markdown variant of each page at the same URL (A
 order: 60
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-17
 faq:
   - q: 'Does this change what browsers and search engines see?'
     a: 'No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the Markdown variant. The response carries Vary: Accept so shared caches never mix the two.'
@@ -285,7 +285,6 @@ Drupal or Laravel pretty URLs that a `RewriteRule` or `try_files` sends to
 `index.php`, are stored and served under the URL the visitor asked for, with
 one internal redirect only.
 
-:::next-release{after="2.12.0"}
 With an optimizer library that publishes C API minor version 18, under
 `DaemonHtmlCache serve-cached-html` a stored page past its lifetime can still
 be answered for a while, inside a grace window,
@@ -314,7 +313,6 @@ such as no lifetime, or with a redirect or a `4xx` other than `404`, `410` and
 `429`. Removal on these answers applies only
 while the grace window is not 0. Other modes are unchanged. Turn this off
 with `DaemonHtmlCacheGrace 0`.
-:::
 
 By default only anonymous requests are stored and answered. A request with
 credentials, a TLS client certificate, or a cookie outside the built-in list of
