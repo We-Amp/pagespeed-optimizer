@@ -1,89 +1,89 @@
 {
   "origin": "https://modpagespeed.com",
-  "capturedAt": "2026-12-12T00:10:48.439Z",
+  "capturedAt": "2026-12-17T09:00:32.799Z",
   "paths": {
     "/": {
       "status": 200,
-      "wireBytes": 43732,
-      "decodedBytes": 213281,
+      "wireBytes": 43786,
+      "decodedBytes": 213825,
       "ttfbMs": 134,
       "headers": {
-        "x-mod-pagespeed": "2.12.0",
+        "x-mod-pagespeed": "2.13.0",
         "vary": "User-Agent,Accept-Encoding,Save-Data,Accept",
         "content-encoding": "gzip",
         "content-type": "text/html",
         "cache-control": "max-age=0, no-cache",
-        "content-length": "43732"
+        "content-length": "43786"
       }
     },
     "/docs/": {
       "status": 200,
-      "wireBytes": 38360,
-      "decodedBytes": 208540,
-      "ttfbMs": 131,
+      "wireBytes": 38559,
+      "decodedBytes": 209825,
+      "ttfbMs": 133,
       "headers": {
-        "x-mod-pagespeed": "2.12.0",
+        "x-mod-pagespeed": "2.13.0",
         "vary": "User-Agent,Accept-Encoding,Save-Data,Accept",
         "content-encoding": "gzip",
         "content-type": "text/html",
         "cache-control": "max-age=0, no-cache",
-        "content-length": "38360"
+        "content-length": "38559"
       }
     },
     "/download/": {
       "status": 200,
-      "wireBytes": 25572,
-      "decodedBytes": 124499,
-      "ttfbMs": 129,
+      "wireBytes": 25615,
+      "decodedBytes": 125030,
+      "ttfbMs": 125,
       "headers": {
-        "x-mod-pagespeed": "2.12.0",
+        "x-mod-pagespeed": "2.13.0",
         "vary": "User-Agent,Accept-Encoding,Save-Data,Accept",
         "content-encoding": "gzip",
         "content-type": "text/html",
         "cache-control": "max-age=0, no-cache",
-        "content-length": "25572"
+        "content-length": "25615"
       }
     },
     "/pricing/": {
       "status": 200,
-      "wireBytes": 35315,
-      "decodedBytes": 179482,
+      "wireBytes": 35507,
+      "decodedBytes": 180268,
       "ttfbMs": 128,
       "headers": {
-        "x-mod-pagespeed": "2.12.0",
+        "x-mod-pagespeed": "2.13.0",
         "vary": "User-Agent,Accept-Encoding,Save-Data,Accept",
         "content-encoding": "gzip",
         "content-type": "text/html",
         "cache-control": "max-age=0, no-cache",
-        "content-length": "35315"
+        "content-length": "35507"
       }
     },
     "/features/": {
       "status": 200,
-      "wireBytes": 43231,
-      "decodedBytes": 224774,
-      "ttfbMs": 139,
+      "wireBytes": 43339,
+      "decodedBytes": 225668,
+      "ttfbMs": 134,
       "headers": {
-        "x-mod-pagespeed": "2.12.0",
+        "x-mod-pagespeed": "2.13.0",
         "vary": "User-Agent,Accept-Encoding,Save-Data,Accept",
         "content-encoding": "gzip",
         "content-type": "text/html",
         "cache-control": "max-age=0, no-cache",
-        "content-length": "43231"
+        "content-length": "43339"
       }
     },
     "/demo/": {
       "status": 200,
-      "wireBytes": 37720,
-      "decodedBytes": 213473,
-      "ttfbMs": 132,
+      "wireBytes": 37849,
+      "decodedBytes": 214164,
+      "ttfbMs": 135,
       "headers": {
-        "x-mod-pagespeed": "2.12.0",
+        "x-mod-pagespeed": "2.13.0",
         "vary": "User-Agent,Accept-Encoding,Save-Data,Accept",
         "content-encoding": "gzip",
         "content-type": "text/html",
         "cache-control": "max-age=0, no-cache",
-        "content-length": "37720"
+        "content-length": "37849"
       }
     }
   }

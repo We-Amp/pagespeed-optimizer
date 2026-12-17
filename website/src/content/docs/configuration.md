@@ -495,9 +495,9 @@ values corrected when upgrading.
 
 <!-- generated:begin module-directives -->
 
-Generated from the mod_pagespeed source at tag [`v2.12.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.12.0): 349 directives.
+Generated from the mod_pagespeed source at tag [`v2.13.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.13.0): 354 directives.
 
-Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (13) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (46) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (49) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (2) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
+Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (16) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (47) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (49) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (3) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
 
 ### Enabling and filter selection {#area-enabling-and-filter-selection}
 
@@ -894,7 +894,7 @@ _The module source carries no help text for this option._
 - **Default:** `0`
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-Threshold for serving serving stale responses while revalidating in background. 0 means don't serve stale content.Note: Stale response will be served only for non-html requests.
+Threshold for serving stale responses while revalidating in background. 0 means don't serve stale content. Note: Stale response will be served only for non-html requests.
 
 #### ServeXhrAccessControlHeaders {#servexhraccesscontrolheaders}
 
@@ -1297,7 +1297,7 @@ Declares an extra element attribute that holds a URL, with the resource category
 
 ### Optimizer worker {#area-optimizer-worker}
 
-[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlCacheAgentDefaultMaxAge`](#daemonhtmlcacheagentdefaultmaxage), [`DaemonHtmlCacheCredentialed`](#daemonhtmlcachecredentialed), [`DaemonHtmlCacheIgnoreCookie`](#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](#daemonhtmlcachemaxage), [`DaemonHtmlCacheServeScope`](#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
+[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlCacheAgentDefaultMaxAge`](#daemonhtmlcacheagentdefaultmaxage), [`DaemonHtmlCacheCredentialed`](#daemonhtmlcachecredentialed), [`DaemonHtmlCacheGrace`](#daemonhtmlcachegrace), [`DaemonHtmlCacheIgnoreCookie`](#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](#daemonhtmlcachemaxage), [`DaemonHtmlCachePolicy`](#daemonhtmlcachepolicy), [`DaemonHtmlCachePolicyRefused`](#daemonhtmlcachepolicyrefused), [`DaemonHtmlCacheServeScope`](#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
 
 #### DaemonApiSocketPath {#daemonapisocketpath}
 
@@ -1323,7 +1323,7 @@ The HTML cache (experimental): off (default); report-only, the safe first step, 
 - **Default:** `0`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (experimental) stores a page with when neither the origin nor the server configuration sent any caching header (no Cache-Control or targeted Cache-Control such as CDN-Cache-Control, Edge-Control, Expires, Pragma, Surrogate-Control or X-Accel-Expires; an ETag or Last-Modified alone counts as none), for a request without credentials or a blocking cookie. Such a page is answered only to agents under DaemonHtmlCacheServeScope agents, never under all, and never past DaemonHtmlCacheMaxAge. Every other refusal still applies. Safe only when such pages are the same for every anonymous visitor. Needs optimizer C API 1.15.
+The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (experimental) stores a page with when neither the origin nor the server configuration sent any caching header (no Cache-Control or targeted Cache-Control such as CDN-Cache-Control, Edge-Control, Expires, Pragma, Surrogate-Control or X-Accel-Expires; an ETag or Last-Modified alone counts as none), for a request without credentials or a blocking cookie. Such a page is answered only to agents under DaemonHtmlCacheServeScope agents, never under all, and never past DaemonHtmlCacheMaxAge, grace included. Every other refusal still applies. Safe only when such pages are the same for every anonymous visitor. Needs optimizer C API 1.15.
 
 #### DaemonHtmlCacheCredentialed {#daemonhtmlcachecredentialed}
 
@@ -1332,6 +1332,14 @@ The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (exp
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Whether DaemonHtmlCache (experimental) stores and serves a page for a request with a cookie: anonymous-only (default) or explicit-public. Needs optimizer C API 1.15.
+
+#### DaemonHtmlCacheGrace {#daemonhtmlcachegrace}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCacheGrace number` (Apache) · `pagespeed DaemonHtmlCacheGrace number;` (nginx) · `pagespeed DaemonHtmlCacheGrace number` (IIS)
+- **Default:** `-1`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+How long, in seconds, 0 to 86400, a page stored by DaemonHtmlCache serve-cached-html (experimental) may still be answered past its lifetime while a later request refreshes it from the origin; no effect in another mode. On IIS, which answers Markdown copies only, the grace window also applies under serve-variants. Never past DaemonHtmlCacheMaxAge, never for a page whose origin says must-revalidate, proxy-revalidate or no-cache, never past the origin's own stale-while-revalidate, and never for a request that sends max-age or min-fresh. Default: 3600 under DaemonHtmlCacheServeScope agents, 0 under all, and 0 for pages stored under DaemonHtmlCacheAgentDefaultMaxAge. 0 turns it off. Needs optimizer C API 1.18; with an older library only fresh pages are answered.
 
 #### DaemonHtmlCacheIgnoreCookie {#daemonhtmlcacheignorecookie}
 
@@ -1355,7 +1363,23 @@ Whether DaemonHtmlCache (experimental) ignores the built-in list of analytics co
 - **Default:** `3600`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is served, in seconds, 0 to 86400 (default 3600; 0 means no cap). It only shortens the lifetime the origin gives a page, never extends it. Applies to the stored-page answer, which Apache and nginx give.
+The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is served, fresh or within DaemonHtmlCacheGrace, in seconds, 0 to 86400 (default 3600; 0 means no cap). It only shortens the lifetime the origin gives a page, never extends it, and bounds a grace answer of the stored page and of its Markdown copy alike. Applies to the stored-page answer, which Apache and nginx give.
+
+#### DaemonHtmlCachePolicy {#daemonhtmlcachepolicy}
+
+- **Syntax:** `ModPagespeedDaemonHtmlCachePolicy value` (Apache) · `pagespeed DaemonHtmlCachePolicy value;` (nginx) · `pagespeed DaemonHtmlCachePolicy value` (IIS)
+- **Default:** `(empty)`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+&lt;pattern&gt; &lt;key&gt;[,&lt;key&gt;]\*: a path rule for DaemonHtmlCache (experimental). The pattern starts with / (or is \*, every path), \* matching any run of characters; it is matched against the path without its query string, ignoring ASCII case, and the first rule that matches decides. Keys, comma-separated: off keeps the path out of the HTML cache (neither looked up nor stored, and a page stored for it earlier is removed at the next plain request); default-max-age=N stores the path's pages with that lifetime in seconds when the origin sent no caching header, capped by DaemonHtmlCacheMaxAge (0: no default lifetime here, DaemonHtmlCacheAgentDefaultMaxAge's included; it does not turn caching off), and such a page is answered to every visitor only when the same rule says scope=all; a lifetime a rule fills is safe only when such pages are the same for every anonymous visitor; grace=N sets the path's grace window in seconds in place of DaemonHtmlCacheGrace, within its limits; scope=agents|all sets who the path's stored page is answered to in place of DaemonHtmlCacheServeScope (a rule that opens a path of an agents virtual host to all does not take that host's grace: its own grace=, else none). Repeatable; a virtual host that sets any rule replaces the rules it would inherit. With optimizer C API 1.19 or later the decision log names the rule that matched.
+
+#### DaemonHtmlCachePolicyRefused {#daemonhtmlcachepolicyrefused}
+
+- **Syntax:** `pagespeed DaemonHtmlCachePolicyRefused value;` (nginx) · `pagespeed DaemonHtmlCachePolicyRefused value` (IIS)
+- **Default:** `(empty)`
+- **Context:** nginx: http, server · IIS: pagespeed.config, outside match rules
+
+_The module source carries no help text for this option._
 
 #### DaemonHtmlCacheServeScope {#daemonhtmlcacheservescope}
 
@@ -1923,7 +1947,7 @@ If true, keep track of statistics per VHost and not just globally
 
 ### Images {#area-images}
 
-[`AvifAnimatedRecompressionQuality`](#avifanimatedrecompressionquality), [`AvifQualityForSaveData`](#avifqualityforsavedata), [`AvifRecompressionQuality`](#avifrecompressionquality), [`AvifRecompressionQualityForSmallScreens`](#avifrecompressionqualityforsmallscreens), [`AvifTimeoutMs`](#aviftimeoutms), [`CriticalImagesBeaconEnabled`](#criticalimagesbeaconenabled), [`CssImageInlineMaxBytes`](#cssimageinlinemaxbytes), [`DocumentImageInlineMaxBytes`](#documentimageinlinemaxbytes), [`EnableLazyLoadHighResImages`](#enablelazyloadhighresimages), [`ImageInlineMaxBytes`](#imageinlinemaxbytes), [`ImageJpegNumProgressiveScans`](#imagejpegnumprogressivescans), [`ImageJpegNumProgressiveScansForSmallScreens`](#imagejpegnumprogressivescansforsmallscreens), [`ImageLimitOptimizedPercent`](#imagelimitoptimizedpercent), [`ImageLimitRenderedAreaPercent`](#imagelimitrenderedareapercent), [`ImageLimitResizeAreaPercent`](#imagelimitresizeareapercent), [`ImageMaxAnimatedFrames`](#imagemaxanimatedframes), [`ImageMaxRewritesAtOnce`](#imagemaxrewritesatonce), [`ImageProvenanceCarry`](#imageprovenancecarry), [`ImageRecompressionQuality`](#imagerecompressionquality), [`ImageResolutionLimitBytes`](#imageresolutionlimitbytes), [`InlineOnlyCriticalImages`](#inlineonlycriticalimages), [`JpegQualityForSaveData`](#jpegqualityforsavedata), [`JpegRecompressionQuality`](#jpegrecompressionquality), [`JpegRecompressionQualityForSmallScreens`](#jpegrecompressionqualityforsmallscreens), [`LazyloadImagesAfterOnload`](#lazyloadimagesafteronload), [`LazyloadImagesBlankUrl`](#lazyloadimagesblankurl), [`LazyloadImagesMode`](#lazyloadimagesmode), [`LazyloadImagesSkipFirst`](#lazyloadimagesskipfirst), [`MaxImageSizeLowResolutionBytes`](#maximagesizelowresolutionbytes), [`MaxInlinedPreviewImagesIndex`](#maxinlinedpreviewimagesindex), [`MaxLowResImageSizeBytes`](#maxlowresimagesizebytes), [`MaxLowResToHighResImageSizePercentage`](#maxlowrestohighresimagesizepercentage), [`MinImageSizeLowResolutionBytes`](#minimagesizelowresolutionbytes), [`PngLossyFallbackMaxSizePercent`](#pnglossyfallbackmaxsizepercent), [`PngLossyFallbackMinBytesPerMegapixel`](#pnglossyfallbackminbytespermegapixel), [`PreserveImageProvenance`](#preserveimageprovenance), [`ProgressiveJpegMinBytes`](#progressivejpegminbytes), [`ResponsiveImageDensities`](#responsiveimagedensities), [`ServeRewrittenAvifUrlsToAnyAgent`](#serverewrittenavifurlstoanyagent), [`ServeRewrittenWebpUrlsToAnyAgent`](#serverewrittenwebpurlstoanyagent), [`UseBlankImageForInlinePreview`](#useblankimageforinlinepreview), [`WebpAnimatedRecompressionQuality`](#webpanimatedrecompressionquality), [`WebpQualityForSaveData`](#webpqualityforsavedata), [`WebpRecompressionQuality`](#webprecompressionquality), [`WebpRecompressionQualityForSmallScreens`](#webprecompressionqualityforsmallscreens), [`WebpTimeoutMs`](#webptimeoutms)
+[`AvifAnimatedRecompressionQuality`](#avifanimatedrecompressionquality), [`AvifQualityForSaveData`](#avifqualityforsavedata), [`AvifRecompressionQuality`](#avifrecompressionquality), [`AvifRecompressionQualityForSmallScreens`](#avifrecompressionqualityforsmallscreens), [`AvifTimeoutMs`](#aviftimeoutms), [`CriticalImagesBeaconEnabled`](#criticalimagesbeaconenabled), [`CssImageInlineMaxBytes`](#cssimageinlinemaxbytes), [`DocumentImageInlineMaxBytes`](#documentimageinlinemaxbytes), [`EnableLazyLoadHighResImages`](#enablelazyloadhighresimages), [`ImageInlineMaxBytes`](#imageinlinemaxbytes), [`ImageJpegNumProgressiveScans`](#imagejpegnumprogressivescans), [`ImageJpegNumProgressiveScansForSmallScreens`](#imagejpegnumprogressivescansforsmallscreens), [`ImageLimitOptimizedPercent`](#imagelimitoptimizedpercent), [`ImageLimitRenderedAreaPercent`](#imagelimitrenderedareapercent), [`ImageLimitResizeAreaPercent`](#imagelimitresizeareapercent), [`ImageMaxAnimatedFrames`](#imagemaxanimatedframes), [`ImageMaxRewritesAtOnce`](#imagemaxrewritesatonce), [`ImageProvenanceCarry`](#imageprovenancecarry), [`ImageRecompressionQuality`](#imagerecompressionquality), [`ImageResizeTargetDensityPercent`](#imageresizetargetdensitypercent), [`ImageResolutionLimitBytes`](#imageresolutionlimitbytes), [`InlineOnlyCriticalImages`](#inlineonlycriticalimages), [`JpegQualityForSaveData`](#jpegqualityforsavedata), [`JpegRecompressionQuality`](#jpegrecompressionquality), [`JpegRecompressionQualityForSmallScreens`](#jpegrecompressionqualityforsmallscreens), [`LazyloadImagesAfterOnload`](#lazyloadimagesafteronload), [`LazyloadImagesBlankUrl`](#lazyloadimagesblankurl), [`LazyloadImagesMode`](#lazyloadimagesmode), [`LazyloadImagesSkipFirst`](#lazyloadimagesskipfirst), [`MaxImageSizeLowResolutionBytes`](#maximagesizelowresolutionbytes), [`MaxInlinedPreviewImagesIndex`](#maxinlinedpreviewimagesindex), [`MaxLowResImageSizeBytes`](#maxlowresimagesizebytes), [`MaxLowResToHighResImageSizePercentage`](#maxlowrestohighresimagesizepercentage), [`MinImageSizeLowResolutionBytes`](#minimagesizelowresolutionbytes), [`PngLossyFallbackMaxSizePercent`](#pnglossyfallbackmaxsizepercent), [`PngLossyFallbackMinBytesPerMegapixel`](#pnglossyfallbackminbytespermegapixel), [`PreserveImageProvenance`](#preserveimageprovenance), [`ProgressiveJpegMinBytes`](#progressivejpegminbytes), [`ResponsiveImageDensities`](#responsiveimagedensities), [`ServeRewrittenAvifUrlsToAnyAgent`](#serverewrittenavifurlstoanyagent), [`ServeRewrittenWebpUrlsToAnyAgent`](#serverewrittenwebpurlstoanyagent), [`UseBlankImageForInlinePreview`](#useblankimageforinlinepreview), [`WebpAnimatedRecompressionQuality`](#webpanimatedrecompressionquality), [`WebpQualityForSaveData`](#webpqualityforsavedata), [`WebpRecompressionQuality`](#webprecompressionquality), [`WebpRecompressionQualityForSmallScreens`](#webprecompressionqualityforsmallscreens), [`WebpTimeoutMs`](#webptimeoutms)
 
 #### AvifAnimatedRecompressionQuality {#avifanimatedrecompressionquality}
 
@@ -2019,7 +2043,7 @@ Number of progressive scans [1,10] to emit when rewriting images as ten-scan pro
 - **Default:** `-1`
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-Number of progressive scans [1,10] to emit when rewriting images asten-scan progressive jpegs for small screens. A value of -1 falls back to kImageJpegNumProgressiveScans.
+Number of progressive scans [1,10] to emit when rewriting images as ten-scan progressive jpegs for small screens. A value of -1 falls back to kImageJpegNumProgressiveScans.
 
 #### ImageLimitOptimizedPercent {#imagelimitoptimizedpercent}
 
@@ -2076,6 +2100,14 @@ Provenance carry-through: when true (and PreserveImageProvenance is on), PNG ima
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules · also per request (query parameter)
 
 Set quality parameter for recompressing images [-1,100], 100 refers to best quality, -1 disables lossy compression. JpegRecompressionQuality and WebpRecompressionQuality override this.
+
+#### ImageResizeTargetDensityPercent {#imageresizetargetdensitypercent}
+
+- **Syntax:** `ModPagespeedImageResizeTargetDensityPercent number` (Apache) · `pagespeed ImageResizeTargetDensityPercent number;` (nginx) · `pagespeed ImageResizeTargetDensityPercent number` (IIS)
+- **Default:** `100`
+- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+Pixel density, in percent of the displayed size, that resized images target [100,300]. 100 (the default) keeps the displayed size. 200 serves up to twice the displayed width and height (never more than the original), at about double the image bytes for visitors on standard-density screens; responsive_images (a 1x/2x srcset) is the better way to sharp images on high-density screens.
 
 #### ImageResolutionLimitBytes {#imageresolutionlimitbytes}
 
@@ -2437,7 +2469,7 @@ Number of bytes below which javascript will be inlined.
 - **Default:** `3000`
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-Number of bytes above which inline Javascript resources willbe outlined.
+Number of bytes above which inline Javascript resources will be outlined.
 
 #### Library {#library}
 
@@ -2507,7 +2539,7 @@ _The module source carries no help text for this option._
 - **Default:** `(empty)`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-Name of file to check for timestamp updates used to flush cache. This file will be relative to the ModPagespeedFileCachePath if it does not begin with a slash.
+Name of file to check for timestamp updates used to flush cache. This file will be relative to the FileCachePath if it does not begin with a slash.
 
 #### CacheFlushPollIntervalSec {#cacheflushpollintervalsec}
 
@@ -2611,7 +2643,7 @@ The key used to authenticate rebeaconing requests from downstream caches. The va
 - **Default:** `95`
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-Threshold for percentage of rewriting to be finished before the response is served out and simultaneously stored in the downstream cache, beyond which the response will not be purged from the cache evenif more rewriting is possible now
+Threshold for percentage of rewriting to be finished before the response is served out and simultaneously stored in the downstream cache, beyond which the response will not be purged from the cache even if more rewriting is possible now
 
 #### EnableCachePurge {#enablecachepurge}
 
@@ -2675,7 +2707,7 @@ Ignore HTTP cache headers and TTLs
 - **Default:** `9`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-Compression level for HTTPCache. [-1-9] where 0 is off, 1 is minimumcompression, and 9 (the default) is maximum compression.
+Compression level for HTTPCache. [-1-9] where 0 is off, 1 is minimum compression, and 9 (the default) is maximum compression.
 
 #### ImplicitCacheTtlMs {#implicitcachettlms}
 
@@ -2879,7 +2911,7 @@ If this is set to true, fallback values will be used from property cache if actu
 - **Default:** `(empty)`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-If the X-PSA-Pagespeed-Blocking-Rewrite header is present, and its value matches the configured value, ensure that all rewrites are completed before sending the response to the client.
+If the X-PSA-Blocking-Rewrite header is present, and its value matches the configured value, ensure that all rewrites are completed before sending the response to the client.
 
 #### BlockingRewriteRefererUrls {#blockingrewriterefererurls}
 
@@ -3235,7 +3267,15 @@ Run an experiment to test the effectiveness of rewriters.
 
 ### Other {#area-other}
 
-[`DetectHydratedPages`](#detecthydratedpages), [`ExposeVersionInHeaders`](#exposeversioninheaders)
+[`AgentClassCounters`](#agentclasscounters), [`DetectHydratedPages`](#detecthydratedpages), [`ExposeVersionInHeaders`](#exposeversioninheaders)
+
+#### AgentClassCounters {#agentclasscounters}
+
+- **Syntax:** `ModPagespeedAgentClassCounters on|off` (Apache) · `pagespeed AgentClassCounters on|off;` (nginx) · `pagespeed AgentClassCounters on|off` (IIS)
+- **Default:** `on`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+Count HTML page responses and Markdown answers by agent class (signed agent, known AI agent, other) in the daemon_html_agent_class_\* statistics: on (default) or off. Independent of DaemonHtmlCache: counting needs no optimizer and copies no response.
 
 #### DetectHydratedPages {#detecthydratedpages}
 

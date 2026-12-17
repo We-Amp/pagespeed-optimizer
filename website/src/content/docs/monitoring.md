@@ -4,7 +4,7 @@ description: 'Monitor mod_pagespeed: the admin console, the worker health socket
 order: 55
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-05
+lastUpdated: 2026-12-17
 datePublished: 2026-10-08
 faq:
   - q: 'What is the one probe to wire into a load balancer or Kubernetes?'
@@ -208,11 +208,10 @@ module's cache (for the file cache: empty its directory while the server is
 stopped). Servers of the old and the new version that share a cache do not read
 each other's entries.
 
-:::next-release{after="2.12.0"}
 ## Agent traffic {#agent-traffic}
 
-Apache, nginx, IIS and Envoy count how much of a site's page traffic comes
-from AI agents. The count is on by default (`AgentClassCounters
+From 2.13.0, Apache, nginx, IIS and Envoy count how much of a site's page
+traffic comes from AI agents. The count is on by default (`AgentClassCounters
 on`), needs no optimizer, and does not depend on the HTML cache
 (`DaemonHtmlCache`, an explicit `off` included).
 
@@ -247,7 +246,6 @@ on`), needs no optimizer, and does not depend on the HTML cache
   `pagespeed AgentClassCounters off` in the IIS configuration file, and
   `AgentClassCounters: "off"` in a virtual host's `custom_options` in the
   Envoy filter configuration.
-:::
 
 ## Worker health
 
