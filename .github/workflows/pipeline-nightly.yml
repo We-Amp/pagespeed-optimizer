@@ -3704,6 +3704,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && '0' || '1' }}
+          # Named in the issue when the findings are too long for its body.
+          FINDINGS_ARTIFACT: nightly-dep-scan-findings
         run: |
           set -uo pipefail
           F="${RUNNER_TEMP}/findings"
@@ -3860,6 +3862,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && '0' || '1' }}
+          # Named in the issue when the findings are too long for its body.
+          FINDINGS_ARTIFACT: nightly-published-scan-findings
         run: |
           set -uo pipefail
           F="${RUNNER_TEMP}/findings"
