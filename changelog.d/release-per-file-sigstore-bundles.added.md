@@ -1,1 +1,0 @@
-Added: each release package, the SBOM and the VEX file now ship with their own Sigstore bundle (`<file>.sigstore.json`), so one downloaded file can be verified offline with `cosign verify-blob`, without `SHA256SUMS`. RELEASING.md lists the command.

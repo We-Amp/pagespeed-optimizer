@@ -1,1 +1,0 @@
-Added: C API 1.19 lets an HTML cache decision line name the per-path rule that matched, with the `rule` key, and adds the reasons `rule_off` and `rule_noncanonical`. The key carries only the rule's position and a short identifier, never the rule's path pattern or settings; any other value is refused.

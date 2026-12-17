@@ -1,1 +1,0 @@
-Changed: the optimizer service now keeps running when the browser it uses is killed for running out of memory; only the browser restarts. The packaged systemd unit sets OOMPolicy=continue, and each such kill of the browser is counted in the new pagespeed_browser_chrome_sigkills_total metric (chrome_sigkills in the browser status), because the unit status no longer shows it.
