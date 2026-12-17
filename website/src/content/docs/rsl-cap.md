@@ -92,7 +92,7 @@ again, remove the variable and restart the worker.
 ```yaml
 services:
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:2.12.0
+    image: ghcr.io/we-amp/pagespeed-worker:2.13.0
     environment:
       - PAGESPEED_RSL_CAP_ENFORCEMENT=true
       # Comma-separated HTTPS JWKS key-directory URLs for the token issuers (no spaces).

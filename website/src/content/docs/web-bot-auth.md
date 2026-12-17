@@ -3,7 +3,7 @@ title: 'Verify AI crawlers with Web Bot Auth'
 description: 'Check RFC 9421 signatures from AI crawlers at your origin and label each request with a verified bot identity — observe-only, off by default.'
 order: 61
 group: 'Agents'
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-17
 faq:
   - q: 'Does it ever block a request?'
     a: 'No. The verifier is observe-only: it labels signature-bearing requests with an x-verified-bot response header and counts verdicts in /v1/metrics. It never changes how a request is served — no blocking, no cache variation, no redirect.'
@@ -66,15 +66,16 @@ as unsigned.
 ## Enabling it
 
 Three environment variables on the worker container, set in Docker Compose or
-with `docker run -e`. Changing them requires a worker restart. The Helm chart
-has no setting for them yet: its `worker.extraArgs` value does not reach the
-worker ([issue 1200](https://github.com/We-Amp/pagespeed-optimizer/issues/1200)),
-so with Helm you have to add the variables to the worker Deployment yourself.
+with `docker run -e`. Changing them requires a worker restart. With Helm, set
+the flags in `worker.extraArgs` from 2.13.0 (in 2.12.0 and earlier that value did
+not reach the worker
+([issue 1200](https://github.com/We-Amp/pagespeed-optimizer/issues/1200)), so
+the variables had to be added to the worker Deployment).
 
 ```yaml
 services:
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:2.12.0
+    image: ghcr.io/we-amp/pagespeed-worker:2.13.0
     environment:
       - PAGESPEED_WEB_BOT_AUTH=true
       # Comma-separated HTTPS JWKS key-directory URLs (no spaces).

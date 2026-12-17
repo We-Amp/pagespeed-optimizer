@@ -4,7 +4,7 @@ description: 'Operator guide to the experimental HTML cache: report-only first, 
 order: 60.5
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-17
 ---
 
 This page is the operator guide to the module's HTML cache in `serve-variants`
@@ -88,12 +88,10 @@ On IIS, in the configuration file: `pagespeed DaemonHtmlCache report-only`.
 - **Serving** (`serve-variants`, `serve-cached-html`) needs an optimizer
   library with C API minor version 15 or later; see [What you need](#what-you-need) below.
 
-:::next-release{after="2.12.0"}
-The `daemon_html_agent_class_*` counters are no longer part of the HTML
-cache's work. They count only `200` HTML pages and Markdown answers, on
+From 2.13.0 the `daemon_html_agent_class_*` counters are no longer part of
+the HTML cache's work. They count only `200` HTML pages and Markdown answers, on
 every server, with or without an optimizer library and whatever
 `DaemonHtmlCache` says. See [Agent traffic](/docs/monitoring/#agent-traffic).
-:::
 
 ## What you need
 
@@ -360,7 +358,6 @@ Consequences to plan for:
 - A `proxy_hide_header` does not hide a `Set-Cookie`, `Cache-Control`, `Vary`
   or `Pragma` from the store decision.
 
-:::next-release{after="2.12.0"}
 ## The grace window
 
 With an optimizer library that publishes C API minor version 18, under
@@ -450,7 +447,6 @@ such as no lifetime, or with a redirect or a `4xx` other than `404`, `410` and
 `429`. Removal on these answers applies only
 while the grace window is not 0. Other modes are unchanged. Turn this off
 with `DaemonHtmlCacheGrace 0`.
-:::
 
 ## Purging
 
@@ -516,15 +512,10 @@ Only the count at the store is part of `daemon_html_evaluated` and
 | `daemon_markdown_fallthrough_<reason>` | Requests that preferred Markdown and got HTML, by reason, for example `absent`, `stale`, `withheld`, `url_disagree`, `request_header`, `cookie_request`, `range` or `no_acceptable_encoding`. |
 | `daemon_html_sidecar_write_failed`, `daemon_html_epoch_write_failed`, `daemon_html_purge_remove_failed` | Write and purge failures: investigate when they grow. |
 | `daemon_markdown_served_without_preference`, `daemon_markdown_transport_conflict` | Should stay 0. |
-
-:::next-release{after="2.12.0"}
-| Counter | Meaning |
-|---|---|
 | `daemon_html_served_stale_grace_html`, `daemon_html_served_stale_grace_markdown` | Pages and Markdown copies answered past their lifetime, inside the grace window. Part of `daemon_html_served_html` and `daemon_markdown_served`. |
 | `daemon_html_grace_refresh` | Requests sent to the origin to refresh a page past its lifetime. |
 | `daemon_html_grace_vetoed_<cause>` | Lookups of a page past its lifetime that got no grace, by cause: `no_stale` (`must-revalidate` or `proxy-revalidate`; a `no-cache` page falls through as `needs_validation` on the HTML path instead), `s_maxage`, `client` (`max-age` or `min-fresh`), `cookie`, `agent_default`, `unparsed` (a page whose stored header block predates C API minor version 15; it gets grace once stored again). |
 | `daemon_html_removed_stale_refused`, `daemon_html_removed_stale_status` | Pages past their lifetime removed on an answer that removes them only while a grace window is on: a `200` the store refused for another reason, such as no lifetime (`daemon_html_removed_stale_refused`), or a `3xx` or `4xx` other than `304`, `404`, `410` and `429` (`daemon_html_removed_stale_status`). Removals on a `404`, a `410`, or a `200` refused for `private`, `no-store`, `Set-Cookie` or `Vary` happen in every mode and count only under `daemon_html_removed_on_refusal`. |
-:::
 
 ## IIS
 

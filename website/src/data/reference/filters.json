@@ -1,8 +1,8 @@
 {
   "source": {
     "repo": "https://github.com/We-Amp/mod_pagespeed",
-    "tag": "v2.12.0",
-    "commit": "189bca82c51ec8f4dd319bb14855ed082214146a"
+    "tag": "v2.13.0",
+    "commit": "5ca23bff75a1f9defcfd37f33d63d8dc665c8acb"
   },
   "generator": "website/scripts/generate-references.mjs",
   "filters": [
@@ -558,12 +558,12 @@
       "core": false,
       "optimizeForBandwidth": false,
       "dangerous": false,
-      "deprecated": false,
+      "deprecated": true,
       "alternateSpellingOf": null,
       "category": "HTML",
       "summary": "Experiment: HTTP/2-specific features in development",
-      "risk": null,
-      "riskSource": null,
+      "risk": "Deprecated",
+      "riskSource": "source",
       "note": null,
       "example": null
     },
