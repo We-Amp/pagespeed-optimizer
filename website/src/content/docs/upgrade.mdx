@@ -4,7 +4,7 @@ description: 'Upgrade mod_pagespeed per shape: apt or dnf, Docker tag, Helm, the
 order: 10
 group: 'Upgrade and migrate'
 menu: true
-lastUpdated: 2026-12-13
+lastUpdated: 2026-12-17
 datePublished: 2026-10-08
 faq:
   - q: 'Do I upgrade the module and the optimizer worker separately?'
@@ -322,10 +322,140 @@ One default changed in 2.11.0:
   or identity after `UsePageSpeed()`, or list their paths in `ExcludePaths`;
   and call `UseRouting()` after `UsePageSpeed()`.
 
-## Release by release: 2.9 to 2.12
+## Release by release: 2.9 to 2.13
 
 The operator actions each release asks for, newest first. Upgrading across
 several releases, read every section between yours and the current one.
+
+### Upgrading to 2.13.0
+
+Full list: [release notes 2.13](/docs/release-notes-2-13/).
+
+- **Envoy: if your filter configuration has a `circuit_breaker` block, it now
+  takes effect.** The breaker is off when the block is absent; a block without
+  `enabled` turns it on. One breaker covers all origins: after
+  `failure_threshold` consecutive failed fetches of resources to optimize
+  (default 5), from any origin, PageSpeed stops those fetches on every site this
+  Envoy serves, until test fetches succeed `success_threshold` times (default 2)
+  after `timeout_ms` (default 30000). Server errors and failed fetches count as
+  failures; 4xx responses do not. While it is open, resources that need a new
+  fetch are left unoptimized; optimized resource URLs that were already handed
+  out are still served, and HTML and proxied requests are not affected.
+  PageSpeed's admin and health replies carry an `X-PageSpeed-Degraded` header
+  meanwhile, and the breaker logs each change of its state, not each fetch.
+  Remove the block, or set `enabled: false`, to keep the previous behaviour.
+- **Flush the cache after upgrading.** Purge the HTML cache and the optimizer's
+  cache once the new version is running. Cached entries from earlier releases
+  are not guaranteed to match the new behaviour (for example, a Markdown copy
+  cut off at the token limit stays in use until its page changes or the cache is
+  purged).
+- **Upgrade the nginx module and the worker together.** A worker from 2.6
+  through 2.12 paired with a newer nginx module logs a warning each time nginx
+  drops a cached entry, and may leave a re-fetched page not optimized until the
+  worker is restarted or upgraded; responses stay correct.
+- **HTTPS origins need a certificate with a Subject Alternative Name (Linux).**
+  The bundled curl 8.24.0 no longer falls back to the subject Common Name when
+  it checks the host name. This affects origin and proxy-origin HTTPS fetches by
+  the curl fetcher on Linux for Apache, Envoy and nginx; Windows uses Schannel
+  and is unaffected. The host name is still checked with `allow_self_signed`, so
+  a self-signed or internal certificate without a Subject Alternative Name now
+  fails. Reissue such certificates with a Subject Alternative Name that lists
+  the host name.
+- **IIS: `FetchHttps` now reads like on Apache and nginx.** HTTPS resources are
+  fetched only when the value includes `enable` (the default). A value with only
+  certificate keywords, such as `FetchHttps allow_self_signed`, now turns HTTPS
+  fetching off; write `FetchHttps enable,allow_self_signed`. With
+  `allow_self_signed` or `allow_unknown_certificate_authority`, the origin's
+  certificate must still name the host in the fetched URL. For a `localhost` URL
+  the module connects to `127.0.0.1` (and, if that fails, to `::1`), so the
+  certificate must list that address. `allow_certificate_not_yet_valid` is not
+  supported on IIS; it is ignored with a warning in the log.
+- **IIS behind a TLS-terminating proxy: set `RespectXForwardedProto on`.** IIS
+  used to apply `X-Forwarded-Proto` whatever `RespectXForwardedProto` said. A
+  site behind a proxy that terminates TLS and sends `X-Forwarded-Proto: https`
+  now needs `pagespeed RespectXForwardedProto on` in its `pagespeed.config` (or
+  the machine-wide one) for the module to keep treating its pages as https.
+  Without it, the module uses the scheme of the connection from the proxy. If
+  the proxy reaches IIS on a port other than the default for that connection (80
+  for http, 443 for https), that port now stays in the URL the module works
+  with. Either bind the site to the default port for that connection behind the
+  proxy, or map the public address onto the back-end one and fetch the back-end
+  address from the server itself, for example for a site on port 8080:
+  `pagespeed MapRewriteDomain https://www.example.com
+  https://www.example.com:8080` and `pagespeed MapOriginDomain
+  http://localhost:8080 https://www.example.com:8080`. Rewritten resource URLs
+  then name the public address.
+- **IIS: a refused cache purge is now answered `403`.** When `PurgeMethod` is
+  set and the access rules refuse a request with that method, the module now
+  answers it with `403` instead of passing it on to the site. If the site's own
+  application uses a request method with the same name, set `PurgeMethod` to a
+  different name.
+- **IIS installer after IISpeed:** a server that already installed an affected
+  version keeps the seeded default `pagespeed.config` files; remove them to let
+  the IISpeed files apply again.
+- **Agent traffic counting is on by default on every install.** Turn it off with
+  `ModPagespeedAgentClassCounters off` (Apache), `pagespeed AgentClassCounters
+  off;` (nginx), `pagespeed AgentClassCounters off` (IIS configuration file) or
+  `AgentClassCounters: "off"` in a virtual host's `custom_options` (Envoy).
+  Where `DaemonHtmlCache` was already on, the existing counters now count HTML
+  pages and Markdown answers only, so their totals drop.
+- **HTML cache grace window.** With an optimizer library that publishes C API
+  1.18, `DaemonHtmlCache serve-cached-html` with `DaemonHtmlCacheServeScope
+  agents` answers agents a stored page past a shorter origin lifetime, up to
+  `DaemonHtmlCacheMaxAge`. A stored page past its lifetime is also removed when
+  its origin now answers with something the cache would not store, or with a
+  redirect or a 4xx other than 429. Removal on these answers applies only while
+  `DaemonHtmlCacheGrace` is not 0. On IIS the same applies to Markdown copies
+  under `serve-variants` too. Other modes are unchanged. Set
+  `DaemonHtmlCacheGrace 0` to keep the earlier behaviour. With an older library
+  nothing changes.
+- **Apache and IIS: the HTML cache now checks the circuit breaker the way nginx
+  does.** A request is not answered from the HTML cache while the breaker record
+  cannot be read without waiting; it goes to the origin instead. After a breaker
+  re-arm, the first request in a server process that finds it waits at most 250
+  ms for the background check to adopt the re-arm; requests that find it while
+  that check runs do not wait. If the check cannot adopt it (for example, the
+  purge-epoch file cannot be read), the first such request of the next breaker
+  interval waits again, so the wait is at most 250 ms per breaker interval (5
+  seconds at most) in each process. A request that is not adopted in time goes
+  to the origin.
+- **Latency histograms reset** on upgrade (as on every restart), and their
+  bucket bounds change.
+- **Optimizer service unit (Linux packages):** the packaged systemd unit now
+  sets `MemoryMax=75%` as a memory backstop for the worker; raise it with a
+  drop-in if needed (see the comment in the unit). It also sets
+  `OOMPolicy=continue`: when the browser used for browser analysis is killed for
+  running out of memory, only the browser restarts and the service keeps
+  running. The unit status no longer shows such a kill; watch the new
+  `pagespeed_browser_chrome_sigkills_total` metric (`chrome_sigkills` in the
+  browser status) instead.
+- **Optimizer images over the decode budget** get no converted formats; a PNG or
+  animated GIF beyond it is served unchanged (see
+  [Changed](/docs/release-notes-2-13/#changed-1) in the release notes).
+- **Image quality-check scores may differ very slightly** from earlier releases,
+  because large images are now compared in tiles.
+- **Quick-start (combined) Docker image:** 16 `PAGESPEED_*` variables that were
+  ignored before now take effect (among them `PAGESPEED_AGENT_OPTIMIZE`,
+  `PAGESPEED_WEB_BOT_AUTH`, `PAGESPEED_RSL_CAP_*`, `PAGESPEED_SVG_MODE`). Check
+  their values first, because the optimizer does not start with an invalid
+  value.
+- **Docker images and Helm `worker.extraArgs`:** container arguments now reach
+  the worker and come after the environment variables, so for single-value
+  options the argument wins; repeatable options add up, and a switch turned on
+  by an environment variable cannot be turned off by an argument.
+- **Helm chart:** `cache.sizeLimit` now defaults to `1536Mi`. If you set
+  `cache.sizeLimit` yourself, nothing changes; if you raise `worker.cacheSize`,
+  keep `cache.sizeLimit` at 1.5 times it or more.
+- **rpm-based systems:** `dnf remove pagespeed-optimizer` now keeps
+  `/etc/pagespeed-optimizer/daemon.env` and `/var/cache/pagespeed-optimizer`. To
+  delete them run `sudo rm -rf /etc/pagespeed-optimizer
+  /var/cache/pagespeed-optimizer` after removing the package.
+- **Critical CSS:** pages are re-validated once after upgrading, because the
+  fingerprint of their combined CSS changes.
+- **Screenshot and waterfall captures** answer 504 for every page in this
+  release, because the optimizer's browser is isolated from the network (see the
+  [Fixed entry](/docs/release-notes-2-13/#fixed-1) in the release notes and the API
+  reference).
 
 ### Upgrading to 2.12.0
 
