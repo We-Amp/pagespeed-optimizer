@@ -188,6 +188,17 @@ static void AddClientUrlFields(std::string_view url, json* out) {
   }
 }
 
+// A lookup that found no entry at all for a URL: if the URL list still shows
+// it, its entries were removed without the registry being told.  Drop the
+// row, so the list stops offering a URL that answers not found.
+static void ForgetIfNotStored(CacheApiContext& ctx, cyclone::CacheError error,
+                              std::string_view url, std::string_view hostname,
+                              std::string_view scheme, std::string_view site) {
+  if (error == cyclone::CacheError::NotFound) {
+    ctx.url_registry.Remove(url, hostname, scheme, site);
+  }
+}
+
 static HttpResponse HandleListAlternates(CacheApiContext& ctx,
                                          const HttpRequest& request) {
   auto url = request.QueryParam("url");
@@ -204,10 +215,30 @@ static HttpResponse HandleListAlternates(CacheApiContext& ctx,
                                "Missing 'url' query parameter");
   }
 
+  const bool site_given = request.query_params.contains("site");
   auto site = request.QueryParam("site");
   if (auto err = CheckSiteParam(ctx, site)) return std::move(*err);
 
   auto result = ctx.cache->ListAlternates(url, hostname, scheme, site);
+  if (!result) {
+    ForgetIfNotStored(ctx, result.error(), url, hostname, scheme, site);
+  }
+  // No site given and nothing in the unsited keyspace: the URL may be stored
+  // in a site.  Look in the one site that holds the hostname's listed URLs,
+  // and only there; a hostname with no such site stays not found.
+  std::string host_site;
+  if (!result && !site_given) {
+    if (auto resolved = ctx.url_registry.SiteForHostname(hostname)) {
+      host_site = std::move(*resolved);
+      auto sited = ctx.cache->ListAlternates(url, hostname, scheme, host_site);
+      if (sited) {
+        site = host_site;
+        result = std::move(sited);
+      } else {
+        ForgetIfNotStored(ctx, sited.error(), url, hostname, scheme, host_site);
+      }
+    }
+  }
   if (!result) {
     return HttpResponse::Error(ApiErrorCode::kNotFound,
                                "No alternates found for URL");
@@ -483,6 +514,7 @@ static HttpResponse HandleSelect(CacheApiContext& ctx,
 
   auto result = ctx.cache->ListAlternates(url, hostname, scheme, site);
   if (!result) {
+    ForgetIfNotStored(ctx, result.error(), url, hostname, scheme, site);
     return HttpResponse::Error(ApiErrorCode::kNotFound,
                                "No alternates found for URL");
   }

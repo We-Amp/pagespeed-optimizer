@@ -236,6 +236,8 @@ json BuildStatsJson(ApiContext& ctx) {
   }
   j["known_sites"] = {{"overflow", s.known_sites_overflow.load()},
                       {"incomplete", s.known_sites_incomplete.load() != 0}};
+  j["url_index"] = {
+      {"stale_rows_removed", s.url_index_stale_rows_removed.load()}};
   j["variants"] = {{"written", s.variants_written.load()},
                    {"proactive", s.proactive_variants_written.load()},
                    {"gzip", s.gzip_variants_written.load()},

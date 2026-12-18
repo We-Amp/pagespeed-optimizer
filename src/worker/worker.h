@@ -102,6 +102,7 @@ class HttpServer;
 class WsManager;
 class StaticFileCache;
 class UrlRegistry;
+class UrlRegistrySweeper;
 class KnownSitesWriter;
 struct ApiContext;
 struct CacheApiContext;
@@ -200,6 +201,9 @@ struct WorkerStats {
   // a site may miss a site (1) or not (0).
   std::atomic<uint64_t> known_sites_overflow{0};
   std::atomic<uint64_t> known_sites_incomplete{0};
+  // Rows the URL index's background check removed because the cache no
+  // longer held an entry for them (removed without the worker being told).
+  std::atomic<uint64_t> url_index_stale_rows_removed{0};
   // NOTIFICATIONS carrying a valid context that is not the default one, and
   // admitted by the option-context gate.  Not a refusal and not an error: the
   // context costs the notification nothing, because optimized output on this
@@ -550,6 +554,11 @@ struct WorkerConfig {
   // Initialize).
   int read_lease_duration_ms = 5000;
   int lease_wrap_ceiling_ms = 60000;
+  // The URL index's background check against the cache (UrlRegistrySweeper):
+  // rows checked per step and the time between steps.  An interval of 0
+  // turns the check off.
+  size_t url_index_sweep_batch = 8;
+  int url_index_sweep_interval_ms = 2000;
   // Resource limits
   int max_connections = 128;                // Max simultaneous connections
   size_t max_buffer_size = 1024ULL * 1024;  // 1MB max per-client buffer
@@ -2017,6 +2026,9 @@ class Worker {
   // Writes the registry's known sites to the known-sites file.  Declared
   // after url_registry_ so it stops (and flushes) first.
   std::unique_ptr<KnownSitesWriter> known_sites_writer_;
+  // Checks the registry's rows against the cache in the background.
+  // Declared after url_registry_ so it stops first.
+  std::unique_ptr<UrlRegistrySweeper> url_registry_sweeper_;
   // The known-sites file existed at start but could not be read.
   bool known_sites_unreadable_at_start_ = false;
   // Saves PATCH /v1/config changes off the event loop.  Declared before

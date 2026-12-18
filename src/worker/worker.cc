@@ -1468,6 +1468,8 @@ int Worker::api_port() const {
 Worker::~Worker() {
   // The compress thread reads and writes the cache: it stops first.
   StopMarkdownCompress();
+  // So does the URL index's background check.
+  if (url_registry_sweeper_) url_registry_sweeper_->Stop();
   Shutdown();
 
   // Idempotent: normally already done by BeginGracefulShutdown.  Must happen
@@ -2367,6 +2369,21 @@ bool Worker::Initialize() {
     known_sites_writer_->Start();
   }
 
+  // The registry hears of a URL's removal only through a purge or an
+  // entry-dropped notice; a front end or the cache can drop entries without
+  // either.  Check its rows against the cache in the background, a few at a
+  // time, so a listed URL whose entries are gone leaves the list.
+  if (cache_ && config_.url_index_sweep_interval_ms > 0) {
+    url_registry_sweeper_ = std::make_unique<UrlRegistrySweeper>(
+        url_registry_.get(),
+        [this](const UrlRegistry::Entry& row) {
+          return StoredAlternateCount(*cache_, row);
+        },
+        config_.url_index_sweep_batch,
+        std::chrono::milliseconds(config_.url_index_sweep_interval_ms));
+    url_registry_sweeper_->Start();
+  }
+
   // The async agent-markdown write (BrowserAnalysisManager::OnAgentRenderDone)
   // adds a kAgentMarkdown alternate to a page URL OUTSIDE HandleNotification,
   // so the notification-time scope guard never sees it.  Wire a callback so the
@@ -2838,6 +2855,11 @@ void Worker::OnStatsRefresh(uv_timer_t* timer) {
         std::memory_order_relaxed);
     worker->stats_.known_sites_incomplete.store(
         worker->KnownSitesIncomplete() ? 1 : 0, std::memory_order_relaxed);
+  }
+  if (worker->url_registry_sweeper_) {
+    worker->stats_.url_index_stale_rows_removed.store(
+        worker->url_registry_sweeper_->rows_removed(),
+        std::memory_order_relaxed);
   }
   if (worker->cache_) {
     auto cs = worker->cache_->Stats();
@@ -6169,6 +6191,16 @@ void Worker::HandleNotification(const CacheNotification& notification,
           notification.url.c_str(), static_cast<int>(notification.content_type),
           notification.capability_mask);
 
+  // An entry-dropped notice says the URL's entries are gone: it must not be
+  // recorded below, which would list the URL again with nothing stored for
+  // it.  HandleEntryDropped removes it from the registry instead.  Handled
+  // ahead of the module branches too, so a module's notice is acted on the
+  // same way.
+  if (notification.capability_mask == kEntryDroppedSentinel) {
+    HandleEntryDropped(notification);
+    return;
+  }
+
   // Record URL in the registry for /v1/cache/urls enumeration.
   // Done early: nginx already wrote the default alternate, so the URL is cached.
   if (url_registry_) {
@@ -6298,10 +6330,6 @@ void Worker::HandleNotification(const CacheNotification& notification,
   // other sentinels do.
   if (notification.capability_mask == kOriginRefreshedSentinel) {
     HandleOriginRefreshed(notification);
-    return;
-  }
-  if (notification.capability_mask == kEntryDroppedSentinel) {
-    HandleEntryDropped(notification);
     return;
   }
 
@@ -9451,6 +9479,11 @@ void Worker::HandleEntryDropped(const CacheNotification& notification) {
   }
   ClearUrlProcessingState(notification.url, notification.hostname,
                           notification.scheme, notification.site);
+  // The URL is no longer stored: it leaves the URL list.
+  if (url_registry_) {
+    url_registry_->Remove(notification.url, notification.hostname,
+                          notification.scheme, notification.site);
+  }
   if (!purged.has_value()) {
     LogWarning("Entry dropped for %s: removing the worker's copies failed (%s)",
                notification.url.c_str(),
