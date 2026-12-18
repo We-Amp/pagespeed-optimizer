@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <utility>
 
 #include "lib/classify/hostname.h"
@@ -57,12 +58,20 @@ void UrlRegistry::Record(std::string_view url, std::string_view hostname,
     if (sweep_it_ == it->second.order_it) ++sweep_it_;
     order_.splice(order_.begin(), order_, it->second.order_it);
     it->second.generation = ++next_generation_;
+    it->second.missed = false;
     return;
   }
 
   // Evict oldest if at capacity.
   while (!order_.empty() && order_.size() >= max_entries_) {
-    EraseLocked(entries_.find(order_.back()));
+    auto oldest = entries_.find(order_.back());
+    if (oldest == entries_.end()) {
+      // Cannot happen while the list and the map agree; never spin on it.
+      if (sweep_it_ == std::prev(order_.end())) sweep_it_ = order_.end();
+      order_.pop_back();
+      continue;
+    }
+    EraseLocked(oldest);
   }
 
   order_.push_front(key);
@@ -105,7 +114,17 @@ void UrlRegistry::Remove(std::string_view url, std::string_view hostname,
   EraseLocked(entries_.find(key));
 }
 
-bool UrlRegistry::RemoveIfNotRecordedSince(const SweepRow& row) {
+std::optional<UrlRegistry::SweepRow> UrlRegistry::Find(
+    std::string_view url, std::string_view hostname, std::string_view scheme,
+    std::string_view site) const {
+  std::string key = MakeKey(url, hostname, scheme, site);
+  std::lock_guard<std::mutex> lock(mutex_);
+  auto it = entries_.find(key);
+  if (it == entries_.end()) return std::nullopt;
+  return SweepRow{it->second.entry, it->second.generation};
+}
+
+bool UrlRegistry::NoteMiss(const SweepRow& row) {
   std::string key = MakeKey(row.entry.url, row.entry.hostname, row.entry.scheme,
                             row.entry.site);
   std::lock_guard<std::mutex> lock(mutex_);
@@ -113,8 +132,24 @@ bool UrlRegistry::RemoveIfNotRecordedSince(const SweepRow& row) {
   if (it == entries_.end() || it->second.generation != row.generation) {
     return false;
   }
+  if (!it->second.missed) {
+    it->second.missed = true;
+    return false;
+  }
   EraseLocked(it);
   return true;
+}
+
+void UrlRegistry::NoteStored(const SweepRow& row, uint32_t count) {
+  std::string key = MakeKey(row.entry.url, row.entry.hostname, row.entry.scheme,
+                            row.entry.site);
+  std::lock_guard<std::mutex> lock(mutex_);
+  auto it = entries_.find(key);
+  if (it == entries_.end() || it->second.generation != row.generation) {
+    return;
+  }
+  it->second.missed = false;
+  it->second.entry.alternate_count = count;
 }
 
 std::vector<UrlRegistry::SweepRow> UrlRegistry::NextSweepBatch(
@@ -320,10 +355,9 @@ size_t UrlRegistrySweeper::SweepOnce() {
     const std::optional<uint32_t> count = probe_(row.entry);
     rows_checked_.fetch_add(1, std::memory_order_relaxed);
     if (!count.has_value()) {
-      if (registry_->RemoveIfNotRecordedSince(row)) ++removed;
-    } else if (*count != row.entry.alternate_count) {
-      registry_->SetAlternateCount(row.entry.url, row.entry.hostname,
-                                   row.entry.scheme, *count, row.entry.site);
+      if (registry_->NoteMiss(row)) ++removed;
+    } else {
+      registry_->NoteStored(row, *count);
     }
   }
   rows_removed_.fetch_add(removed, std::memory_order_relaxed);

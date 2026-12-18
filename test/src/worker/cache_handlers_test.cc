@@ -11,6 +11,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -31,6 +32,7 @@
 #include "lib/classify/url_normalizer.h"
 #include "nlohmann/json.hpp"
 #include "src/worker/known_sites.h"
+#include "test/test_util/cache_test_peer.h"
 #include "test/test_util/tcp_client.h"
 #include "test/test_util/temp_dir.h"
 #include "uv.h"
@@ -3392,13 +3394,18 @@ TEST_F(SiteCacheHandlersTest, LookupThatFindsNoEntryRemovesTheRow) {
       cache_->Remove("/s.css", "example.com", "https", kSiteA).has_value());
   ASSERT_EQ(url_registry_->List(0, 10, {}, kSiteA).total, 1u);
 
-  std::string resp = SendRequest(
+  const std::string lookup =
       "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
       "&site=" +
-      kSiteA + " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+      kSiteA + " HTTP/1.1\r\nHost: localhost\r\n\r\n";
+  std::string resp = SendRequest(lookup);
+  EXPECT_NE(resp.find("404"), std::string::npos) << resp;
+  EXPECT_EQ(url_registry_->List(0, 10, {}, kSiteA).total, 1u)
+      << "one miss could be a read that raced a write: the row stays";
+  resp = SendRequest(lookup);
   EXPECT_NE(resp.find("404"), std::string::npos) << resp;
   EXPECT_EQ(url_registry_->List(0, 10, {}, kSiteA).total, 0u)
-      << "the row of a URL with no entry is dropped";
+      << "the row of a URL with no entry is dropped on the second miss";
   EXPECT_EQ(url_registry_->List(0, 10, {}, kSiteB).total, 1u)
       << "the other site's row stays";
 }
@@ -3407,12 +3414,15 @@ TEST_F(SiteCacheHandlersTest, SelectThatFindsNoEntryRemovesTheRow) {
   WriteSited(kSiteA, "a{}");
   ASSERT_TRUE(
       cache_->Remove("/s.css", "example.com", "https", kSiteA).has_value());
-  std::string resp = SendRequest(
+  const std::string lookup =
       "GET /v1/cache/select?url=/s.css&hostname=example.com&scheme=https"
       "&mask=" +
       std::to_string(CapabilityMask().Encode()) + "&site=" + kSiteA +
-      " HTTP/1.1\r\nHost: localhost\r\n\r\n");
-  EXPECT_NE(resp.find("404"), std::string::npos) << resp;
+      " HTTP/1.1\r\nHost: localhost\r\n\r\n";
+  for (int i = 0; i < 2; ++i) {
+    std::string resp = SendRequest(lookup);
+    EXPECT_NE(resp.find("404"), std::string::npos) << resp;
+  }
   EXPECT_EQ(url_registry_->size(), 0u);
 }
 
@@ -3459,6 +3469,61 @@ TEST_F(SiteCacheHandlersTest, HostWithNoSiteAnswersNotFound) {
   std::string resp = SendRequest(
       "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
       "&site= HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  EXPECT_NE(resp.find("404"), std::string::npos) << resp;
+}
+
+TEST_F(SiteCacheHandlersTest, LookupErrorOtherThanNotFoundKeepsTheRow) {
+  WriteSited(kSiteA, "a{}");
+  // The cache stops answering (as during a volume reset): every lookup
+  // fails, but not with "not found".
+  PageSpeedCacheTestPeer::Cyclone(*cache_).stop();
+  const std::string lookup =
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      "&site=" +
+      kSiteA + " HTTP/1.1\r\nHost: localhost\r\n\r\n";
+  for (int i = 0; i < 3; ++i) {
+    std::string resp = SendRequest(lookup);
+    EXPECT_EQ(resp.find("200 OK"), std::string::npos) << resp;
+  }
+  EXPECT_EQ(url_registry_->size(), 1u);
+}
+
+TEST_F(SiteCacheHandlersTest, UnsitedLookupResolvesBesideUnsitedRows) {
+  // example.com has unsited rows (another URL) and rows in one site: the
+  // unsited lookup of the sited URL resolves to that site.
+  WriteSited(kSiteA, "a{}");
+  WriteTestAlternate("/other.css", "example.com", MaskToAlternateId(8),
+                     AlternateMetadata{}, "o{}");
+  url_registry_->Record("/other.css", "example.com", "https");
+  std::string resp = SendRequest(
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  ASSERT_NE(resp.find("200 OK"), std::string::npos) << resp;
+  EXPECT_EQ(ParseJsonBody(resp)["site"], kSiteA);
+}
+
+TEST_F(SiteCacheHandlersTest, UnsitedLookupNeverResolvesToARefusedSite) {
+  // A site recorded in rows but not remembered as known (past the cap of
+  // known sites): an explicit site= answers 403, so the unsited lookup must
+  // not read it either.
+  std::vector<std::string> full;
+  full.reserve(kMaxKnownSites);
+  char buf[65];
+  for (size_t i = 0; i < kMaxKnownSites; ++i) {
+    std::snprintf(buf, sizeof(buf), "%064zx", i + 1);
+    full.emplace_back(buf);
+  }
+  url_registry_->LoadKnownSites(full);
+  WriteSited(kSiteA, "a{}");
+  ASSERT_FALSE(url_registry_->HasSite(kSiteA));
+  std::string resp = SendRequest(
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      "&site=" +
+      kSiteA + " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  EXPECT_NE(resp.find("403"), std::string::npos) << resp;
+  resp = SendRequest(
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      " HTTP/1.1\r\nHost: localhost\r\n\r\n");
   EXPECT_NE(resp.find("404"), std::string::npos) << resp;
 }
 
@@ -3566,7 +3631,8 @@ TEST_F(CacheHandlersTest, EveryListedUrlIsFoundWithTheListedCount) {
         return StoredAlternateCount(*cache_, row);
       },
       /*batch_size=*/5);
-  while (sweeper.rows_checked() < stored.size()) sweeper.SweepOnce();
+  // Two rounds: a row goes on its second "not found" in a row.
+  while (sweeper.rows_checked() < 2 * stored.size()) sweeper.SweepOnce();
   EXPECT_EQ(sweeper.rows_removed(), 4u);
   EXPECT_EQ(url_registry_->size(), stored.size() - 4);
 

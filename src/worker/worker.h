@@ -556,7 +556,10 @@ struct WorkerConfig {
   int lease_wrap_ceiling_ms = 60000;
   // The URL index's background check against the cache (UrlRegistrySweeper):
   // rows checked per step and the time between steps.  An interval of 0
-  // turns the check off.
+  // turns the check off.  Not operator settings (no flag or config-file
+  // key); read once at Initialize.  At the defaults (4 rows a second) a
+  // round over the registry's 500,000-row cap takes about 35 hours; an
+  // index of a few thousand URLs is gone round in minutes.
   size_t url_index_sweep_batch = 8;
   int url_index_sweep_interval_ms = 2000;
   // Resource limits
@@ -1158,7 +1161,9 @@ class Worker {
   // registry, off the event-loop thread.  Shared by the HandleNotification
   // scope guard and the async agent-markdown write path so both use identical
   // counting semantics (CountUniqueAlternates).  No-op if the registry/cache
-  // are unset or the URL was LRU-evicted since it was recorded.
+  // are unset.  A URL with stored alternates is recorded again (it may have
+  // been unlisted while its work ran); a "not found" answer counts as a miss
+  // (UrlRegistry::NoteMiss).
   void RefreshAlternateCount(const std::string& url,
                              const std::string& hostname,
                              const std::string& scheme, std::string_view site);

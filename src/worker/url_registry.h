@@ -128,10 +128,23 @@ class UrlRegistry {
   // way move to the front and wait for the next round.
   std::vector<SweepRow> NextSweepBatch(size_t max_rows);
 
-  // Removes the row unless it was recorded again since `row` was handed out,
-  // so a URL stored again after the sweep looked at it stays listed.
-  // Returns whether it removed the row.
-  bool RemoveIfNotRecordedSince(const SweepRow& row);
+  // The row for this URL in one keyspace, with its generation, if listed.
+  std::optional<SweepRow> Find(std::string_view url, std::string_view hostname,
+                               std::string_view scheme,
+                               std::string_view site = {}) const;
+
+  // The cache answered "not found" for `row`.  One such answer can be a read
+  // that raced another process's write, so the first only marks the row; a
+  // second, with no recording or stored answer in between, removes it.
+  // Nothing happens when the row was recorded again since `row` was read, so
+  // a URL stored again in the meantime stays listed.  Returns whether it
+  // removed the row.
+  bool NoteMiss(const SweepRow& row);
+
+  // The cache holds `count` unique alternates for `row`: clears a miss mark
+  // and stores the count, unless the row was recorded again since `row` was
+  // read (the recording's own count is newer).
+  void NoteStored(const SweepRow& row, uint32_t count);
 
   // List URLs with offset-based pagination.
   // Returns up to `limit` entries starting at `offset`.
@@ -155,8 +168,11 @@ class UrlRegistry {
   struct MapEntry {
     Entry entry;
     std::list<std::string>::iterator order_it;
-    // Bumped each time the row is recorded (see RemoveIfNotRecordedSince).
+    // Bumped each time the row is recorded (see NoteMiss).
     uint64_t generation = 0;
+    // The cache answered "not found" once since the last recording or
+    // stored answer (see NoteMiss).
+    bool missed = false;
   };
   std::unordered_map<std::string, MapEntry> entries_;
 
@@ -192,7 +208,9 @@ class UrlRegistry {
 // the cache itself can drop a URL's entries without telling the worker.  The
 // sweeper walks the registry a few rows at a time on its own thread, asks
 // `probe` for each row whether the cache still holds an entry, removes the
-// rows that have none and refreshes the alternate count of the others.  Each
+// rows that have none (on the second "not found" in a row, see
+// UrlRegistry::NoteMiss) and refreshes the alternate count of the others.
+// Each
 // step costs `batch_size` cache lookups, once per `interval`, so a full round
 // takes registry size / batch_size intervals.
 class UrlRegistrySweeper {

@@ -189,13 +189,14 @@ static void AddClientUrlFields(std::string_view url, json* out) {
 }
 
 // A lookup that found no entry at all for a URL: if the URL list still shows
-// it, its entries were removed without the registry being told.  Drop the
-// row, so the list stops offering a URL that answers not found.
-static void ForgetIfNotStored(CacheApiContext& ctx, cyclone::CacheError error,
-                              std::string_view url, std::string_view hostname,
-                              std::string_view scheme, std::string_view site) {
-  if (error == cyclone::CacheError::NotFound) {
-    ctx.url_registry.Remove(url, hostname, scheme, site);
+// it, its entries may have been removed without the registry being told.
+// `row` is the listed row as read before the lookup; a second such answer
+// unlists it (UrlRegistry::NoteMiss), so the list stops offering a URL that
+// answers not found.  Any other error leaves the row alone.
+static void NoteNotStored(CacheApiContext& ctx, cyclone::CacheError error,
+                          const std::optional<UrlRegistry::SweepRow>& row) {
+  if (row.has_value() && error == cyclone::CacheError::NotFound) {
+    ctx.url_registry.NoteMiss(*row);
   }
 }
 
@@ -219,23 +220,26 @@ static HttpResponse HandleListAlternates(CacheApiContext& ctx,
   auto site = request.QueryParam("site");
   if (auto err = CheckSiteParam(ctx, site)) return std::move(*err);
 
+  auto row = ctx.url_registry.Find(url, hostname, scheme, site);
   auto result = ctx.cache->ListAlternates(url, hostname, scheme, site);
-  if (!result) {
-    ForgetIfNotStored(ctx, result.error(), url, hostname, scheme, site);
-  }
+  if (!result) NoteNotStored(ctx, result.error(), row);
   // No site given and nothing in the unsited keyspace: the URL may be stored
   // in a site.  Look in the one site that holds the hostname's listed URLs,
-  // and only there; a hostname with no such site stays not found.
+  // and only there; a hostname with no such site stays not found.  The site
+  // must also be one an explicit `site=` would accept (CheckSiteParam).
   std::string host_site;
   if (!result && !site_given) {
-    if (auto resolved = ctx.url_registry.SiteForHostname(hostname)) {
+    auto resolved = ctx.url_registry.SiteForHostname(hostname);
+    if (resolved.has_value() && ctx.url_registry.HasSite(*resolved)) {
       host_site = std::move(*resolved);
+      auto sited_row = ctx.url_registry.Find(url, hostname, scheme, host_site);
       auto sited = ctx.cache->ListAlternates(url, hostname, scheme, host_site);
       if (sited) {
         site = host_site;
+        row = std::move(sited_row);
         result = std::move(sited);
       } else {
-        ForgetIfNotStored(ctx, sited.error(), url, hostname, scheme, host_site);
+        NoteNotStored(ctx, sited.error(), sited_row);
       }
     }
   }
@@ -389,6 +393,11 @@ static HttpResponse HandleListAlternates(CacheApiContext& ctx,
 
   resp["alternates"] = std::move(alternates);
   resp["count"] = resp["alternates"].size();
+  // The listed row now agrees with this answer.
+  if (row.has_value()) {
+    ctx.url_registry.NoteStored(
+        *row, static_cast<uint32_t>(CountUniqueAlternates(*result)));
+  }
   resp["chain_length"] = result->size();  // Raw chain entries (including stale)
 
   // Add cooldown info if callback is available and URL is in cooldown.
@@ -512,9 +521,10 @@ static HttpResponse HandleSelect(CacheApiContext& ctx,
   auto site = request.QueryParam("site");
   if (auto err = CheckSiteParam(ctx, site)) return std::move(*err);
 
+  auto row = ctx.url_registry.Find(url, hostname, scheme, site);
   auto result = ctx.cache->ListAlternates(url, hostname, scheme, site);
   if (!result) {
-    ForgetIfNotStored(ctx, result.error(), url, hostname, scheme, site);
+    NoteNotStored(ctx, result.error(), row);
     return HttpResponse::Error(ApiErrorCode::kNotFound,
                                "No alternates found for URL");
   }

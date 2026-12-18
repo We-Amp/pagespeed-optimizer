@@ -4665,10 +4665,21 @@ void Worker::RefreshAlternateCount(const std::string& url,
                                    const std::string& scheme,
                                    std::string_view site) {
   if (url_registry_ == nullptr || cache_ == nullptr) return;
+  // Read before the cache, so a recording that lands in between is not
+  // undone by the miss below.
+  auto row = url_registry_->Find(url, hostname, scheme, site);
   auto alts = cache_->ListAlternates(url, hostname, scheme, site);
-  url_registry_->SetAlternateCount(
-      url, hostname, scheme,
-      alts ? static_cast<uint32_t>(CountUniqueAlternates(*alts)) : 0, site);
+  const uint32_t count =
+      alts ? static_cast<uint32_t>(CountUniqueAlternates(*alts)) : 0;
+  if (count > 0) {
+    // Stored: list the URL again if the background check unlisted it while
+    // the work for it ran (it was recorded before anything was stored).
+    url_registry_->Record(url, hostname, scheme, site);
+  } else if (!alts && alts.error() == cyclone::CacheError::NotFound &&
+             row.has_value()) {
+    url_registry_->NoteMiss(*row);
+  }
+  url_registry_->SetAlternateCount(url, hostname, scheme, count, site);
 }
 
 // static

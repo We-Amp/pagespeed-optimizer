@@ -507,20 +507,46 @@ TEST(UrlRegistryTest, SweepPositionSurvivesRemovalOfTheNextRow) {
   EXPECT_EQ(second[0].entry.url, "/1");
 }
 
-TEST(UrlRegistryTest, RemoveIfNotRecordedSinceKeepsARowRecordedAgain) {
+TEST(UrlRegistryTest, NoteMissKeepsARowRecordedAgain) {
   UrlRegistry reg;
   reg.Record("/a.html", "example.com", "https");
   reg.Record("/b.html", "example.com", "https");
   auto batch = reg.NextSweepBatch(2);
   ASSERT_EQ(batch.size(), 2u);
+  for (const auto& row : batch) EXPECT_FALSE(reg.NoteMiss(row));  // marked
   // "/b.html" is recorded again after the sweep read it: it stays.
   reg.Record("/b.html", "example.com", "https");
   for (const auto& row : batch) {
-    EXPECT_EQ(reg.RemoveIfNotRecordedSince(row), row.entry.url == "/a.html")
-        << row.entry.url;
+    EXPECT_EQ(reg.NoteMiss(row), row.entry.url == "/a.html") << row.entry.url;
   }
   ASSERT_EQ(reg.size(), 1u);
   EXPECT_EQ(reg.List(0, 10).entries[0].url, "/b.html");
+}
+
+TEST(UrlRegistryTest, OneMissOnlyMarksAndAStoredAnswerClearsTheMark) {
+  UrlRegistry reg;
+  reg.Record("/a.html", "example.com", "https", kSiteA);
+  auto row = reg.Find("/a.html", "example.com", "https", kSiteA);
+  ASSERT_TRUE(row.has_value());
+  EXPECT_FALSE(reg.Find("/a.html", "example.com", "https").has_value())
+      << "another keyspace";
+  EXPECT_FALSE(reg.NoteMiss(*row)) << "a single miss is not enough";
+  reg.NoteStored(*row, 2);  // a later read found it
+  EXPECT_EQ(reg.List(0, 1).entries[0].alternate_count, 2u);
+  EXPECT_FALSE(reg.NoteMiss(*row)) << "the stored answer cleared the mark";
+  EXPECT_TRUE(reg.NoteMiss(*row));
+  EXPECT_EQ(reg.size(), 0u);
+}
+
+TEST(UrlRegistryTest, NoteStoredDoesNotOverwriteANewerRecording) {
+  UrlRegistry reg;
+  reg.Record("/a.html", "example.com", "https");
+  auto row = reg.Find("/a.html", "example.com", "https");
+  ASSERT_TRUE(row.has_value());
+  reg.Record("/a.html", "example.com", "https");
+  reg.SetAlternateCount("/a.html", "example.com", "https", 5);
+  reg.NoteStored(*row, 1);
+  EXPECT_EQ(reg.List(0, 1).entries[0].alternate_count, 5u);
 }
 
 // -- UrlRegistrySweeper -----------------------------------------------------
@@ -550,8 +576,11 @@ TEST(UrlRegistrySweeperTest, DropsRowsWithNoStoredEntryAndFixesCounts) {
 
   EXPECT_EQ(sweeper.SweepOnce(), 0u);  // "/recount.css", "/kept.html"
   EXPECT_EQ(probes, 2) << "one probe per row, batch_size rows per step";
-  EXPECT_EQ(sweeper.SweepOnce(), 1u);  // "/gone.png"
-  EXPECT_EQ(sweeper.rows_checked(), 3u);
+  EXPECT_EQ(sweeper.SweepOnce(), 0u) << "the first miss of /gone.png marks it";
+  EXPECT_EQ(reg.size(), 3u);
+  EXPECT_EQ(sweeper.SweepOnce(), 0u);  // second round
+  EXPECT_EQ(sweeper.SweepOnce(), 1u) << "the second miss removes it";
+  EXPECT_EQ(sweeper.rows_checked(), 6u);
   EXPECT_EQ(sweeper.rows_removed(), 1u);
 
   auto page = reg.List(0, 10);
@@ -571,6 +600,38 @@ TEST(UrlRegistrySweeperTest, AProbeFailureLeavesTheRowAsItIs) {
   EXPECT_EQ(sweeper.SweepOnce(), 0u);
   ASSERT_EQ(reg.size(), 1u);
   EXPECT_EQ(reg.List(0, 1).entries[0].alternate_count, 4u);
+}
+
+TEST(UrlRegistrySweeperTest, AMissThenAHitKeepsTheRow) {
+  UrlRegistry reg;
+  reg.Record("/flaky.html", "example.com", "https");
+  bool found = false;
+  UrlRegistrySweeper sweeper(
+      &reg, [&](const UrlRegistry::Entry&) -> std::optional<uint32_t> {
+        if (found) return 1u;
+        return std::nullopt;
+      });
+  EXPECT_EQ(sweeper.SweepOnce(), 0u);  // a read that raced a write
+  found = true;
+  EXPECT_EQ(sweeper.SweepOnce(), 0u);
+  found = false;
+  EXPECT_EQ(sweeper.SweepOnce(), 0u) << "misses must be consecutive";
+  EXPECT_EQ(reg.size(), 1u);
+}
+
+TEST(UrlRegistryTest, EvictionKeepsTheSweepPosition) {
+  UrlRegistry reg(/*max_entries=*/3);
+  for (int i = 0; i < 3; ++i) {
+    reg.Record("/" + std::to_string(i), "example.com", "https");
+  }
+  // Walk to the oldest row ("/0"), then evict it.
+  ASSERT_EQ(reg.NextSweepBatch(2).size(), 2u);
+  reg.Record("/3", "example.com", "https");
+  EXPECT_EQ(reg.size(), 3u);
+  // The round is over: the next batch starts at the newest row.
+  auto next = reg.NextSweepBatch(1);
+  ASSERT_EQ(next.size(), 1u);
+  EXPECT_EQ(next[0].entry.url, "/3");
 }
 
 TEST(UrlRegistrySweeperTest, ThreadSweepsAtItsIntervalAndStops) {

@@ -1801,6 +1801,51 @@ TEST_F(WorkerHealAcrossDropTest, DropNoticeRemovesTheUrlFromTheList) {
       << "a drop notice was recorded as a stored URL";
 }
 
+// The URL index's background check: on by default and fed into the stats;
+// an interval of 0 turns it off.  A notification for a URL with nothing
+// stored lists it (it is recorded on arrival); the check unlists it.
+TEST_F(WorkerHealAcrossDropTest, BackgroundCheckUnlistsUnstoredUrls) {
+  for (const int interval_ms : {20, 0}) {
+    SCOPED_TRACE(interval_ms);
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_;
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+    config.url_index_sweep_interval_ms = interval_ms;
+    NullMessageHandler handler;
+    Worker worker(config, &handler);
+    ASSERT_TRUE(worker.Initialize());
+
+    CacheNotification notification;
+    notification.url = "http://example.com/never-stored.css";
+    notification.scheme = "https";
+    notification.content_type = ContentType::kCss;
+    notification.capability_mask = CapabilityMask().Encode();
+
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    WorkerStopper stopper(worker, worker_thread);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    const auto& stats = worker.stats();
+    SendNotification(notification);
+    ASSERT_TRUE(
+        WaitFor([&]() { return stats.notifications_received.load() >= 1; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    WaitForWorkerIdle(worker);
+
+    if (interval_ms > 0) {
+      EXPECT_TRUE(WaitFor([&]() { return worker.url_registry()->size() == 0; }))
+          << "the check never unlisted the URL";
+      // Copied into the stats by the periodic refresh.
+      EXPECT_TRUE(WaitFor(
+          [&]() { return stats.url_index_stale_rows_removed.load() >= 1; }));
+    } else {
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      EXPECT_EQ(1u, worker.url_registry()->size()) << "no check runs";
+      EXPECT_EQ(0u, stats.url_index_stale_rows_removed.load());
+    }
+  }
+}
+
 TEST_F(WorkerHealAcrossDropTest, ImageDroppedWhileItsVariantsAreWritten) {
   WorkerConfig config;
   config.socket_path = socket_path_;

@@ -356,6 +356,7 @@ gtest_test(
         "//src/worker:cache_handlers",
         "//src/worker:known_sites",
         "//src/worker:url_registry",
+        "//test/test_util:cache_test_peer",
         "//test/test_util:tcp_client",
         "//test/test_util:temp_dir",
         "@libuv",
