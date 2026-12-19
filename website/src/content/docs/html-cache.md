@@ -470,8 +470,9 @@ What a purge from the admin console clears, for this cache and the module's:
 - Purging a URL clears everything the cache holds for that URL: its rewritten
   copy and rewrite results, and, with the optimizer, its stored page and its
   optimized files, on every host that uses the optimizer.
-- Purge entire cache clears the rewrite cache, the stored pages and the
-  optimized files for every host that shares the console's cache path.
+- Purge entire cache clears the rewrite cache and the stored pages for every
+  host that shares the console's cache path. Optimized files are not removed
+  at once, but a page or file stored before the purge is never served again.
 - Optimized files are served again once the optimizer has checked them again
   and made new copies. After a few hundred URL purges, older optimized files
   are refreshed once.
@@ -487,12 +488,15 @@ trips for that site: the HTML cache stops serving stored pages there, in every
 server process and across restarts, and stays stopped until an operator fixes
 the cause and re-arms it. The console's HTML cache report shows the breaker's
 state and the reason it tripped, and on a private console it has the Re-arm
-control.
+control. When the breaker tripped because a stored page could have been
+answered to another client, re-arming also purges the site's stored pages, so
+none stored before the trip is served again.
 
 On a server whose admin pages are public by configuration
 ([`PublicAdminAccess`](/docs/configuration/#publicadminaccess) on), HTML cache
 breaker re-arm requests are refused unless they come from the server itself.
-This covers the console's Re-arm control and scripted re-arm requests.
+This covers scripted re-arm requests too. On such a server the console's
+report offers no Re-arm control; it links to the steps below.
 
 To re-arm on such a server, run these two commands on the server itself
 (inside the container, for a containerised server):

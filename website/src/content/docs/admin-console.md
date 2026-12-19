@@ -41,10 +41,10 @@ Explore the [mod_pagespeed admin console](https://demo-httpd-1.1.modpagespeed.co
 | URL detail     | `/pagespeed_global_admin/#/urls/detail`       | What the cache holds for one URL (opened from URLs or the Cache page) |
 | Logs           | `/pagespeed_admin/#/logs`                     | Recent log messages, filterable by severity             |
 | Statistics     | `/pagespeed_admin/#/statistics`               | Filter activity, cache hit rates, latency               |
-| Graphs         | `/pagespeed_admin/#/graphs`                   | Historical graphs, under Statistics (needs StatisticsLogging) |
-| Histograms     | `/pagespeed_admin/#/histograms`               | Page load time, rewrite latency distributions           |
+| Graphs         | `/pagespeed_admin/#/graphs`                   | Statistics over time; history needs StatisticsLogging   |
+| Histograms     | `/pagespeed_admin/#/histograms`               | Every histogram the module keeps, timings on one time axis |
 | Cache          | `/pagespeed_admin/#/caches`                   | What the cache answered, purge, and where it is kept    |
-| HTML cache (experimental) | `/pagespeed_admin/#/html-cache`    | The HTML cache report, opened from the Cache page's Summary |
+| HTML cache (experimental) | `/pagespeed_admin/#/html-cache`    | The HTML cache report, opened from the Cache page's Summary or with `g` then `t` |
 | Configuration  | `/pagespeed_admin/#/configuration`            | Active filters and directive values                     |
 | Rule packs     | `/pagespeed_admin/#/rule-packs`               | Rule packs in use                                       |
 | Status         | `/pagespeed_admin/#/optimizer` (sidebar, "Optimizer") | Optimizer worker health, load and cache on one page |
@@ -376,13 +376,13 @@ Upgrading to 2.11.0 starts the caches cold once: entries stored by earlier versi
 
 The Cache page (`/pagespeed_admin/#/caches`, "Cache" in the sidebar) covers both caches a server can use: the optimizer's cache, which holds the HTML cache's stored pages and the optimizer's optimized files, and the module's cache. The console calls the module's cache the rewrite cache: its rewrite results are the metadata cache, kept in shared memory and in the cache file under `FileCachePath` (see [What the module keeps, and where](/docs/cache-configuration/#what-the-module-keeps-and-where)). The page has three views:
 
-- **Summary** (`#/caches`): what the cache answered since the web server started, one row per feature: HTML cache, in-place optimization and rewrite cache. Each row has its own count and base, so there is no single cache hit rate and the rows do not add up to one. A page served from the HTML cache is still rewritten, so it also uses the rewrite results. When the HTML cache is in use, its report is opened from the Summary's first row; with the HTML cache off, or no optimizer configured, the row is not a link.
-- **Purge** (`#/caches?view=purge`): purge one URL or the entire cache. The view says what a purge clears before you send it, and the result line says what each part did: the rewrite cache cleared or failed, the optimizer's cache cleared, nothing stored, not cleared or failed, and, for a host the server configuration names exactly, whether it uses this console's cache path or another one. What each kind of purge clears and leaves is under [What a purge clears](/docs/cache-configuration/#what-a-purge-clears). Purging the entire cache is offered on the whole-server console only.
+- **Summary** (`#/caches`): what the cache answered since the web server started, one row per feature. Under "Kept in the optimizer's cache" are HTML cache (experimental) and In-place optimization; under "Kept in the module's cache (FileCachePath)" is "Rewritten files and their inputs". Each row is counted in its own unit, so there is no single cache hit rate and the rows do not add up to one. A page served from the HTML cache is still rewritten, so it also uses the rewrite results. The HTML cache row's name opens the HTML cache report; when the HTML cache is off or report-only, the row says so. With no optimizer configured, a line says that the HTML cache and the optimizer's cache are not in use, and there is no HTML cache row.
+- **Purge** (`#/caches?view=purge`): purge one URL or the entire cache. The view says what a purge clears before you send it, and the result line says what each part did. For a URL: its rewritten copy and rewrite results cleared, then its stored page and optimized files cleared, none stored, not cleared or could not be cleared; a URL whose host is on another cache path of the server is sent to that host's console. For the entire cache: the rewrite cache and the stored pages cleared, and optimized files not removed yet, though a page or file stored before the purge is never served again. What each kind of purge clears and leaves is under [What a purge clears](/docs/cache-configuration/#what-a-purge-clears). Purging the entire cache is offered on the whole-server console only.
 - **Storage** (`#/caches?view=storage`): where the cache is kept and how each part is sized: the optimizer's cache file, the module's cache file for each cache path, the shared-memory metadata cache and, when one is configured, memcached or Redis. The size column is "Size the cache file reports". The **Overwrites** column reads "Has wrapped" or "Not wrapped yet": a cache file is written as a ring, and old entries are overwritten when it wraps. That is normal on a busy server. Below the table, the lookups for rewrite results and page properties are split by where they were answered: memory, disk or neither.
 
 ### HTML cache report
 
-The HTML cache report, titled "HTML cache (experimental)", has no sidebar entry of its own: open it from the first row of the Cache page's Summary. It shows the HTML cache's mode, what happened to HTML pages and why pages were not served or stored, how quickly pages were answered, the current settings, the breaker's state, and every HTML cache counter under "All counters". When the breaker has tripped, the report shows when and why; see [The breaker](/docs/html-cache/#the-breaker) for re-arming it, also on a console that is public by configuration.
+The HTML cache report, titled "HTML cache (experimental)", has no sidebar entry of its own: open it from the first row of the Cache page's Summary, or press `g` then `t`. It shows the HTML cache's mode, what happened to HTML pages and why pages were not served or stored, how quickly pages were answered, the current settings, the breaker's state, and every HTML cache counter under "All counters". When the breaker has tripped, the report's "Circuit breaker" card shows when and why, and offers **Re-arm**. When it tripped because a stored page could have been answered to another client, re-arming also purges the site's stored pages. On a console that is public by configuration, the card offers no Re-arm and links to [The breaker](/docs/html-cache/#the-breaker), which gives the steps to re-arm from the server itself.
 
 ### URL detail
 
@@ -422,7 +422,7 @@ None of these states raise the [connection banner](#refresh-and-connectivity) or
 
 ## Graphs {#console}
 
-The Graphs page, reached from Statistics, plots history over time. It needs `StatisticsLogging` to record the data:
+The Graphs page ("Graphs" in the sidebar's top group) plots statistics over time. Without a logged history it draws what it reads while the page is open; to keep history, turn on `StatisticsLogging`:
 
 <!-- platform: nginx -->
 
@@ -461,11 +461,11 @@ The log directory must be writable by the IIS app pool identity.
 
 ### Graphs empty states
 
-The Graphs page tells apart three reasons it might have nothing to plot, instead of one generic "no data" message:
+When the logged history has nothing to draw, the Graphs page says why above the graphs:
 
-- **No samples yet** — `StatisticsLogging` is on but the server hasn't logged any samples yet. Graphs appear once it has logged a few (governed by `StatisticsLoggingIntervalMs`); the [Statistics](#statistics) page shows the current counters meanwhile.
-- **No samples in this range** — the log has samples, just none in the selected time window; choose a longer range, or check the current counters on Statistics. On the _global_ console specifically, this also means per-virtual-host statistics are enabled: once they are, the whole-server log stops receiving samples and each virtual host's own console has the graphs instead, with a link to open it.
-- **No graph data available** — this server build or configuration has no graphs endpoint at all; Statistics still shows the current counters.
+- **No logged history** — `StatisticsLogging` is off, or has not written a sample yet. The graphs start when the page opens and grow while it stays open; turn on `StatisticsLogging` to keep history (samples are written every `StatisticsLoggingIntervalMs`).
+- **No logged samples in this time range** — the log has samples, just none in the selected range; the graphs draw what the page reads while it is open. Choose a longer range for logged history. On the whole-server console with per-virtual-host statistics on, the whole-server log stops receiving samples, and the page links to each host's own graphs.
+- **This build does not serve graphs data** — the server has no graphs endpoint; the [Statistics](#statistics) page still shows the current counters.
 
 ## Logs page {#message-history}
 
@@ -542,6 +542,7 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 | `g` then `p` | Go to Rule packs                                                                                |
 | `g` then `h` | Go to Histograms                                                                                |
 | `g` then `a` | Go to Cache                                                                                     |
+| `g` then `t` | Go to the HTML cache report                                                                     |
 | `g` then `m` | Go to Logs, showing the module's messages                                                       |
 | `g` then `l` | Go to Logs                                                                                      |
 | `g` then `g` | Go to Graphs                                                                                    |
@@ -554,8 +555,8 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 
 The console is built to work with a keyboard or a screen reader, not just a mouse:
 
-- **Navigation:** the sidebar has an unlabelled top group (Overview, Savings, URLs, Cache, Logs), then Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
-- **Tables:** sortable column headers (on Statistics and the live snapshot table) are real buttons that announce the current sort order; a histogram can be chosen from the keyboard as well as the mouse.
+- **Navigation:** the sidebar has an unlabelled top group (Overview, Savings, Graphs, URLs, Cache, Logs), then Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
+- **Tables:** sortable column headers (on Statistics and in a URL's variants table) are real buttons that announce the current sort order; each histogram row is a tab stop, so a histogram can be chosen from the keyboard as well as the mouse.
 - **Tabs:** the Cache page's views (Summary, Purge, Storage) are proper tabs that work with the arrow keys; on a server where cache purging is off, the page explains how to turn purging on instead of offering a purge.
 - **Color schemes:** both the light and the dark theme meet the WCAG AA contrast ratio for secondary text (timestamps, hints, empty states, table headers), warning and success text, and links — including the Overview page's "All statistics" and "Optimizer status" links and an alert's "Details" link, which previously used the browser's default link color and were too faint against the dark background. Every console page passes an automated accessibility check in both color schemes.
 

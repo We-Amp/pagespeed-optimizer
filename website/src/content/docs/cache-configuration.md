@@ -378,8 +378,9 @@ you purge through the admin page, as described under
 - Purging a URL clears everything the cache holds for that URL: its rewritten
   copy and rewrite results, and, with the optimizer, its stored page and its
   optimized CSS, JavaScript and images, on every host that uses the optimizer.
-- Purge entire cache clears the rewrite cache, the stored pages and the
-  optimized files for every host that shares the console's cache path.
+- Purge entire cache clears the rewrite cache and the stored pages for every
+  host that shares the console's cache path. Optimized files are not removed
+  at once, but a page or file stored before the purge is never served again.
 - A purge reaches every server process within one poll interval
   ([`CacheFlushPollIntervalSec`](/docs/configuration/#cacheflushpollintervalsec),
   default 5 seconds).
@@ -399,11 +400,14 @@ you purge through the admin page, as described under
   cache.
 - A purged URL can stay in the console's URL list for a while after the purge.
 
-The admin console's purge result says what each part did: the rewrite cache
-cleared or failed; the optimizer's cache cleared, nothing stored, not cleared,
-or failed; and, for a host the server configuration names exactly, whether
-it uses this console's cache path or another one. For the HTML cache's own
-rules, see [Purging](/docs/html-cache/#purging) on the HTML cache page.
+The admin console's purge result says what each part did. For a URL: its
+rewritten copy and rewrite results cleared, then its stored page and optimized
+files cleared, none stored, not cleared, or could not be cleared. When the
+URL's host is on another cache path of the server, the result says so and
+sends you to that host's console. For the entire cache: the rewrite cache and
+the stored pages cleared, and optimized files not removed yet, though a file
+stored before the purge is not served again. For the HTML cache's own rules,
+see [Purging](/docs/html-cache/#purging) on the HTML cache page.
 
 ### Flush everything with EnableCachePurge off
 
