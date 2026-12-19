@@ -3645,6 +3645,7 @@ TEST_F(CacheHandlersTest, StoredAlternateCountTellsAMissingKeyApart) {
   UrlRegistry::Entry row{.url = "/none.css",
                          .hostname = "example.com",
                          .scheme = "https",
+                         .site = "",
                          .alternate_count = 3};
   EXPECT_FALSE(StoredAlternateCount(*cache_, row).has_value());
   WriteTestAlternate("/none.css", "example.com", MaskToAlternateId(8),
