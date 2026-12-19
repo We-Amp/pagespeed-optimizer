@@ -4,7 +4,7 @@ description: 'Operator guide to the experimental HTML cache: report-only first, 
 order: 60.5
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-19
 ---
 
 This page is the operator guide to the module's HTML cache in `serve-variants`
@@ -465,6 +465,67 @@ before it.
   (`CacheFlushPollIntervalSec`) before wiping the file cache. A wipe before any
   server process has seen the touch loses that purge.
 
+What a purge from the admin console clears, for this cache and the module's:
+
+- Purging a URL clears its rewritten copy and rewrite results. Where the HTML
+  cache is set to serve (`DaemonHtmlCache serve-variants` or
+  `serve-cached-html`) and the optimizer is connected, it also clears the
+  stored page and the URL's optimized files. On other hosts optimized files are
+  not cleared. They are replaced when their freshness time runs out: at most 24
+  hours (7 days for files marked immutable); 5 minutes for CSS and JavaScript
+  and 1 hour for images when the origin gives none.
+- Purge entire cache clears the rewrite cache and stored pages for every host
+  that shares the console's cache path. Optimized files are not cleared; they
+  are replaced when their freshness time runs out.
+
+The console's purge result says what each part did. The full rules, including
+cache paths and servers without the optimizer, are under
+[What a purge clears](/docs/cache-configuration/#what-a-purge-clears).
+
+## The breaker
+
+The HTML cache checks itself while it runs. When a check fails, the breaker
+trips for that site: the HTML cache stops serving stored pages there, in every
+server process and across restarts, and stays stopped until an operator fixes
+the cause and re-arms it. The console's HTML cache report shows the breaker's
+state and the reason it tripped, and on a private console it has the Re-arm
+control.
+
+On a server whose admin pages are public by configuration
+([`PublicAdminAccess`](/docs/configuration/#publicadminaccess) on), HTML cache
+breaker re-arm requests are refused unless they come from the server itself.
+This covers the console's Re-arm control and scripted re-arm requests.
+
+To re-arm on such a server, run these two commands on the server itself
+(inside the container, for a containerised server):
+
+```sh
+# 1. read the breaker's state; note record.generation and record.trip_time_s
+curl -s -H 'Host: <a host name this server answers for>' \
+  'http://127.0.0.1:<port>/pagespeed_admin/html_cache_breaker'
+
+# 2. re-arm with the two values from step 1
+curl -s -X POST -H 'Host: <the same host name>' -H 'X-Requested-With: XMLHttpRequest' \
+  'http://127.0.0.1:<port>/pagespeed_admin/html_cache_breaker?rearm=<generation>:<trip_time_s>'
+```
+
+The commands use `/pagespeed_admin`; use the admin path your configuration
+sets (`AdminPath` on nginx and IIS, the `<Location>` with
+`SetHandler pagespeed_admin` on Apache).
+
+The request must reach a listener on the loopback address and carry the Host
+of the site whose breaker tripped. A listener on a Unix socket and a request
+over HTTP/3 are not treated as local. Alternatively turn `PublicAdminAccess`
+off, restart, re-arm from the console, and turn it on again.
+
+On IIS, the request must come from the server itself, by its loopback or its
+own address.
+
+A proxy on the same server that forwards requests without marking them as
+forwarded, or a tunnel that ends on the server, makes every client look local.
+This is the default of many reverse-proxy configurations. Do not rely on this
+rule behind such a set-up; restrict the admin path there.
+
 ## Limits
 
 - The Markdown copy is extracted from the stored HTML without running a browser
@@ -479,12 +540,13 @@ before it.
   `Accept-Encoding`.
 - One entry is stored per site path, whatever port it is requested on.
 - The decision log is a file under `<LogDir>/daemon-html`; the admin console's
-  HTML cache panel shows the mode, the counters and the reasons serving is not
-  active, but does not show the log.
+  HTML cache report (opened from the Summary of its Cache page) shows the mode,
+  the counters and the reasons serving is not active, but does not show the
+  log.
 
 ## Counters
 
-All are on the statistics page and in the admin console's HTML cache panel.
+All are on the statistics page and in the admin console's HTML cache report.
 
 A request the request policy refuses (for its credentials, cookies, a request
 header or its path) is counted once when its response would be stored, and once

@@ -3,7 +3,7 @@ title: 'mod_pagespeed admin console'
 description: 'mod_pagespeed admin console: alerts, statistics, cache inspection, message history and config, with setup and access control for nginx, Apache and IIS.'
 order: 52
 group: 'Operate'
-lastUpdated: 2026-12-13
+lastUpdated: 2026-12-19
 ---
 
 :::tip[Live console]
@@ -38,15 +38,17 @@ Explore the [mod_pagespeed admin console](https://demo-httpd-1.1.modpagespeed.co
 | Overview       | `/pagespeed_admin/` (landing page)            | Module and optimizer status, savings, and alerts        |
 | Savings        | `/pagespeed_admin/#/savings`                  | Bytes saved, per content type and per host              |
 | URLs           | `/pagespeed_global_admin/#/urls`              | Cached URLs (whole-server console only)                 |
+| URL detail     | `/pagespeed_global_admin/#/urls/detail`       | What the cache holds for one URL (opened from URLs or the Cache page) |
 | Logs           | `/pagespeed_admin/#/logs`                     | Recent log messages, filterable by severity             |
 | Statistics     | `/pagespeed_admin/#/statistics`               | Filter activity, cache hit rates, latency               |
 | Graphs         | `/pagespeed_admin/#/graphs`                   | Historical graphs, under Statistics (needs StatisticsLogging) |
 | Histograms     | `/pagespeed_admin/#/histograms`               | Page load time, rewrite latency distributions           |
-| Caches         | `/pagespeed_admin/#/caches`                   | Cache status, inspection, and purge                     |
+| Cache          | `/pagespeed_admin/#/caches`                   | What the cache answered, purge, and where it is kept    |
+| HTML cache (experimental) | `/pagespeed_admin/#/html-cache`    | The HTML cache report, opened from the Cache page's Summary |
 | Configuration  | `/pagespeed_admin/#/configuration`            | Active filters and directive values                     |
 | Rule packs     | `/pagespeed_admin/#/rule-packs`               | Rule packs in use                                       |
 | Status         | `/pagespeed_admin/#/optimizer` (sidebar, "Optimizer") | Optimizer worker health, load and cache on one page |
-| About, Support | (in the sidebar under "Help")                 | Build/optimizer versions, documentation and legal links |
+| About, Help and diagnostics | (in the sidebar under "Help")    | Build/optimizer versions, the diagnostics download, documentation and legal links |
 
 Use the `#/` form in a browser. The plain paths under `/pagespeed_admin/` (`statistics`, `config`, `histograms`, `cache`, `message_history`) answer with the JSON that the pages read, not with a page.
 
@@ -241,7 +243,7 @@ The optimizer's savings figures (on Overview, Savings and Optimizer status) are 
 
 ### Alerts
 
-The Overview raises alerts above the cards, ranked with errors before warnings:
+The Overview raises alerts above the cards, ranked with errors before warnings. The console keeps these findings on every page, not only on the Overview: the sidebar shows the number that need action next to "Overview", and each finding has a **Copy finding** button that copies it with client addresses, query strings and secrets removed.
 
 | Alert                                    | Severity | Fires when                                                                                                                  |
 | ---------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -258,6 +260,7 @@ The Overview raises alerts above the cards, ranked with errors before warnings:
 | Optimizer threads busy                   | Warning  | Every optimizer worker thread is busy; new work waits                                                                       |
 | Optimizer connections                    | Warning  | Connections to the optimizer's management API are above 90% of its limit                                                    |
 | Image work dropped under load            | Warning  | The server was too busy to optimize images; they are served as they are                                                     |
+| HTML cache breaker tripped               | Warning  | The HTML cache stopped serving stored pages for this host: its [breaker](/docs/html-cache/#the-breaker) tripped. Links to the HTML cache report |
 
 Info-level findings follow the warnings: "This console is public by configuration", "Optimizer recently started", "Optimizer did not answer earlier", "Development build", and "Warnings in the log".
 
@@ -369,9 +372,25 @@ Every statistics variable starts again from zero when the web server restarts or
 
 Upgrading to 2.11.0 starts the caches cold once: entries stored by earlier versions are not used, in the module's cache and in the optimizer's cache, so every resource is fetched and optimized again the first time it is needed. Nothing needs to be done; update the optimizer and the web server module together.
 
-## Cache telemetry
+## Cache page {#cache-page}
 
-The caches page (`/pagespeed_admin/#/caches`) reports cache observability counters for each Cyclone Cache (to size the cache from them, see [Size the cache](/docs/cache-configuration/#size-the-cache)):
+The Cache page (`/pagespeed_admin/#/caches`, "Cache" in the sidebar) covers both caches a server can use: the optimizer's cache, which holds the HTML cache's stored pages and the optimizer's optimized files, and the module's cache. The console calls the module's cache the rewrite cache: its rewrite results are the metadata cache, kept in shared memory and in the cache file under `FileCachePath` (see [What the module keeps, and where](/docs/cache-configuration/#what-the-module-keeps-and-where)). The page has three views:
+
+- **Summary** (`#/caches`): what the cache answered since the web server started, one row per feature: HTML cache, in-place optimization and rewrite cache. Each row has its own count and base, so there is no single cache hit rate and the rows do not add up to one. A page served from the HTML cache is still rewritten, so it also uses the rewrite results. When the HTML cache is in use, its report is opened from the Summary's first row; with the HTML cache off, or no optimizer configured, the row is not a link.
+- **Purge** (`#/caches?view=purge`): purge one URL or the entire cache. The view says what a purge clears before you send it, and the result line says what each part did: the rewrite cache cleared or failed, the optimizer's cache cleared, nothing stored, not cleared or failed, and, for a host the server configuration names exactly, whether it uses this console's cache path or another one. What each kind of purge clears and leaves is under [What a purge clears](/docs/cache-configuration/#what-a-purge-clears). Purging the entire cache is offered on the whole-server console only.
+- **Storage** (`#/caches?view=storage`): where the cache is kept and how each part is sized: the optimizer's cache file, the module's cache file for each cache path, the shared-memory metadata cache and, when one is configured, memcached or Redis. The size column is "Size the cache file reports". The **Overwrites** column reads "Has wrapped" or "Not wrapped yet": a cache file is written as a ring, and old entries are overwritten when it wraps. That is normal on a busy server. Below the table, the lookups for rewrite results and page properties are split by where they were answered: memory, disk or neither.
+
+### HTML cache report
+
+The HTML cache report, titled "HTML cache (experimental)", has no sidebar entry of its own: open it from the first row of the Cache page's Summary. It shows the HTML cache's mode, what happened to HTML pages and why pages were not served or stored, how quickly pages were answered, the current settings, the breaker's state, and every HTML cache counter under "All counters". When the breaker has tripped, the report shows when and why; see [The breaker](/docs/html-cache/#the-breaker) for re-arming it, also on a console that is public by configuration.
+
+### URL detail
+
+A URL's page (from the URL list, or the Cache page's "Inspect a URL" form) is titled with the URL itself. Its card **What the cache holds for this URL** has four rows, each led by its state: Stored page and Optimized files, from the optimizer's record of the URL, and Rewrite result and Rewritten file, from the module's lookup. The module answers only for rewritten URLs, so for any other URL those two rows say so. On a rewritten URL the Rewrite result row has **Look up as**: desktop, phone or a custom `User-Agent`; the module's lookup is then sent with that `User-Agent`. **Copy this answer** copies what the page says about the URL, with the same redaction as a copied finding.
+
+### Raw counters {#cache-telemetry}
+
+Under the Storage view, the raw counters list the observability counters of each Cyclone Cache (to size the cache from them, see [Size the cache](/docs/cache-configuration/#size-the-cache)):
 
 - **Scope** — hit, read and eviction counts are for the server process that answered, since it started; entries, size and write buffer wraps are for the whole cache file. The statistics page shows totals for all processes.
 - **Current entries / Current size bytes** — how full the cache is.
@@ -513,7 +532,7 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 | Key          | Action                                                                                          |
 | ------------ | ----------------------------------------------------------------------------------------------- |
 | `?`          | Show the keyboard shortcuts dialog                                                              |
-| `r`          | Refresh the current page's data now (About and Support have nothing to refresh) |
+| `r`          | Refresh the current page's data now (About and Help and diagnostics have nothing to refresh) |
 | `/`          | Jump to the page's search box                                                                   |
 | `g` then `o` | Go to Overview                                                                                  |
 | `g` then `v` | Go to Savings                                                                                   |
@@ -522,7 +541,7 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 | `g` then `c` | Go to Configuration                                                                             |
 | `g` then `p` | Go to Rule packs                                                                                |
 | `g` then `h` | Go to Histograms                                                                                |
-| `g` then `a` | Go to Caches                                                                                    |
+| `g` then `a` | Go to Cache                                                                                     |
 | `g` then `m` | Go to Logs, showing the module's messages                                                       |
 | `g` then `l` | Go to Logs                                                                                      |
 | `g` then `g` | Go to Graphs                                                                                    |
@@ -535,17 +554,19 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 
 The console is built to work with a keyboard or a screen reader, not just a mouse:
 
-- **Navigation:** the sidebar has an unlabelled top group (Overview, Savings, URLs, Logs), then Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
+- **Navigation:** the sidebar has an unlabelled top group (Overview, Savings, URLs, Cache, Logs), then Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
 - **Tables:** sortable column headers (on Statistics and the live snapshot table) are real buttons that announce the current sort order; a histogram can be chosen from the keyboard as well as the mouse.
-- **Tabs:** the Caches page's views (write-through pairs, shared-memory block size, disk-cache tiers, L1/L2 roles) are proper tabs that work with the arrow keys; on a server where cache purging is off, the purge views are hidden and the page explains how to turn purging on instead.
+- **Tabs:** the Cache page's views (Summary, Purge, Storage) are proper tabs that work with the arrow keys; on a server where cache purging is off, the page explains how to turn purging on instead of offering a purge.
 - **Color schemes:** both the light and the dark theme meet the WCAG AA contrast ratio for secondary text (timestamps, hints, empty states, table headers), warning and success text, and links — including the Overview page's "All statistics" and "Optimizer status" links and an alert's "Details" link, which previously used the browser's default link color and were too faint against the dark background. Every console page passes an automated accessibility check in both color schemes.
 
 ## Important notes
 
-- `pagespeed_admin` and `pagespeed_global_admin` are read-write (can purge cache). Other handlers are read-only.
+- `pagespeed_admin` and `pagespeed_global_admin` are read-write (can purge the cache and re-arm the HTML cache breaker). Other handlers are read-only.
 - Always restrict admin page access in production.
 
 ## See also
 
 - [Caching](/docs/cache-modes/#purge-via-admin-page) — cache purging via the admin interface
+- [Flush and purge](/docs/cache-configuration/#flush-and-purge) — what a purge clears and what it leaves
+- [The breaker](/docs/html-cache/#the-breaker) — the HTML cache breaker, and re-arming it on a public console
 - [Configuration](/docs/configuration/) — general configuration reference
