@@ -42,6 +42,21 @@ inline size_t CountUniqueAlternates(
   return seen.size();
 }
 
+// What the cache holds for one row of the URL list: its number of unique
+// alternates (CountUniqueAlternates), or nothing when the cache holds no
+// entry for it.  On any other failure the row's own count, so the row is
+// left as it is.  The probe of the registry's background check
+// (UrlRegistrySweeper).
+inline std::optional<uint32_t> StoredAlternateCount(
+    PageSpeedCache& cache, const UrlRegistry::Entry& row) {
+  auto alts = cache.ListAlternates(row.url, row.hostname, row.scheme, row.site);
+  if (alts.has_value()) {
+    return static_cast<uint32_t>(CountUniqueAlternates(*alts));
+  }
+  if (alts.error() == cyclone::CacheError::NotFound) return std::nullopt;
+  return row.alternate_count;
+}
+
 // Runtime context for cache API handlers.
 struct CacheApiContext {
   // Cache for direct read/list/remove operations.

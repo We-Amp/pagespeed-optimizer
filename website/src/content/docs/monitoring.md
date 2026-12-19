@@ -297,8 +297,9 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
   and per host, and the serve classes.
   [Call the worker HTTP API](/docs/http-api/#get-v1stats) lists every field.
 - **`GET /v1/metrics`**: most of the same counters and gauges in Prometheus text
-  exposition format (the `serve_classes`, `known_sites`, `subresource_refusals`
-  and `agent_markdown` blocks of `/v1/stats` are JSON-only) (`pagespeed_notifications_total`,
+  exposition format (the `serve_classes`, `known_sites`, `url_index`,
+  `subresource_refusals` and `agent_markdown` blocks of `/v1/stats` are
+  JSON-only) (`pagespeed_notifications_total`,
   `pagespeed_variants_written_total`, `pagespeed_cache_entries`, the per-host
   `pagespeed_host_*_total` series, and so on). Scrape it over TCP
   (`--api-port`, loopback by default) or through a reverse proxy onto the unix

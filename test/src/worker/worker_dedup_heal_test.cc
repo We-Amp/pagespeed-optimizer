@@ -1747,6 +1747,105 @@ TEST_F(WorkerHealAcrossDropTest, SecondDropWithinTheRefreshLimit) {
                             Shape::kStoredHeaders, /*earlier_drop=*/true);
 }
 
+// The drop notice removes the URL from the URL list: it is not listed again
+// with nothing stored for it.  A notice for a URL the list never held adds
+// nothing.
+TEST_F(WorkerHealAcrossDropTest, DropNoticeRemovesTheUrlFromTheList) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string url = "http://example.com/listed.css";
+  const std::string path = StripSchemeAuthority(url);
+  AlternateMetadata recorded;
+  recorded.content_type = ContentType::kCss;
+  recorded.origin_content_type = "text/css";
+  CacheOriginalWithMeta(worker.cache(), url,
+                        "body   {   color :  green ;   margin : 0px ;  }\n",
+                        recorded);
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kCss;
+  notification.capability_mask = CapabilityMask().Encode();
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  const auto& stats = worker.stats();
+  SendNotification(notification);
+  ASSERT_TRUE(WaitFor([&]() { return stats.css_processed.load() >= 1; }));
+  WaitForWorkerIdle(worker);
+  ASSERT_EQ(1u, worker.url_registry()->List(0, 10).total);
+
+  Drop(worker, path, notification);
+  ExpectKeyEmptied(worker, path, /*with_sidecar=*/false);
+  EXPECT_EQ(0u, worker.url_registry()->List(0, 10).total)
+      << "the dropped URL is still listed";
+
+  CacheNotification never_listed = notification;
+  never_listed.url = "http://never-listed.example/never-listed.css";
+  never_listed.hostname = "never-listed.example";
+  drop_received_target_.store(stats.notifications_received.load() + 1);
+  SendNotification(DropNotice(never_listed));
+  ExpectKeyEmptied(worker, StripSchemeAuthority(never_listed.url),
+                   /*with_sidecar=*/false);
+  EXPECT_EQ(0u, worker.url_registry()->List(0, 10).total)
+      << "a drop notice listed a URL";
+  EXPECT_FALSE(worker.url_registry()->HasHostname("never-listed.example"))
+      << "a drop notice was recorded as a stored URL";
+}
+
+// The URL index's background check: on by default and fed into the stats;
+// an interval of 0 turns it off.  A notification for a URL with nothing
+// stored lists it (it is recorded on arrival); the check unlists it.
+TEST_F(WorkerHealAcrossDropTest, BackgroundCheckUnlistsUnstoredUrls) {
+  for (const int interval_ms : {20, 0}) {
+    SCOPED_TRACE(interval_ms);
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_;
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+    config.url_index_sweep_interval_ms = interval_ms;
+    NullMessageHandler handler;
+    Worker worker(config, &handler);
+    ASSERT_TRUE(worker.Initialize());
+
+    CacheNotification notification;
+    notification.url = "http://example.com/never-stored.css";
+    notification.scheme = "https";
+    notification.content_type = ContentType::kCss;
+    notification.capability_mask = CapabilityMask().Encode();
+
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    WorkerStopper stopper(worker, worker_thread);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    const auto& stats = worker.stats();
+    SendNotification(notification);
+    ASSERT_TRUE(
+        WaitFor([&]() { return stats.notifications_received.load() >= 1; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    WaitForWorkerIdle(worker);
+
+    if (interval_ms > 0) {
+      EXPECT_TRUE(WaitFor([&]() { return worker.url_registry()->size() == 0; }))
+          << "the check never unlisted the URL";
+      // Copied into the stats by the periodic refresh.
+      EXPECT_TRUE(WaitFor(
+          [&]() { return stats.url_index_stale_rows_removed.load() >= 1; }));
+    } else {
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      EXPECT_EQ(1u, worker.url_registry()->size()) << "no check runs";
+      EXPECT_EQ(0u, stats.url_index_stale_rows_removed.load());
+    }
+  }
+}
+
 TEST_F(WorkerHealAcrossDropTest, ImageDroppedWhileItsVariantsAreWritten) {
   WorkerConfig config;
   config.socket_path = socket_path_;

@@ -439,6 +439,7 @@ Key fields:
 | `image_jobs.heavy`               | Jobs whose estimate was 8 MiB or more                         |
 | `image_jobs.inflight.estimated_bytes` / `.heavy` | The estimate summed over the jobs decoding now, and how many of them are heavy |
 | `image_jobs.inflight.estimated_bytes_max` | The highest `inflight.estimated_bytes` since the worker started |
+| `url_index.stale_rows_removed`   | URLs the background check removed from `GET /v1/cache/urls` because nothing was stored for them any more |
 | `serve_savings.*.original_bytes`  | Origin bytes for worker-processed HITs of this type     |
 | `serve_savings.*.optimized_bytes` | Bytes served from cache for those HITs                  |
 | `serve_savings.*.hits`            | Optimized HITs served, per content type                 |
@@ -508,9 +509,10 @@ including SVG stats, learned quality and content analysis. Browser analysis
 counters (`pagespeed_browser_*`) are in `/v1/metrics`, and `/v1/stats` carries
 them in its `browser` block when browser analysis is on; `/v1/health` reports
 Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
-`known_sites`, `subresource_refusals`, `agent_markdown`, the `by_encoding`
-split of `serve_savings`, and the `rejected_empty_site`, `rejected_hostname`,
-`rejected_module_render` and `legacy_ex_caller` notification counters.
+`known_sites`, `url_index`, `subresource_refusals`, `agent_markdown`, the
+`by_encoding` split of `serve_savings`, and the `rejected_empty_site`,
+`rejected_hostname`, `rejected_module_render` and `legacy_ex_caller`
+notification counters.
 
 Image job cost is `pagespeed_image_job_duration_seconds` (a histogram labelled
 `outcome`, `decoded` or `skipped`, with buckets from 0.01 to 300 seconds),
@@ -632,7 +634,12 @@ request are still applied. A startup-only field is rejected with
 ### GET /v1/cache/urls
 
 Paginated list of all cached URLs. The worker tracks URLs in memory as they are
-processed.
+processed. A URL whose stored entries are gone leaves the list after two
+"not found" answers in a row for it, from a lookup (`GET /v1/cache/alternates`
+or `/select`) or from a background check that looks at eight listed URLs every
+two seconds and also corrects their `alternate_count`. One answer alone can be
+a read that raced a write, so it does not unlist the URL. On a large index
+(hundreds of thousands of URLs) the background check takes hours to go round.
 
 ```bash
 curl "http://localhost:9880/v1/cache/urls?offset=0&limit=50"
@@ -688,7 +695,7 @@ curl "http://localhost:9880/v1/cache/alternates?url=/images/hero.jpg&hostname=ex
 | `url`      | string | Yes      | The URL path           |
 | `hostname` | string | No       | Hostname for cache key |
 | `scheme`   | string | No       | `http` or `https` (default `https`). Entries stored under `http://` are found only with `scheme=http`; any other value returns 400 |
-| `site`     | string | No       | Site id (64 lowercase hex characters) as listed by `GET /v1/cache/urls`; required to find an entry stored per site. A malformed id returns 400, an id this instance never served returns 403 |
+| `site`     | string | No       | Site id (64 lowercase hex characters) as listed by `GET /v1/cache/urls`. A malformed id returns 400, an id this instance never served returns 403. Without `site`, a URL not stored without a site is looked up in the site that holds the listed URLs of its `hostname`, if they are all in one site; the response then carries that `site`. Other sites are never searched. `site=` (empty) reads only entries stored without a site |
 
 **Response:**
 
@@ -761,6 +768,11 @@ curl "http://localhost:9880/v1/cache/alternates?url=/images/hero.jpg&hostname=ex
 
 Sentinel entries (Early Hints, warmup, browser profile) are included with
 `is_sentinel: true` and a `sentinel_name` field.
+
+Although it is a `GET`, this lookup can change the URL list: a URL listed by
+`GET /v1/cache/urls` that is found with nothing stored twice in a row leaves
+the list, and a found URL's `alternate_count` there is updated. The same holds
+for `GET /v1/cache/select`, which updates no count.
 
 The optional `cooldown` object appears when the URL is in a processing cooldown
 period. See [Cooldowns](#get-v1cachecooldowns) for details.

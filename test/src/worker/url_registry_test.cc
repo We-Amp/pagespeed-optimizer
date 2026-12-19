@@ -5,8 +5,14 @@
 
 #include "src/worker/url_registry.h"
 
+#include <chrono>
+#include <cstdint>
 #include <cstdio>
+#include <map>
+#include <optional>
+#include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -423,6 +429,233 @@ TEST(UrlRegistryTest, SitesPastTheCapAreCountedNotRemembered) {
   EXPECT_EQ(reg.known_sites_overflow(), 1u);
   EXPECT_FALSE(reg.HasSite(buf));
   EXPECT_EQ(reg.size(), 1u) << "the entry itself is still tracked";
+}
+
+// -- Site for a hostname (an entry lookup that names no site) ---------------
+
+TEST(UrlRegistryTest, SiteForHostnameIsTheOneSiteHoldingItsUrls) {
+  UrlRegistry reg;
+  EXPECT_FALSE(reg.SiteForHostname("example.com").has_value());
+  reg.Record("/a.html", "example.com", "https", kSiteA);
+  reg.Record("/b.html", "example.com", "https", kSiteA);
+  reg.Record("/c.html", "other.com", "https", kSiteB);
+  EXPECT_EQ(reg.SiteForHostname("example.com"), kSiteA);
+  EXPECT_EQ(reg.SiteForHostname("EXAMPLE.com"), kSiteA) << "normalized";
+  EXPECT_EQ(reg.SiteForHostname("other.com"), kSiteB);
+  EXPECT_FALSE(reg.SiteForHostname("").has_value());
+}
+
+TEST(UrlRegistryTest, SiteForHostnameNeverNamesAnotherHostsSite) {
+  UrlRegistry reg;
+  reg.Record("/a.html", "example.com", "https", kSiteA);
+  reg.Record("/a.html", "unsited.com", "https");  // unsited only
+  EXPECT_FALSE(reg.SiteForHostname("unsited.com").has_value());
+  EXPECT_FALSE(reg.SiteForHostname("never-seen.com").has_value());
+}
+
+TEST(UrlRegistryTest, SiteForHostnameIsNothingWhenTwoSitesHoldIt) {
+  UrlRegistry reg;
+  reg.Record("/a.html", "example.com", "https", kSiteA);
+  reg.Record("/b.html", "example.com", "https", kSiteB);
+  EXPECT_FALSE(reg.SiteForHostname("example.com").has_value());
+  // Once the rows of one site are gone, the other one is the answer again.
+  reg.Remove("/b.html", "example.com", "https", kSiteB);
+  EXPECT_EQ(reg.SiteForHostname("example.com"), kSiteA);
+}
+
+TEST(UrlRegistryTest, SiteForHostnameFollowsEvictionAndClearAll) {
+  UrlRegistry reg(/*max_entries=*/1);
+  reg.Record("/a.html", "example.com", "https", kSiteA);
+  reg.Record("/b.html", "other.com", "https", kSiteB);  // evicts /a.html
+  EXPECT_FALSE(reg.SiteForHostname("example.com").has_value());
+  EXPECT_EQ(reg.SiteForHostname("other.com"), kSiteB);
+  (void)reg.ClearAll();
+  EXPECT_FALSE(reg.SiteForHostname("other.com").has_value());
+}
+
+// -- Sweep batches ----------------------------------------------------------
+
+TEST(UrlRegistryTest, SweepBatchesGoRoundEveryRowThenStartAgain) {
+  UrlRegistry reg;
+  for (int i = 0; i < 5; ++i) {
+    reg.Record("/" + std::to_string(i), "example.com", "https");
+  }
+  std::multiset<std::string> seen;
+  for (int round = 0; round < 3; ++round) {
+    for (const auto& row : reg.NextSweepBatch(2)) seen.insert(row.entry.url);
+  }
+  // Three batches of two: rows 4,3 | 2,1 | 0 -- end of the round.
+  EXPECT_EQ(seen.size(), 5u);
+  EXPECT_EQ(std::set<std::string>(seen.begin(), seen.end()).size(), 5u);
+  // The next batch starts a new round.
+  auto next = reg.NextSweepBatch(2);
+  ASSERT_EQ(next.size(), 2u);
+  EXPECT_EQ(next[0].entry.url, "/4");
+}
+
+TEST(UrlRegistryTest, SweepPositionSurvivesRemovalOfTheNextRow) {
+  UrlRegistry reg;
+  for (int i = 0; i < 4; ++i) {
+    reg.Record("/" + std::to_string(i), "example.com", "https");
+  }
+  auto first = reg.NextSweepBatch(1);  // "/3"
+  ASSERT_EQ(first.size(), 1u);
+  EXPECT_EQ(first[0].entry.url, "/3");
+  reg.Remove("/2", "example.com", "https");  // the row the sweep goes to next
+  auto second = reg.NextSweepBatch(1);
+  ASSERT_EQ(second.size(), 1u);
+  EXPECT_EQ(second[0].entry.url, "/1");
+}
+
+TEST(UrlRegistryTest, NoteMissKeepsARowRecordedAgain) {
+  UrlRegistry reg;
+  reg.Record("/a.html", "example.com", "https");
+  reg.Record("/b.html", "example.com", "https");
+  auto batch = reg.NextSweepBatch(2);
+  ASSERT_EQ(batch.size(), 2u);
+  for (const auto& row : batch) EXPECT_FALSE(reg.NoteMiss(row));  // marked
+  // "/b.html" is recorded again after the sweep read it: it stays.
+  reg.Record("/b.html", "example.com", "https");
+  for (const auto& row : batch) {
+    EXPECT_EQ(reg.NoteMiss(row), row.entry.url == "/a.html") << row.entry.url;
+  }
+  ASSERT_EQ(reg.size(), 1u);
+  EXPECT_EQ(reg.List(0, 10).entries[0].url, "/b.html");
+}
+
+TEST(UrlRegistryTest, OneMissOnlyMarksAndAStoredAnswerClearsTheMark) {
+  UrlRegistry reg;
+  reg.Record("/a.html", "example.com", "https", kSiteA);
+  auto row = reg.Find("/a.html", "example.com", "https", kSiteA);
+  ASSERT_TRUE(row.has_value());
+  EXPECT_FALSE(reg.Find("/a.html", "example.com", "https").has_value())
+      << "another keyspace";
+  EXPECT_FALSE(reg.NoteMiss(*row)) << "a single miss is not enough";
+  reg.NoteStored(*row, 2);  // a later read found it
+  EXPECT_EQ(reg.List(0, 1).entries[0].alternate_count, 2u);
+  EXPECT_FALSE(reg.NoteMiss(*row)) << "the stored answer cleared the mark";
+  EXPECT_TRUE(reg.NoteMiss(*row));
+  EXPECT_EQ(reg.size(), 0u);
+}
+
+TEST(UrlRegistryTest, NoteStoredDoesNotOverwriteANewerRecording) {
+  UrlRegistry reg;
+  reg.Record("/a.html", "example.com", "https");
+  auto row = reg.Find("/a.html", "example.com", "https");
+  ASSERT_TRUE(row.has_value());
+  reg.Record("/a.html", "example.com", "https");
+  reg.SetAlternateCount("/a.html", "example.com", "https", 5);
+  reg.NoteStored(*row, 1);
+  EXPECT_EQ(reg.List(0, 1).entries[0].alternate_count, 5u);
+}
+
+// -- UrlRegistrySweeper -----------------------------------------------------
+
+TEST(UrlRegistrySweeperTest, DropsRowsWithNoStoredEntryAndFixesCounts) {
+  UrlRegistry reg;
+  // What the cache holds: unique alternates per URL; absent = not stored.
+  std::map<std::string, uint32_t> stored = {{"/kept.html", 3},
+                                            {"/recount.css", 2}};
+  reg.Record("/gone.png", "example.com", "https", kSiteA);
+  reg.SetAlternateCount("/gone.png", "example.com", "https", 4, kSiteA);
+  reg.Record("/kept.html", "example.com", "https", kSiteA);
+  reg.SetAlternateCount("/kept.html", "example.com", "https", 3, kSiteA);
+  reg.Record("/recount.css", "example.com", "https", kSiteA);
+  reg.SetAlternateCount("/recount.css", "example.com", "https", 5, kSiteA);
+
+  int probes = 0;
+  UrlRegistrySweeper sweeper(
+      &reg,
+      [&](const UrlRegistry::Entry& row) -> std::optional<uint32_t> {
+        ++probes;
+        auto it = stored.find(row.url);
+        if (it == stored.end()) return std::nullopt;
+        return it->second;
+      },
+      /*batch_size=*/2);
+
+  EXPECT_EQ(sweeper.SweepOnce(), 0u);  // "/recount.css", "/kept.html"
+  EXPECT_EQ(probes, 2) << "one probe per row, batch_size rows per step";
+  EXPECT_EQ(sweeper.SweepOnce(), 0u) << "the first miss of /gone.png marks it";
+  EXPECT_EQ(reg.size(), 3u);
+  EXPECT_EQ(sweeper.SweepOnce(), 0u);  // second round
+  EXPECT_EQ(sweeper.SweepOnce(), 1u) << "the second miss removes it";
+  EXPECT_EQ(sweeper.rows_checked(), 6u);
+  EXPECT_EQ(sweeper.rows_removed(), 1u);
+
+  auto page = reg.List(0, 10);
+  ASSERT_EQ(page.total, 2u);
+  for (const auto& entry : page.entries) {
+    EXPECT_EQ(entry.alternate_count, stored.at(entry.url)) << entry.url;
+  }
+}
+
+TEST(UrlRegistrySweeperTest, AProbeFailureLeavesTheRowAsItIs) {
+  UrlRegistry reg;
+  reg.Record("/a.html", "example.com", "https");
+  reg.SetAlternateCount("/a.html", "example.com", "https", 4);
+  UrlRegistrySweeper sweeper(&reg, [](const UrlRegistry::Entry& row) {
+    return std::optional<uint32_t>(row.alternate_count);
+  });
+  EXPECT_EQ(sweeper.SweepOnce(), 0u);
+  ASSERT_EQ(reg.size(), 1u);
+  EXPECT_EQ(reg.List(0, 1).entries[0].alternate_count, 4u);
+}
+
+TEST(UrlRegistrySweeperTest, AMissThenAHitKeepsTheRow) {
+  UrlRegistry reg;
+  reg.Record("/flaky.html", "example.com", "https");
+  bool found = false;
+  UrlRegistrySweeper sweeper(
+      &reg, [&](const UrlRegistry::Entry&) -> std::optional<uint32_t> {
+        if (found) return 1u;
+        return std::nullopt;
+      });
+  EXPECT_EQ(sweeper.SweepOnce(), 0u);  // a read that raced a write
+  found = true;
+  EXPECT_EQ(sweeper.SweepOnce(), 0u);
+  found = false;
+  EXPECT_EQ(sweeper.SweepOnce(), 0u) << "misses must be consecutive";
+  EXPECT_EQ(reg.size(), 1u);
+}
+
+TEST(UrlRegistryTest, EvictionKeepsTheSweepPosition) {
+  UrlRegistry reg(/*max_entries=*/3);
+  for (int i = 0; i < 3; ++i) {
+    reg.Record("/" + std::to_string(i), "example.com", "https");
+  }
+  // Walk to the oldest row ("/0"), then evict it.
+  ASSERT_EQ(reg.NextSweepBatch(2).size(), 2u);
+  reg.Record("/3", "example.com", "https");
+  EXPECT_EQ(reg.size(), 3u);
+  // The round is over: the next batch starts at the newest row.
+  auto next = reg.NextSweepBatch(1);
+  ASSERT_EQ(next.size(), 1u);
+  EXPECT_EQ(next[0].entry.url, "/3");
+}
+
+TEST(UrlRegistrySweeperTest, ThreadSweepsAtItsIntervalAndStops) {
+  UrlRegistry reg;
+  for (int i = 0; i < 4; ++i) {
+    reg.Record("/" + std::to_string(i), "example.com", "https");
+  }
+  UrlRegistrySweeper sweeper(
+      &reg,
+      [](const UrlRegistry::Entry&) -> std::optional<uint32_t> {
+        return std::nullopt;
+      },
+      /*batch_size=*/1, std::chrono::milliseconds(5));
+  sweeper.Start();
+  for (int i = 0; i < 2000 && reg.size() > 0; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  sweeper.Stop();
+  EXPECT_EQ(reg.size(), 0u);
+  EXPECT_EQ(sweeper.rows_removed(), 4u);
+  // Stopped: a row recorded now stays.
+  reg.Record("/late", "example.com", "https");
+  std::this_thread::sleep_for(std::chrono::milliseconds(30));
+  EXPECT_EQ(reg.size(), 1u);
 }
 
 }  // namespace

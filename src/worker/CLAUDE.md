@@ -663,8 +663,10 @@ inline; rate-limited per URL),
 the URL's entries and recorded nothing: an unstorable `Vary`, or a 304
 after which the stored headers no longer apply or the response may no
 longer be stored; the worker bumps the purge generation, removes every
-entry for the URL and clears dedup, for every content type, never rate
-limited; held while the URL is in flight, like the refresh sentinel),
+entry for the URL, clears dedup and drops the URL from the URL registry, for
+every content type, never rate limited; dispatched before the registry
+records anything, so the notice never lists the URL; held while the URL is in
+flight, like the refresh sentinel),
 `SentinelId::kEarlyHints` (alternate_id.h),
 `SentinelId::kBrowserProfile` (alternate_id.h).
 

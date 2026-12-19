@@ -11,6 +11,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -18,6 +19,8 @@
 #include <span>
 #include <string>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "lib/base/message_handler.h"
@@ -29,6 +32,7 @@
 #include "lib/classify/url_normalizer.h"
 #include "nlohmann/json.hpp"
 #include "src/worker/known_sites.h"
+#include "test/test_util/cache_test_peer.h"
 #include "test/test_util/tcp_client.h"
 #include "test/test_util/temp_dir.h"
 #include "uv.h"
@@ -3374,6 +3378,279 @@ TEST_F(CacheHandlersTest, PurgeOmittedHostnameBypassPrevented) {
   std::string resp = SendRequest(req);
   EXPECT_NE(resp.find("403"), std::string::npos);
   EXPECT_NE(resp.find("never served"), std::string::npos);
+}
+
+// =============================================================================
+// The URL list and the entry lookup agree: a listed URL whose entries were
+// removed without the registry being told leaves the list, on a lookup and in
+// the background check.
+// =============================================================================
+
+TEST_F(SiteCacheHandlersTest, LookupThatFindsNoEntryRemovesTheRow) {
+  WriteSited(kSiteA, "a{}");
+  WriteSited(kSiteB, "b{}");
+  // A front end removes site A's key and does not tell the worker.
+  ASSERT_TRUE(
+      cache_->Remove("/s.css", "example.com", "https", kSiteA).has_value());
+  ASSERT_EQ(url_registry_->List(0, 10, {}, kSiteA).total, 1u);
+
+  const std::string lookup =
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      "&site=" +
+      kSiteA + " HTTP/1.1\r\nHost: localhost\r\n\r\n";
+  std::string resp = SendRequest(lookup);
+  EXPECT_NE(resp.find("404"), std::string::npos) << resp;
+  EXPECT_EQ(url_registry_->List(0, 10, {}, kSiteA).total, 1u)
+      << "one miss could be a read that raced a write: the row stays";
+  resp = SendRequest(lookup);
+  EXPECT_NE(resp.find("404"), std::string::npos) << resp;
+  EXPECT_EQ(url_registry_->List(0, 10, {}, kSiteA).total, 0u)
+      << "the row of a URL with no entry is dropped on the second miss";
+  EXPECT_EQ(url_registry_->List(0, 10, {}, kSiteB).total, 1u)
+      << "the other site's row stays";
+}
+
+TEST_F(SiteCacheHandlersTest, SelectThatFindsNoEntryRemovesTheRow) {
+  WriteSited(kSiteA, "a{}");
+  ASSERT_TRUE(
+      cache_->Remove("/s.css", "example.com", "https", kSiteA).has_value());
+  const std::string lookup =
+      "GET /v1/cache/select?url=/s.css&hostname=example.com&scheme=https"
+      "&mask=" +
+      std::to_string(CapabilityMask().Encode()) + "&site=" + kSiteA +
+      " HTTP/1.1\r\nHost: localhost\r\n\r\n";
+  for (int i = 0; i < 2; ++i) {
+    std::string resp = SendRequest(lookup);
+    EXPECT_NE(resp.find("404"), std::string::npos) << resp;
+  }
+  EXPECT_EQ(url_registry_->size(), 0u);
+}
+
+// An entry lookup that names no site finds a URL stored in a site through the
+// site that holds the URL's hostname, and only there.
+TEST_F(SiteCacheHandlersTest, UnsitedLookupFindsTheUrlInItsHostsSite) {
+  WriteSited(kSiteA, "a{}");
+  std::string resp = SendRequest(
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  ASSERT_NE(resp.find("200 OK"), std::string::npos) << resp;
+  json j = ParseJsonBody(resp);
+  EXPECT_EQ(j["count"], 1);
+  EXPECT_EQ(j["site"], kSiteA) << "the answer names the site it was found in";
+  EXPECT_EQ(j["cache_key"], "ks5:st1:" + kSiteA + "@https://example.com/s.css");
+  EXPECT_EQ(url_registry_->size(), 1u) << "a resolved lookup keeps the row";
+}
+
+TEST_F(SiteCacheHandlersTest, UnsitedLookupPrefersTheUnsitedEntry) {
+  WriteSited(kSiteA, "a{}");
+  WriteSited("", "unsited{}");
+  std::string resp = SendRequest(
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  ASSERT_NE(resp.find("200 OK"), std::string::npos) << resp;
+  EXPECT_FALSE(ParseJsonBody(resp).contains("site"));
+}
+
+TEST_F(SiteCacheHandlersTest, HostWithNoSiteAnswersNotFound) {
+  // Site A holds /s.css for example.com.  other.com has only unsited URLs;
+  // never.com was never seen.  Neither may be answered from site A.
+  WriteSited(kSiteA, "a{}");
+  WriteTestAlternate("/x.css", "other.com", MaskToAlternateId(8),
+                     AlternateMetadata{}, "x{}");
+  url_registry_->Record("/x.css", "other.com", "https");
+  for (const std::string host : {"other.com", "never.com"}) {
+    std::string resp =
+        SendRequest("GET /v1/cache/alternates?url=/s.css&hostname=" + host +
+                    "&scheme=https HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    EXPECT_NE(resp.find("404"), std::string::npos) << host << "\n" << resp;
+    EXPECT_EQ(resp.find(kSiteA), std::string::npos) << host << "\n" << resp;
+  }
+  // An explicit empty site asks for the unsited keyspace only.
+  std::string resp = SendRequest(
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      "&site= HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  EXPECT_NE(resp.find("404"), std::string::npos) << resp;
+}
+
+TEST_F(SiteCacheHandlersTest, LookupErrorOtherThanNotFoundKeepsTheRow) {
+  WriteSited(kSiteA, "a{}");
+  // The cache stops answering (as during a volume reset): every lookup
+  // fails, but not with "not found".
+  PageSpeedCacheTestPeer::Cyclone(*cache_).stop();
+  const std::string lookup =
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      "&site=" +
+      kSiteA + " HTTP/1.1\r\nHost: localhost\r\n\r\n";
+  for (int i = 0; i < 3; ++i) {
+    std::string resp = SendRequest(lookup);
+    EXPECT_EQ(resp.find("200 OK"), std::string::npos) << resp;
+  }
+  EXPECT_EQ(url_registry_->size(), 1u);
+}
+
+TEST_F(SiteCacheHandlersTest, UnsitedLookupResolvesBesideUnsitedRows) {
+  // example.com has unsited rows (another URL) and rows in one site: the
+  // unsited lookup of the sited URL resolves to that site.
+  WriteSited(kSiteA, "a{}");
+  WriteTestAlternate("/other.css", "example.com", MaskToAlternateId(8),
+                     AlternateMetadata{}, "o{}");
+  url_registry_->Record("/other.css", "example.com", "https");
+  std::string resp = SendRequest(
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  ASSERT_NE(resp.find("200 OK"), std::string::npos) << resp;
+  EXPECT_EQ(ParseJsonBody(resp)["site"], kSiteA);
+}
+
+TEST_F(SiteCacheHandlersTest, UnsitedLookupNeverResolvesToARefusedSite) {
+  // A site recorded in rows but not remembered as known (past the cap of
+  // known sites): an explicit site= answers 403, so the unsited lookup must
+  // not read it either.
+  std::vector<std::string> full;
+  full.reserve(kMaxKnownSites);
+  char buf[65];
+  for (size_t i = 0; i < kMaxKnownSites; ++i) {
+    std::snprintf(buf, sizeof(buf), "%064zx", i + 1);
+    full.emplace_back(buf);
+  }
+  url_registry_->LoadKnownSites(full);
+  WriteSited(kSiteA, "a{}");
+  ASSERT_FALSE(url_registry_->HasSite(kSiteA));
+  std::string resp = SendRequest(
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      "&site=" +
+      kSiteA + " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  EXPECT_NE(resp.find("403"), std::string::npos) << resp;
+  resp = SendRequest(
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  EXPECT_NE(resp.find("404"), std::string::npos) << resp;
+}
+
+TEST_F(SiteCacheHandlersTest, UnsitedLookupDoesNotGuessBetweenTwoSites) {
+  WriteSited(kSiteA, "a{}");
+  WriteSited(kSiteB, "b{}");
+  std::string resp = SendRequest(
+      "GET /v1/cache/alternates?url=/s.css&hostname=example.com&scheme=https"
+      " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  EXPECT_NE(resp.find("404"), std::string::npos) << resp;
+}
+
+// List every page of /v1/cache/urls, then look up every listed URL with its
+// own url/hostname/scheme/site: after the background check has gone round
+// once, no lookup misses and every listed count equals the lookup's count.
+TEST_F(CacheHandlersTest, EveryListedUrlIsFoundWithTheListedCount) {
+  const std::string site_a(64, 'a');
+  const std::string site_b(64, 'b');
+  struct Stored {
+    std::string url;
+    std::string hostname;
+    std::string site;
+  };
+  std::vector<Stored> stored;
+  for (int i = 0; i < 12; ++i) {
+    const std::string site = i % 3 == 0 ? "" : (i % 3 == 1 ? site_a : site_b);
+    const std::string host = i % 3 == 2 ? "b.example" : "a.example";
+    stored.push_back({"/p" + std::to_string(i) + ".css", host, site});
+  }
+  for (const Stored& s : stored) {
+    // One or two alternates per URL.
+    for (int id = 8; id <= (s.url.size() % 2 == 0 ? 9 : 8); ++id) {
+      AlternateMetadata meta;
+      meta.content_type = ContentType::kCss;
+      auto wh =
+          cache_->WriteAlternate(s.url, s.hostname, "https",
+                                 static_cast<AlternateId>(id), 3, meta, s.site);
+      ASSERT_TRUE(wh.has_value());
+      ASSERT_TRUE(
+          wh->write_sync(std::as_bytes(std::span("a{}", 3))).has_value());
+      ASSERT_TRUE(wh->close_sync().has_value());
+    }
+    url_registry_->Record(s.url, s.hostname, "https", s.site);
+    auto alts = cache_->ListAlternates(s.url, s.hostname, "https", s.site);
+    ASSERT_TRUE(alts.has_value());
+    url_registry_->SetAlternateCount(
+        s.url, s.hostname, "https",
+        static_cast<uint32_t>(CountUniqueAlternates(*alts)), s.site);
+  }
+  // Removals nobody announces: whole keys dropped straight from the cache,
+  // as a front end does.
+  for (int i : {1, 4, 6, 11}) {
+    const Stored& s = stored[i];
+    ASSERT_TRUE(cache_->Remove(s.url, s.hostname, "https", s.site).has_value());
+  }
+  // A count that went stale: one more alternate written without a refresh.
+  {
+    const Stored& s = stored[3];
+    AlternateMetadata meta;
+    meta.content_type = ContentType::kCss;
+    auto wh =
+        cache_->WriteAlternate(s.url, s.hostname, "https",
+                               static_cast<AlternateId>(10), 3, meta, s.site);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(wh->write_sync(std::as_bytes(std::span("a{}", 3))).has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+  }
+
+  // Lists every page and looks up every row; returns {misses, count
+  // mismatches}.
+  auto check_every_listed_url = [&]() {
+    int misses = 0;
+    int mismatches = 0;
+    size_t offset = 0;
+    for (bool more = true; more;) {
+      json page = ParseJsonBody(
+          SendRequest("GET /v1/cache/urls?offset=" + std::to_string(offset) +
+                      "&limit=5 HTTP/1.1\r\nHost: localhost\r\n\r\n"));
+      for (const json& row : page["urls"]) {
+        std::string query =
+            "GET /v1/cache/alternates?url=" + row["url"].get<std::string>() +
+            "&hostname=" + row["hostname"].get<std::string>() +
+            "&scheme=" + row["scheme"].get<std::string>() +
+            "&site=" + row["site"].get<std::string>();
+        std::string resp =
+            SendRequest(query + " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        if (resp.find("200 OK") == std::string::npos) {
+          ++misses;
+          continue;
+        }
+        if (ParseJsonBody(resp)["count"] != row["alternate_count"]) {
+          ++mismatches;
+        }
+      }
+      offset = page["next_offset"].get<size_t>();
+      more = page["has_more"].get<bool>();
+    }
+    return std::pair<int, int>(misses, mismatches);
+  };
+
+  // One round of the background check over the whole registry.
+  UrlRegistrySweeper sweeper(
+      url_registry_.get(),
+      [this](const UrlRegistry::Entry& row) {
+        return StoredAlternateCount(*cache_, row);
+      },
+      /*batch_size=*/5);
+  // Two rounds: a row goes on its second "not found" in a row.
+  while (sweeper.rows_checked() < 2 * stored.size()) sweeper.SweepOnce();
+  EXPECT_EQ(sweeper.rows_removed(), 4u);
+  EXPECT_EQ(url_registry_->size(), stored.size() - 4);
+
+  auto [misses, mismatches] = check_every_listed_url();
+  EXPECT_EQ(misses, 0);
+  EXPECT_EQ(mismatches, 0);
+}
+
+TEST_F(CacheHandlersTest, StoredAlternateCountTellsAMissingKeyApart) {
+  UrlRegistry::Entry row{.url = "/none.css",
+                         .hostname = "example.com",
+                         .scheme = "https",
+                         .site = "",
+                         .alternate_count = 3};
+  EXPECT_FALSE(StoredAlternateCount(*cache_, row).has_value());
+  WriteTestAlternate("/none.css", "example.com", MaskToAlternateId(8),
+                     AlternateMetadata{}, "x{}");
+  EXPECT_EQ(StoredAlternateCount(*cache_, row), 1u);
 }
 
 }  // namespace
