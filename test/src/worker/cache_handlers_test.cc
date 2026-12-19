@@ -3555,7 +3555,7 @@ TEST_F(CacheHandlersTest, EveryListedUrlIsFoundWithTheListedCount) {
   }
   for (const Stored& s : stored) {
     // One or two alternates per URL.
-    for (uint8_t id = 8; id <= (s.url.size() % 2 == 0 ? 9 : 8); ++id) {
+    for (int id = 8; id <= (s.url.size() % 2 == 0 ? 9 : 8); ++id) {
       AlternateMetadata meta;
       meta.content_type = ContentType::kCss;
       auto wh =
