@@ -13212,16 +13212,21 @@ you purge through the admin page, as described under
 
 ### What a purge clears
 
-- Purging a URL clears its rewritten copy and rewrite results. Where the HTML
-  cache is set to serve (`DaemonHtmlCache serve-variants` or
-  `serve-cached-html`) and the optimizer is connected, it also clears the
-  stored page and the URL's optimized files. On other hosts optimized files are
-  not cleared. They are replaced when their freshness time runs out: at most 24
-  hours (7 days for files marked immutable); 5 minutes for CSS and JavaScript
-  and 1 hour for images when the origin gives none.
-- Purge entire cache clears the rewrite cache and stored pages for every host
-  that shares the console's cache path. Optimized files are not cleared; they
-  are replaced when their freshness time runs out.
+- Purging a URL clears everything the cache holds for that URL: its rewritten
+  copy and rewrite results, and, with the optimizer, its stored page and its
+  optimized CSS, JavaScript and images, on every host that uses the optimizer.
+- Purge entire cache clears the rewrite cache, the stored pages and the
+  optimized files for every host that shares the console's cache path.
+- A purge reaches every server process within one poll interval
+  ([`CacheFlushPollIntervalSec`](https://modpagespeed.com/docs/configuration/#cacheflushpollintervalsec),
+  default 5 seconds).
+- After a purge, a file is served without its optimized copy until the
+  optimizer has checked it again and made a new one. When the origin is behind
+  a cache that sends `Age`, a file is optimized again once that cache's copy is
+  newer than the purge.
+- The module keeps the most recent few hundred URL purges. After more than
+  that, optimized files stored before the oldest purge it still keeps are
+  refreshed once, as after a purge of the entire cache.
 - On a server without the optimizer a purge clears the rewrite cache; there are
   no stored pages or optimized files.
 - A purge from a console reaches the hosts that share its cache path. For a
@@ -23148,16 +23153,14 @@ before it.
 
 What a purge from the admin console clears, for this cache and the module's:
 
-- Purging a URL clears its rewritten copy and rewrite results. Where the HTML
-  cache is set to serve (`DaemonHtmlCache serve-variants` or
-  `serve-cached-html`) and the optimizer is connected, it also clears the
-  stored page and the URL's optimized files. On other hosts optimized files are
-  not cleared. They are replaced when their freshness time runs out: at most 24
-  hours (7 days for files marked immutable); 5 minutes for CSS and JavaScript
-  and 1 hour for images when the origin gives none.
-- Purge entire cache clears the rewrite cache and stored pages for every host
-  that shares the console's cache path. Optimized files are not cleared; they
-  are replaced when their freshness time runs out.
+- Purging a URL clears everything the cache holds for that URL: its rewritten
+  copy and rewrite results, and, with the optimizer, its stored page and its
+  optimized files, on every host that uses the optimizer.
+- Purge entire cache clears the rewrite cache, the stored pages and the
+  optimized files for every host that shares the console's cache path.
+- Optimized files are served again once the optimizer has checked them again
+  and made new copies. After a few hundred URL purges, older optimized files
+  are refreshed once.
 
 The console's purge result says what each part did. The full rules, including
 cache paths and servers without the optimizer, are under
