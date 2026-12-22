@@ -221,3 +221,9 @@ PAGESPEED_1.17 {
     /* whether the worker derives Markdown copies of front-end-stored pages */
     ps_read_shared_config_module_markdown;
 } PAGESPEED_1.16;
+
+PAGESPEED_1.20 {
+  global:
+    /* attaching to the volume another process owns */
+    ps_cache_attach;
+} PAGESPEED_1.17;

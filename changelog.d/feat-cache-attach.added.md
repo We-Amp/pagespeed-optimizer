@@ -1,0 +1,1 @@
+Added: **C API (1.20):** `ps_cache_attach` opens the cache volume another process owns, by its size, with a limit on how long it may wait for a process that is opening it. It never creates, enlarges, resets or removes a volume. It returns `PS_ERR_NOT_FOUND` when there is no volume of that size yet and `PS_ERR_BUSY` when the limit passes; a later call can succeed in both cases.

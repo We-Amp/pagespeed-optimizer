@@ -120,6 +120,7 @@ extern "C" {
  * (still never stale).
  * 1.19 adds, in ps_html_decision_format, the rule key and the reasons
  * rule_off and rule_noncanonical.
+ * 1.20 adds ps_cache_attach.
  *
  * A published constant is ABI surface too (see ABI.md), so a minor that adds
  * only one still moves the number: it is what a consumer compiles against to
@@ -133,7 +134,7 @@ extern "C" {
  * checked-in record of the current surface and is what the gate compares
  * against. */
 #define PS_API_VERSION_MAJOR 1
-#define PS_API_VERSION_MINOR 19
+#define PS_API_VERSION_MINOR 20
 #define PS_API_VERSION_PATCH 0
 
 PS_EXPORT int ps_version_major(void);
@@ -477,6 +478,43 @@ PS_EXPORT void ps_cache_config_init_sized(ps_cache_config_t* config,
 
 PS_EXPORT PS_NODISCARD ps_error_t ps_cache_open(const ps_cache_config_t* config,
                                                 ps_cache_t** out_cache);
+
+/* Opens the cache volume that another process, normally the optimizer, has
+ * created, and never creates one.  Whatever the result, it does not create,
+ * extend, reset or remove a volume, and changes no other file beside it.
+ *
+ * It reads the same fields of *config as ps_cache_open, with one difference:
+ * volume_size is required, and it is the size the owner opens the volume with
+ * (ps_read_shared_config_volume_size reads the one the optimizer publishes).
+ * The volume of exactly that size is opened, also when others, such as one
+ * left behind by a change of the size, lie beside it.
+ *
+ * wait_limit_ms: the longest wait, in milliseconds, for another process that
+ * is opening the same volume at that moment.  0 is the automatic limit of
+ * ps_cache_open: at least 30 seconds, longer for a large volume, at most
+ * 5 minutes.  On a request thread pass a small limit, 100 for example.  It
+ * covers only that wait, not the open itself.
+ *
+ * On any error *out_cache is not written.
+ *   PS_ERR_NOT_FOUND         there is no volume of this size: the owner has not
+ *                            created it yet, or uses another size or cache
+ *                            format.  Try again later.
+ *   PS_ERR_BUSY              the wait limit passed.  Try again later.
+ *   PS_ERR_CORRUPTED         the volume is damaged; the owner repairs it when
+ *                            it next opens it.
+ *   PS_ERR_VERSION_MISMATCH  the file records another cache format than its
+ *                            name says.
+ *   PS_ERR_IO                the file cannot be opened, for example because of
+ *                            its permissions, or is not a plain file.
+ *   PS_ERR_INVALID_ARG       config, out_cache or volume_path is NULL,
+ *                            volume_size is 0, or the volume was created with
+ *                            settings this library does not use.
+ * ps_last_error_message has the details.
+ *
+ * Available from PS_API 1.20. */
+PS_EXPORT PS_NODISCARD ps_error_t
+ps_cache_attach(const ps_cache_config_t* config, uint32_t wait_limit_ms,
+                ps_cache_t** out_cache);
 
 PS_EXPORT void ps_cache_close(ps_cache_t* cache);
 
