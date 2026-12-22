@@ -43,10 +43,6 @@ struct OldCacheDir {
   int generation = 0;
 };
 
-// The generation in the last component of `dir` ("v<number>", no leading
-// zero), or 0 when it has another name.
-int CacheDirGenerationOf(const std::string& dir);
-
 // The older directories beside the one that holds `cache_path`, newest first.
 // `self_uid` is the user the daemon runs as; the functions below take it too,
 // so that a test can look at its own files as another user's.
@@ -87,6 +83,10 @@ RetireResult RetireOldCacheDir(const std::string& dir, uint32_t self_uid,
 std::string CarryOverConfigFile(const std::string& cache_path,
                                 uint32_t self_uid);
 
+// Whether the shared config `content` turns on access rules.  Any value but the
+// two that modules read as off counts as on.
+bool EnforcesAccessRules(std::string_view content);
+
 // Removes the volume files in a directory that no process has open.
 using VolumeReclaimer = std::function<void(const std::string& dir)>;
 
@@ -101,8 +101,14 @@ using VolumeReclaimer = std::function<void(const std::string& dir)>;
 //      is in use, nothing else is removed;
 //   2. the files the daemon and the web-server modules write beside a volume,
 //      each by its exact name;
-//   3. the shared config, only when nothing else is left.  An older module that
-//      finds a directory without one would open a volume there.
+//   3. the published key files and then the shared config, only when nothing
+//      else is left.  An older module that finds a directory without a shared
+//      config would open a volume there, and one that enforces access rules
+//      refuses every token without the keys.
+// When the shared config turns on access rules (rsl_cap_enforcement), steps 2
+// and 3 are left out: a web server that is still configured for the directory,
+// in a place the package scripts cannot see, takes the rules from there and
+// would stop enforcing them at its next start.
 // pagespeed.json is never removed: it holds the operator's settings, and a
 // return to the earlier release finds them there.  Neither is any file not
 // named above.  `log` gets a line for each file removed or kept in step 2 and

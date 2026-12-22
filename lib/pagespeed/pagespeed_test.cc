@@ -4633,7 +4633,7 @@ TEST(PageSpeedCApi, CacheOpenKeepsVolumesOfOtherFormats) {
   ASSERT_FALSE(volume.empty());
   const std::string other =
       dir + "/" + pagespeed::test::OtherFormatVolumeName("cache", ".vol", -1);
-  ASSERT_TRUE(pagespeed::test::CopyVolumeStart(volume, other));
+  ASSERT_TRUE(pagespeed::test::WriteOtherFormatVolume(volume, other, -1));
 
   cache = nullptr;
   ASSERT_EQ(ps_cache_open(&config, &cache), PS_OK);

@@ -1692,7 +1692,7 @@ TEST_F(WorkerTest, StartRemovesOldVolumesFromTheCacheDirectory) {
   }
   const std::string earlier_format =
       temp_dir_ + "/" + test::OtherFormatVolumeName("cache", "", -1);
-  ASSERT_TRUE(test::CopyVolumeStart(earlier_size, earlier_format));
+  ASSERT_TRUE(test::WriteOtherFormatVolume(earlier_size, earlier_format, -1));
 
   WorkerConfig config;
   config.socket_path = socket_path_;

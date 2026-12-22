@@ -102,6 +102,13 @@ inline constexpr int kSharedConfigVersion = 1;
 // inside the volume) or serve-stats layout changes (own namespace, own file).
 inline constexpr int kCacheDirGeneration = 4;
 
+// The whole of `text` as a positive number without a leading zero, else 0.
+int ParseCacheDirGeneration(std::string_view text);
+
+// The generation in the last component of `dir` ("v<number>"), or 0 when it has
+// another name.
+int CacheDirGenerationOf(const std::string& dir);
+
 // SharedConfig::markdown_codings for the worker's compression levels: a
 // level of 0 disables that coding.
 inline constexpr int MarkdownCodingsForLevels(int gzip_level,

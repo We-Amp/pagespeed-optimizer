@@ -2257,8 +2257,8 @@ TEST_F(PageSpeedCacheTest, OpenRemovesOtherFormatsOnlyWhenAsked) {
     live = (*cache)->VolumeFilePath();
     older = temp_dir_ + "/" + test::OtherFormatVolumeName("cache", ".vol", -1);
     newer = temp_dir_ + "/" + test::OtherFormatVolumeName("cache", ".vol", 1);
-    ASSERT_TRUE(test::CopyVolumeStart(live, older));
-    ASSERT_TRUE(test::CopyVolumeStart(live, newer));
+    ASSERT_TRUE(test::WriteOtherFormatVolume(live, older, -1));
+    ASSERT_TRUE(test::WriteOtherFormatVolume(live, newer, 1));
   }
   // The default, sized and unsized: nothing is removed.
   ASSERT_TRUE(PageSpeedCache::Create(config).has_value());
@@ -2310,6 +2310,46 @@ TEST_F(PageSpeedCacheTest, UnusedVolumeOfAnotherSizeIsRemovedUnlessHeld) {
   EXPECT_TRUE(std::filesystem::exists(current_file));
 }
 
+// The process that is still running after an upgrade: a web server or an
+// optimizer of an earlier release with its format 9 volume open.
+TEST_F(PageSpeedCacheTest, AFormat9VolumeInUseIsNeverRemoved) {
+  static_assert(cyclone::VolumeHeader::kFormatVersionMajor == 10,
+                "format 9 is no longer the previous format");
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = kReclaimTestVolumeSize;
+  auto cache = PageSpeedCache::Create(config);
+  ASSERT_TRUE(cache.has_value());
+  const std::string format9 =
+      temp_dir_ + "/" + test::OtherFormatVolumeName("cache", ".vol", -1);
+  ASSERT_TRUE(
+      test::WriteOtherFormatVolume((*cache)->VolumeFilePath(), format9, -1));
+  cache->reset();
+  config.reclaim_cache_files = true;
+  {
+    test::HeldFormat9Volume first(format9);
+    ASSERT_TRUE(first.held());
+    {
+      // The optimizer and a web-server module share the lock.
+      test::HeldFormat9Volume second(format9);
+      ASSERT_TRUE(second.held());
+      EXPECT_TRUE(PageSpeedCache::Create(config).has_value());
+      EXPECT_TRUE(std::filesystem::exists(format9));
+    }
+    // One of the two has gone; the other still uses it.
+    EXPECT_TRUE(PageSpeedCache::Create(config).has_value());
+    EXPECT_TRUE(std::filesystem::exists(format9));
+    for (const auto& file :
+         PageSpeedCache::ReclaimVolumeFilesIn(temp_dir_, "cache.vol")) {
+      EXPECT_NE(std::filesystem::path(file.path).filename(),
+                std::filesystem::path(format9).filename());
+    }
+    EXPECT_TRUE(std::filesystem::exists(format9));
+  }
+  PageSpeedCache::ReclaimVolumeFilesIn(temp_dir_, "cache.vol");
+  EXPECT_FALSE(std::filesystem::exists(format9));
+}
+
 TEST_F(PageSpeedCacheTest, ReclaimVolumeFilesInKeepsHeldAndForeignFiles) {
   PageSpeedCacheConfig config;
   config.volume_path = cache_path_;
@@ -2321,8 +2361,8 @@ TEST_F(PageSpeedCacheTest, ReclaimVolumeFilesInKeepsHeldAndForeignFiles) {
       temp_dir_ + "/" + test::OtherFormatVolumeName("cache", ".vol", -1);
   const std::string other_name =
       temp_dir_ + "/" + test::OtherFormatVolumeName("other", ".vol", -1);
-  ASSERT_TRUE(test::CopyVolumeStart(held, older));
-  ASSERT_TRUE(test::CopyVolumeStart(held, other_name));
+  ASSERT_TRUE(test::WriteOtherFormatVolume(held, older, -1));
+  ASSERT_TRUE(test::WriteOtherFormatVolume(held, other_name, -1));
 
   auto removed = PageSpeedCache::ReclaimVolumeFilesIn(temp_dir_, "cache.vol");
   EXPECT_EQ(removed.size(), 1u);

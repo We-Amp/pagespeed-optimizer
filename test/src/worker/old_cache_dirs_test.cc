@@ -374,6 +374,62 @@ TEST_F(ReclaimOldCacheDirTest, SavedSettingsStayWithTheSharedConfig) {
   EXPECT_TRUE(Logged("saved settings"));
 }
 
+TEST_F(ReclaimOldCacheDirTest, KeyFilesStayAsLongAsTheSharedConfig) {
+  Write(v3_ + "/pagespeed-rslcap-keys.conf", "k");
+  Write(v3_ + "/pagespeed-webbotauth-keys.conf", "k");
+  Write(v3_json_, "{}");
+  EXPECT_TRUE(Reclaim(v3_));
+  EXPECT_EQ(EntriesIn(v3_), 4u);
+
+  std::filesystem::remove(v3_json_);
+  EXPECT_TRUE(Reclaim(v3_));
+  EXPECT_EQ(EntriesIn(v3_), 0u);
+}
+
+TEST_F(ReclaimOldCacheDirTest, KeyFilesGoTogetherOrNotAtAll) {
+  Write(tmp_.path() + "/outside", "x");
+  Write(v3_ + "/pagespeed-rslcap-keys.conf", "k");
+  std::filesystem::create_symlink(tmp_.path() + "/outside",
+                                  v3_ + "/pagespeed-webbotauth-keys.conf");
+  EXPECT_TRUE(Reclaim(v3_));
+  EXPECT_EQ(EntriesIn(v3_), 3u);
+}
+
+TEST_F(ReclaimOldCacheDirTest, EnforcedAccessRulesKeepAllButTheVolumes) {
+  volumes_ = {"cache-9-0123456789abcdef"};
+  const std::vector<std::string> names = {"pagespeed-rslcap-keys.conf",
+                                          "pagespeed-webbotauth-keys.conf",
+                                          "cache.gen", "pagespeed-hosts.conf"};
+  // "yes" is not a value the modules read as on: when in doubt, keep.
+  for (const char* value : {"true", "1", "yes"}) {
+    for (const bool with_settings : {false, true}) {
+      Write(v3_conf_, "version=1\nrsl_cap_enforcement=" + std::string(value) +
+                          "\n" + kRetiredLine);
+      Write(v3_ + "/cache-9-0123456789abcdef", "x");
+      for (const std::string& name : names) Write(v3_ + "/" + name, "x");
+      if (with_settings) Write(v3_json_, "{}");
+
+      EXPECT_TRUE(Reclaim(v3_)) << value;
+      EXPECT_FALSE(Exists("cache-9-0123456789abcdef")) << value;
+      for (const std::string& name : names) {
+        EXPECT_TRUE(Exists(name)) << value << " " << name;
+      }
+      EXPECT_TRUE(Exists("pagespeed-shared.conf")) << value;
+      EXPECT_EQ(Exists("pagespeed.json"), with_settings) << value;
+      EXPECT_TRUE(Logged("rsl_cap_enforcement")) << value;
+      std::filesystem::remove(v3_json_);
+    }
+  }
+  // Off: everything goes.
+  for (const char* value : {"false", "0"}) {
+    Write(v3_conf_, "version=1\nrsl_cap_enforcement=" + std::string(value) +
+                        "\n" + kRetiredLine);
+    for (const std::string& name : names) Write(v3_ + "/" + name, "x");
+    EXPECT_TRUE(Reclaim(v3_)) << value;
+    EXPECT_EQ(EntriesIn(v3_), 0u) << value;
+  }
+}
+
 TEST_F(ReclaimOldCacheDirTest, KeepsWhatTheDaemonDidNotWrite) {
   const std::string outside = tmp_.path() + "/outside";
   Write(outside, "x");

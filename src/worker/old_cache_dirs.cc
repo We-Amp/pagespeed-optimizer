@@ -27,15 +27,6 @@ namespace pagespeed {
 
 namespace {
 
-// The whole of `text` as a positive number without a leading zero, else 0.
-int ParseGeneration(std::string_view text) {
-  if (text.empty() || text.front() < '1' || text.front() > '9') return 0;
-  int value = 0;
-  const auto [end, error] =
-      std::from_chars(text.data(), text.data() + text.size(), value);
-  return error == std::errc{} && end == text.data() + text.size() ? value : 0;
-}
-
 // Calls `line(raw, key, value)` for each line of a shared config, split the way
 // its readers do.  `raw` excludes the newline; `key` is empty for a comment, an
 // empty line and a line without '='.
@@ -137,18 +128,29 @@ constexpr std::string_view kSharedConfigName = "pagespeed-shared.conf";
 // The name of the volume in a default cache directory.
 constexpr std::string_view kVolumeName = "cache";
 
-// The files the daemon writes beside its volume, except its volumes, its shared
-// config and the saved settings.  Each is also staged as "<name>.tmp".
-constexpr std::string_view kRemovableFiles[] = {
-    ".pagespeed-serve-stats", "cache.gen",
-    "pagespeed-hosts.conf",   "pagespeed-rslcap-keys.conf",
-    "pagespeed-sites.conf",   "pagespeed-webbotauth-keys.conf",
+// The keys a module checks tokens with.  They stay as long as the shared config.
+constexpr std::string_view kKeyFiles[] = {
+    "pagespeed-rslcap-keys.conf",
+    "pagespeed-webbotauth-keys.conf",
 };
+
+// The other files the daemon writes beside its volume, except its volumes, its
+// shared config and the saved settings.  Each is also staged as "<name>.tmp".
+constexpr std::string_view kRemovableFiles[] = {
+    ".pagespeed-serve-stats",
+    "cache.gen",
+    "pagespeed-hosts.conf",
+    "pagespeed-sites.conf",
+};
+
+bool IsKeyFile(std::string_view name) {
+  return std::ranges::find(kKeyFiles, name) != std::ranges::end(kKeyFiles);
+}
 
 bool IsRemovableFile(std::string_view name) {
   if (name.ends_with(".tmp")) {
     name.remove_suffix(4);
-    if (name == kSharedConfigName) return true;
+    if (name == kSharedConfigName || IsKeyFile(name)) return true;
   }
   return std::ranges::find(kRemovableFiles, name) !=
          std::ranges::end(kRemovableFiles);
@@ -182,9 +184,9 @@ bool ListDirectory(int dir_fd, std::vector<std::string>* names) {
   return ok;
 }
 
-// Unlinks `name` when it is a regular file, owned by `self_uid` unless
-// `any_owner`.  Returns the reason when it stays, else an empty string.
-std::string RemoveFileAt(int dir_fd, const std::string& name, uint32_t self_uid,
+// Why `name` must stay: it is not a regular file, or not owned by `self_uid`
+// (unless `any_owner`).  Empty when it may go.
+std::string WhyFileStays(int dir_fd, const std::string& name, uint32_t self_uid,
                          bool any_owner) {
   struct stat st;
   if (::fstatat(dir_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) {
@@ -194,8 +196,7 @@ std::string RemoveFileAt(int dir_fd, const std::string& name, uint32_t self_uid,
   if (!any_owner && st.st_uid != static_cast<uid_t>(self_uid)) {
     return "belongs to uid " + std::to_string(st.st_uid);
   }
-  return ::unlinkat(dir_fd, name.c_str(), 0) == 0 ? std::string()
-                                                  : std::strerror(errno);
+  return {};
 }
 
 // Steps 2 and 3 of ReclaimOldCacheDir, in the directory open as `dir_fd`.
@@ -214,7 +215,10 @@ void RemoveOwnFiles(int dir_fd, const std::string& dir, uint32_t self_uid,
     }
   }
   const auto remove = [&](const std::string& name, bool any_owner) {
-    const std::string why = RemoveFileAt(dir_fd, name, self_uid, any_owner);
+    std::string why = WhyFileStays(dir_fd, name, self_uid, any_owner);
+    if (why.empty() && ::unlinkat(dir_fd, name.c_str(), 0) != 0) {
+      why = std::strerror(errno);
+    }
     log->push_back(why.empty() ? "removed " + dir + "/" + name
                                : "kept " + dir + "/" + name + ": " + why);
   };
@@ -226,16 +230,28 @@ void RemoveOwnFiles(int dir_fd, const std::string& dir, uint32_t self_uid,
     }
   }
   if (!ListDirectory(dir_fd, &names)) return;
-  if (names.size() == 1 && names.front() == kSharedConfigName) {
-    remove(names.front(), /*any_owner=*/false);
-    return;
-  }
+  // The rest goes together or not at all.
+  bool complete = true;
   for (const std::string& name : names) {
+    std::string why;
     if (name == kSettingsFile) {
-      log->push_back("kept " + dir + "/" + name + ": saved settings");
-    } else if (name != kSharedConfigName) {
-      log->push_back("kept " + dir + "/" + name);
+      why = "saved settings";
+    } else if (name == kSharedConfigName || IsKeyFile(name)) {
+      why = WhyFileStays(dir_fd, name, self_uid, /*any_owner=*/false);
+      if (why.empty()) continue;
+    } else {
+      why = "not a file the optimizer removes";
     }
+    complete = false;
+    log->push_back("kept " + dir + "/" + name + ": " + why);
+  }
+  if (!complete) return;
+  for (const std::string& name : names) {
+    if (IsKeyFile(name)) remove(name, /*any_owner=*/false);
+  }
+  if (ListDirectory(dir_fd, &names) && names.size() == 1 &&
+      names.front() == kSharedConfigName) {
+    remove(names.front(), /*any_owner=*/false);
   }
 }
 
@@ -249,15 +265,6 @@ uint32_t EffectiveUid() {
 #else
   return static_cast<uint32_t>(::geteuid());
 #endif
-}
-
-int CacheDirGenerationOf(const std::string& dir) {
-  std::filesystem::path path = std::filesystem::path(dir).lexically_normal();
-  if (!path.has_filename()) path = path.parent_path();
-  const std::string name = path.filename().string();
-  return name.starts_with('v')
-             ? ParseGeneration(std::string_view(name).substr(1))
-             : 0;
 }
 
 std::vector<OldCacheDir> FindOldCacheDirs(const std::string& cache_path,
@@ -287,7 +294,7 @@ std::optional<std::string> RetiredSharedConfig(std::string_view content,
   ForEachLine(content, [&](std::string_view raw, std::string_view key,
                            std::string_view value) {
     if (key == "version") {
-      version = ParseGeneration(value);
+      version = ParseCacheDirGeneration(value);
       understood = understood && version > 0 && version <= kSharedConfigVersion;
     }
     if (key == "volume_size" || key == "cache_dir_generation") return;
@@ -304,10 +311,22 @@ bool IsRetiredSharedConfig(std::string_view content) {
   bool publishes_size = false;
   ForEachLine(content, [&](std::string_view /*raw*/, std::string_view key,
                            std::string_view value) {
-    if (key == "cache_dir_generation") generation = ParseGeneration(value);
+    if (key == "cache_dir_generation")
+      generation = ParseCacheDirGeneration(value);
     if (key == "volume_size") publishes_size = true;
   });
   return generation >= kCacheDirGeneration && !publishes_size;
+}
+
+bool EnforcesAccessRules(std::string_view content) {
+  bool enforces = false;
+  ForEachLine(content, [&](std::string_view /*raw*/, std::string_view key,
+                           std::string_view value) {
+    if (key == "rsl_cap_enforcement" && value != "false" && value != "0") {
+      enforces = true;
+    }
+  });
+  return enforces;
 }
 
 RetireResult RetireOldCacheDir(const std::string& dir, uint32_t self_uid,
@@ -458,7 +477,14 @@ bool ReclaimOldCacheDir(const std::string& dir, uint32_t self_uid,
     return refuse(why);
   }
   reclaim_volumes(clean);
-  RemoveOwnFiles(dir_fd, clean, self_uid, log);
+  if (EnforcesAccessRules(content)) {
+    log->push_back("kept " + clean +
+                   ": its shared config turns on access rules "
+                   "(rsl_cap_enforcement), which a web server that is still "
+                   "configured for it needs; delete it by hand when none is");
+  } else {
+    RemoveOwnFiles(dir_fd, clean, self_uid, log);
+  }
   ::close(dir_fd);
   return true;
 #endif
