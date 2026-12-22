@@ -4,7 +4,7 @@ description: 'Operator guide to the experimental HTML cache: report-only first, 
 order: 60.5
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-19
+lastUpdated: 2026-12-22
 ---
 
 This page is the operator guide to the module's HTML cache in `serve-variants`
@@ -465,41 +465,30 @@ before it.
   (`CacheFlushPollIntervalSec`) before wiping the file cache. A wipe before any
   server process has seen the touch loses that purge.
 
-What a purge from the admin console clears, for this cache and the module's:
-
-- Purging a URL clears everything the cache holds for that URL: its rewritten
-  copy and rewrite results, and, with the optimizer, its stored page and its
-  optimized files, on every host that uses the optimizer.
-- Purge entire cache clears the rewrite cache and the stored pages for every
-  host that shares the console's cache path. Optimized files are not removed
-  at once, but a page or file stored before the purge is never served again.
-- Optimized files are served again once the optimizer has checked them again
-  and made new copies. After a few hundred URL purges, older optimized files
-  are refreshed once.
-
-The console's purge result says what each part did. The full rules, including
-cache paths and servers without the optimizer, are under
-[What a purge clears](/docs/cache-configuration/#what-a-purge-clears).
-
 ## The breaker
 
 The HTML cache checks itself while it runs. When a check fails, the breaker
-trips for that site: the HTML cache stops serving stored pages there, in every
-server process and across restarts, and stays stopped until an operator fixes
-the cause and re-arms it. The console's HTML cache report shows the breaker's
-state and the reason it tripped, and on a private console it has the Re-arm
-control. When the breaker tripped because a stored page could have been
-answered to another client, re-arming also purges the site's stored pages, so
-none stored before the trip is served again.
+trips for that site, in every server process and across restarts, and stays
+tripped until an operator fixes the cause and re-arms it. Until then the site
+serves no stored pages. When a stored page could have been answered to another
+client, it stores nothing either, and re-arming also purges the site's stored
+pages, so none stored before the trip is served again.
 
-On a server whose admin pages are public by configuration
-([`PublicAdminAccess`](/docs/configuration/#publicadminaccess) on), HTML cache
-breaker re-arm requests are refused unless they come from the server itself.
-This covers scripted re-arm requests too. On such a server the console's
-report offers no Re-arm control; it links to the steps below.
+When the breaker has tripped, the HTML cache part of the console's
+[Optimizer status page](/docs/admin-console/#optimizer-daemon-panels) says when
+and why, and has a **Re-arm** button.
 
-To re-arm on such a server, run these two commands on the server itself
-(inside the container, for a containerised server):
+Everyone who can open the admin pages can re-arm the breaker, also with
+[`PublicAdminAccess`](/docs/configuration/#publicadminaccess) on: that option
+does not limit it. If you do not want that, restrict who can open the admin
+pages with your web server's own access rules; see
+[Access control](/docs/admin-console/#access-control).
+
+:::next-release{after="2.13.0"}
+With `PublicAdminAccess` on, a request to re-arm the breaker is refused unless
+it comes from the server itself, and the console offers no Re-arm button. To
+re-arm on such a server, run these two commands on the server itself (inside
+the container, for a containerised server):
 
 ```sh
 # 1. read the breaker's state; note record.generation and record.trip_time_s
@@ -516,17 +505,16 @@ sets (`AdminPath` on nginx and IIS, the `<Location>` with
 `SetHandler pagespeed_admin` on Apache).
 
 The request must reach a listener on the loopback address and carry the Host
-of the site whose breaker tripped. A listener on a Unix socket and a request
-over HTTP/3 are not treated as local. Alternatively turn `PublicAdminAccess`
-off, restart, re-arm from the console, and turn it on again.
-
-On IIS, the request must come from the server itself, by its loopback or its
-own address.
+of the site whose breaker tripped. On IIS the server's own address works too. A
+listener on a Unix socket and a request over HTTP/3 are not treated as local.
+Alternatively turn `PublicAdminAccess` off, restart, re-arm from the console,
+and turn it on again.
 
 A proxy on the same server that forwards requests without marking them as
 forwarded, or a tunnel that ends on the server, makes every client look local.
 This is the default of many reverse-proxy configurations. Do not rely on this
 rule behind such a set-up; restrict the admin path there.
+:::
 
 ## Limits
 
@@ -542,13 +530,12 @@ rule behind such a set-up; restrict the admin path there.
   `Accept-Encoding`.
 - One entry is stored per site path, whatever port it is requested on.
 - The decision log is a file under `<LogDir>/daemon-html`; the admin console's
-  HTML cache report (opened from the Summary of its Cache page) shows the mode,
-  the counters and the reasons serving is not active, but does not show the
-  log.
+  HTML cache panel shows the mode, the counters and the reasons serving is not
+  active, but does not show the log.
 
 ## Counters
 
-All are on the statistics page and in the admin console's HTML cache report.
+All are on the statistics page and in the admin console's HTML cache panel.
 
 A request the request policy refuses (for its credentials, cookies, a request
 header or its path) is counted once when its response would be stored, and once

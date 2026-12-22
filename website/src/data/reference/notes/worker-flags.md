@@ -25,7 +25,8 @@ and be writable by the worker's user (the packaged unit uses a systemd
 factory_worker --cache-dir /var/cache/pagespeed-optimizer/v4
 ```
 
-The `v4` in the default is the compiled-in cache-directory generation. The
+The `v4` in the default is the compiled-in cache-directory generation; up to
+2.13.0 it is `v3`, so use `v3` in paths and commands for those versions. The
 directory must exist, be writable by the worker, and the volume files and
 shared configuration there must be owned by the worker's user and a per-site
 record must be a regular file; otherwise the worker refuses to start and names the
