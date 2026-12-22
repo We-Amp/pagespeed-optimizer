@@ -1334,12 +1334,21 @@ class PageSpeedCache {
   // The rest are configuration, geometry and contention errors.
   static bool OpenFailureIsDamagedVolume(cyclone::CacheError error);
 
-  // Create(), then, only when the open failed because the volume is damaged
-  // (OpenFailureIsDamagedVolume), RemoveVolumeFiles + one more Create().
-  // This is the recovery the serving module runs: any other failure (a volume
-  // another live process holds, a refusal, an I/O or configuration error) is
-  // returned as it is, with every file left in place, so the caller can log
-  // the reason and run without the cache.  `deleted_damaged_volume`, when
+  // Whether CreateRecreatingDamagedVolume may delete the volume files after
+  // an open with `config` failed with `error`: only when the volume is
+  // damaged (OpenFailureIsDamagedVolume) AND the open was sized.  An unsized
+  // opener (volume_size 0) attaches to a volume another process owns: it
+  // could not recreate the file, and the owner may still be using it.
+  static bool RecoveryMayDeleteVolume(const PageSpeedCacheConfig& config,
+                                      cyclone::CacheError error);
+
+  // Create(), then, only when RecoveryMayDeleteVolume allows it,
+  // RemoveVolumeFiles + one more Create().  Any other failure (any failure of
+  // an unsized open, a volume another live process holds, a refusal, an I/O
+  // or configuration error) is returned as it is, with every file left in
+  // place, so the caller can log the reason and run without the cache.  The
+  // nginx module opens unsized, so for it this never deletes anything: the
+  // optimizer daemon owns the file and repairs it when it next starts.  `deleted_damaged_volume`, when
   // given, is set to whether the files were removed.  `first_error`, when
   // given, receives the error of the first open on failure.
   [[nodiscard]] static std::expected<std::unique_ptr<PageSpeedCache>,

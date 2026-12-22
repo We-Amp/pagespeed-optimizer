@@ -39,7 +39,6 @@ extern "C" {
 #include <span>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -134,11 +133,11 @@ static ngx_http_output_header_filter_pt ngx_http_next_header_filter;
 // outlive the deferred write no matter how many generation changes occur.
 static std::shared_ptr<PageSpeedCache> g_cache;
 static std::mutex g_cache_mutex;
-// The wait for the optimizer to create the cache volume (see
-// cache_volume_wait.h): checked at most once a second; the wait, or a
-// failure to look, is logged again every minute while it lasts.  Used under g_cache_mutex;
-// g_cache_volume_waiting mirrors reporting() for the request-path log sites,
-// which read it without the lock.
+// The wait for the optimizer to create the cache volume, and the pause after
+// a failed open (see cache_volume_wait.h): checked at most once a second; the
+// wait, or a failure to look or to open, is logged again every minute while it
+// lasts.  Used under g_cache_mutex; g_cache_volume_waiting mirrors reporting()
+// for the request-path log sites, which read it without the lock.
 static pagespeed::CacheVolumeWait g_cache_volume_wait(std::chrono::seconds(1),
                                                       std::chrono::minutes(1));
 static std::atomic<bool> g_cache_volume_waiting{false};
@@ -1009,9 +1008,11 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
   // No volume yet: the optimizer has not created it (fresh install, new cache
   // directory, optimizer stopped).  This module only attaches to it and never
   // creates it, so this is a wait, not a failure: look again at most once a
-  // second, skip the open attempts, the retry sleep and the recovery path,
-  // and say so once a minute.  Failing to look at all is a configuration
-  // problem and is said, differently, at the same cadence.
+  // second, skip the open attempt, and say so once a minute.  Failing to look
+  // at all is a configuration problem and is said, differently, at the same
+  // cadence.  A volume that is there but does not open is said the same way,
+  // and ShouldCheck also holds off the next attempt after a failed open, here
+  // or in CheckGenerationAndGetCache.
   const auto now = pagespeed::CacheVolumeWait::Clock::now();
   if (!g_cache_volume_wait.ShouldCheck(now)) {
     return nullptr;
@@ -1020,8 +1021,10 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
   std::string probe_error;
   switch (PageSpeedCache::ProbeUnsizedVolume(volume_path, &probe_error)) {
     case PageSpeedCache::UnsizedVolumeProbe::kPresent:
+      // Does not end a run of failed opens; the open below decides that.
       g_cache_volume_wait.NoteVolumePresent();
-      g_cache_volume_waiting.store(false, std::memory_order_relaxed);
+      g_cache_volume_waiting.store(g_cache_volume_wait.reporting(),
+                                   std::memory_order_relaxed);
       break;
     case PageSpeedCache::UnsizedVolumeProbe::kAbsent:
       if (g_cache_volume_wait.NoteNoVolume(now)) {
@@ -1048,42 +1051,15 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
   }
 
   PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
-  auto result = PageSpeedCache::Create(config);
-  if (!result.has_value()) {
-    // Brief backoff before retry — handles the window where the old worker
-    // process is still releasing Cyclone locks during exit_process.
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    result = PageSpeedCache::Create(config);
-  }
-  if (!result.has_value()) {
-    // Auto-recovery is for a damaged volume only: delete the volume file(s)
-    // and recreate once.  A volume another live process (normally the
-    // optimizer worker) holds, a refused open (ownership, permission,
-    // symlink), or an I/O or configuration error is NOT damage: deleting
-    // would leave the other process writing a file this one never reads (a
-    // silent split cache).  Those leave every file in place, are logged
-    // with the reason, and requests run without the cache (degraded).  The
-    // classification is the one the worker uses (#428).
-    bool deleted_damaged_volume = false;
-    cyclone::CacheError first_error = cyclone::CacheError::Success;
-    result = PageSpeedCache::CreateRecreatingDamagedVolume(
-        config, &deleted_damaged_volume, &first_error);
-    if (deleted_damaged_volume) {
-      ngx_log_error(NGX_LOG_WARN, log, 0,
-                    "pagespeed: cache open failed for %*s (%s), damaged "
-                    "volume deleted and recreated",
-                    cache_path.size(), cache_path.data(),
-                    make_error_code(first_error).message().c_str());
-    } else if (!result.has_value()) {
-      ngx_log_error(NGX_LOG_WARN, log, 0,
-                    "pagespeed: cache open failed for %*s (%s); the volume "
-                    "is left in place (not damaged, or held by another "
-                    "process) and requests run without the cache (degraded)",
-                    cache_path.size(), cache_path.data(),
-                    make_error_code(result.error()).message().c_str());
-    }
-  }
+  // One attempt, with no sleep and no second try: this runs on the event
+  // loop.  Whatever made it fail, the next attempt comes with the first
+  // request after the pause below.  The open is unsized, so a failure never
+  // deletes the volume (see RecoveryMayDeleteVolume): the optimizer daemon
+  // owns the file.
+  auto result = PageSpeedCache::CreateRecreatingDamagedVolume(config);
   if (result.has_value()) {
+    g_cache_volume_wait.NoteOpened();
+    g_cache_volume_waiting.store(false, std::memory_order_relaxed);
     InstallBusyReadObserver(**result);
     g_cache = std::move(*result);
     g_cache_gen_path = std::string(cache_path) + ".gen";
@@ -1114,10 +1090,19 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
     // Last: a mismatch found by this re-read releases the cache just opened.
     ApplyCacheDirGeneration(cache_path, log);
   } else {
-    ngx_log_error(NGX_LOG_ERR, log, 0,
-                  "pagespeed: PageSpeedCache::Create failed for %*s, "
-                  "running without the cache",
-                  cache_path.size(), cache_path.data());
+    // The clock is read again: the pause starts when the attempt ended.
+    if (g_cache_volume_wait.NoteOpenFailed(
+            pagespeed::CacheVolumeWait::Clock::now())) {
+      ngx_log_error(NGX_LOG_ERR, log, 0,
+                    "pagespeed: failed to open cache at %*s (%s); requests "
+                    "run without the cache, and the open is retried at most "
+                    "once a second. The optimizer daemon owns the cache file, "
+                    "so it is left in place; if it is damaged, the daemon "
+                    "repairs it when it next starts",
+                    cache_path.size(), cache_path.data(),
+                    make_error_code(result.error()).message().c_str());
+    }
+    g_cache_volume_waiting.store(true, std::memory_order_relaxed);
   }
   return g_cache;
 }
@@ -1185,18 +1170,25 @@ static std::shared_ptr<PageSpeedCache> CheckGenerationAndGetCache(
     // Last: a mismatch found by this re-read releases the reopened cache.
     ApplyCacheDirGeneration(cache_path, log);
   } else {
-    // Reopen failed: drop the stale instance so the GetCache() fallback
-    // recreates the cache from scratch (matches prior behavior, where
-    // g_cache had been moved out before the failed Create()).
+    // Reopen failed: drop the stale instance so that GetCache() opens the
+    // cache from scratch.  Not at once: this counts as a failed open, so the
+    // GetCache() fallback of this request returns without a second attempt
+    // and the first request after the pause tries again.
     g_cache.reset();
     if (g_cache_sendfile_fd != NGX_INVALID_FILE) {
       ngx_close_file(g_cache_sendfile_fd);
       g_cache_sendfile_fd = NGX_INVALID_FILE;
     }
-    ngx_log_error(NGX_LOG_ERR, log, 0,
-                  "pagespeed: cache reopen failed for %*s after generation "
-                  "change",
-                  cache_path.size(), cache_path.data());
+    if (g_cache_volume_wait.NoteOpenFailed(
+            pagespeed::CacheVolumeWait::Clock::now())) {
+      ngx_log_error(NGX_LOG_ERR, log, 0,
+                    "pagespeed: cache reopen failed for %*s after generation "
+                    "change (%s); requests run without the cache, and the "
+                    "open is retried at most once a second",
+                    cache_path.size(), cache_path.data(),
+                    make_error_code(result.error()).message().c_str());
+    }
+    g_cache_volume_waiting.store(true, std::memory_order_relaxed);
   }
   return g_cache;
 }
@@ -3919,8 +3911,8 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
   if (!cache) {
     // A cache-directory generation mismatch detected while this response
     // was in flight is not an open failure: it was logged once already.
-    // Nor is waiting for the optimizer to create the volume, or failing to
-    // look for it: GetCache reports those itself, rate-limited.
+    // Waiting for the optimizer to create the volume, or failing to look for
+    // it or to open it, is reported where it is detected, rate-limited.
     if (g_cache_dir_gen.cache_enabled() &&
         !g_cache_volume_waiting.load(std::memory_order_relaxed)) {
       ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
@@ -6594,7 +6586,7 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
   }
   if (!cache) {
     // Waiting for the optimizer to create the volume, or failing to look for
-    // it, is reported by GetCache itself, rate-limited.
+    // it or to open it, is reported where it is detected, rate-limited.
     if (!g_cache_volume_waiting.load(std::memory_order_relaxed)) {
       ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
                     "pagespeed: failed to open cache at %V", &conf->cache_path);

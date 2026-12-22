@@ -30,6 +30,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <thread>
@@ -2284,9 +2285,71 @@ TEST_F(PageSpeedCacheTest, OpenFailureIsDamagedVolumeClassification) {
       PageSpeedCache::OpenFailureIsDamagedVolume(cyclone::CacheError::Success));
 }
 
-// The recovery the nginx module runs when its cache open fails (#439): only
-// a damaged volume is deleted and recreated; a volume another live process
-// holds is left exactly as it is.  The live-peer case needs OFD locks (POSIX
+// An opener without a size attaches to a volume another process owns, so its
+// recovery may delete nothing, damaged or not.  Tested on the decision itself:
+// the pinned storage layer never returns Corrupted from an open, so no file on
+// disk can lead CreateRecreatingDamagedVolume into its delete branch.
+TEST_F(PageSpeedCacheTest, UnsizedRecoveryMayNeverDeleteTheVolume) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  EXPECT_TRUE(PageSpeedCache::RecoveryMayDeleteVolume(
+      config, cyclone::CacheError::Corrupted));
+  EXPECT_FALSE(PageSpeedCache::RecoveryMayDeleteVolume(
+      config, cyclone::CacheError::ResetRefusedLivePeer));
+
+  config.volume_size = 0;
+  EXPECT_FALSE(PageSpeedCache::RecoveryMayDeleteVolume(
+      config, cyclone::CacheError::Corrupted))
+      << "an unsized opener would delete a volume it cannot recreate";
+}
+
+// The same rule against a real file: a truncated volume is an error for an
+// unsized opener and stays as it is, and the owner's sized open repairs it.
+TEST_F(PageSpeedCacheTest, UnsizedOpenLeavesATruncatedVolumeForItsOwner) {
+  PageSpeedCacheConfig owner_config;
+  owner_config.volume_path = cache_path_;
+  owner_config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  std::string volume_file;
+  {
+    auto created = PageSpeedCache::Create(owner_config);
+    ASSERT_TRUE(created.has_value());
+    volume_file = (*created)->VolumeFilePath();
+  }
+  std::error_code ec;
+  std::filesystem::resize_file(volume_file, 16, ec);
+  ASSERT_FALSE(ec) << ec.message();
+  auto read_file = [&volume_file] {
+    std::ifstream in(volume_file, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  const std::string before = read_file();
+  ASSERT_EQ(before.size(), 16u);
+
+  PageSpeedCacheConfig unsized_config;
+  unsized_config.volume_path = cache_path_;
+  unsized_config.volume_size = 0;
+  EXPECT_FALSE(PageSpeedCache::Create(unsized_config).has_value());
+  EXPECT_EQ(read_file(), before) << "an unsized open changed the volume";
+
+  bool deleted = true;
+  cyclone::CacheError first_error = cyclone::CacheError::Success;
+  auto result = PageSpeedCache::CreateRecreatingDamagedVolume(
+      unsized_config, &deleted, &first_error);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), first_error) << "the first error is the answer";
+  EXPECT_FALSE(deleted);
+  EXPECT_EQ(read_file(), before) << "the recovery changed the volume";
+
+  auto repaired = PageSpeedCache::Create(owner_config);
+  ASSERT_TRUE(repaired.has_value());
+  EXPECT_EQ((*repaired)->VolumeFilePath(), volume_file);
+  EXPECT_TRUE(PageSpeedCache::Create(unsized_config).has_value())
+      << "the repaired volume must open unsized";
+}
+
+// The recovery of a sized opener (#439): only a damaged volume is deleted and
+// recreated; a volume another live process holds is left exactly as it is.  The live-peer case needs OFD locks (POSIX
 // without macOS), like the worker's equivalent test.
 #if defined(F_OFD_SETLK)
 TEST_F(PageSpeedCacheTest, RecreatingRecoveryLeavesAVolumeAPeerHoldsAlone) {
