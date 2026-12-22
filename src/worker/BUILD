@@ -590,8 +590,9 @@ cc_library(
     ],
 )
 
-# The cache directories of earlier generations beside the daemon's own: mark
-# them as retired, carry the saved settings over
+# The cache directories of earlier generations beside the daemon's own: marks
+# them as retired, carries the saved settings over, and empties them for the
+# package scripts.
 cc_library(
     name = "old_cache_dirs",
     srcs = ["old_cache_dirs.cc"],
@@ -894,7 +895,6 @@ cc_binary(
             "-Wl,-Bdynamic",
             "-Wl,-rpath,$$ORIGIN",
         ],
-        "//lib/cache:pagespeed_cache",
         "//conditions:default": [],
     }),
     # The test that runs this binary as a child process.
@@ -914,6 +914,7 @@ cc_binary(
         ":worker_lib",
         "//lib/base:json_message_handler",
         "//lib/base:message_handler",
+        "//lib/cache:pagespeed_cache",
         "//src/browser:agent_fetcher",
         "//src/browser:browser_sandbox",
         "//src/product_version:build_commit",
