@@ -908,6 +908,7 @@ cc_binary(
         ":html_mode",
         ":http_server",
         ":old_cache_dirs",
+        ":serve_stats",
         ":shared_config",
         ":syscall_selftest",
         ":unsafe_force_async_css",

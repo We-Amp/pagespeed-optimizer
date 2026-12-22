@@ -573,3 +573,16 @@ With `--service`: appends the log to the given file instead of standard error.
 
 Experimental. In the container image, `PAGESPEED_RSL_CAP_ENFORCEMENT=true` sets
 this flag. See [RSL-CAP enforcement](/docs/rsl-cap/).
+
+## --reset-serve-counters
+
+```bash
+sudo -u pagespeed pagespeed-optimizer --reset-serve-counters
+```
+
+Run it as the user the service runs as: `pagespeed` in the packages. This is a
+one-shot command, not a setting: do not add it to the service's options. It
+resets the counters of the serve statistics file and leaves everything else in
+the cache directory alone. The counters survive a restart of the worker, and
+[`GET /v1/stats`](/docs/http-api/#get-v1stats) says since when they count. Add
+`--cache-dir` when yours is not the default.

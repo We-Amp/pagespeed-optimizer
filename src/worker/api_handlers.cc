@@ -487,6 +487,11 @@ json BuildStatsJson(ApiContext& ctx) {
                   {"compressed_original_bytes", sp.compressed_original_bytes},
                   {"optimized_bytes", sp.optimized_bytes}};
     };
+    // Since when the counters of this file count (they survive a worker
+    // restart, so started_at_ms does not say it).  Left out when unknown.
+    if (const uint64_t since = ReadCountersSinceMs(ss); since != 0) {
+      j["counters_since_ms"] = since;
+    }
     j["serve_savings"] = {
         {"html",
          {{"original_bytes", load(ss->html_original_bytes)},
@@ -514,8 +519,8 @@ json BuildStatsJson(ApiContext& ctx) {
           {"split", split_json(ContentType::kImage)}}},
     };
     // The same serves attributed to the host the front end served them for:
-    // up to 32 hosts (of the first 64 distinct hosts seen since the optimizer
-    // started), most serves first, and everything else -- the remaining
+    // up to 32 hosts (of the first 64 distinct hosts seen since the counters
+    // were last reset), most serves first, and everything else -- the remaining
     // hosts and serves recorded without a host -- under "other".  Host names
     // passed NormalizeServeHost, so they are plain host names.
     const ServeSavingsByHost by_host =
@@ -585,8 +590,9 @@ json BuildStatsJson(ApiContext& ctx) {
           {"bytes", ctx.stats.image_already_optimal_bytes.load()}}}}}};
 
   // The worker's own time base: when this process started (wall clock) and
-  // how long it has been up (monotonic).  One stats read answers "since
-  // when" for every counter in this document without a second health read.
+  // how long it has been up (monotonic).  It answers "since when" for every
+  // counter in this document except those of the serve statistics file, which
+  // count since counters_since_ms.
   const auto now = std::chrono::steady_clock::now();
   j["uptime_seconds"] =
       std::chrono::duration_cast<std::chrono::seconds>(now - ctx.start_time)
@@ -1163,6 +1169,12 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
     auto load = [](const uint64_t& field) -> uint64_t {
       return *reinterpret_cast<const volatile uint64_t*>(&field);
     };
+    if (const uint64_t since = ReadCountersSinceMs(ss); since != 0) {
+      gauge("pagespeed_serve_counters_since_timestamp_seconds",
+            "Unix time since which the serve counters count. They survive a "
+            "restart of the optimizer.",
+            since / 1000);
+    }
     absl::StrAppend(
         &m,
         "# HELP pagespeed_original_bytes_served_total "
@@ -1248,15 +1260,16 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
           HostSeries{"pagespeed_host_optimized_bytes_served_total",
                      "Bytes served from cache for those HITs, per host.",
                      &ServeHostRow::optimized_bytes}}) {
-      absl::StrAppend(&m, "# HELP ", series.name, " ", series.help,
-                      " Up to 32 hosts, drawn from the first 64 distinct "
-                      "hosts seen since the optimizer started, most HITs "
-                      "first; the rest, and HITs recorded without a host "
-                      "name, under host=\"(other)\". A host name is "
-                      "lowercase, without a port or a trailing dot: "
-                      "letters, digits, '.', '-' and '_', or a bracketed "
-                      "IPv6 literal, at most 127 bytes.\n",
-                      "# TYPE ", series.name, " counter\n");
+      absl::StrAppend(
+          &m, "# HELP ", series.name, " ", series.help,
+          " Up to 32 hosts, drawn from the first 64 distinct "
+          "hosts seen since the counters were last reset, most HITs "
+          "first; the rest, and HITs recorded without a host "
+          "name, under host=\"(other)\". A host name is "
+          "lowercase, without a port or a trailing dot: "
+          "letters, digits, '.', '-' and '_', or a bracketed "
+          "IPv6 literal, at most 127 bytes.\n",
+          "# TYPE ", series.name, " counter\n");
       for (const ServeHostRow& row : by_host.hosts) {
         absl::StrAppend(&m, series.name, "{host=\"", row.host, "\"} ",
                         row.*series.field, "\n");

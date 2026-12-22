@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { StatsResponse } from '@pagespeed/api-client';
-import { summarizeServeSavings } from '../savings';
+import { serveSavingsSince, summarizeServeSavings } from '../savings';
 
 type ServeSavings = NonNullable<StatsResponse['serve_savings']>;
 
@@ -68,5 +68,37 @@ describe('summarizeServeSavings', () => {
     expect(s.savedBytes).toBe(0);
     expect(s.savedPercent).toBe(0);
     expect(s.hasRegression).toBe(true);
+  });
+});
+
+describe('serveSavingsSince', () => {
+  // Local time on purpose: the label is in the reader's time zone.
+  const since = new Date(2026, 11, 15, 7, 41).getTime();
+  const DAY = 86_400_000;
+
+  it('states the date the counters count from, not the start of the process', () => {
+    const now = since + 8 * DAY + 3_600_000;
+    expect(
+      serveSavingsSince({ counters_since_ms: since, started_at_ms: now - 60_000 }, now),
+    ).toBe('since 2026-12-15 07:41 (8 d ago)');
+  });
+
+  it('falls back to the start of an optimizer that reports no date', () => {
+    expect(serveSavingsSince({ started_at_ms: since }, since + 3 * 3_600_000)).toBe(
+      'since the optimizer started, 2026-12-15 07:41 (3 h ago)',
+    );
+    expect(serveSavingsSince({})).toBe('since the optimizer started');
+    expect(serveSavingsSince(null)).toBe('since the optimizer started');
+  });
+
+  it('keeps small ages readable, a clock ahead of ours included', () => {
+    expect(serveSavingsSince({ counters_since_ms: since }, since + 5 * 60_000)).toContain('(5 min ago)');
+    expect(serveSavingsSince({ counters_since_ms: since }, since - 60_000)).toContain('(just now)');
+  });
+
+  it('never shows an impossible date', () => {
+    for (const bad of [0, -1, Number.NaN, 1e300]) {
+      expect(serveSavingsSince({ counters_since_ms: bad })).toBe('since the optimizer started');
+    }
   });
 });

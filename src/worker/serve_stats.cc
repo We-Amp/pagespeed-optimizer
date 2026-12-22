@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <random>
 #include <string>
 #include <string_view>
@@ -31,109 +32,233 @@
 
 namespace pagespeed {
 
-// Atomically zero every counter field (relaxed), preserving magic+version.
-// A separate process (nginx) concurrently increments these same fields via
-// std::atomic_ref on the shared mapping, so a plain memset here would be a
-// data race (UB: torn / lost writes). Storing each field atomically matches
-// the increment side's access.
-static void ZeroCounters(ServeStats* s) {
-  for (uint64_t* field :
-       {&s->html_original_bytes, &s->html_optimized_bytes,
-        &s->css_original_bytes, &s->css_optimized_bytes, &s->js_original_bytes,
-        &s->js_optimized_bytes, &s->image_original_bytes,
-        &s->image_optimized_bytes, &s->html_optimized_hits,
-        &s->css_optimized_hits, &s->js_optimized_hits, &s->image_optimized_hits,
-        &s->svg_optimized_hits, &s->webbotauth_signed_verified,
-        &s->webbotauth_signed_invalid, &s->webbotauth_other_signature,
-        &s->rslcap_authorized, &s->rslcap_denied_401, &s->rslcap_denied_402,
-        // v6 opt-in counter fields (NOT boot_id, NOT counting_since_unix_day —
-        // those are identity/epoch, minted only in the create-fresh path).
-        &s->webbotauth_other_verified_bots,
-        &s->webbotauth_verify_latency_lt100us,
-        &s->webbotauth_verify_latency_lt1ms,
-        &s->webbotauth_verify_latency_lt10ms,
-        &s->webbotauth_verify_latency_ge10ms,
-        // v7 zero-copy serve-barrier + bounded-stale counters.
-        &s->zerocopy_torn_aborts, &s->zerocopy_proactive_copyouts,
-        &s->zerocopy_copy_then_verify_discards, &s->swr_coalesced_serves,
-        &s->stale_if_error_serves,
-        // v8 serve-class counters + the saturation accumulator.  NOT
-        // worker_pool_threads: it is configuration, re-stamped by the worker
-        // after this runs (see the field comment).
-        &s->serve_optimized_total, &s->serve_original_cold_total,
+namespace {
+
+// Relaxed atomic access to the shared mapping.  Another process (the web
+// server) increments these fields concurrently via std::atomic_ref, so a
+// plain load, store or memset would be a data race.
+void StoreRelaxed(uint64_t* field, uint64_t value) {
+  std::atomic_ref<uint64_t>(*field).store(value, std::memory_order_relaxed);
+}
+// Through a const view: atomic_ref needs a non-const reference, and the
+// mapping is writable.
+uint64_t LoadRelaxed(const uint64_t& field) {
+  return std::atomic_ref<uint64_t>(const_cast<uint64_t&>(field))
+      .load(std::memory_order_relaxed);
+}
+
+// Counters that are read together: when one of them cannot be trusted, the
+// ratios and sums over the others mean nothing either.
+struct CounterGroup {
+  std::string name;
+  std::vector<uint64_t*> fields;
+};
+
+// Every counter that survives a worker restart, by group: the one list both
+// the reset and the check at start walk.  NOT here: the saturation group
+// (restarts with the worker), worker_pool_threads (configuration, stamped by
+// the worker), boot_id and counting_since_unix_day (identity, minted when the
+// file is created).
+std::vector<CounterGroup> PersistentCounters(ServeStats* s) {
+  std::vector<CounterGroup> groups;
+  const auto add_type = [&](const char* name, ContentType type,
+                            std::vector<uint64_t*> fields,
+                            ServeStats::SplitCounters* split) {
+    const auto t = static_cast<size_t>(type);
+    for (uint64_t& f : s->serve_hits_by_encoding[t]) fields.push_back(&f);
+    for (uint64_t& f : s->serve_bytes_by_encoding[t]) fields.push_back(&f);
+    fields.insert(fields.end(),
+                  {&split->original_bytes, &split->compressed_original_bytes,
+                   &split->optimized_bytes});
+    groups.push_back({name, std::move(fields)});
+  };
+  add_type("html", ContentType::kHtml,
+           {&s->html_original_bytes, &s->html_optimized_bytes,
+            &s->html_optimized_hits},
+           &s->split_html);
+  add_type(
+      "css", ContentType::kCss,
+      {&s->css_original_bytes, &s->css_optimized_bytes, &s->css_optimized_hits},
+      &s->split_css);
+  add_type(
+      "js", ContentType::kJs,
+      {&s->js_original_bytes, &s->js_optimized_bytes, &s->js_optimized_hits},
+      &s->split_js);
+  add_type("image", ContentType::kImage,
+           {&s->image_original_bytes, &s->image_optimized_bytes,
+            &s->image_optimized_hits, &s->svg_optimized_hits},
+           &s->split_image);
+
+  CounterGroup wba{
+      "web bot auth",
+      {&s->webbotauth_signed_verified, &s->webbotauth_signed_invalid,
+       &s->webbotauth_other_signature, &s->webbotauth_other_verified_bots,
+       &s->webbotauth_verify_latency_lt100us,
+       &s->webbotauth_verify_latency_lt1ms,
+       &s->webbotauth_verify_latency_lt10ms,
+       &s->webbotauth_verify_latency_ge10ms}};
+  for (auto& slot : s->webbotauth_signers) wba.fields.push_back(&slot.count);
+  groups.push_back(std::move(wba));
+
+  groups.push_back(
+      {"rsl cap",
+       {&s->rslcap_authorized, &s->rslcap_denied_401, &s->rslcap_denied_402}});
+  groups.push_back({"zero copy",
+                    {&s->zerocopy_torn_aborts, &s->zerocopy_proactive_copyouts,
+                     &s->zerocopy_copy_then_verify_discards}});
+  groups.push_back(
+      {"stale serves", {&s->swr_coalesced_serves, &s->stale_if_error_serves}});
+  groups.push_back(
+      {"serve classes",
+       {&s->serve_optimized_total, &s->serve_original_cold_total,
         &s->serve_original_pending_total, &s->serve_original_declined_total,
         &s->serve_original_skew_total, &s->notify_suppressed_total,
-        &s->serve_class_unrecognized_total, &s->serve_flags_unrecognized_total,
-        &s->saturation_sample_accum, &s->saturation_sample_count,
-        // v11 response-header sidecar counters.
-        &s->headers_sidecar_fall_through, &s->headers_sidecar_never_optimized,
+        &s->serve_class_unrecognized_total,
+        &s->serve_flags_unrecognized_total}});
+  groups.push_back(
+      {"headers sidecar",
+       {&s->headers_sidecar_fall_through, &s->headers_sidecar_never_optimized,
         &s->headers_sidecar_replayed, &s->headers_sidecar_missing,
-        &s->headers_sidecar_write_failed, &s->headers_sidecar_stored}) {
-    std::atomic_ref<uint64_t>(*field).store(0, std::memory_order_relaxed);
+        &s->headers_sidecar_write_failed, &s->headers_sidecar_stored}});
+  groups.push_back(
+      {"busy reads", {&s->cache_busy_reads, &s->cache_busy_retry_hits}});
+  for (size_t i = 0; i < ServeStats::kHostSlots; ++i) {
+    ServeStats::HostSlot& slot = s->serve_hosts[i];
+    // The slot number, not the stored name: the name is untrusted too.
+    groups.push_back(
+        {"host slot " + std::to_string(i),
+         {&slot.hits, &slot.original_bytes, &slot.optimized_bytes}});
   }
-  // v9 by-transfer-encoding serve counters: zeroed with the counters above,
-  // same relaxed-atomic discipline.
-  for (auto& row : s->serve_hits_by_encoding) {
-    for (auto& field : row) {
-      std::atomic_ref<uint64_t>(field).store(0, std::memory_order_relaxed);
-    }
-  }
-  for (auto& row : s->serve_bytes_by_encoding) {
-    for (auto& field : row) {
-      std::atomic_ref<uint64_t>(field).store(0, std::memory_order_relaxed);
-    }
-  }
-  // Per-signer slots: zero the hash FIRST (releases the slot), then the count.
-  // Doing it in this order shrinks the restart-reset window in which a
-  // concurrent RecordWebBotAuthVerifiedSigner increment could be orphaned: once
-  // kid_hash is 0 the slot is free to be re-claimed, so a stray increment lands
-  // in a freshly-claimed slot rather than on a stale count we then zero. A
-  // single count lost during this restart-reset window is acceptable (the reset
-  // is by design and cosmetic at worst — never corruption or a torn read).
-  for (auto& slot : s->webbotauth_signers) {
-    std::atomic_ref<uint64_t>(slot.kid_hash)
-        .store(0, std::memory_order_relaxed);
-    std::atomic_ref<uint64_t>(slot.count).store(0, std::memory_order_relaxed);
-  }
-  // v8 high-water mark: a counter-like max, reset with the counters.
-  std::atomic_ref<uint32_t>(s->saturation_hwm)
-      .store(0, std::memory_order_relaxed);
+  groups.push_back(
+      {"other hosts",
+       {&s->serve_hosts_other_hits, &s->serve_hosts_other_original_bytes,
+        &s->serve_hosts_other_optimized_bytes}});
+  return groups;
+}
+
+// Zero every persistent counter and release the signer and host slots.
+void ZeroCounters(ServeStats* s) {
+  // Per-signer slots: release the hash BEFORE the count is zeroed below, so
+  // a stray increment lands in a freshly claimed slot rather than on a stale
+  // count.  A count lost in this window is cosmetic, never corruption.
+  for (auto& slot : s->webbotauth_signers) StoreRelaxed(&slot.kid_hash, 0);
   // v10 host slots: unpublish the name (ready) before freeing the slot
-  // (key_hash), then the counters and the name; then the other triple.  A
-  // claim racing this can leave one slot unnamed or with a torn name (the
-  // reader's hash check sends it to other), and a counter add racing it can
-  // leave a few counts that the slot's next claimer inherits -- cosmetic
-  // until the next restart.
+  // (key_hash), then the counters and the name.  A claim racing this can
+  // leave one slot unnamed or with a torn name (the reader's hash check sends
+  // it to other), and a counter add racing it can leave a few counts that the
+  // slot's next claimer inherits -- cosmetic until the next reset.
   for (auto& slot : s->serve_hosts) {
-    std::atomic_ref<uint64_t>(slot.ready).store(0, std::memory_order_relaxed);
-    std::atomic_ref<uint64_t>(slot.key_hash)
-        .store(0, std::memory_order_relaxed);
-    std::atomic_ref<uint64_t>(slot.hits).store(0, std::memory_order_relaxed);
-    std::atomic_ref<uint64_t>(slot.original_bytes)
-        .store(0, std::memory_order_relaxed);
-    std::atomic_ref<uint64_t>(slot.optimized_bytes)
-        .store(0, std::memory_order_relaxed);
+    StoreRelaxed(&slot.ready, 0);
+    StoreRelaxed(&slot.key_hash, 0);
+  }
+  for (const CounterGroup& group : PersistentCounters(s)) {
+    for (uint64_t* field : group.fields) StoreRelaxed(field, 0);
+  }
+  for (auto& slot : s->serve_hosts) {
     std::memset(slot.name, 0, sizeof(slot.name));
   }
-  for (uint64_t* field :
-       {&s->serve_hosts_other_hits, &s->serve_hosts_other_original_bytes,
-        &s->serve_hosts_other_optimized_bytes}) {
-    std::atomic_ref<uint64_t>(*field).store(0, std::memory_order_relaxed);
-  }
-  // Split block: counters, zeroed with the rest.
-  for (ServeStats::SplitCounters* split :
-       {&s->split_html, &s->split_css, &s->split_js, &s->split_image}) {
-    for (uint64_t* field :
-         {&split->original_bytes, &split->compressed_original_bytes,
-          &split->optimized_bytes}) {
-      std::atomic_ref<uint64_t>(*field).store(0, std::memory_order_relaxed);
-    }
-  }
-  // Busy-read block: counters, zeroed with the rest.
-  for (uint64_t* field : {&s->cache_busy_reads, &s->cache_busy_retry_hits}) {
-    std::atomic_ref<uint64_t>(*field).store(0, std::memory_order_relaxed);
+}
+
+// The worker's own group, which describes one run of the worker: restarted at
+// every start.
+void ZeroSaturation(ServeStats* s) {
+  StoreRelaxed(&s->saturation_sample_count, 0);
+  StoreRelaxed(&s->saturation_sample_accum, 0);
+  std::atomic_ref<uint32_t>(s->saturation_hwm)
+      .store(0, std::memory_order_relaxed);
+}
+
+constexpr uint64_t kMsPerDay = uint64_t{24} * 60 * 60 * 1000;
+
+uint64_t NowMs() {
+  return static_cast<uint64_t>(
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::system_clock::now().time_since_epoch())
+          .count());
+}
+
+// Whether a clock can have written this stamp: from 2024 (the field is newer
+// than that) up to a day ahead, for a clock that was set back since.
+bool IsPlausibleSince(uint64_t since_ms) {
+  constexpr uint64_t kFloorMs = 1704067200000;  // 2024-01-01T00:00:00Z
+  return since_ms >= kFloorMs && since_ms <= NowMs() + kMsPerDay;
+}
+
+// The marks an older worker's start erases: see ServeStats::kKeptMark.
+void MarkKept(ServeStats* s) {
+  for (auto& slot : s->serve_hosts) {
+    slot.name[ServeStats::kHostNameCapacity - 1] = ServeStats::kKeptMark;
   }
 }
+
+bool OlderWorkerRan(const ServeStats* s) {
+  constexpr size_t kLast = ServeStats::kHostNameCapacity - 1;
+  return std::any_of(std::begin(s->serve_hosts), std::end(s->serve_hosts),
+                     [](const ServeStats::HostSlot& slot) {
+                       return slot.name[kLast] == '\0' &&
+                              strnlen(slot.name, kLast) < kLast;
+                     });
+}
+
+// Zero the counters and start a new counting period.  The stamp is cleared
+// first and set last: a crash in between leaves 0, and the next start resets
+// again.
+void StartCountingPeriod(ServeStats* s) {
+  StoreRelaxed(&s->counters_since_ms, 0);
+  ZeroCounters(s);
+  MarkKept(s);
+  StoreRelaxed(&s->counters_since_ms, NowMs());
+}
+
+// Decide what a reused file's counters are worth (see CreateServeStats).
+void CheckReusedCounters(ServeStats* s, const std::string& path,
+                         MessageHandler* handler) {
+  const uint64_t since = LoadRelaxed(s->counters_since_ms);
+  if (since == 0 || OlderWorkerRan(s)) {
+    StartCountingPeriod(s);
+    if (handler != nullptr) {
+      handler->Info(
+          "serve-stats file %s was last used by an older version: its "
+          "counters restart at zero now, and are kept across restarts from "
+          "here on",
+          path.c_str());
+    }
+    return;
+  }
+
+  // Nothing in the file says since when such counters count: the day it was
+  // created is too early for every file that was reset since.
+  if (!IsPlausibleSince(since)) {
+    StartCountingPeriod(s);
+    if (handler != nullptr) {
+      handler->Warning(
+          "serve-stats file %s has an impossible start time: its counters "
+          "restart at zero",
+          path.c_str());
+    }
+    return;
+  }
+
+  std::string repaired;
+  for (const CounterGroup& group : PersistentCounters(s)) {
+    if (std::any_of(group.fields.begin(), group.fields.end(),
+                    [](uint64_t* field) {
+                      return LoadRelaxed(*field) > kMaxTrustedCounter;
+                    })) {
+      for (uint64_t* field : group.fields) StoreRelaxed(field, 0);
+      if (!repaired.empty()) repaired += ", ";
+      repaired += group.name;
+    }
+  }
+  if (!repaired.empty() && handler != nullptr) {
+    handler->Warning(
+        "serve-stats file %s holds impossible values; reset: %s. The other "
+        "counters are kept",
+        path.c_str(), repaired.c_str());
+  }
+}
+
+}  // namespace
 
 // Read the version word of an existing serve-stats file without mapping it.
 // Used only to name the version in the skew warning, so a short/absent/
@@ -157,14 +282,12 @@ std::string ServeStatsPath(const std::string& cache_path) {
 }
 
 ServeStats* CreateServeStats(const std::string& path, MessageHandler* handler) {
-  // Try to reuse the existing file so that nginx's mmap stays valid across
-  // worker restarts.  If the file exists with correct magic/version, just
-  // zero the counters and return it.
+  // Reuse the existing file, so that nginx's mmap stays valid across worker
+  // restarts, and keep its counters.
   ServeStats* existing = OpenServeStats(path);
   if (existing != nullptr) {
-    // Zero only the counter fields, preserving magic+version. Use atomic
-    // stores (not memset) because nginx may be incrementing them concurrently.
-    ZeroCounters(existing);
+    CheckReusedCounters(existing, path, handler);
+    ZeroSaturation(existing);
     return existing;
   }
 
@@ -240,7 +363,7 @@ ServeStats* CreateServeStats(const std::string& path, MessageHandler* handler) {
   stats->version = ServeStats::kVersion;
   // Mint the opt-in counter's INSTANCE identity and counting-since day.  These
   // are identity/epoch fields, set ONLY here on a fresh file create — they are
-  // preserved across same-version reuse (ZeroCounters leaves them alone), so
+  // preserved across same-version reuse (a counter reset leaves them alone), so
   // the identity is stable across ordinary worker restarts and changes only
   // when the file is recreated.
   {
@@ -272,7 +395,23 @@ ServeStats* CreateServeStats(const std::string& path, MessageHandler* handler) {
           std::chrono::system_clock::now().time_since_epoch())
           .count() /
       24);
+  MarkKept(stats);
+  StoreRelaxed(&stats->counters_since_ms, NowMs());
   return stats;
+}
+
+uint64_t ReadCountersSinceMs(const ServeStats* stats) {
+  if (stats == nullptr) return 0;
+  const uint64_t since = LoadRelaxed(stats->counters_since_ms);
+  return IsPlausibleSince(since) ? since : 0;
+}
+
+bool ResetServeCounters(const std::string& path) {
+  ServeStats* stats = OpenServeStats(path);
+  if (stats == nullptr) return false;
+  StartCountingPeriod(stats);
+  CloseServeStats(stats);
+  return true;
 }
 
 ServeStats* OpenServeStats(const std::string& path) {
@@ -347,12 +486,6 @@ inline void RelaxedAdd(uint64_t& field, uint64_t value) {
   std::atomic_ref<uint64_t>(field).fetch_add(value, std::memory_order_relaxed);
 }
 
-// Loads from the shared mapping through a const view: atomic_ref needs a
-// non-const reference, and the mapping is writable.
-inline uint64_t LoadRelaxed(const uint64_t& field) {
-  return std::atomic_ref<uint64_t>(const_cast<uint64_t&>(field))
-      .load(std::memory_order_relaxed);
-}
 inline uint64_t LoadAcquire(const uint64_t& field) {
   return std::atomic_ref<uint64_t>(const_cast<uint64_t&>(field))
       .load(std::memory_order_acquire);

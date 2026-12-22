@@ -44,6 +44,7 @@
 #include "lib/classify/capability_mask.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/browser_analysis_manager.h"
+#include "src/worker/serve_stats.h"
 #include "src/worker/shared_config.h"
 #include "src/worker/worker.h"
 #include "test/test_util/pipe_client.h"
@@ -1792,6 +1793,79 @@ TEST_F(WorkerTest, StartRetiresOlderCacheDirectories) {
   EXPECT_FALSE(std::filesystem::exists(volumes[kCacheDirGeneration - 1]));
 #endif
   worker.Shutdown();
+}
+
+// One start that finds both an older cache directory to clean up and saved
+// counters in its own: the counters go on, and neither directory's counters
+// are taken for part of an old cache or for the other's.
+TEST_F(WorkerTest, StartRetiresAnOlderDirectoryAndKeepsTheSavedCounters) {
+  const uint64_t volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  const std::string old_dir =
+      temp_dir_ + "/v" + std::to_string(kCacheDirGeneration - 1);
+  const std::string own_dir =
+      temp_dir_ + "/v" + std::to_string(kCacheDirGeneration);
+  std::filesystem::create_directory(old_dir);
+  std::filesystem::create_directory(own_dir);
+  std::ofstream(old_dir + "/pagespeed-shared.conf")
+      << "version=1\nvolume_size=" << volume_size << "\n";
+  std::string old_volume;
+  {
+    PageSpeedCacheConfig create_config;
+    create_config.volume_path = old_dir + "/cache";
+    create_config.volume_size = volume_size;
+    auto created = PageSpeedCache::Create(create_config);
+    ASSERT_TRUE(created.has_value());
+    old_volume = (*created)->VolumeFilePath();
+  }
+  const auto save_counters = [](const std::string& dir, int hits) {
+    ServeStats* stats = CreateServeStats(ServeStatsPath(dir + "/cache"));
+    ASSERT_NE(stats, nullptr);
+    for (int i = 0; i < hits; ++i) {
+      RecordServeHit(stats, ContentType::kCss, 1000, 200, 0, "www.example.com");
+    }
+    // Long enough ago to tell it from a new stamp.
+    stats->counters_since_ms -= 60'000;
+    CloseServeStats(stats);
+  };
+  save_counters(old_dir, 7);
+  save_counters(own_dir, 3);
+  if (HasFatalFailure()) return;
+  // The web server's mapping of the saved file, held across both starts.
+  ServeStats* front = OpenServeStats(ServeStatsPath(own_dir + "/cache"));
+  ASSERT_NE(front, nullptr);
+  const uint64_t since = ReadCountersSinceMs(front);
+  ASSERT_NE(since, 0u);
+
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = own_dir + "/cache";
+  config.cache_size_bytes = volume_size;
+  NullMessageHandler handler;
+  for (uint64_t start = 0; start < 2; ++start) {
+    SCOPED_TRACE(start);
+    Worker worker(config, &handler);
+    ASSERT_TRUE(worker.Initialize());
+    ASSERT_NE(worker.serve_stats(), nullptr);
+    EXPECT_EQ(worker.serve_stats()->css_optimized_hits, 3u + start);
+    EXPECT_EQ(ReadCountersSinceMs(worker.serve_stats()), since);
+    RecordServeHit(front, ContentType::kCss, 1000, 200, 0, "www.example.com");
+    EXPECT_EQ(worker.serve_stats()->css_optimized_hits, 4u + start);
+    worker.Shutdown();
+  }
+  CloseServeStats(front);
+
+  // The clean-up did happen, and left the old counters alone.
+  std::ifstream in(old_dir + "/pagespeed-shared.conf");
+  const std::string content{std::istreambuf_iterator<char>(in), {}};
+  EXPECT_EQ(ParseSharedConfig(content).cache_dir_generation,
+            kCacheDirGeneration);
+#if defined(F_OFD_SETLK)
+  EXPECT_FALSE(std::filesystem::exists(old_volume));
+#endif
+  ServeStats* old_stats = OpenServeStats(ServeStatsPath(old_dir + "/cache"));
+  ASSERT_NE(old_stats, nullptr);
+  EXPECT_EQ(old_stats->css_optimized_hits, 7u);
+  CloseServeStats(old_stats);
 }
 #endif  // !_WIN32
 

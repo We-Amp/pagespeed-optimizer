@@ -1022,6 +1022,45 @@ TEST_F(ApiHandlersIntegrationTest, StatsEndpointWithServeSavings) {
   EXPECT_EQ(sv["image"]["hits"], 100);
 }
 
+TEST_F(ApiHandlersIntegrationTest, StatsAndMetricsSaySinceWhenTheyCount) {
+  ServeStats ss{};
+  ss.magic = ServeStats::kMagic;
+  ss.version = ServeStats::kVersion;
+  ss.counters_since_ms = 1758000000123;
+  ctx_->serve_stats = &ss;
+  json j = ParseJsonBody(
+      SendRequest("GET /v1/stats HTTP/1.1\r\nHost: localhost\r\n\r\n"));
+  EXPECT_EQ(j["counters_since_ms"], uint64_t{1758000000123});
+
+  PrometheusMetricsInputs in{
+      .stats = stats_,
+      .cache_entries = 0,
+      .cache_bytes = 0,
+      .active_connections = 0,
+      .max_connections = 1,
+      .in_flight_work = 0,
+      .serve_stats = &ss,
+      .web_bot_auth_verified_bots = "",
+  };
+  EXPECT_NE(BuildPrometheusMetricsText(in).find(
+                "\npagespeed_serve_counters_since_timestamp_seconds "
+                "1758000000\n"),
+            std::string::npos);
+
+  // The web server's user can write the file: a stamp no clock can have
+  // written is left out of both, never reported.
+  for (const uint64_t bad : {uint64_t{0}, uint64_t{1}, UINT64_MAX}) {
+    ss.counters_since_ms = bad;
+    j = ParseJsonBody(
+        SendRequest("GET /v1/stats HTTP/1.1\r\nHost: localhost\r\n\r\n"));
+    EXPECT_FALSE(j.contains("counters_since_ms")) << bad;
+    EXPECT_TRUE(j.contains("serve_savings")) << bad;
+    EXPECT_EQ(BuildPrometheusMetricsText(in).find("counters_since"),
+              std::string::npos)
+        << bad;
+  }
+}
+
 TEST_F(ApiHandlersIntegrationTest, StatsEndpointServesByEncoding) {
   ServeStats ss{};
   ss.magic = ServeStats::kMagic;
@@ -1990,6 +2029,7 @@ TEST_F(ApiHandlersIntegrationTest, StatsResponseShapeIsStable) {
   RecordServeHostHit(&ss, "www.example.com", 50000, 50000);
   RecordServeHostHit(&ss, "static.example.com", 250000, 50000);
   RecordServeHostHit(&ss, "static.example.com", 250000, 50000);
+  ss.counters_since_ms = 1758000000000;
   ctx_->serve_stats = &ss;
   stats_.css_already_optimal_count.store(1, std::memory_order_relaxed);
   stats_.css_already_optimal_bytes.store(110554, std::memory_order_relaxed);

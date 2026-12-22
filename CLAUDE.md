@@ -285,9 +285,10 @@ step and never close its fds behind its back (that drops the slot lock).
 
 **Volume size must match**: nginx MUST NOT open the cache with a size of its own. The worker sets the size via `--cache-size` and publishes it as `volume_size` in `pagespeed-shared.conf`; nginx attaches to exactly that volume (`attach_only`, which never creates one). When a worker of the same generation publishes no size, nginx opens with `config.volume_size = 0` (newest existing file). Cyclone derives stripe count from volume size — a mismatch makes the same SHA-256 key resolve to different stripes in each process, making all cross-process reads and writes invisible. Symptom is identical to the `enable_mmap_directory` omission: `X-PageSpeed: HIT` but content is unoptimized. The size is set once in the shared helper `MakeNginxCacheConfig` (`src/nginx/ngx_pagespeed_module.cc`), used by both `GetCache` and `CheckGenerationAndGetCache`.
 
-**Serve-time bandwidth stats** (`src/worker/serve_stats.h/.cc`): Shared 128-byte
-mmap file at `{cache_parent}/.pagespeed-serve-stats`. Worker creates on startup,
-nginx opens lazily (~1s poll). On cache HIT of a worker-processed variant
+**Serve-time bandwidth stats** (`src/worker/serve_stats.h/.cc`): Shared 16 KiB
+mmap file at `{cache_parent}/.pagespeed-serve-stats`. Worker creates it once and
+keeps its counters across restarts (`counters_since_ms` says since when they
+count); nginx opens lazily (~1s poll). On cache HIT of a worker-processed variant
 (`kFlagWorkerProcessed` && `origin_content_length > 0`), nginx atomically
 increments per-type counters (original bytes, optimized bytes, hit count).
 Worker reads counters and exposes them via `serve_savings` in `/v1/stats`,

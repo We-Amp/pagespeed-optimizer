@@ -982,6 +982,14 @@
       "platform": null
     },
     {
+      "name": "--reset-serve-counters",
+      "arg": null,
+      "default": null,
+      "description": "Reset the serve savings and the other counters of the serve statistics file in the cache directory, then exit. Safe while the worker runs",
+      "section": "Options",
+      "platform": null
+    },
+    {
       "name": "--version",
       "arg": null,
       "default": null,

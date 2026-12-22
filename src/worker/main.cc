@@ -34,6 +34,7 @@
 #include "src/worker/html_mode.h"
 #include "src/worker/http_server.h"
 #include "src/worker/old_cache_dirs.h"
+#include "src/worker/serve_stats.h"
 #include "src/worker/shared_config.h"
 #include "src/worker/syscall_selftest.h"
 #include "src/worker/unsafe_force_async_css.h"
@@ -414,6 +415,12 @@ void PrintUsage(const char* program) {
          "the\n"
          "                             directories, accepts no token\n"
       << "\n"
+      << "  --reset-serve-counters     Reset the serve savings and the "
+         "other counters of\n"
+         "                             the serve statistics file in the "
+         "cache directory,\n"
+         "                             then exit. Safe while the worker "
+         "runs\n"
       << "  --version                  Show version and exit\n"
       << "  --help                     Show this help\n";
 }
@@ -708,6 +715,7 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   std::string log_level_str = "info";
   std::string log_format_str = "text";
   std::string cache_dir_arg;
+  bool reset_serve_counters = false;
 
   // Pass 1: Extract --cache-path / --cache-dir to locate the config file.
   // --cache-path is the expert override and wins over --cache-dir wherever
@@ -727,8 +735,11 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   }
 
   // The first start in a new cache directory: bring the settings saved in the
-  // previous one along, before they are read.
-  {
+  // previous one along, before they are read.  Not for the one-shot below,
+  // which touches nothing but the counters.
+  if (std::none_of(argv + 1, argv + argc, [](const char* arg) {
+        return std::string_view(arg) == "--reset-serve-counters";
+      })) {
     bool failed = false;
     const std::string carried = pagespeed::CarryOverConfigFile(
         config.cache_path, pagespeed::EffectiveUid(), &failed);
@@ -772,6 +783,10 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
       const OptionMatch api_match = ParseApiOption(arg, &i, argc, argv, config);
       if (api_match == OptionMatch::kError) return 1;
       if (api_match == OptionMatch::kConsumed) continue;
+      if (arg == "--reset-serve-counters") {
+        reset_serve_counters = true;
+        continue;
+      }
       if (arg == "--socket" && i + 1 < argc) {
         config.socket_path = argv[++i];
       } else if (arg == "--cache-path" && i + 1 < argc) {
@@ -1281,6 +1296,18 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   if (config.cache_path.empty()) {
     config.cache_path = CachePathFromDir(
         cache_dir_arg.empty() ? DefaultCacheDir() : cache_dir_arg);
+  }
+
+  // One-shot: reset the counters and exit, without starting a worker.
+  if (reset_serve_counters) {
+    const std::string stats_path = pagespeed::ServeStatsPath(config.cache_path);
+    if (!pagespeed::ResetServeCounters(stats_path)) {
+      std::cerr << "Error: no usable serve statistics file at " << stats_path
+                << " (check --cache-dir and that this user can write it)\n";
+      return 1;
+    }
+    std::cout << "Serve counters in " << stats_path << " reset.\n";
+    return 0;
   }
 
   // Loud, unconditional, and before anything else is logged: this switch

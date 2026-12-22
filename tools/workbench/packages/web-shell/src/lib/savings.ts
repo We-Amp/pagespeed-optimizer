@@ -72,3 +72,52 @@ export function summarizeServeSavings(
     hasRegression: optimizedBytes > originalBytes,
   };
 }
+
+/** The largest time a JavaScript Date can hold (epoch ms). */
+const MAX_DATE_MS = 8.64e15;
+
+function validTime(v: unknown): v is number {
+  return typeof v === 'number' && v > 0 && v <= MAX_DATE_MS;
+}
+
+function age(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.floor(hours / 24)} d ago`;
+}
+
+function localMinute(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+    `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  );
+}
+
+/**
+ * Since when the serve savings count, in local time: "since 2026-12-15 07:41
+ * (8 d ago)". An optimizer before 2.14 reports no `counters_since_ms` and
+ * starts these counters again with every start, so there it is "since the
+ * optimizer started", with that time when it is known.
+ */
+export function serveSavingsSince(
+  stats:
+    | Pick<StatsResponse, 'counters_since_ms' | 'started_at_ms'>
+    | null
+    | undefined,
+  now: number = Date.now(),
+): string {
+  const since = stats?.counters_since_ms;
+  if (validTime(since)) {
+    return `since ${localMinute(since)} (${age(now - since)})`;
+  }
+  const started = stats?.started_at_ms;
+  if (validTime(started)) {
+    return `since the optimizer started, ${localMinute(started)} (${age(now - started)})`;
+  }
+  return 'since the optimizer started';
+}

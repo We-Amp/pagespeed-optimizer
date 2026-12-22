@@ -17,6 +17,7 @@
     timestampedFilename,
   } from '#lib/export.ts';
   import HelpIcon from '#lib/components/HelpIcon.svelte';
+  import { serveSavingsSince } from '#lib/savings.ts';
 
   // -- Context ---------------------------------------------------------------
 
@@ -161,7 +162,9 @@
     byFormatEntries.reduce((sum, e) => sum + e.count, 0),
   );
 
-  // Serve-time savings from real nginx counters.
+  // Serve-time savings from real nginx counters. They survive a restart of
+  // the optimizer, unlike the counters of its own work (variants, formats).
+  let savingsSince = $derived(serveSavingsSince(stats));
   let totalOriginalBytes = $derived(
     byTypeEntries.reduce((sum, e) => sum + e.originalBytes, 0),
   );
@@ -334,7 +337,7 @@
     <!-- Header -->
     <div class="savings-header">
       <div class="savings-header-left">
-        <h1 class="savings-title">Bandwidth Savings <HelpIcon tooltip="Real serve-time savings measured by nginx. Only counts traffic served from cache — uncached requests are not included. Counters accumulate since worker start." /></h1>
+        <h1 class="savings-title">Bandwidth Savings <HelpIcon tooltip="Real serve-time savings measured by nginx. Only counts traffic served from cache — uncached requests are not included." /></h1>
         <span class="ps-badge ps-badge-success">Connected</span>
       </div>
       <div class="savings-header-actions">
@@ -396,7 +399,7 @@
         <div class="stat-label">Variants Written <HelpIcon tooltip="Total optimized variants written to cache. Includes format conversions (WebP, AVIF), viewport resizes, and quality adjustments." /></div>
         <div class="stat-value">{formatNumber(variantsWritten)}</div>
         <div class="stat-detail">
-          {formatNumber(proactiveVariants)} proactive <HelpIcon tooltip="Variants pre-generated for other viewports and formats before being explicitly requested. Reduces first-visit latency." /> (since worker start)
+          {formatNumber(proactiveVariants)} proactive <HelpIcon tooltip="Variants pre-generated for other viewports and formats before being explicitly requested. Reduces first-visit latency." /> (since the optimizer started)
         </div>
       </div>
 
@@ -469,7 +472,7 @@
           {/if}
         </table>
         <p class="table-note">
-          Real serve-time savings measured by nginx. Counters accumulate since worker start.
+          Real serve-time savings measured by nginx, counted {savingsSince}.
         </p>
       </div>
 
@@ -507,6 +510,7 @@
             </tfoot>
           {/if}
         </table>
+        <p class="table-note">Counted since the optimizer started.</p>
       </div>
     </div>
 
