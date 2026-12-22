@@ -38,9 +38,10 @@ Explore the [mod_pagespeed admin console](https://demo-httpd-1.1.modpagespeed.co
 | Overview       | `/pagespeed_admin/` (landing page)            | Module and optimizer status, savings, and alerts        |
 | Savings        | `/pagespeed_admin/#/savings`                  | Bytes saved, per content type and per host              |
 | URLs           | `/pagespeed_global_admin/#/urls`              | Cached URLs (whole-server console only)                 |
+| URL detail     | `/pagespeed_global_admin/#/urls/detail`       | What the cache holds for one URL (opened from URLs)     |
 | Logs           | `/pagespeed_admin/#/logs`                     | Recent log messages, filterable by severity             |
 | Statistics     | `/pagespeed_admin/#/statistics`               | Filter activity, cache hit rates, latency               |
-| Graphs         | `/pagespeed_admin/#/graphs`                   | Historical graphs, under Statistics (needs StatisticsLogging) |
+| Graphs         | `/pagespeed_admin/#/graphs`                   | Statistics over time, under Statistics (history needs StatisticsLogging) |
 | Histograms     | `/pagespeed_admin/#/histograms`               | Page load time, rewrite latency distributions           |
 | Caches         | `/pagespeed_admin/#/caches`                   | Cache status, inspection, and purge                     |
 | Configuration  | `/pagespeed_admin/#/configuration`            | Active filters and directive values                     |
@@ -391,6 +392,8 @@ When a server is set up with the optimizer worker (see [Caching](/docs/cache-mod
 - **Load** — how busy the worker is: thread pool (how many of its threads are busy), connections (active of max), notifications received, and the Skipped (duplicate) and Skipped (in-flight) counts, which say how many change notifications from the web server the optimizer did not queue because it had already handled those URLs or was already working on them. The Cache cooldowns table below names each URL the optimizer is holding back, why, and for how much longer.
 - **Cache** — cache entries and cache size, and serve savings per content type, as the module records them: the optimizer itself never answers a page request; the module serves the optimized response from the optimizer's cache and records it. The section shows responses served, original and served bytes, and the saving for each content type that has traffic, and names the types with nothing recorded instead of listing rows of zeros.
 
+Below them, the HTML cache report shows the HTML cache's mode and counters and, when its [breaker](/docs/html-cache/#the-breaker) has tripped, when and why, with a **Re-arm** button.
+
 The retired `Daemon Status`, `Daemon Cache` and `Daemon Back-pressure` routes redirect to this page: `#/daemon/status` opens it, `#/daemon/cache` its Cache section and `#/daemon/back-pressure` its Load section, so an old bookmark or documentation link lands on the same page.
 
 The worker is an optional companion, so a section with nothing to show renders an honest empty state rather than an error, naming why:
@@ -403,7 +406,7 @@ None of these states raise the [connection banner](#refresh-and-connectivity) or
 
 ## Graphs {#console}
 
-The Graphs page, reached from Statistics, plots history over time. It needs `StatisticsLogging` to record the data:
+The Graphs page, reached from Statistics, plots statistics over time. Without a logged history it draws what it reads while the page is open; to keep history, turn on `StatisticsLogging`:
 
 <!-- platform: nginx -->
 
@@ -442,11 +445,11 @@ The log directory must be writable by the IIS app pool identity.
 
 ### Graphs empty states
 
-The Graphs page tells apart three reasons it might have nothing to plot, instead of one generic "no data" message:
+When the logged history has nothing to draw, the page says why, and the graphs draw what it reads while it is open:
 
-- **No samples yet** — `StatisticsLogging` is on but the server hasn't logged any samples yet. Graphs appear once it has logged a few (governed by `StatisticsLoggingIntervalMs`); the [Statistics](#statistics) page shows the current counters meanwhile.
-- **No samples in this range** — the log has samples, just none in the selected time window; choose a longer range, or check the current counters on Statistics. On the _global_ console specifically, this also means per-virtual-host statistics are enabled: once they are, the whole-server log stops receiving samples and each virtual host's own console has the graphs instead, with a link to open it.
-- **No graph data available** — this server build or configuration has no graphs endpoint at all; Statistics still shows the current counters.
+- **Statistics logging is off or has not written yet**: no sample has been logged so far.
+- **No logged samples in this time range**: choose a longer range. On the whole-server console with per-virtual-host statistics on, see each host's own graphs.
+- **This build does not serve graphs data**: also shown when `StatisticsLogging` is off.
 
 ## Logs page {#message-history}
 
@@ -537,12 +540,12 @@ The console is built to work with a keyboard or a screen reader, not just a mous
 
 - **Navigation:** the sidebar has an unlabelled top group (Overview, Savings, URLs, Logs), then Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
 - **Tables:** sortable column headers (on Statistics and the live snapshot table) are real buttons that announce the current sort order; a histogram can be chosen from the keyboard as well as the mouse.
-- **Tabs:** the Caches page's views (write-through pairs, shared-memory block size, disk-cache tiers, L1/L2 roles) are proper tabs that work with the arrow keys; on a server where cache purging is off, the purge views are hidden and the page explains how to turn purging on instead.
+- **Tabs:** the Caches page's views (Cache structure, Cache lookup, Purge, Purge set) are proper tabs that work with the arrow keys; on a server where cache purging is off, the purge views are hidden and the page explains how to turn purging on instead.
 - **Color schemes:** both the light and the dark theme meet the WCAG AA contrast ratio for secondary text (timestamps, hints, empty states, table headers), warning and success text, and links — including the Overview page's "All statistics" and "Optimizer status" links and an alert's "Details" link, which previously used the browser's default link color and were too faint against the dark background. Every console page passes an automated accessibility check in both color schemes.
 
 ## Important notes
 
-- `pagespeed_admin` and `pagespeed_global_admin` are read-write (can purge cache). Other handlers are read-only.
+- `pagespeed_admin` and `pagespeed_global_admin` are read-write (can purge the cache and re-arm the HTML cache breaker). Other handlers are read-only.
 - Always restrict admin page access in production.
 
 ## See also

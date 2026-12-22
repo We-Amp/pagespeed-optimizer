@@ -469,10 +469,14 @@ before it.
 
 The HTML cache checks itself while it runs. When a check fails, the breaker
 trips for that site, in every server process and across restarts, and stays
-tripped until an operator fixes the cause and re-arms it. Until then the site
-serves no stored pages. When a stored page could have been answered to another
-client, it stores nothing either, and re-arming also purges the site's stored
-pages, so none stored before the trip is served again.
+tripped until an operator fixes the cause and re-arms it. What stops depends on
+the check that failed:
+
+- A stored page could have been answered to another client: the site serves no
+  stored pages and no Markdown copies, and stores nothing. Re-arming also purges
+  the site's stored pages, so none stored before the trip is served again.
+- The path that answers with stored pages misbehaved: the site serves no stored
+  HTML pages. Markdown copies are still served, and pages are still stored.
 
 When the breaker has tripped, the HTML cache part of the console's
 [Optimizer status page](/docs/admin-console/#optimizer-daemon-panels) says when
@@ -486,34 +490,9 @@ pages with your web server's own access rules; see
 
 :::next-release{after="2.13.0"}
 With `PublicAdminAccess` on, a request to re-arm the breaker is refused unless
-it comes from the server itself, and the console offers no Re-arm button. To
-re-arm on such a server, run these two commands on the server itself (inside
-the container, for a containerised server):
-
-```sh
-# 1. read the breaker's state; note record.generation and record.trip_time_s
-curl -s -H 'Host: <a host name this server answers for>' \
-  'http://127.0.0.1:<port>/pagespeed_admin/html_cache_breaker'
-
-# 2. re-arm with the two values from step 1
-curl -s -X POST -H 'Host: <the same host name>' -H 'X-Requested-With: XMLHttpRequest' \
-  'http://127.0.0.1:<port>/pagespeed_admin/html_cache_breaker?rearm=<generation>:<trip_time_s>'
-```
-
-The commands use `/pagespeed_admin`; use the admin path your configuration
-sets (`AdminPath` on nginx and IIS, the `<Location>` with
-`SetHandler pagespeed_admin` on Apache).
-
-The request must reach a listener on the loopback address and carry the Host
-of the site whose breaker tripped. On IIS the server's own address works too. A
-listener on a Unix socket and a request over HTTP/3 are not treated as local.
-Alternatively turn `PublicAdminAccess` off, restart, re-arm from the console,
-and turn it on again.
-
-A proxy on the same server that forwards requests without marking them as
-forwarded, or a tunnel that ends on the server, makes every client look local.
-This is the default of many reverse-proxy configurations. Do not rely on this
-rule behind such a set-up; restrict the admin path there.
+it comes from the server itself, and the console offers no Re-arm button. The
+steps to re-arm on such a server come with that release. You can also turn
+`PublicAdminAccess` off, restart, re-arm from the console, and turn it on again.
 :::
 
 ## Limits

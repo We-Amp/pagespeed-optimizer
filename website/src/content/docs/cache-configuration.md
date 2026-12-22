@@ -367,6 +367,8 @@ single URL as well, at the cost of some
 you purge through the admin page, as described under
 [Purge with EnableCachePurge on](#purge-with-enablecachepurge-on).
 
+A purge does not reach a CDN or a browser.
+
 ### Flush everything with EnableCachePurge off
 
 Touch `cache.flush` in the `FileCachePath` directory:
@@ -500,7 +502,7 @@ Run it on every server.
 ## Size the cache
 
 Start with the default 1 GB cache file and measure. The Caches page of the admin
-console (`/pagespeed_admin/cache`, see
+console (`/pagespeed_admin/#/caches`, see
 [Cache telemetry](/docs/admin-console/#cache-telemetry)) shows for each cache
 file the **Current size bytes** and **Evictions**, and
 the Statistics page has the hit and miss counters per layer:

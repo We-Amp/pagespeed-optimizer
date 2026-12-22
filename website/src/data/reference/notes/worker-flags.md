@@ -22,11 +22,11 @@ and be writable by the worker's user (the packaged unit uses a systemd
 ## --cache-dir
 
 ```bash
-factory_worker --cache-dir /var/cache/pagespeed-optimizer/v4
+factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3
 ```
 
-The `v4` in the default is the compiled-in cache-directory generation; up to
-2.13.0 it is `v3`, so use `v3` in paths and commands for those versions. The
+The default's last part is the compiled-in cache-directory generation: `v3` up
+to 2.13.0, `v4` from the next release. The
 directory must exist, be writable by the worker, and the volume files and
 shared configuration there must be owned by the worker's user and a per-site
 record must be a regular file; otherwise the worker refuses to start and names the
@@ -38,7 +38,7 @@ member cannot remove another's files).
 ## --cache-path
 
 ```bash
-factory_worker --cache-path /var/cache/pagespeed-optimizer/v4/cache
+factory_worker --cache-path /var/cache/pagespeed-optimizer/v3/cache
 ```
 
 Must match the nginx [`pagespeed_cache_path`](#pagespeed_cache_path) directive.
@@ -54,8 +54,10 @@ factory_worker --cache-size 536870912  # 512 MB
 Total size of the Cyclone Cache volume. The volume is written as a ring: when it
 is full, the oldest entries are overwritten first. See [Sizing the cache](#sizing-the-cache).
 
+:::next-release{after="2.13.0"}
 After you change the size, restart the optimizer and then reload nginx: a
 running nginx keeps using the volume of the old size until it is reloaded.
+:::
 
 ## --ram-cache-size
 

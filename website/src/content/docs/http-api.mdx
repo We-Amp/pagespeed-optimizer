@@ -320,7 +320,6 @@ curl http://localhost:9880/v1/stats
   "cache_read_retries": 5,
   "cache_read_failures": 1,
   "started_at_ms": 1759230000000, "uptime_seconds": 3600,
-  "counters_since_ms": 1758000000000,
   "svg": {
     "candidates_evaluated": 500,
     "candidates_rejected": 350,
@@ -440,7 +439,6 @@ Key fields:
 | `image_jobs.heavy`               | Jobs whose estimate was 8 MiB or more                         |
 | `image_jobs.inflight.estimated_bytes` / `.heavy` | The estimate summed over the jobs decoding now, and how many of them are heavy |
 | `image_jobs.inflight.estimated_bytes_max` | The highest `inflight.estimated_bytes` since the worker started |
-| `url_index.stale_rows_removed`   | URLs the background check removed from `GET /v1/cache/urls` because nothing was stored for them any more |
 | `serve_savings.*.original_bytes`  | Origin bytes for worker-processed HITs of this type     |
 | `serve_savings.*.optimized_bytes` | Bytes served from cache for those HITs                  |
 | `serve_savings.*.hits`            | Optimized HITs served, per content type                 |
@@ -450,13 +448,17 @@ Key fields:
 | `serve_savings_by_host.other`    | Every other HIT: the remaining hosts, and HITs the front end recorded without a host |
 | `verdicts.*.already_optimal.count` / `.bytes` | Entries judged already optimal (no smaller variant produced) and their original bytes; counted once per entry, per worker restart |
 | `started_at_ms` / `uptime_seconds` | When this worker process started (epoch milliseconds) and how long it has been up |
-| `counters_since_ms`               | Since when `serve_savings`, `serve_savings_by_host`, `serve_classes`, `zerocopy`, `stale_serves` and `svg.served` count (epoch milliseconds). They survive a restart of the optimizer; every other counter starts again at `started_at_ms`. From 2.14; absent when unknown |
 | `serve_classes.optimized`         | Serves answered from a worker-produced alternate        |
 | `serve_classes.original_*`        | Serves of origin bytes, split by cause (`cold`, `pending`, `declined`, `skew`) |
 | `serve_classes.notify_suppressed` | Optimizer notifications suppressed by front-end dedup/cooldown |
 | `serve_classes.*_unrecognized`    | Serve-class writes dropped (`class`) or partially ignored (`flags`) |
 
 :::next-release{after="2.13.0"}
+`counters_since_ms` says since when `serve_savings`, `serve_savings_by_host`,
+`serve_classes`, `zerocopy`, `stale_serves` and `svg.served` count (epoch
+milliseconds); it is absent when unknown. Every other counter starts again at
+`started_at_ms`.
+
 Counters read from the serve statistics file are kept when the optimizer
 restarts. They start again from zero when that file is created anew (an empty
 or new cache directory, or an upgrade that moves the cache directory), after an
@@ -531,10 +533,9 @@ including SVG stats, learned quality and content analysis. Browser analysis
 counters (`pagespeed_browser_*`) are in `/v1/metrics`, and `/v1/stats` carries
 them in its `browser` block when browser analysis is on; `/v1/health` reports
 Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
-`known_sites`, `url_index`, `subresource_refusals`, `agent_markdown`, the
-`by_encoding` split of `serve_savings`, and the `rejected_empty_site`,
-`rejected_hostname`, `rejected_module_render` and `legacy_ex_caller`
-notification counters.
+`known_sites`, `subresource_refusals`, `agent_markdown`, the `by_encoding`
+split of `serve_savings`, and the `rejected_empty_site`, `rejected_hostname`,
+`rejected_module_render` and `legacy_ex_caller` notification counters.
 
 Image job cost is `pagespeed_image_job_duration_seconds` (a histogram labelled
 `outcome`, `decoded` or `skipped`, with buckets from 0.01 to 300 seconds),
@@ -664,12 +665,7 @@ request are still applied. A startup-only field is rejected with
 ### GET /v1/cache/urls
 
 Paginated list of all cached URLs. The worker tracks URLs in memory as they are
-processed. A URL whose stored entries are gone leaves the list after two
-"not found" answers in a row for it, from a lookup (`GET /v1/cache/alternates`
-or `/select`) or from a background check that looks at eight listed URLs every
-two seconds and also corrects their `alternate_count`. One answer alone can be
-a read that raced a write, so it does not unlist the URL. On a large index
-(hundreds of thousands of URLs) the background check takes hours to go round.
+processed.
 
 ```bash
 curl "http://localhost:9880/v1/cache/urls?offset=0&limit=50"
@@ -725,7 +721,7 @@ curl "http://localhost:9880/v1/cache/alternates?url=/images/hero.jpg&hostname=ex
 | `url`      | string | Yes      | The URL path           |
 | `hostname` | string | No       | Hostname for cache key |
 | `scheme`   | string | No       | `http` or `https` (default `https`). Entries stored under `http://` are found only with `scheme=http`; any other value returns 400 |
-| `site`     | string | No       | Site id (64 lowercase hex characters) as listed by `GET /v1/cache/urls`. A malformed id returns 400, an id this instance never served returns 403. Without `site`, a URL not stored without a site is looked up in the site that holds the listed URLs of its `hostname`, if they are all in one site; the response then carries that `site`. Other sites are never searched. `site=` (empty) reads only entries stored without a site |
+| `site`     | string | No       | Site id (64 lowercase hex characters) as listed by `GET /v1/cache/urls`; required to find an entry stored per site. A malformed id returns 400, an id this instance never served returns 403 |
 
 **Response:**
 
@@ -799,13 +795,20 @@ curl "http://localhost:9880/v1/cache/alternates?url=/images/hero.jpg&hostname=ex
 Sentinel entries (Early Hints, warmup, browser profile) are included with
 `is_sentinel: true` and a `sentinel_name` field.
 
-Although it is a `GET`, this lookup can change the URL list: a URL listed by
-`GET /v1/cache/urls` that is found with nothing stored twice in a row leaves
-the list, and a found URL's `alternate_count` there is updated. The same holds
-for `GET /v1/cache/select`, which updates no count.
-
 The optional `cooldown` object appears when the URL is in a processing cooldown
 period. See [Cooldowns](#get-v1cachecooldowns) for details.
+
+:::next-release{after="2.13.0"}
+A URL whose stored entries are gone leaves the list of `GET /v1/cache/urls`
+after two "not found" answers in a row, from a lookup
+(`GET /v1/cache/alternates` or `/select`) or from a background check. A found URL's
+`alternate_count` is updated by the check and by `/alternates`.
+`url_index.stale_rows_removed` in `/v1/stats` counts the URLs the check
+removed. Without `site`, a URL not stored without a site is looked up in the
+site that holds the listed URLs of its `hostname`, if they are all in one site;
+the response then carries that `site`. `site=` (empty) reads only entries
+stored without a site.
+:::
 
 ### GET /v1/cache/select
 

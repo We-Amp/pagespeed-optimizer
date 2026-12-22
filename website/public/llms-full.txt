@@ -9711,11 +9711,11 @@ and be writable by the worker's user (the packaged unit uses a systemd
 Cache directory; the volume, shared config and serve-stats live inside it (default: /var/cache/pagespeed-optimizer/v4)
 
 ```bash
-factory_worker --cache-dir /var/cache/pagespeed-optimizer/v4
+factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3
 ```
 
-The `v4` in the default is the compiled-in cache-directory generation; up to
-2.13.0 it is `v3`, so use `v3` in paths and commands for those versions. The
+The default's last part is the compiled-in cache-directory generation: `v3` up
+to 2.13.0, `v4` from the next release. The
 directory must exist, be writable by the worker, and the volume files and
 shared configuration there must be owned by the worker's user and a per-site
 record must be a regular file; otherwise the worker refuses to start and names the
@@ -9732,7 +9732,7 @@ member cannot remove another's files).
 Expert override: full cache volume file STEM (deliberately extensionless); wins over --cache-dir
 
 ```bash
-factory_worker --cache-path /var/cache/pagespeed-optimizer/v4/cache
+factory_worker --cache-path /var/cache/pagespeed-optimizer/v3/cache
 ```
 
 Must match the nginx [`pagespeed_cache_path`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_cache_path) directive.
@@ -9753,8 +9753,10 @@ factory_worker --cache-size 536870912  # 512 MB
 Total size of the Cyclone Cache volume. The volume is written as a ring: when it
 is full, the oldest entries are overwritten first. See [Sizing the cache](https://modpagespeed.com/docs/worker-configuration/#sizing-the-cache).
 
-After you change the size, restart the optimizer and then reload nginx: a
-running nginx keeps using the volume of the old size until it is reloaded.
+> **From the next release**
+>
+> After you change the size, restart the optimizer and then reload nginx: a
+> running nginx keeps using the volume of the old size until it is reloaded.
 
 #### --ram-cache-size
 
@@ -12657,7 +12659,7 @@ pagespeed RedisTimeoutUs 50000
 
 #### Flush the entire cache
 
-Touch a `cache.flush` file in the `FileCachePath` directory to force mod_pagespeed to discard all cached data. The filename is set by `CacheFlushFilename` (default `cache.flush`; a name that does not start with `/` is relative to `FileCachePath`). Use the cache directory your configuration names. The Apache package's `pagespeed.conf` sets `/var/cache/mod_pagespeed/`; the nginx package's sample configuration uses `/var/cache/ngx_pagespeed`:
+Touch a `cache.flush` file in the `FileCachePath` directory to make mod_pagespeed treat what it cached before the touch as expired. The filename is set by `CacheFlushFilename` (default `cache.flush`; a name that does not start with `/` is relative to `FileCachePath`). Use the cache directory your configuration names. The Apache package's `pagespeed.conf` sets `/var/cache/mod_pagespeed/`; the nginx package's sample configuration uses `/var/cache/ngx_pagespeed`:
 
 <!-- platform: nginx -->
 
@@ -13243,6 +13245,8 @@ single URL as well, at the cost of some
 you purge through the admin page, as described under
 [Purge with EnableCachePurge on](https://modpagespeed.com/docs/cache-configuration/#purge-with-enablecachepurge-on).
 
+A purge does not reach a CDN or a browser.
+
 ### Flush everything with EnableCachePurge off
 
 Touch `cache.flush` in the `FileCachePath` directory:
@@ -13366,7 +13370,7 @@ Run it on every server.
 ## Size the cache
 
 Start with the default 1 GB cache file and measure. The Caches page of the admin
-console (`/pagespeed_admin/cache`, see
+console (`/pagespeed_admin/#/caches`, see
 [Cache telemetry](https://modpagespeed.com/docs/admin-console/#cache-telemetry)) shows for each cache
 file the **Current size bytes** and **Evictions**, and
 the Statistics page has the hit and miss counters per layer:
@@ -19322,9 +19326,10 @@ The console heads the optimizer worker's card on its Overview page "Optimizer", 
 | Overview       | `/pagespeed_admin/` (landing page)            | Module and optimizer status, savings, and alerts        |
 | Savings        | `/pagespeed_admin/#/savings`                  | Bytes saved, per content type and per host              |
 | URLs           | `/pagespeed_global_admin/#/urls`              | Cached URLs (whole-server console only)                 |
+| URL detail     | `/pagespeed_global_admin/#/urls/detail`       | What the cache holds for one URL (opened from URLs)     |
 | Logs           | `/pagespeed_admin/#/logs`                     | Recent log messages, filterable by severity             |
 | Statistics     | `/pagespeed_admin/#/statistics`               | Filter activity, cache hit rates, latency               |
-| Graphs         | `/pagespeed_admin/#/graphs`                   | Historical graphs, under Statistics (needs StatisticsLogging) |
+| Graphs         | `/pagespeed_admin/#/graphs`                   | Statistics over time, under Statistics (history needs StatisticsLogging) |
 | Histograms     | `/pagespeed_admin/#/histograms`               | Page load time, rewrite latency distributions           |
 | Caches         | `/pagespeed_admin/#/caches`                   | Cache status, inspection, and purge                     |
 | Configuration  | `/pagespeed_admin/#/configuration`            | Active filters and directive values                     |
@@ -19657,6 +19662,8 @@ When a server is set up with the optimizer worker (see [Caching](https://modpage
 - **Load** — how busy the worker is: thread pool (how many of its threads are busy), connections (active of max), notifications received, and the Skipped (duplicate) and Skipped (in-flight) counts, which say how many change notifications from the web server the optimizer did not queue because it had already handled those URLs or was already working on them. The Cache cooldowns table below names each URL the optimizer is holding back, why, and for how much longer.
 - **Cache** — cache entries and cache size, and serve savings per content type, as the module records them: the optimizer itself never answers a page request; the module serves the optimized response from the optimizer's cache and records it. The section shows responses served, original and served bytes, and the saving for each content type that has traffic, and names the types with nothing recorded instead of listing rows of zeros.
 
+Below them, the HTML cache report shows the HTML cache's mode and counters and, when its [breaker](https://modpagespeed.com/docs/html-cache/#the-breaker) has tripped, when and why, with a **Re-arm** button.
+
 The retired `Daemon Status`, `Daemon Cache` and `Daemon Back-pressure` routes redirect to this page: `#/daemon/status` opens it, `#/daemon/cache` its Cache section and `#/daemon/back-pressure` its Load section, so an old bookmark or documentation link lands on the same page.
 
 The worker is an optional companion, so a section with nothing to show renders an honest empty state rather than an error, naming why:
@@ -19669,7 +19676,7 @@ None of these states raise the [connection banner](https://modpagespeed.com/docs
 
 ## Graphs
 
-The Graphs page, reached from Statistics, plots history over time. It needs `StatisticsLogging` to record the data:
+The Graphs page, reached from Statistics, plots statistics over time. Without a logged history it draws what it reads while the page is open; to keep history, turn on `StatisticsLogging`:
 
 <!-- platform: nginx -->
 
@@ -19702,11 +19709,11 @@ The log directory must be writable by the IIS app pool identity.
 
 ### Graphs empty states
 
-The Graphs page tells apart three reasons it might have nothing to plot, instead of one generic "no data" message:
+When the logged history has nothing to draw, the page says why, and the graphs draw what it reads while it is open:
 
-- **No samples yet** — `StatisticsLogging` is on but the server hasn't logged any samples yet. Graphs appear once it has logged a few (governed by `StatisticsLoggingIntervalMs`); the [Statistics](https://modpagespeed.com/docs/admin-console/#statistics) page shows the current counters meanwhile.
-- **No samples in this range** — the log has samples, just none in the selected time window; choose a longer range, or check the current counters on Statistics. On the _global_ console specifically, this also means per-virtual-host statistics are enabled: once they are, the whole-server log stops receiving samples and each virtual host's own console has the graphs instead, with a link to open it.
-- **No graph data available** — this server build or configuration has no graphs endpoint at all; Statistics still shows the current counters.
+- **Statistics logging is off or has not written yet**: no sample has been logged so far.
+- **No logged samples in this time range**: choose a longer range. On the whole-server console with per-virtual-host statistics on, see each host's own graphs.
+- **This build does not serve graphs data**: also shown when `StatisticsLogging` is off.
 
 ## Logs page
 
@@ -19791,12 +19798,12 @@ The console is built to work with a keyboard or a screen reader, not just a mous
 
 - **Navigation:** the sidebar has an unlabelled top group (Overview, Savings, URLs, Logs), then Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
 - **Tables:** sortable column headers (on Statistics and the live snapshot table) are real buttons that announce the current sort order; a histogram can be chosen from the keyboard as well as the mouse.
-- **Tabs:** the Caches page's views (write-through pairs, shared-memory block size, disk-cache tiers, L1/L2 roles) are proper tabs that work with the arrow keys; on a server where cache purging is off, the purge views are hidden and the page explains how to turn purging on instead.
+- **Tabs:** the Caches page's views (Cache structure, Cache lookup, Purge, Purge set) are proper tabs that work with the arrow keys; on a server where cache purging is off, the purge views are hidden and the page explains how to turn purging on instead.
 - **Color schemes:** both the light and the dark theme meet the WCAG AA contrast ratio for secondary text (timestamps, hints, empty states, table headers), warning and success text, and links — including the Overview page's "All statistics" and "Optimizer status" links and an alert's "Details" link, which previously used the browser's default link color and were too faint against the dark background. Every console page passes an automated accessibility check in both color schemes.
 
 ## Important notes
 
-- `pagespeed_admin` and `pagespeed_global_admin` are read-write (can purge cache). Other handlers are read-only.
+- `pagespeed_admin` and `pagespeed_global_admin` are read-write (can purge the cache and re-arm the HTML cache breaker). Other handlers are read-only.
 - Always restrict admin page access in production.
 
 ## See also
@@ -20904,9 +20911,8 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
   and per host, and the serve classes.
   [Call the worker HTTP API](https://modpagespeed.com/docs/http-api/#get-v1stats) lists every field.
 - **`GET /v1/metrics`**: most of the same counters and gauges in Prometheus text
-  exposition format (the `serve_classes`, `known_sites`, `url_index`,
-  `subresource_refusals` and `agent_markdown` blocks of `/v1/stats` are
-  JSON-only) (`pagespeed_notifications_total`,
+  exposition format (the `serve_classes`, `known_sites`, `subresource_refusals`
+  and `agent_markdown` blocks of `/v1/stats` are JSON-only) (`pagespeed_notifications_total`,
   `pagespeed_variants_written_total`, `pagespeed_cache_entries`, the per-host
   `pagespeed_host_*_total` series, and so on). Scrape it over TCP
   (`--api-port`, loopback by default) or through a reverse proxy onto the unix
@@ -23150,10 +23156,14 @@ before it.
 
 The HTML cache checks itself while it runs. When a check fails, the breaker
 trips for that site, in every server process and across restarts, and stays
-tripped until an operator fixes the cause and re-arms it. Until then the site
-serves no stored pages. When a stored page could have been answered to another
-client, it stores nothing either, and re-arming also purges the site's stored
-pages, so none stored before the trip is served again.
+tripped until an operator fixes the cause and re-arms it. What stops depends on
+the check that failed:
+
+- A stored page could have been answered to another client: the site serves no
+  stored pages and no Markdown copies, and stores nothing. Re-arming also purges
+  the site's stored pages, so none stored before the trip is served again.
+- The path that answers with stored pages misbehaved: the site serves no stored
+  HTML pages. Markdown copies are still served, and pages are still stored.
 
 When the breaker has tripped, the HTML cache part of the console's
 [Optimizer status page](https://modpagespeed.com/docs/admin-console/#optimizer-daemon-panels) says when
@@ -23168,34 +23178,9 @@ pages with your web server's own access rules; see
 > **From the next release**
 >
 > With `PublicAdminAccess` on, a request to re-arm the breaker is refused unless
-> it comes from the server itself, and the console offers no Re-arm button. To
-> re-arm on such a server, run these two commands on the server itself (inside
-> the container, for a containerised server):
->
-> ```sh
-> # 1. read the breaker's state; note record.generation and record.trip_time_s
-> curl -s -H 'Host: <a host name this server answers for>' \
->   'http://127.0.0.1:<port>/pagespeed_admin/html_cache_breaker'
->
-> # 2. re-arm with the two values from step 1
-> curl -s -X POST -H 'Host: <the same host name>' -H 'X-Requested-With: XMLHttpRequest' \
->   'http://127.0.0.1:<port>/pagespeed_admin/html_cache_breaker?rearm=<generation>:<trip_time_s>'
-> ```
->
-> The commands use `/pagespeed_admin`; use the admin path your configuration
-> sets (`AdminPath` on nginx and IIS, the `<Location>` with
-> `SetHandler pagespeed_admin` on Apache).
->
-> The request must reach a listener on the loopback address and carry the Host
-> of the site whose breaker tripped. On IIS the server's own address works too. A
-> listener on a Unix socket and a request over HTTP/3 are not treated as local.
-> Alternatively turn `PublicAdminAccess` off, restart, re-arm from the console,
-> and turn it on again.
->
-> A proxy on the same server that forwards requests without marking them as
-> forwarded, or a tunnel that ends on the server, makes every client look local.
-> This is the default of many reverse-proxy configurations. Do not rely on this
-> rule behind such a set-up; restrict the admin path there.
+> it comes from the server itself, and the console offers no Re-arm button. The
+> steps to re-arm on such a server come with that release. You can also turn
+> `PublicAdminAccess` off, restart, re-arm from the console, and turn it on again.
 
 ## Limits
 
@@ -25267,7 +25252,6 @@ curl http://localhost:9880/v1/stats
   "cache_read_retries": 5,
   "cache_read_failures": 1,
   "started_at_ms": 1759230000000, "uptime_seconds": 3600,
-  "counters_since_ms": 1758000000000,
   "svg": {
     "candidates_evaluated": 500,
     "candidates_rejected": 350,
@@ -25387,7 +25371,6 @@ Key fields:
 | `image_jobs.heavy`               | Jobs whose estimate was 8 MiB or more                         |
 | `image_jobs.inflight.estimated_bytes` / `.heavy` | The estimate summed over the jobs decoding now, and how many of them are heavy |
 | `image_jobs.inflight.estimated_bytes_max` | The highest `inflight.estimated_bytes` since the worker started |
-| `url_index.stale_rows_removed`   | URLs the background check removed from `GET /v1/cache/urls` because nothing was stored for them any more |
 | `serve_savings.*.original_bytes`  | Origin bytes for worker-processed HITs of this type     |
 | `serve_savings.*.optimized_bytes` | Bytes served from cache for those HITs                  |
 | `serve_savings.*.hits`            | Optimized HITs served, per content type                 |
@@ -25397,13 +25380,17 @@ Key fields:
 | `serve_savings_by_host.other`    | Every other HIT: the remaining hosts, and HITs the front end recorded without a host |
 | `verdicts.*.already_optimal.count` / `.bytes` | Entries judged already optimal (no smaller variant produced) and their original bytes; counted once per entry, per worker restart |
 | `started_at_ms` / `uptime_seconds` | When this worker process started (epoch milliseconds) and how long it has been up |
-| `counters_since_ms`               | Since when `serve_savings`, `serve_savings_by_host`, `serve_classes`, `zerocopy`, `stale_serves` and `svg.served` count (epoch milliseconds). They survive a restart of the optimizer; every other counter starts again at `started_at_ms`. From 2.14; absent when unknown |
 | `serve_classes.optimized`         | Serves answered from a worker-produced alternate        |
 | `serve_classes.original_*`        | Serves of origin bytes, split by cause (`cold`, `pending`, `declined`, `skew`) |
 | `serve_classes.notify_suppressed` | Optimizer notifications suppressed by front-end dedup/cooldown |
 | `serve_classes.*_unrecognized`    | Serve-class writes dropped (`class`) or partially ignored (`flags`) |
 
 > **From the next release**
+>
+> `counters_since_ms` says since when `serve_savings`, `serve_savings_by_host`,
+> `serve_classes`, `zerocopy`, `stale_serves` and `svg.served` count (epoch
+> milliseconds); it is absent when unknown. Every other counter starts again at
+> `started_at_ms`.
 >
 > Counters read from the serve statistics file are kept when the optimizer
 > restarts. They start again from zero when that file is created anew (an empty
@@ -25478,10 +25465,9 @@ including SVG stats, learned quality and content analysis. Browser analysis
 counters (`pagespeed_browser_*`) are in `/v1/metrics`, and `/v1/stats` carries
 them in its `browser` block when browser analysis is on; `/v1/health` reports
 Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
-`known_sites`, `url_index`, `subresource_refusals`, `agent_markdown`, the
-`by_encoding` split of `serve_savings`, and the `rejected_empty_site`,
-`rejected_hostname`, `rejected_module_render` and `legacy_ex_caller`
-notification counters.
+`known_sites`, `subresource_refusals`, `agent_markdown`, the `by_encoding`
+split of `serve_savings`, and the `rejected_empty_site`, `rejected_hostname`,
+`rejected_module_render` and `legacy_ex_caller` notification counters.
 
 Image job cost is `pagespeed_image_job_duration_seconds` (a histogram labelled
 `outcome`, `decoded` or `skipped`, with buckets from 0.01 to 300 seconds),
@@ -25611,12 +25597,7 @@ request are still applied. A startup-only field is rejected with
 ### GET /v1/cache/urls
 
 Paginated list of all cached URLs. The worker tracks URLs in memory as they are
-processed. A URL whose stored entries are gone leaves the list after two
-"not found" answers in a row for it, from a lookup (`GET /v1/cache/alternates`
-or `/select`) or from a background check that looks at eight listed URLs every
-two seconds and also corrects their `alternate_count`. One answer alone can be
-a read that raced a write, so it does not unlist the URL. On a large index
-(hundreds of thousands of URLs) the background check takes hours to go round.
+processed.
 
 ```bash
 curl "http://localhost:9880/v1/cache/urls?offset=0&limit=50"
@@ -25672,7 +25653,7 @@ curl "http://localhost:9880/v1/cache/alternates?url=/images/hero.jpg&hostname=ex
 | `url`      | string | Yes      | The URL path           |
 | `hostname` | string | No       | Hostname for cache key |
 | `scheme`   | string | No       | `http` or `https` (default `https`). Entries stored under `http://` are found only with `scheme=http`; any other value returns 400 |
-| `site`     | string | No       | Site id (64 lowercase hex characters) as listed by `GET /v1/cache/urls`. A malformed id returns 400, an id this instance never served returns 403. Without `site`, a URL not stored without a site is looked up in the site that holds the listed URLs of its `hostname`, if they are all in one site; the response then carries that `site`. Other sites are never searched. `site=` (empty) reads only entries stored without a site |
+| `site`     | string | No       | Site id (64 lowercase hex characters) as listed by `GET /v1/cache/urls`; required to find an entry stored per site. A malformed id returns 400, an id this instance never served returns 403 |
 
 **Response:**
 
@@ -25746,13 +25727,20 @@ curl "http://localhost:9880/v1/cache/alternates?url=/images/hero.jpg&hostname=ex
 Sentinel entries (Early Hints, warmup, browser profile) are included with
 `is_sentinel: true` and a `sentinel_name` field.
 
-Although it is a `GET`, this lookup can change the URL list: a URL listed by
-`GET /v1/cache/urls` that is found with nothing stored twice in a row leaves
-the list, and a found URL's `alternate_count` there is updated. The same holds
-for `GET /v1/cache/select`, which updates no count.
-
 The optional `cooldown` object appears when the URL is in a processing cooldown
 period. See [Cooldowns](https://modpagespeed.com/docs/http-api/#get-v1cachecooldowns) for details.
+
+> **From the next release**
+>
+> A URL whose stored entries are gone leaves the list of `GET /v1/cache/urls`
+> after two "not found" answers in a row, from a lookup
+> (`GET /v1/cache/alternates` or `/select`) or from a background check. A found URL's
+> `alternate_count` is updated by the check and by `/alternates`.
+> `url_index.stale_rows_removed` in `/v1/stats` counts the URLs the check
+> removed. Without `site`, a URL not stored without a site is looked up in the
+> site that holds the listed URLs of its `hostname`, if they are all in one site;
+> the response then carries that `site`. `site=` (empty) reads only entries
+> stored without a site.
 
 ### GET /v1/cache/select
 
