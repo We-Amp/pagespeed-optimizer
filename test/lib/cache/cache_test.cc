@@ -32,8 +32,11 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <map>
+#include <span>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "cyclone/cache.hpp"
@@ -2533,6 +2536,154 @@ TEST_F(PageSpeedCacheTest, UnsizedOpenLeavesAnEmptyFileAlone) {
   EXPECT_FALSE(PageSpeedCache::Create(config).has_value());
   EXPECT_EQ(std::filesystem::file_size(cache_path_), 0u);
 }
+
+// What is in the cache directory: every name with its size and mode.
+std::map<std::string, std::pair<std::uintmax_t, std::filesystem::perms>>
+DirectoryState(const std::string& dir) {
+  std::map<std::string, std::pair<std::uintmax_t, std::filesystem::perms>> out;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    out[entry.path().filename().string()] = {
+        entry.is_regular_file() ? entry.file_size() : 0,
+        entry.symlink_status().permissions()};
+  }
+  return out;
+}
+
+// attach_only: the volume of exactly the given size or nothing, and nothing in
+// the directory changes on a failure.
+TEST_F(PageSpeedCacheTest, AttachOnlyTakesTheVolumeOfItsSizeAndMakesNone) {
+  constexpr uint64_t kSmall = uint64_t{10} * 1024 * 1024;
+  constexpr uint64_t kLarge = uint64_t{20} * 1024 * 1024;
+  PageSpeedCacheConfig attach;
+  attach.volume_path = cache_path_;
+  attach.volume_size = kSmall;
+  attach.attach_only = true;
+
+  // No volume at all.
+  auto result = PageSpeedCache::Create(attach);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::NotFound);
+  EXPECT_TRUE(DirectoryState(temp_dir_).empty());
+
+  // Only one of another size.
+  PageSpeedCacheConfig owner;
+  owner.volume_path = cache_path_;
+  owner.volume_size = kLarge;
+  auto large = PageSpeedCache::Create(owner);
+  ASSERT_TRUE(large.has_value());
+  const auto before = DirectoryState(temp_dir_);
+  result = PageSpeedCache::Create(attach);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::NotFound);
+  EXPECT_EQ(DirectoryState(temp_dir_), before);
+
+  // Both: each size gets its own, whichever is the newest.
+  owner.volume_size = kSmall;
+  auto small = PageSpeedCache::Create(owner);
+  ASSERT_TRUE(small.has_value());
+  ASSERT_NE((*small)->VolumeFilePath(), (*large)->VolumeFilePath());
+  const auto both = DirectoryState(temp_dir_);
+  for (const auto* created : {&*small, &*large}) {
+    attach.volume_size = created == &*small ? kSmall : kLarge;
+    auto attached = PageSpeedCache::Create(attach);
+    ASSERT_TRUE(attached.has_value()) << attach.volume_size;
+    EXPECT_EQ((*attached)->VolumeFilePath(), (*created)->VolumeFilePath());
+  }
+  EXPECT_EQ(DirectoryState(temp_dir_), both);
+}
+
+TEST_F(PageSpeedCacheTest, AttachOnlyNeedsASize) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  ASSERT_TRUE(PageSpeedCache::Create(config).has_value());
+  config.volume_size = 0;
+  config.attach_only = true;
+  auto result = PageSpeedCache::Create(config);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::InvalidArgument);
+}
+
+// A damaged volume is reported and left as it is, also by the call that
+// deletes and recreates one for an opener that may create.
+TEST_F(PageSpeedCacheTest, AttachOnlyLeavesADamagedVolumeForItsOwner) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  std::string volume_file;
+  {
+    auto created = PageSpeedCache::Create(config);
+    ASSERT_TRUE(created.has_value());
+    volume_file = (*created)->VolumeFilePath();
+  }
+  std::error_code ec;
+  std::filesystem::resize_file(volume_file, 16, ec);
+  ASSERT_FALSE(ec) << ec.message();
+  const auto before = DirectoryState(temp_dir_);
+
+  PageSpeedCacheConfig attach = config;
+  attach.attach_only = true;
+  EXPECT_FALSE(PageSpeedCache::RecoveryMayDeleteVolume(
+      attach, cyclone::CacheError::Corrupted));
+  bool deleted = true;
+  auto result = PageSpeedCache::CreateRecreatingDamagedVolume(attach, &deleted);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::Corrupted);
+  EXPECT_FALSE(deleted);
+  EXPECT_EQ(DirectoryState(temp_dir_), before);
+
+  ASSERT_TRUE(PageSpeedCache::Create(config).has_value());
+  EXPECT_TRUE(PageSpeedCache::Create(attach).has_value());
+}
+
+// It shares the owner's entries, and does not replace the owner's volume.
+TEST_F(PageSpeedCacheTest, AttachOnlySharesEntriesAndDoesNotReset) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto owner = PageSpeedCache::Create(config);
+  ASSERT_TRUE(owner.has_value());
+  config.attach_only = true;
+  auto attached = PageSpeedCache::Create(config);
+  ASSERT_TRUE(attached.has_value());
+
+  const std::string body = "body{}";
+  auto write = (*owner)->WriteAlternate("/a.css", "example.com", "https",
+                                        CapabilityMask().Encode(), body.size(),
+                                        AlternateMetadata{});
+  ASSERT_TRUE(write.has_value());
+  ASSERT_TRUE(write->write_sync(std::as_bytes(std::span(body))).has_value());
+  ASSERT_TRUE(write->close_sync().has_value());
+
+  std::string detail;
+  auto reset = (*attached)->ResetVolume(&detail);
+  ASSERT_FALSE(reset.has_value());
+  EXPECT_EQ(reset.error(), cyclone::CacheError::NotOwned);
+  EXPECT_FALSE(detail.empty());
+
+  auto read = (*attached)->ReadBestAlternate("/a.css", "example.com", "https",
+                                             CapabilityMask());
+  ASSERT_TRUE(read.has_value());
+  EXPECT_EQ(read->content_length(), body.size());
+}
+
+#ifndef _WIN32
+// The owner gives the volume its mode; attaching does not change it.
+TEST_F(PageSpeedCacheTest, AttachOnlyLeavesTheFileModeAlone) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto owner = PageSpeedCache::Create(config);
+  ASSERT_TRUE(owner.has_value());
+  const std::string file = (*owner)->VolumeFilePath();
+  constexpr auto kMode =
+      std::filesystem::perms::owner_read | std::filesystem::perms::owner_write;
+  std::filesystem::permissions(file, kMode);
+  config.attach_only = true;
+  EXPECT_TRUE(PageSpeedCache::Create(config).has_value());
+  EXPECT_EQ(std::filesystem::status(file).permissions(), kMode);
+}
+#endif  // !_WIN32
 
 #ifndef _WIN32
 // open_wait_limit reaches the storage layer: an open that another process is

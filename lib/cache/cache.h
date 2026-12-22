@@ -113,6 +113,15 @@ struct PageSpeedCacheConfig {
   // A caller that got Timeout tries again with a new Create().
   std::chrono::milliseconds open_wait_limit{0};
 
+  // For a process that uses a volume another process owns and knows its size:
+  // with volume_size set to the owner's, Create() opens the file that belongs
+  // to exactly that size, whatever other volumes lie beside it.  It never
+  // creates, extends, resets or deletes a volume, changes no file mode, and
+  // removes no file.  A volume_size of 0 is an error.  Create() fails with
+  // NotFound while there is no volume of that size: try again later with a new
+  // Create(), as after Timeout.
+  bool attach_only = false;
+
   // Remove volume files of other cache formats beside the volume when it is
   // opened, once no process has them open.  Only the process that owns the
   // cache directory (the optimizer daemon) sets this.  Off everywhere else,
@@ -1364,9 +1373,9 @@ class PageSpeedCache {
 
   // Whether CreateRecreatingDamagedVolume may delete the volume files after
   // an open with `config` failed with `error`: only when the volume is
-  // damaged (OpenFailureIsDamagedVolume) AND the open was sized.  An unsized
-  // opener (volume_size 0) attaches to a volume another process owns: it
-  // could not recreate the file, and the owner may still be using it.
+  // damaged (OpenFailureIsDamagedVolume) AND the open may create one.  An
+  // unsized opener (volume_size 0) or one with attach_only uses a volume
+  // another process owns, and the owner may still be using it.
   static bool RecoveryMayDeleteVolume(const PageSpeedCacheConfig& config,
                                       cyclone::CacheError error);
 
@@ -1499,7 +1508,9 @@ class PageSpeedCache {
 
   // Record the actual volume file path(s) from cache_ and chmod them 0660
   // (multi-process: the daemon and its cache-sharing peers in group
-  // `pagespeed` need read/write access; the world needs none).
+  // `pagespeed` need read/write access; the world needs none).  With
+  // attach_only the mode is the owner's to set and is left as it is; the file
+  // is checked all the same.
   //
   // Returns false if any volume file's mode could not be set.  That is FATAL
   // to the caller, not a warning: the mode is applied through a descriptor

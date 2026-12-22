@@ -232,7 +232,8 @@ PageSpeedCache::Create(const PageSpeedCacheConfig& config) {
   // creates, extends or resets a file.  When there is nothing to attach to,
   // fail here already, with the error it would report, before a cache object
   // and its threads are set up.
-  if (config.volume_size == 0 && !UnsizedVolumeExists(config.volume_path)) {
+  if (config.volume_size == 0 &&
+      (config.attach_only || !UnsizedVolumeExists(config.volume_path))) {
     return std::unexpected(cyclone::CacheError::InvalidArgument);
   }
 
@@ -242,7 +243,11 @@ PageSpeedCache::Create(const PageSpeedCacheConfig& config) {
   }
 
   auto& cache = *cache_result;
-  auto vol_result = cache->add_volume(config.volume_path, config.volume_size);
+  cyclone::VolumeConfig volume_config;
+  volume_config.path = config.volume_path;
+  volume_config.size = config.volume_size;
+  volume_config.attach_only = config.attach_only;
+  auto vol_result = cache->add_volume(volume_config);
   if (!vol_result) {
     return std::unexpected(vol_result.error());
   }
@@ -264,7 +269,7 @@ PageSpeedCache::Create(const PageSpeedCacheConfig& config) {
 
 #ifdef _WIN32
   // Remove what an earlier purge could not delete because a peer had it open.
-  {
+  if (!config.attach_only) {
     const std::filesystem::path volume(config.volume_path);
     SweepPurgedTombstones(volume.has_parent_path()
                               ? volume.parent_path()
@@ -1821,6 +1826,14 @@ uint64_t PageSpeedCache::VolumeCapacityBytes() const {
 
 std::expected<void, cyclone::CacheError> PageSpeedCache::ResetVolume(
     std::string* detail) {
+  // Only the volume's owner replaces it.
+  if (config_.attach_only) {
+    if (detail != nullptr) {
+      *detail = "this process only attaches to the cache volume";
+    }
+    return std::unexpected(cyclone::CacheError::NotOwned);
+  }
+
   // Exclusive lock: blocks until all in-flight operations complete.
   std::unique_lock lock(reset_mutex_);
 
@@ -1994,12 +2007,14 @@ enum class VolumeModeStatus : std::uint8_t {
   kFailed
 };
 
-// Give a volume file its exact mode without ever following a symlink.
+// Give a volume file its exact mode without ever following a symlink; with
+// `set_mode` false only check the file.
 // Returns kFailed with errno set on failure.  POSIX-only: on Windows the
 // mode bits are not the access model and there is nothing to set.
-VolumeModeStatus SetVolumeFileMode(const std::string& path) {
+VolumeModeStatus SetVolumeFileMode(const std::string& path, bool set_mode) {
 #ifdef _WIN32
   (void)path;
+  (void)set_mode;
   return VolumeModeStatus::kOk;
 #else
   // O_NOFOLLOW: a symlink at this path fails with ELOOP rather than being
@@ -2038,7 +2053,7 @@ VolumeModeStatus SetVolumeFileMode(const std::string& path) {
   // process.  What the caller has to know is that the mode is 0660; who put it
   // there is not part of the contract.  Read through the same O_NOFOLLOW
   // descriptor, so it still cannot be a symlink's target.
-  if ((st.st_mode & 07777) == 0660) {
+  if (!set_mode || (st.st_mode & 07777) == 0660) {
     ::close(fd);
     return VolumeModeStatus::kOk;
   }
@@ -2069,7 +2084,8 @@ bool PageSpeedCache::CaptureVolumePathsAndChmod() {
     // path-based chmod would follow a symlink a peer could have planted and
     // relax the mode of a file outside the cache. fchmod() can only ever
     // act on the file we opened.
-    const VolumeModeStatus status = SetVolumeFileMode(vf.file_path);
+    const VolumeModeStatus status =
+        SetVolumeFileMode(vf.file_path, !config_.attach_only);
     if (status != VolumeModeStatus::kOk) {
       const int saved_errno = errno;
       if (handler_ != nullptr) {
@@ -2198,9 +2214,10 @@ bool PageSpeedCache::OpenFailureIsDamagedVolume(cyclone::CacheError error) {
 
 bool PageSpeedCache::RecoveryMayDeleteVolume(const PageSpeedCacheConfig& config,
                                              cyclone::CacheError error) {
-  // An unsized opener attaches to a volume another process created.  It has
-  // no size to recreate the file with, and the owner may have it open.
-  return config.volume_size != 0 && OpenFailureIsDamagedVolume(error);
+  // An unsized opener and one with attach_only use a volume another process
+  // created, and the owner may have it open.
+  return config.volume_size != 0 && !config.attach_only &&
+         OpenFailureIsDamagedVolume(error);
 }
 
 std::expected<std::unique_ptr<PageSpeedCache>, cyclone::CacheError>
