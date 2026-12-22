@@ -1022,24 +1022,27 @@ head_ "10. Pre-contract images keep the old behaviour (the tools/ harnesses)"
 # compose suites.
 
 # pre_contract_peer <user>: starts the nginx image with its workers as <user> on
-# the harness volume and sends requests until a worker has a volume mapped or
-# reports that it cannot open one.  Results in PEER_VOL and PEER_LOG.
+# the harness volume and sends requests until a worker has a volume mapped or,
+# for a user other than root, reports that it cannot open one; 30 tries at most.
+# Results in PEER_VOL and PEER_LOG.
 PEER_VOL="" PEER_LOG=""
 pre_contract_peer() {
   PEER_VOL="" PEER_LOG=""
   docker run -d --name "${RUN_ID}-nginx" -v "${RUN_ID}-harness:/data" \
     -e BACKEND_HOST=127.0.0.1 -e BACKEND_PORT=1 \
-    "$NGINX_IMAGE" nginx -g "daemon off; user $1;" >/dev/null 2>&1
+    "$NGINX_IMAGE" nginx -g "daemon off; user $1; error_log stderr warn;" >/dev/null 2>&1
   for _ in $(seq 1 30); do
     sleep 1
-    docker exec "${RUN_ID}-nginx" curl -s -o /dev/null http://127.0.0.1/a.css 2>/dev/null
+    docker exec "${RUN_ID}-nginx" curl -s -m 5 -o /dev/null http://127.0.0.1/a.css 2>/dev/null
     # Only the maps of workers that run as root can be read here; for another
     # uid the error log is what tells.
     PEER_VOL="$(docker exec "${RUN_ID}-nginx" sh -c \
       'cat /proc/[0-9]*/maps 2>/dev/null | grep -o "/data/cache.*" | sort -u' 2>/dev/null)"
-    PEER_LOG="$(docker exec "${RUN_ID}-nginx" cat /var/log/nginx/error.log 2>/dev/null)"
+    PEER_LOG="$(docker logs "${RUN_ID}-nginx" 2>&1)"
     if [ -n "$PEER_VOL" ]; then break; fi
-    if echo "$PEER_LOG" | grep -qF "failed to open cache"; then break; fi
+    # Root is not refused: an open that took too long logs the same line, and a
+    # later request tries again.
+    if [ "$1" != root ] && echo "$PEER_LOG" | grep -qF "failed to open cache"; then break; fi
   done
   docker rm -f "${RUN_ID}-nginx" >/dev/null 2>&1 || true
 }
