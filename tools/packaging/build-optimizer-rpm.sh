@@ -400,7 +400,7 @@ ps_stale_web_config() { # [root]
   # even when another entry in the tree errors (a dangling enabled
   # symlink); 1 = no loaded file names an old path, and a bare scan
   # error never warns on its own
-  grep -q -R -F "\$ps_needle" \\
+  grep -q -R -D skip -F "\$ps_needle" \\
     --exclude='*.bak*' --exclude='*.dpkg-*' --exclude='*.rpmsave' \\
     --exclude='*.rpmnew' --exclude='*.orig' --exclude='*~' \\
     \$ps_paths 2>/dev/null
@@ -460,7 +460,7 @@ fi
 # The files are removed by the daemon binary as the daemon user; root only
 # ever removes an empty directory.
 ps_path_in_use() { # path
-  if grep -q -R -F "\$1" /etc/nginx /etc/apache2 /etc/httpd \\
+  if grep -q -R -D skip -F "\$1" /etc/nginx /etc/apache2 /etc/httpd \\
       /usr/local/nginx/conf /usr/local/openresty/nginx/conf 2>/dev/null; then
     return 0
   fi

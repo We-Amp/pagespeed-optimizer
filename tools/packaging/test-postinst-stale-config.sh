@@ -208,6 +208,12 @@ fx="$tmp/no-webserver"
 mkdir -p "$fx/etc"
 check "no web-server configuration stays silent" "clean" "$(stale "$fx")"
 
+# A FIFO between the files is skipped, not waited for.
+fx="$tmp/fifo"
+mkdir -p "$fx/etc/nginx/conf.d"
+mkfifo "$fx/etc/nginx/conf.d/a-fifo"
+check "a FIFO in the configuration does not block the scan" "clean" "$(stale "$fx")"
+
 # A failing `systemctl daemon-reload` must not abort configuration: run
 # the shipped systemd block (deb under set -e, rpm %post) with a fake
 # systemctl whose daemon-reload exits 1, and require the later steps ran.
@@ -296,6 +302,8 @@ reclaim_fixture named
 echo "pagespeed DaemonVolumePath $cache/v3/cache;" > "$fx/etc/nginx/nginx.conf.bak"
 printf '# CACHE_DIR=%s\nCACHE_DIR=%s\n' "$cache/v1" "$cache/v2" \
   > "$fx/etc/default/pagespeed-optimizer"
+# A search that opened this would wait for a writer.
+mkfifo "$fx/etc/nginx/a-fifo"
 run_reclaim
 check "directories a configuration names stay, a comment in the service settings does not count" \
   "v2 v3 v4" "$left"
