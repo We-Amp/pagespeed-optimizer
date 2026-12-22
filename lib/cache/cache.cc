@@ -2004,17 +2004,22 @@ namespace {
 enum class VolumeModeStatus : std::uint8_t {
   kOk,
   kNotALoneRegularFile,
+  kOpenToOthers,
   kFailed
 };
 
-// Give a volume file its exact mode without ever following a symlink; with
-// `set_mode` false only check the file.
+// Give a volume file its exact mode without ever following a symlink.  With
+// `set_mode` false the mode is the owner's to set: the file is only checked,
+// and one that other users have any access to is kOpenToOthers, with its mode
+// in `*mode`.
 // Returns kFailed with errno set on failure.  POSIX-only: on Windows the
 // mode bits are not the access model and there is nothing to set.
-VolumeModeStatus SetVolumeFileMode(const std::string& path, bool set_mode) {
+VolumeModeStatus SetVolumeFileMode(const std::string& path, bool set_mode,
+                                   unsigned* mode) {
 #ifdef _WIN32
   (void)path;
   (void)set_mode;
+  (void)mode;
   return VolumeModeStatus::kOk;
 #else
   // O_NOFOLLOW: a symlink at this path fails with ELOOP rather than being
@@ -2042,6 +2047,12 @@ VolumeModeStatus SetVolumeFileMode(const std::string& path, bool set_mode) {
     ::close(fd);
     return VolumeModeStatus::kNotALoneRegularFile;
   }
+  *mode = static_cast<unsigned>(st.st_mode & 07777);
+  if (!set_mode) {
+    ::close(fd);
+    return (*mode & 0007) == 0 ? VolumeModeStatus::kOk
+                               : VolumeModeStatus::kOpenToOthers;
+  }
   // Already right: nothing to set, and the caller's question is answered.
   //
   // This function runs in BOTH peers of the shared cache.  The daemon creates
@@ -2053,7 +2064,7 @@ VolumeModeStatus SetVolumeFileMode(const std::string& path, bool set_mode) {
   // process.  What the caller has to know is that the mode is 0660; who put it
   // there is not part of the contract.  Read through the same O_NOFOLLOW
   // descriptor, so it still cannot be a symlink's target.
-  if (!set_mode || (st.st_mode & 07777) == 0660) {
+  if (*mode == 0660) {
     ::close(fd);
     return VolumeModeStatus::kOk;
   }
@@ -2084,8 +2095,9 @@ bool PageSpeedCache::CaptureVolumePathsAndChmod() {
     // path-based chmod would follow a symlink a peer could have planted and
     // relax the mode of a file outside the cache. fchmod() can only ever
     // act on the file we opened.
+    unsigned mode = 0;
     const VolumeModeStatus status =
-        SetVolumeFileMode(vf.file_path, !config_.attach_only);
+        SetVolumeFileMode(vf.file_path, !config_.attach_only, &mode);
     if (status != VolumeModeStatus::kOk) {
       const int saved_errno = errno;
       if (handler_ != nullptr) {
@@ -2098,6 +2110,12 @@ bool PageSpeedCache::CaptureVolumePathsAndChmod() {
               "never chose. Remove it and let the daemon recreate the "
               "volume.",
               vf.file_path.c_str());
+        } else if (status == VolumeModeStatus::kOpenToOthers) {
+          handler_->Error(
+              "Refusing to use cache volume %s: its mode is %04o, which gives "
+              "other users access to it. The process that owns the volume "
+              "sets the mode to 0660 when it starts; try again after that.",
+              vf.file_path.c_str(), mode);
         } else if (saved_errno == ELOOP) {
           handler_->Error(
               "Refusing to use cache volume %s: it is a SYMLINK. The volume "

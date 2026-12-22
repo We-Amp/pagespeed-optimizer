@@ -4750,6 +4750,48 @@ TEST(PageSpeedCApi, CacheAttachChecksItsArguments) {
 }
 
 #ifndef _WIN32
+// Attaching never changes the mode of the volume, and refuses one that other
+// users have access to until the owner has set it.
+TEST(PageSpeedCApi, CacheAttachRefusesAVolumeOpenToOthers) {
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string path = dir + "/cache.vol";
+  ps_cache_config_t config;
+  ps_cache_config_init(&config);
+  config.volume_path = path.c_str();
+  config.volume_size = kAttachSize;
+  ps_cache_t* owner = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &owner), PS_OK);
+  std::string volume;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() == ".vol") volume = entry.path().string();
+  }
+  ASSERT_FALSE(volume.empty());
+
+  struct Case {
+    unsigned mode;
+    const char* text;
+    ps_error_t expected;
+  };
+  for (const Case& c :
+       {Case{0664, "0664", PS_ERR_IO}, Case{0666, "0666", PS_ERR_IO},
+        Case{0660, "0660", PS_OK}}) {
+    const auto mode = static_cast<std::filesystem::perms>(c.mode);
+    std::filesystem::permissions(volume, mode);
+    ps_cache_t* cache = nullptr;
+    EXPECT_EQ(ps_cache_attach(&config, 100, &cache), c.expected) << c.text;
+    EXPECT_EQ(cache != nullptr, c.expected == PS_OK) << c.text;
+    if (c.expected != PS_OK) {
+      const std::string error = ps_last_error_message();
+      EXPECT_NE(error.find(std::string("mode is ") + c.text), std::string::npos)
+          << error;
+    }
+    ps_cache_close(cache);
+    EXPECT_EQ(std::filesystem::status(volume).permissions(), mode) << c.text;
+  }
+  ps_cache_close(owner);
+  std::filesystem::remove_all(dir);
+}
+
 // Another process in the middle of opening the volume: a short limit returns
 // quickly with an error of its own, and 0 waits until the other is done.
 TEST(PageSpeedCApi, CacheAttachReportsABusyVolume) {

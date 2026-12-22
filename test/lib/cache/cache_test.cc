@@ -2683,6 +2683,41 @@ TEST_F(PageSpeedCacheTest, AttachOnlyLeavesTheFileModeAlone) {
   EXPECT_TRUE(PageSpeedCache::Create(config).has_value());
   EXPECT_EQ(std::filesystem::status(file).permissions(), kMode);
 }
+
+// A volume other users have access to is refused, with its mode in the error,
+// and works again as soon as the owner has set the mode.
+TEST_F(PageSpeedCacheTest, AttachOnlyRefusesAVolumeOpenToOthers) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto owner = PageSpeedCache::Create(config);
+  ASSERT_TRUE(owner.has_value());
+  const std::string file = (*owner)->VolumeFilePath();
+  config.attach_only = true;
+  TestCacheHandler handler;
+  config.handler = &handler;
+  struct Case {
+    unsigned mode;
+    const char* text;
+    bool accepted;
+  };
+  for (const Case& c : {Case{0664, "0664", false}, Case{0666, "0666", false},
+                        Case{0661, "0661", false}, Case{0660, "0660", true}}) {
+    const auto mode = static_cast<std::filesystem::perms>(c.mode);
+    std::filesystem::permissions(file, mode);
+    const int messages = handler.count();
+    auto attached = PageSpeedCache::Create(config);
+    EXPECT_EQ(attached.has_value(), c.accepted) << c.text;
+    if (!c.accepted && !attached.has_value()) {
+      EXPECT_EQ(attached.error(), cyclone::CacheError::IoError) << c.text;
+      EXPECT_GT(handler.count(), messages) << c.text;
+      EXPECT_NE(handler.last_message().find(std::string("mode is ") + c.text),
+                std::string::npos)
+          << handler.last_message();
+    }
+    EXPECT_EQ(std::filesystem::status(file).permissions(), mode) << c.text;
+  }
+}
 #endif  // !_WIN32
 
 #ifndef _WIN32

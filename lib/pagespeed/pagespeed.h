@@ -505,7 +505,10 @@ PS_EXPORT PS_NODISCARD ps_error_t ps_cache_open(const ps_cache_config_t* config,
  *   PS_ERR_VERSION_MISMATCH  the file records another cache format than its
  *                            name says.
  *   PS_ERR_IO                the file cannot be opened, for example because of
- *                            its permissions, or is not a plain file.
+ *                            its permissions, is not a plain file, or gives
+ *                            other users access.  The owner sets the
+ *                            permissions right after it creates the file, so
+ *                            this can pass: try again later.
  *   PS_ERR_INVALID_ARG       config, out_cache or volume_path is NULL,
  *                            volume_size is 0, or the volume was created with
  *                            settings this library does not use.

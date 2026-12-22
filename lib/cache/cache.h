@@ -119,7 +119,9 @@ struct PageSpeedCacheConfig {
   // creates, extends, resets or deletes a volume, changes no file mode, and
   // removes no file.  A volume_size of 0 is an error.  Create() fails with
   // NotFound while there is no volume of that size: try again later with a new
-  // Create(), as after Timeout.
+  // Create(), as after Timeout.  It fails with IoError for a volume other users
+  // have access to; the owner sets the mode right after it creates the file, so
+  // this too can pass.
   bool attach_only = false;
 
   // Remove volume files of other cache formats beside the volume when it is
@@ -1510,7 +1512,7 @@ class PageSpeedCache {
   // (multi-process: the daemon and its cache-sharing peers in group
   // `pagespeed` need read/write access; the world needs none).  With
   // attach_only the mode is the owner's to set and is left as it is; the file
-  // is checked all the same.
+  // is checked all the same, and refused when other users have access to it.
   //
   // Returns false if any volume file's mode could not be set.  That is FATAL
   // to the caller, not a warning: the mode is applied through a descriptor
