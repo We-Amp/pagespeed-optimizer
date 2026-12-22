@@ -4,8 +4,8 @@
 # Copyright (c) 2024-2026 We-Amp B.V.
 
 # Pre-create the EMPTY cache volume for t/400-error-handling.t TEST 2, and
-# the directories TEST 3 (empty, no volume), TEST 4 (unreadable) and TEST 5
-# (a damaged volume) use.
+# the directories TEST 3 (empty, no volume), TEST 4 (unreadable) and TESTS 5
+# and 6 (a damaged volume) use.
 # Since #1319 the nginx module opens the cache resolve-only (volume_size=0)
 # and cannot cold-create a volume, so the test needs a volume that exists
 # but holds no entries.
@@ -32,6 +32,22 @@ fi
 SITE=(--site_listen "0.0.0.0:${TEST_NGINX_SERVER_PORT:-${TEST_NGINX_PORT:-1984}}"
   --site_names 'localhost')
 
+# TEST 6 runs this script again, as "seed-400.sh repair", beside the running
+# nginx.  It plays the optimizer: after one request has found the volume
+# damaged, it opens it with its size, as the optimizer does when it starts,
+# which makes it usable again, and stores one entry.
+if [ "${1:-}" = "repair" ]; then
+  sleep 2
+  perl -MIO::Socket::INET -e '
+    my $s = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $ARGV[0],
+                                  Timeout => 5) or die "connect: $!";
+    print $s "GET /t HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+    print while <$s>;' "${TEST_NGINX_SERVER_PORT:-${TEST_NGINX_PORT:-1984}}"
+  exec "$SEED" "${SITE[@]}" --cache /tmp/test-ps-400-repair/cache.vol \
+    --url "/style.css" --host "localhost" --scheme http \
+    --content "h1{color:red}" --content_type css --mask 0x08
+fi
+
 for vol in /tmp/test-ps-400-2.vol; do
   # Drop leftovers from previous runs (the volume, its .gen stamp, .small
   # sibling, and Cyclone's fingerprint-named siblings) so every run starts
@@ -51,12 +67,14 @@ rm -rf /tmp/test-ps-400-locked
 mkdir -p /tmp/test-ps-400-locked
 chmod 000 /tmp/test-ps-400-locked
 
-# TEST 5: a volume at its real name whose content is not a volume (16 bytes,
-# too short for a header).
-rm -rf /tmp/test-ps-400-damaged
-mkdir -p /tmp/test-ps-400-damaged
-"$SEED" "${SITE[@]}" --cache /tmp/test-ps-400-damaged/cache.vol --create_only
-for f in /tmp/test-ps-400-damaged/cache-*.vol; do
-  [ -f "$f" ] || { echo "Error: no volume to damage at $f"; exit 1; }
-  printf 'damaged volume!!' > "$f"
+# TESTS 5 and 6: a volume at its real name whose content is not a volume (16
+# bytes, too short for a header).
+for dir in /tmp/test-ps-400-damaged /tmp/test-ps-400-repair; do
+  rm -rf "$dir"
+  mkdir -p "$dir"
+  "$SEED" "${SITE[@]}" --cache "$dir/cache.vol" --create_only
+  for f in "$dir"/cache-*.vol; do
+    [ -f "$f" ] || { echo "Error: no volume to damage at $f"; exit 1; }
+    printf 'damaged volume!!' > "$f"
+  done
 done
