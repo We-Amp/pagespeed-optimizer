@@ -373,7 +373,8 @@ RetireResult RetireOldCacheDir(const std::string& dir, uint32_t self_uid,
 }
 
 std::string CarryOverConfigFile(const std::string& cache_path,
-                                uint32_t self_uid) {
+                                uint32_t self_uid, bool* failed) {
+  *failed = false;
 #ifdef _WIN32
   (void)cache_path;
   (void)self_uid;
@@ -397,38 +398,40 @@ std::string CarryOverConfigFile(const std::string& cache_path,
       return {};
     }
     const std::string source = dir + "/" + kSettingsFile;
-    const std::string failed =
-        absl::StrCat("Saved settings were not carried over from ", source,
-                     " to ", target, ": ");
-    const std::string by_hand =
-        ". Copy the file by hand to keep them, then restart the daemon";
+    const auto fail = [&](std::string_view why) {
+      *failed = true;
+      return absl::StrCat(
+          "Saved settings were not carried over from ", source, " to ", target,
+          ": ", why,
+          ". The daemon runs with default settings: settings saved in the "
+          "admin console or through the API, access rules "
+          "(rsl_cap_enforcement) included, are NOT in force. Copy the file by "
+          "hand, as the daemon's user, then restart the daemon");
+    };
     std::string content;
     int error = 0;
     std::string why;
     if (!IsOwnDirectory(dir, self_uid)) {
       if (::lstat(source.c_str(), &st) != 0) return {};
-      return absl::StrCat(failed, dir,
-                          " is not a directory of this daemon's user", by_hand);
+      return fail(dir + " is not a directory of this daemon's user");
     }
     if (!ReadOwnFile(source, self_uid, kMaxConfigFileBytes, &content, &st,
                      &error, &why)) {
-      return error == ENOENT ? std::string()
-                             : absl::StrCat(failed, why, by_hand);
+      return error == ENOENT ? std::string() : fail(why);
     }
     // Written in full under another name first, then linked: linking fails when
     // the target has appeared meanwhile, where a rename would replace it.
     const std::string staged = target + ".carry-over";
     if (!AtomicWriteFile(staged, content,
                          static_cast<int>(st.st_mode & 0777))) {
-      return absl::StrCat(failed, std::strerror(errno), by_hand);
+      return fail(std::strerror(errno));
     }
     const bool linked = ::link(staged.c_str(), target.c_str()) == 0;
     const int link_error = errno;
     ::unlink(staged.c_str());
     if (!linked) {
-      return link_error == EEXIST
-                 ? std::string()
-                 : absl::StrCat(failed, std::strerror(link_error), by_hand);
+      return link_error == EEXIST ? std::string()
+                                  : fail(std::strerror(link_error));
     }
     return absl::StrCat("Saved settings carried over from ", source, " to ",
                         target);

@@ -729,9 +729,11 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   // The first start in a new cache directory: bring the settings saved in the
   // previous one along, before they are read.
   {
+    bool failed = false;
     const std::string carried = pagespeed::CarryOverConfigFile(
-        config.cache_path, pagespeed::EffectiveUid());
+        config.cache_path, pagespeed::EffectiveUid(), &failed);
     if (!carried.empty()) std::cerr << carried << "\n";
+    if (failed) config.startup_error = carried;
   }
 
   // Load persisted config file (defaults -> file -> env -> CLI).

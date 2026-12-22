@@ -540,6 +540,9 @@ struct WorkerConfig {
   int num_threads = 0;  // 0 = auto (CPU budget clamped to [2, 128])
   size_t max_request_size = 10ULL * 1024 * 1024;  // 10MB
 
+  // An error from before the worker existed, for its log.  Empty = none.
+  std::string startup_error;
+
   // Cache configuration
   std::string cache_path;
   uint64_t cache_size_bytes = 1ULL * 1024 * 1024 * 1024;  // 1GB

@@ -114,7 +114,12 @@ class OldCacheDirsFileTest : public ::testing::Test {
                       std::filesystem::directory_iterator()));
   }
 
+  std::string CarryOver() {
+    return CarryOverConfigFile(cache_path_, uid_, &carry_over_failed_);
+  }
+
   test::TempDir tmp_;
+  bool carry_over_failed_ = false;
   std::string own_;
   std::string cache_path_;
   const uint32_t uid_ = EffectiveUid();
@@ -234,14 +239,33 @@ TEST_F(OldCacheDirsFileTest, RetireLeavesWhatItCannotTrustAlone) {
   EXPECT_EQ(RetireOldCacheDir(v3_, uid_, &why), RetireResult::kLeftAlone);
 }
 
+// A failure of any kind says what is not in force and what to do.
+TEST_F(OldCacheDirsFileTest, FailedCarryOverSaysSettingsAreNotInForce) {
+  std::filesystem::create_directory(v3_);
+  Write(v3_json_, "{\"rsl_cap_enforcement\":true}");
+  // Something in the way of the staged copy.
+  std::filesystem::create_directories(own_ + "/pagespeed.json.carry-over/x");
+  const std::string line = CarryOver();
+  EXPECT_TRUE(carry_over_failed_);
+  for (const std::string& part :
+       {"not carried over from " + v3_json_, std::string("default settings"),
+        std::string("rsl_cap_enforcement"), std::string("NOT in force"),
+        std::string("Copy the file by hand")}) {
+    EXPECT_NE(line.find(part), std::string::npos) << part << ": " << line;
+  }
+  EXPECT_FALSE(std::filesystem::exists(own_ + "/pagespeed.json"));
+  EXPECT_EQ(Read(v3_json_), "{\"rsl_cap_enforcement\":true}");
+}
+
 TEST_F(OldCacheDirsFileTest, CarriesSettingsOverAndKeepsTheOriginal) {
   std::filesystem::create_directory(v3_);
   Write(v3_json_, "{\"a\":1}");
   ASSERT_EQ(::chmod(v3_json_.c_str(), 0600), 0);
 
-  const std::string line = CarryOverConfigFile(cache_path_, uid_);
+  const std::string line = CarryOver();
   EXPECT_NE(line.find("carried over from " + v3_json_), std::string::npos)
       << line;
+  EXPECT_FALSE(carry_over_failed_);
   EXPECT_EQ(Read(own_ + "/pagespeed.json"), "{\"a\":1}");
   EXPECT_EQ(Read(v3_json_), "{\"a\":1}");
   struct stat st;
@@ -256,13 +280,13 @@ TEST_F(OldCacheDirsFileTest, NeverOverwritesSettings) {
   Write(v3_json_, "{\"a\":1}");
   const std::string own_json = own_ + "/pagespeed.json";
   Write(own_json, "{\"b\":2}");
-  EXPECT_EQ(CarryOverConfigFile(cache_path_, uid_), "");
+  EXPECT_EQ(CarryOver(), "");
   EXPECT_EQ(Read(own_json), "{\"b\":2}");
 
   // Not even a dangling symlink.
   std::filesystem::remove(own_json);
   std::filesystem::create_symlink(tmp_.path() + "/nowhere", own_json);
-  EXPECT_EQ(CarryOverConfigFile(cache_path_, uid_), "");
+  EXPECT_EQ(CarryOver(), "");
   EXPECT_TRUE(std::filesystem::is_symlink(own_json));
   EXPECT_FALSE(std::filesystem::exists(tmp_.path() + "/nowhere"));
 }
@@ -271,13 +295,13 @@ TEST_F(OldCacheDirsFileTest, OnlyTheMostRecentOlderDirectoryIsASource) {
   // No v3: v2 is the most recent one.
   std::filesystem::create_directory(Dir(2));
   Write(Dir(2) + "/pagespeed.json", "{\"v\":2}");
-  EXPECT_NE(CarryOverConfigFile(cache_path_, uid_), "");
+  EXPECT_NE(CarryOver(), "");
   EXPECT_EQ(Read(own_ + "/pagespeed.json"), "{\"v\":2}");
 
   // With a v3 that has no settings, those of v2 are out of date.
   std::filesystem::remove(own_ + "/pagespeed.json");
   std::filesystem::create_directory(v3_);
-  EXPECT_EQ(CarryOverConfigFile(cache_path_, uid_), "");
+  EXPECT_EQ(CarryOver(), "");
   EXPECT_EQ(EntriesIn(own_), 0u);
 }
 
@@ -285,14 +309,13 @@ TEST_F(OldCacheDirsFileTest, SettingsThatCannotBeTrustedAreReported) {
   std::filesystem::create_directory(v3_);
   Write(tmp_.path() + "/elsewhere", "{}");
   std::filesystem::create_symlink(tmp_.path() + "/elsewhere", v3_json_);
-  EXPECT_NE(CarryOverConfigFile(cache_path_, uid_).find("not carried over"),
-            std::string::npos);
+  EXPECT_NE(CarryOver().find("not carried over"), std::string::npos);
+  EXPECT_TRUE(carry_over_failed_);
   EXPECT_EQ(EntriesIn(own_), 0u);
 
   std::filesystem::remove(v3_json_);
   Write(v3_json_, std::string((size_t{1024} * 1024) + 1, ' '));
-  EXPECT_NE(CarryOverConfigFile(cache_path_, uid_).find("too large"),
-            std::string::npos);
+  EXPECT_NE(CarryOver().find("too large"), std::string::npos);
   EXPECT_EQ(EntriesIn(own_), 0u);
 }
 

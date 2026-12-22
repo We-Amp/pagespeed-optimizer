@@ -247,6 +247,14 @@ check "a directory in use as it was is not reclaimed (exit)" "1" \
   "$("$BINARY" --reclaim-cache-dir "$OLD" >/dev/null 2>&1; echo $?)"
 check "and keeps its volume" "1" "$(volumes_in "$OLD")"
 
+# Settings that cannot be copied: the daemon starts and its log says so, beside
+# the line printed before the log exists.
+mkdir -p "$TMP/up-fail/v3" "$TMP/up-fail/v4/pagespeed.json.carry-over/x"
+echo '{}' > "$TMP/up-fail/v3/pagespeed.json"
+start_and_stop "$TMP/up-fail/v4" "$TMP/up-fail.log"
+check "settings that cannot be carried over are an error in the log" "2" \
+  "$(grep -c 'Saved settings were not carried over .* are NOT in force' "$TMP/up-fail.log" || true)"
+
 start_and_stop "$NEW" "$TMP/up-new.log"
 check "settings carried over" "1" "$([[ -f "$NEW/pagespeed.json" ]] && echo 1 || echo 0)"
 check "the old shared config publishes no volume size" "0" \

@@ -23,6 +23,7 @@
 #include <unistd.h>
 #endif
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -1714,6 +1715,20 @@ TEST_F(WorkerTest, StartRemovesOldVolumesFromTheCacheDirectory) {
   worker.Shutdown();
 }
 #endif  // defined(F_OFD_SETLK)
+
+// What went wrong before the worker existed is an error in its own log, and
+// does not keep it from starting.
+TEST_F(WorkerTest, StartupErrorIsLogged) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.startup_error = "Saved settings were not carried over (100%s)";
+  WarningRecordingHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  const std::vector<std::string> errors = handler.errors();
+  EXPECT_EQ(std::count(errors.begin(), errors.end(), config.startup_error), 1);
+  worker.Shutdown();
+}
 
 #ifndef _WIN32
 // The first start in the current cache directory beside those of earlier

@@ -79,9 +79,10 @@ RetireResult RetireOldCacheDir(const std::string& dir, uint32_t self_uid,
 // directory has one, copies it.  Never overwrites one and never removes the
 // original.  Only the most recent older directory counts: settings from further
 // back were not in use any more.  Returns a line to log, empty when there was
-// nothing to do.
+// nothing to do.  `*failed` says whether there were settings that could not be
+// copied: the daemon then runs without them, and the line is an error.
 std::string CarryOverConfigFile(const std::string& cache_path,
-                                uint32_t self_uid);
+                                uint32_t self_uid, bool* failed);
 
 // Whether the shared config `content` turns on access rules.  Any value but the
 // two that modules read as off counts as on.

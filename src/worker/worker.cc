@@ -1532,6 +1532,9 @@ void Worker::LogReclaimedFiles(
 }
 
 bool Worker::Initialize() {
+  if (!config_.startup_error.empty()) {
+    LogError("%s", config_.startup_error.c_str());
+  }
   // Gate reads that feed a shared copy (the agent render's document,
   // /llms.txt) ask with the shared-copy HEAD: the same refusals as the
   // render's own fetches.
