@@ -120,6 +120,7 @@ extern "C" {
  * (still never stale).
  * 1.19 adds, in ps_html_decision_format, the rule key and the reasons
  * rule_off and rule_noncanonical.
+ * 1.20 adds ps_cache_open_with_limit.
  *
  * A published constant is ABI surface too (see ABI.md), so a minor that adds
  * only one still moves the number: it is what a consumer compiles against to
@@ -133,7 +134,7 @@ extern "C" {
  * checked-in record of the current surface and is what the gate compares
  * against. */
 #define PS_API_VERSION_MAJOR 1
-#define PS_API_VERSION_MINOR 19
+#define PS_API_VERSION_MINOR 20
 #define PS_API_VERSION_PATCH 0
 
 PS_EXPORT int ps_version_major(void);
@@ -477,6 +478,29 @@ PS_EXPORT void ps_cache_config_init_sized(ps_cache_config_t* config,
 
 PS_EXPORT PS_NODISCARD ps_error_t ps_cache_open(const ps_cache_config_t* config,
                                                 ps_cache_t** out_cache);
+
+/* ps_cache_open with a limit on how long it may wait for another process that
+ * is opening the same volume at that moment.  Everything else is the same, and
+ * so is what it reads from *config.
+ *
+ * wait_limit_ms: the longest wait, in milliseconds.  0 is the automatic limit
+ * of ps_cache_open: at least 30 seconds, longer for a large volume, at most
+ * 5 minutes.  An opener that may have to wait while another process creates a
+ * new volume should use 0; one on a request thread should pass a small limit,
+ * 100 for example.  The limit covers only that wait, not the open itself.
+ *
+ * Returns PS_ERR_BUSY when the limit passed, and only then.  Nothing was
+ * changed, and a later call can succeed; pause between attempts.  The other
+ * errors are those of ps_cache_open.  With volume_size 0 (attach to the volume
+ * another process created) they include PS_ERR_INVALID_ARG when there is no
+ * volume yet, PS_ERR_CORRUPTED when it is damaged, and
+ * PS_ERR_VERSION_MISMATCH when it has another cache format.  On any error
+ * *out_cache is not written.
+ *
+ * Available from PS_API 1.20. */
+PS_EXPORT PS_NODISCARD ps_error_t
+ps_cache_open_with_limit(const ps_cache_config_t* config,
+                         uint32_t wait_limit_ms, ps_cache_t** out_cache);
 
 PS_EXPORT void ps_cache_close(ps_cache_t* cache);
 

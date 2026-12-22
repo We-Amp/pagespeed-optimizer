@@ -25,6 +25,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <set>
 #include <span>
 #include <sstream>
@@ -4640,6 +4641,118 @@ TEST(PageSpeedCApi, CacheOpenKeepsVolumesOfOtherFormats) {
   ps_cache_close(cache);
   EXPECT_TRUE(std::filesystem::exists(other));
 
+  std::filesystem::remove_all(dir);
+}
+
+// Another process in the middle of opening the volume: a limited open returns
+// quickly with an error of its own, and works once the other is done.
+#ifndef _WIN32
+TEST(PageSpeedCApi, CacheOpenWithLimitReportsABusyVolume) {
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string path = dir + "/cache.vol";
+  ps_cache_config_t config;
+  ps_cache_config_init(&config);
+  config.volume_path = path.c_str();
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  ps_cache_t* cache = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &cache), PS_OK);
+  ps_cache_close(cache);
+  std::string volume;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() == ".vol") volume = entry.path().string();
+  }
+  ASSERT_FALSE(volume.empty());
+
+  // With a size, as the optimizer opens it, and without, as a module does.
+  for (const uint64_t size : {config.volume_size, uint64_t{0}}) {
+    config.volume_size = size;
+    cache = nullptr;
+    {
+      pagespeed::test::HeldVolumeOpenLock other(volume);
+      ASSERT_TRUE(other.held());
+      const auto start = std::chrono::steady_clock::now();
+      EXPECT_EQ(ps_cache_open_with_limit(&config, 100, &cache), PS_ERR_BUSY)
+          << size;
+      const auto took = std::chrono::steady_clock::now() - start;
+      EXPECT_GE(took, std::chrono::milliseconds(90)) << size;
+      EXPECT_LT(took, std::chrono::seconds(10)) << size;
+      EXPECT_EQ(cache, nullptr) << size;
+      EXPECT_STRNE(ps_last_error_message(), "") << size;
+    }
+    ASSERT_EQ(ps_cache_open_with_limit(&config, 100, &cache), PS_OK) << size;
+    ps_cache_close(cache);
+  }
+  std::filesystem::remove_all(dir);
+}
+
+// 0 waits like ps_cache_open: here, for another opener that takes longer than
+// the short limits above.
+TEST(PageSpeedCApi, CacheOpenWithLimitZeroWaitsLikeCacheOpen) {
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string path = dir + "/cache.vol";
+  ps_cache_config_t config;
+  ps_cache_config_init(&config);
+  config.volume_path = path.c_str();
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  ps_cache_t* cache = nullptr;
+  ASSERT_EQ(ps_cache_open_with_limit(&config, 0, &cache), PS_OK);
+  ps_cache_close(cache);
+  std::string volume;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() == ".vol") volume = entry.path().string();
+  }
+  ASSERT_FALSE(volume.empty());
+
+  for (const bool with_limit_call : {false, true}) {
+    auto other = std::make_unique<pagespeed::test::HeldVolumeOpenLock>(volume);
+    ASSERT_TRUE(other->held());
+    std::thread release([&other] {
+      std::this_thread::sleep_for(std::chrono::seconds(1));
+      other.reset();
+    });
+    cache = nullptr;
+    const ps_error_t err = with_limit_call
+                               ? ps_cache_open_with_limit(&config, 0, &cache)
+                               : ps_cache_open(&config, &cache);
+    release.join();
+    EXPECT_EQ(err, PS_OK) << with_limit_call;
+    ps_cache_close(cache);
+  }
+  std::filesystem::remove_all(dir);
+}
+#endif  // !_WIN32
+
+TEST(PageSpeedCApi, CacheOpenWithLimitChecksItsArguments) {
+  ps_cache_config_t config;
+  ps_cache_config_init(&config);
+  ps_cache_t* cache = nullptr;
+  EXPECT_EQ(ps_cache_open_with_limit(nullptr, 100, &cache), PS_ERR_INVALID_ARG);
+  EXPECT_EQ(ps_cache_open_with_limit(&config, 100, nullptr),
+            PS_ERR_INVALID_ARG);
+  EXPECT_EQ(ps_cache_open_with_limit(&config, 100, &cache), PS_ERR_INVALID_ARG)
+      << "no volume path";
+
+  // A missing volume is not a busy one.
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string path = dir + "/cache.vol";
+  config.volume_path = path.c_str();
+  config.volume_size = 0;
+  EXPECT_EQ(ps_cache_open_with_limit(&config, 100, &cache), PS_ERR_INVALID_ARG);
+  EXPECT_EQ(cache, nullptr);
+
+  // Nor is a damaged one.
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  ASSERT_EQ(ps_cache_open_with_limit(&config, 100, &cache), PS_OK);
+  ps_cache_close(cache);
+  cache = nullptr;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() == ".vol") {
+      std::ofstream(entry.path(), std::ios::binary) << "damaged volume!!";
+    }
+  }
+  config.volume_size = 0;
+  EXPECT_EQ(ps_cache_open_with_limit(&config, 100, &cache), PS_ERR_CORRUPTED);
+  EXPECT_EQ(cache, nullptr);
   std::filesystem::remove_all(dir);
 }
 

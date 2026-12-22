@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
@@ -475,6 +476,12 @@ std::string DescribeCacheOpenFailure(cyclone::CacheError err,
 
 extern "C" ps_error_t ps_cache_open(const ps_cache_config_t* config,
                                     ps_cache_t** out_cache) {
+  return ps_cache_open_with_limit(config, /*wait_limit_ms=*/0, out_cache);
+}
+
+extern "C" ps_error_t ps_cache_open_with_limit(const ps_cache_config_t* config,
+                                               uint32_t wait_limit_ms,
+                                               ps_cache_t** out_cache) {
   ClearLastError();
   if ((config == nullptr) || (out_cache == nullptr)) return PS_ERR_INVALID_ARG;
   if (config->volume_path == nullptr) {
@@ -491,6 +498,7 @@ extern "C" ps_error_t ps_cache_open(const ps_cache_config_t* config,
     cpp_config.max_metadata_size = config->max_metadata_size;
     // Always enable multi-process sharing.
     cpp_config.multi_process.enabled = true;
+    cpp_config.open_wait_limit = std::chrono::milliseconds(wait_limit_ms);
 
     OpenReasonHandler open_reason;
     cpp_config.handler = &open_reason;
