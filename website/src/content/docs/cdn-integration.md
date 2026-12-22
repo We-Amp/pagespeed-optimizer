@@ -232,7 +232,17 @@ User-Agent.
 
 When a proxy in front of the server ends TLS, or a load balancer or CDN forwards requests to it over plain HTTP, the module sees an `http` request for a name that visitors know as `https`. Three things need attention: URLs that the module writes in absolute form come out with `http` (mixed-content warnings on an HTTPS page), the beacon is injected with its `http` address, and the CDN or load balancer has to route `.pagespeed.` requests to the right server.
 
-**1. Tell the module the visitor's scheme.** The module takes the scheme of a request from the connection, unless [`RespectXForwardedProto`](/docs/configuration/#respectxforwardedproto) is on and the request carries an `X-Forwarded-Proto` header, in which case the scheme in that header wins. The option is off by default. It reads the header on Apache and nginx and accepts only `http` and `https`; any other value is ignored and a warning is logged. It changes the scheme only: the module reads no other `X-Forwarded-*` header, so `X-Forwarded-Host` and `X-Forwarded-Port` do not rename the host or the port. The proxy must therefore pass the public name in the `Host` header.
+**1. Tell the module the visitor's scheme.** The module takes the scheme of a request from the connection, unless [`RespectXForwardedProto`](/docs/configuration/#respectxforwardedproto) is on and the request carries an `X-Forwarded-Proto` header, in which case the scheme in that header wins. The option is off by default. It reads the header on Apache, nginx and, since 2.13.0, IIS, and accepts only `http` and `https`; any other value is ignored and a warning is logged. It changes the scheme only: the module reads no other `X-Forwarded-*` header, so `X-Forwarded-Host` and `X-Forwarded-Port` do not rename the host or the port. The proxy must therefore pass the public name in the `Host` header.
+
+IIS before 2.13.0 applied the header whatever the option said. After an upgrade from such a version, a site behind a proxy that terminates TLS needs the option on.
+
+The port of the URL can differ per server. On Apache and nginx a port in the `Host` header is used; without one, nginx uses the default port and Apache the port in `ServerName`, if it has one. On IIS, since 2.13.0, the URL keeps the port the proxy connects to, unless that is 80 on a plain connection or 443 on a TLS one. An IIS site that the proxy reaches on port 8080 therefore becomes `https://www.example.com:8080` to the module. Either bind the site to the default port behind the proxy, or map the public address onto the back-end one. That takes both [`MapRewriteDomain`](/docs/domain-configuration/#maprewritedomain) and [`MapOriginDomain`](/docs/domain-configuration/#maporigindomain):
+
+```text
+# pagespeed.config on IIS, for a site on port 8080
+pagespeed MapRewriteDomain https://www.example.com https://www.example.com:8080
+pagespeed MapOriginDomain http://localhost:8080 https://www.example.com:8080
+```
 
 The proxy that terminates TLS sets the two headers (many load balancers and CDNs add `X-Forwarded-Proto` themselves; check what yours sends):
 
@@ -255,6 +265,11 @@ pagespeed RespectXForwardedProto on;
 ```apache
 # Apache with the module
 ModPagespeedRespectXForwardedProto on
+```
+
+```text
+# IIS with the module, in pagespeed.config
+pagespeed RespectXForwardedProto on
 ```
 
 Have the proxy overwrite the header rather than append to it, and do not expose the module's port to clients: with the option on, a client that can reach the module directly can choose the scheme of the URLs it generates. With the option on, the module also picks the `https` address of [`BeaconUrl`](/docs/configuration/#beaconurl) for pages it sees as HTTPS; the default is one relative path for both schemes, which needs no change. `BeaconUrl` accepts one address or two separated by a space (the second is the `https` one); a single absolute `http:` address gets the same address with `https:` for HTTPS pages.
