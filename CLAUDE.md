@@ -40,7 +40,7 @@ the two namespaces, Cyclone stripe/volume_size) is defined in `docs/GLOSSARY.md`
 
 This repo is part of the We-Amp B.V. product family. Cross-repo context:
 
-- **mod_pagespeed** (`We-Amp/mod_pagespeed`) — the multi-port predecessor line
+- **mod_pagespeed** (`We-Amp/mod_pagespeed`) — the web-server module repository (Apache and other servers); it uses this repo's worker
 - **Cyclone Cache** (`We-Amp/cyclone-cache`) — shared cache library, fetched via Bazel `git_repository`
 
 ## Git & Pre-commit Hooks
@@ -228,16 +228,16 @@ Viewport pixel ranges: Mobile 0-479px, Tablet 480-1023px, Desktop 1024-65535px.
 
 ### Cache Key Format
 
-Cache keys are `SHA-256(URL, hostname)` (Cyclone native). Multiple variants per URL
+Cache keys are a SHA-256 over scheme, hostname and URL, plus the site when one is
+set (`ComposeKey()` in `lib/cache/cache.h`). Multiple variants per URL
 stored as alternates, each identified by an `AlternateId` (low 8 bits of the
 capability mask). Managed by `PageSpeedCache` in `lib/cache/cache.h`.
 
 **Metadata wire format — single source of truth is `lib/classify/alternate_metadata.h`.**
 Per-alternate metadata is a version-tagged, little-endian blob carrying the full
 32-bit mask, content type, flags, origin cache-control fields, SSIMULACRA2 score,
-content class, ETag, Last-Modified, origin content length, and (current version)
-the v7 content-binding hashes (`origin_html_hash` / `render_source_hash`, 32 bytes
-each). Older versions are accepted on read with missing fields
+content class, ETag, Last-Modified, origin content length, content-binding hashes
+and later additions. Older versions are accepted on read with missing fields
 defaulted. Read the header for the current `kCurrentVersion`, exact byte offsets,
 flag bits, and field semantics before changing the format — do NOT re-transcribe
 the byte layout here. `lib/classify/CLAUDE.md` summarizes the field set.
@@ -247,8 +247,8 @@ the byte layout here. `lib/classify/CLAUDE.md` summarizes the field set.
 ### Cache Write Invariant
 
 Nginx writes only the default-mask alternate (original content, `CapabilityMask()` =
-0x08); the worker writes all other alternates. No write contention by design (also in
-`lib/cache/CLAUDE.md`).
+0x08) and its response-header sidecar (`0x6C`); the worker writes all other
+alternates. No write contention by design (also in `lib/cache/CLAUDE.md`).
 
 **Worker identity stripping**: When the worker receives a notification with non-identity
 encoding bits (e.g., 0x88 = Desktop/Brotli), it strips encoding to kIdentity before
@@ -310,9 +310,10 @@ Worker reads counters and exposes them via `serve_savings` in `/v1/stats`,
 
 ### Cache Variant Fallback
 
-`PageSpeedSelector::select()` scores alternates by mask similarity (format +1000,
-Original fallback +100, viewport +80, encoding +60 exact / +5 identity fallback,
-density +40, save-data +20). Mismatched non-identity encoding is a hard
+`PageSpeedSelector::select()` scores alternates by mask similarity (viewport +2000,
+format +1000, Original fallback +100, encoding +60 exact / +5 identity fallback,
+density +40, save-data +20; a stored Save-Data variant for a client without Save-Data
+takes -980). Viewport outranks format. Mismatched non-identity encoding is a hard
 disqualification (score 0). Original content always serves as reliable fallback.
 SVG alternates receive a universal format bonus (+1200) and skip viewport/density
 penalties (resolution-independent). Save-Data adds +50 to SVG scores. SVG bonus
@@ -388,12 +389,7 @@ Do NOT run buildifier manually — it's not in PATH.
 **clang-format version**: The pre-commit hook pins clang-format via the
 `mirrors-clang-format` rev in `.pre-commit-config.yaml` (currently **v20.1.8**), and
 CI runs `clang-format-20`. Always match the rev in `.pre-commit-config.yaml` rather
-than trusting this literal — it is the source of truth on a version bump. Verify the
-local version before formatting:
-
-```bash
-/opt/homebrew/opt/llvm/bin/clang-format --version  # major must match the .pre-commit-config.yaml rev (20.x)
-```
+than trusting this literal — it is the source of truth on a version bump.
 
 If the local clang-format major differs from the pinned rev, format output will
 differ from the hook and CI, causing failures — which is exactly why
@@ -405,8 +401,8 @@ formatting is caught before it leaves your machine even if a commit used
 
 ### clang-tidy
 
-`.clang-tidy` is active for `(lib|src)/.*\.h$` files with these enforced checks:
-- `bugprone-*` (except `bugprone-easily-swappable-parameters`) — catches common bug patterns
+`.clang-tidy` covers `.h`/`.hpp` headers as well as sources; its `WarningsAsErrors` list is what is enforced:
+- `bugprone-*` (except the checks that list switches off) — catches common bug patterns
 - `modernize-use-nullptr` — enforces `nullptr` over `NULL`/`0`
 - `modernize-use-override` — all virtual function overrides must have `override` keyword
 - `performance-*` — catches unnecessary copies, `string_view` opportunities
@@ -497,8 +493,8 @@ Prefer `./tools/native-sanitizers.sh` over bare `bazel test --config=asan //...`
 - `//test/src/worker:static_file_handler_test` (UV loop timing test, flaky under TSan)
 
 **Suppression files:**
-- `tools/lsan_suppressions.txt` — Arena-allocated HTML nodes (HtmlElement, HtmlLeafNode, HtmlCharactersNode, HtmlParse factories)
-- `tools/tsan_suppressions.txt` — Cyclone HitTracker benign counter race
+- `tools/lsan_suppressions.txt` — currently empty
+- `tools/tsan_suppressions.txt` — Cyclone HitTracker benign counter race; Cyclone `MmapDirectory::probe_each` seqlock reads
 
 **Test tags**: New multi-threaded tests involving image encoding (libaom, libavif, libwebp), VTracer FFI, or worker thread pools must be tagged `tags = ["no_tsan"]` in their BUILD rule. The `test:tsan` config in `.bazelrc` automatically filters them via `--test_tag_filters=-no_tsan`.
 
@@ -518,7 +514,7 @@ still collected from all passing tests.
 
 ```bash
 cd tools/workbench && pnpm install    # Install dependencies
-cd tools/workbench && pnpm test       # Run all 478 TypeScript tests
+cd tools/workbench && pnpm test       # Run all TypeScript tests
 cd tools/workbench && pnpm -C packages/web-shell dev  # Dev server (Vite hot reload)
 ```
 
@@ -534,7 +530,8 @@ WebSocket) lives in `src/worker/CLAUDE.md`; console/test details in
 cd tools/e2e && pytest test_user_stories.py -v -k "css"   # Specific
 ```
 
-3 Docker Compose containers (origin, worker, nginx) sharing a named volume.
+5 Docker Compose containers (origin, compressed-origin, mutable-origin, worker, nginx);
+the worker and nginx share the cache volume.
 
 ### Real-World Proxy Tests
 
@@ -544,8 +541,8 @@ cd tools/e2e && pytest test_user_stories.py -v -k "css"   # Specific
 cd tools/realworld-tests && pytest -v                  # Manual (needs running stack)
 ```
 
-2 Docker Compose containers (nginx + worker) proxying directly to real internet
-sites (example.com, httpbin.org). 30 pytest tests covering proxy connectivity,
+3 Docker Compose containers (nginx, worker and a bundled `go-httpbin`); nginx also
+proxies to real internet sites (example.com). 30 pytest tests covering proxy connectivity,
 MISS→HIT caching, header preservation, privacy (no-store/private never cached),
 image format negotiation (WebP/AVIF), and worker notifications.
 
@@ -553,9 +550,9 @@ Nginx :8083, worker API :9882. Requires: `pip install pytest requests`.
 Configurable via env vars: `NGINX_URL`, `WORKER_API_URL` (see `conftest.py`).
 
 **Gotchas:**
-- httpbin uses HTTP (not HTTPS) — httpbin.org returns Swagger HTML via HTTPS proxy
+- `/httpbin/` proxies to the bundled container over plain HTTP, not to httpbin.org
 - `proxy_pass` with nginx variables needs explicit `rewrite` to strip location prefix
-- Module only caches `text/html` and `image/*`, not `application/json`
+- Module only caches `text/html`, `text/css`, JavaScript and `image/*`, not `application/json`
 
 ### ASP.NET Core Demo Stack
 
@@ -573,7 +570,7 @@ and the multi-stage Dockerfile are documented in `samples/aspnetcore/CLAUDE.md`.
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| `clang-format: command not found` (macOS) | Not in PATH | Use `/opt/homebrew/opt/llvm/bin/clang-format` |
+| `clang-format: command not found` (macOS) | Not in PATH | Use `tools/format.sh`, which finds or installs the pinned version |
 | `buildifier: command not found` | Hook-managed, not in PATH | Don't run manually; pre-commit hook handles it |
 | Cache HIT returns original content | `enable_mmap_directory` not set | Both nginx and worker must set `enable_mmap_directory = true` |
 | Worker writes invisible to nginx | Same as above, or permissions | Volume/socket are 0660 `pagespeed:pagespeed` — the web-server user must be in group `pagespeed`; a permission-denied degrade is logged loudly |
@@ -581,7 +578,7 @@ and the multi-stage Dockerfile are documented in `samples/aspnetcore/CLAUDE.md`.
 | Image tests fail under TSan | Known false positives | Use `--test_tag_filters=-no_tsan` or skip image tests |
 | Nginx module build fails | Missing nginx headers | Set `NGINX_PATH` or use Docker build |
 | LeakSanitizer fails on macOS | Linux-only feature | Use `--config=asan` not `--config=asan-leaks` |
-| All responses MISS, cache never populates | `emit_vary()` called before `vary_uncacheable()` in `src/nginx/ngx_pagespeed_module.cc` — module's own User-Agent Vary token poisons cacheability check | Ensure `vary_uncacheable()` runs before `emit_vary()` in header filter |
+| All responses MISS, cache never populates | `ngx_http_pagespeed_emit_vary()` called before the origin's `Vary` is classified in `src/nginx/ngx_pagespeed_module.cc` — module's own User-Agent Vary token poisons cacheability check | Ensure `ClassifyVaryForStore()` runs on the origin's `Vary` before `ngx_http_pagespeed_emit_vary()` in header filter |
 | Worker logs "Original not found in cache" on first request | Cold-start race: nginx sends notification before mmap write is visible to worker | Benign — worker retries via `ReadOriginalWithRetry()` (10ms initial delay, up to 3 retries). If still missing, nginx fallback-hit re-notifies on next request. |
 | Tests fail with socket path too long | macOS `sun_path` limit is 104 bytes (vs 108 on Linux) | Hardcoded limit is 107 in `ParseSharedConfig`. Use shorter paths in tests on macOS. |
 | Browser analysis refuses and the message names SIGSYS | A syscall filter denied the sandbox probe -- not the kernel's user-namespace policy. In a container this is the runtime's default seccomp profile (which every stock container has); on a host it is whatever syscall filter the service runs under. | Run the container with a Chrome-compatible seccomp profile, or relax the syscall-filter/namespace restriction the service runs under. `GET /v1/health` reports `syscall_filter` so you can see whether a filter is attached at all -- note `"filtered"` means *a* filter, not necessarily ours. |
@@ -600,14 +597,14 @@ and the multi-stage Dockerfile are documented in `samples/aspnetcore/CLAUDE.md`.
 | `lib/css/` | `bazel test //test/lib/css/...` |
 | `lib/js/` | `bazel test //test/lib/js/...` |
 | `src/worker/` | `bazel test //test/src/worker/...` (tag: `no_tsan`) |
-| `src/nginx/` | `bazel test //test/src/nginx/...` (unit, tag: `manual`, needs `NGINX_PATH`) |
+| `src/nginx/` | `bazel test //test/src/nginx/...` (unit) |
 |              | `./tools/run-test-nginx.sh` (module integration, needs nginx + Test::Nginx) |
 | `src/browser/` | `bazel test //test/src/browser/...` |
 | `src/crypto/` | `bazel test //test/src/crypto/...` |
 | Cross-component | `bazel test //test/e2e/...` (tag: `no_tsan`) |
 | `tools/realworld-tests/` | `./tools/realworld-tests/run_realworld.sh` (needs internet) |
 | `src/nginx/` Cache-Control logic | `./tools/http-compliance/run_compliance.sh` (RFC 9111 validation) |
-| Any cache behavior change | `cd tools/production-tests && docker compose up --build --abort-on-container-exit` |
+| Any cache behavior change | `./tools/production-tests/run.sh` |
 | Full validation | `./tools/docker-sanitizers.sh` |
 
 ### Deployment

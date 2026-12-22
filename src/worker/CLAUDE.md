@@ -9,7 +9,8 @@ notification (O_NONBLOCK + poll 50ms), sends message, closes. Default: no
 retries (prevents blocking nginx event loop). Optional retry with exponential
 backoff (configurable via `RetryConfig`). Timeouts not retried.
 
-**Wire format**: `[4B length][4B url_len][url][4B host_len][hostname][1B content_type][4B mask]`
+**Wire format**: length-prefixed and versioned; `src/proto/worker_ipc.h` is the source
+of truth for the fields. A reader refuses any version other than its own `kIpcVersion`.
 
 If all retries exhausted, cache serves original. Subsequent requests re-notify
 (natural retry via fallback-hit path).
@@ -132,13 +133,13 @@ a token for configuration changes. WebSocket uses auth-via-first-message
 | `/v1/ws/logs` | WS | Real-time log streaming (ring buffer snapshot + live); token required on TCP even with `--api-read-open` (sent as the first message, not the handshake) |
 | `/console/*` | GET | Static file server for web console |
 
-**Tests**: `test/src/worker/` — 23 test files, key ones:
-`http_server_test.cc` (105), `cache_handlers_test.cc` (106),
-`capture_handlers_test.cc` (129), `image_transcoder_test.cc` (272),
-`worker_test.cc` (198), `api_handlers_test.cc` (25), `websocket_test.cc` (55).
-SVG pipeline tests in `test/lib/image/`: `svg_vectorizer_test.cc` (33),
-`svg_sanitizer_test.cc` (67), `svg_preprocessor_test.cc` (27),
-SVG candidacy in `content_analyzer_test.cc` (56).
+**Tests**: `test/src/worker/`, key ones:
+`http_server_test.cc`, `cache_handlers_test.cc`, `capture_handlers_test.cc`,
+`image_transcoder_test.cc`, `worker_*_test.cc` (one Bazel target, `worker_test`),
+`api_handlers_test.cc`, `websocket_test.cc`.
+SVG pipeline tests in `test/lib/image/`: `svg_vectorizer_test.cc`,
+`svg_sanitizer_test.cc`, `svg_preprocessor_test.cc`,
+SVG candidacy in `content_analyzer_test.cc`.
 
 ## Management Socket
 
@@ -562,7 +563,7 @@ CSS once available, clears flag. All transforms are idempotent.
    the analysis could not observe classifies `kNoCoverageData` and is never
    deferred. Path-boundary suffix matching. Skips scripts with
    `async`, `defer`, or `type="module"`. Revalidation: strips `data-pagespeed-defer`.
-   Disable: `--no-script-deferral`.
+   Disable: config key `disable_script_deferral` (no CLI flag).
 
 ## CSS Processing
 
@@ -597,9 +598,10 @@ to serve pre-compressed content without on-the-fly compression overhead.
 
 ## Proactive Image Variants
 
-Single decode → encode to all missing format/viewport/density/save-data combinations.
+Off by default; enable with `--proactive-image-variants`. Single decode → encode to
+all missing format/viewport/density/save-data combinations.
 Up to 36 variants per notification (3 formats x 3 viewports x 2 densities x 2
-save-data). Disable individually: `--no-proactive-image-variants`,
+save-data). Disable single dimensions with
 `--no-proactive-viewport-variants`, `--no-proactive-savedata-variants`,
 `--no-proactive-density-variants`.
 
@@ -661,11 +663,10 @@ the cold-script heal)
 
 **SVG auto-vectorization**: `--svg-mode detect` (detect|preview|auto),
 `--svg-candidacy-threshold 50`, `--svg-max-pixels 65536`,
-`--svg-max-paths 500`, `--svg-fidelity-threshold 55.0`,
-`--svg-exclude-lcp true`, `--svg-timeout-ms 500`,
-`--svg-preset 1` (0=bw, 1=poster, 2=photo),
+`--svg-max-paths 500`, `--svg-exclude-lcp true`,
 `--svg-color-precision 0` (0=adaptive, 1-8=fixed),
-`--svg-filter-speckle 4`
+`--svg-filter-speckle 4`. Reserved, accepted but without effect yet:
+`--svg-fidelity-threshold`, `--svg-timeout-ms`, `--svg-preset`
 
 **Outbound traffic**: the daemon makes no request of its own accord — no license
 renewal, no heartbeat, no telemetry. The only egress is
@@ -796,23 +797,10 @@ trigger), `script_map_bytes_mapped`, `script_fetches_served`,
 
 ## Optimization Policy Engine
 
-Per-URL optimization policy computed from browser analysis profiles. The policy
-engine decides whether to enable optional transforms (async CSS, script deferral)
-based on measured page characteristics.
-
-### Policy Fields
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `async_css_enabled` | bool | Enable async CSS loading for this URL |
-| `script_deferral_enabled` | bool | Enable script deferral for this URL |
-
-### Integration Flow
-
-1. Browser analysis generates an `OptimizationProfile` (CSS coverage, script analysis)
-2. `ComputePolicy()` evaluates profile data against thresholds
-3. Policy result is stored with the profile in cache
-4. HTML processing reads the policy and conditionally enables transforms
+`OptimizationPolicy::Compute()` (`optimization_policy.h`) turns a browser analysis
+profile into recommendations (`async_css_recommended`, `script_deferral_recommended`)
+and an optimization score. HTML processing does not call it and no transform reads
+its result: the `transform_config` flags set in `worker.cc` are the gate.
 
 ### Stats Counters
 
@@ -827,8 +815,7 @@ based on measured page characteristics.
 | `font_preload.injected` | `pagespeed_font_preload_injected_total` | Font preload links inserted (`enable_font_preload`) |
 | `font_preload.dropped` | `pagespeed_font_preload_dropped_total` | Analysis font candidates dropped by the serve-side checks; each reason is logged |
 
-**Counter semantics (Issue E — these were dead/zero on prod before being wired
-at the real decision site, not at the unused `OptimizationPolicy::Compute`).**
+**Counter semantics:** the counters are incremented at the transform decision site.
 `policy.computed` increments once per HTML notification that reaches the
 transform pass (i.e. past the no-transformation early-return) — it counts "a
 policy decision was made", independent of whether the pass nets a change at the
@@ -836,7 +823,7 @@ later `modified()` check. `policy.async_css_enabled` / `policy.script_deferral_e
 increment when the corresponding feature (`has_async_css` /
 `has_script_deferral`) is selected for that pass. The gate itself remains the
 `transform_config` flags (e.g. async CSS = `!disable_async_css && has_critical_css`);
-`OptimizationPolicy::Compute` stays telemetry-only and is NOT revived.
+`OptimizationPolicy::Compute` does not feed these counters.
 
 ### Write-outcome counters (Issue E)
 
@@ -852,11 +839,10 @@ increment when the corresponding feature (`has_async_css` /
 | `origin_refresh.unchanged_restamped` | `pagespeed_origin_unchanged_restamped_total` | Re-recorded originals with identical bytes: copies restamped, not rebuilt |
 
 `WriteVariant` returns false for both benign purge-fences and hard cache errors.
-The failure branches now probe `purge_check()` first: a post-dispatch purge
+The failure branches probe `purge_check()` first: a post-dispatch purge
 (e.g. the content-hash invalidation purge earlier in the same notification)
 counts as `alternates.writes_fenced` and does NOT touch `errors`. Only genuine
-cache/mmap failures count as `alternates.write_failures` + `errors`. This ends
-the prior `write_failures == content_hash_stale == errors` dashboard lockstep.
+cache/mmap failures count as `alternates.write_failures` + `errors`.
 
 ### Module-stored HTML counters
 
@@ -933,10 +919,10 @@ tessellation) can regress LCP timing. Override with `--svg-exclude-lcp false`.
 --svg-candidacy-threshold N     Score threshold (0-100, default 50)
 --svg-max-pixels N              Max decoded pixels (default 65536)
 --svg-max-paths N               Max <path> elements (default 500)
---svg-fidelity-threshold F      SSIMULACRA2 minimum (default 55.0)
+--svg-fidelity-threshold F      Reserved: accepted, no effect yet (default 55.0)
 --svg-exclude-lcp BOOL          Skip LCP images (default true)
---svg-timeout-ms N              Vectorization timeout (default 500)
---svg-preset N                  0=bw, 1=poster, 2=photo (default 1)
+--svg-timeout-ms N              Reserved: accepted, no effect yet (default 500)
+--svg-preset N                  Reserved: accepted, no effect yet (default 1)
 --svg-color-precision N         0=adaptive, 1-8=fixed (default 0)
 --svg-filter-speckle N          Min cluster area (default 4)
 ```

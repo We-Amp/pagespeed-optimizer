@@ -1,7 +1,7 @@
 # Image Processing Pipeline
 
 Pipeline order: Decode → Content Analysis → Resize → Encode
-→ SSIMULACRA2 check (JPEG only) → Re-encode if needed.
+→ SSIMULACRA2 check → Re-encode if needed.
 
 Safety limit: `kMaxDecodedPixels` (50MB) for decoded pixel buffers.
 
@@ -30,8 +30,8 @@ Aspect ratio preserved. Static GIFs resized; animated GIFs skip resize.
 
 ## SSIMULACRA2 Quality Verification
 
-Perceptual quality check after JPEG encoding. Re-encodes if score outside target
-range (default: 70 +/- 5.0). Only JPEG triggers re-encode; WebP/AVIF logged only.
+Perceptual quality check after JPEG, WebP and AVIF encoding. Re-encodes if the score
+is outside the band around the target (default 70, band -3/+8 from tolerance 5.0).
 Disable: `--no-quality-verify`.
 
 Config: `--target-ssimulacra2 SCORE`, `--ssimulacra2-tolerance F`.
@@ -44,12 +44,6 @@ Dependencies: `@skcms` (Skia CMS), `@jpegli//:ssimulacra2`.
 
 When save-data=on: WebP 50 (vs 75), AVIF 45 (vs 60), JPEG 60 (vs 85).
 Configured via `ImageTranscoderConfig::savedata_*_quality`.
-
-## ECT Connection Quality
-
-Quality multiplied by ECT factor for non-4G+ connections (3G: 0.85, 2G: 0.70,
-Slow-2G: 0.50). AVIF uses the same multiply direction as JPEG/WebP (0-100,
-higher = better). Proactive loop does NOT iterate connection types.
 
 ## SVG Candidacy Detection (`content_analyzer.h`)
 
@@ -98,19 +92,17 @@ Wraps VTracer (Rust) via FFI for raster-to-SVG conversion.
 Pipeline: preprocess pixels -> VTracer FFI (`vtracer_convert`) -> sanitize
 -> path count gate -> size gate.
 
-- **Adaptive color precision**: `quantized_unique_colors <= 16` -> precision 4;
-  `<= 64` -> precision 5; `<= 256` -> precision 6.
+- **Adaptive color precision** (in `worker.cc`): `quantized_unique_colors <= 8` ->
+  precision 3; `<= 32` -> precision 5; otherwise precision 6.
 - VTracer FFI built as Rust staticlib via `rules_rust`. C API in
-  `tools/vtracer-ffi/src/lib.rs`. Rust side validates all pointers, buffer
+  `lib/image/vtracer_ffi/src/lib.rs`. Rust side validates all pointers, buffer
   sizes (overflow-safe `u64` arithmetic), and clamps parameters.
   Built with `panic = "abort"` and system allocator.
-- **Preset-based geometry**: `--svg-preset` (0=bw, 1=poster, 2=photo) controls
-  VTracer corner_threshold, segment_length, splice_threshold, and mode.
-- Vectorization timeout: 500ms per image (configurable via `--svg-timeout-ms`).
-  Post-hoc gate: discards result if elapsed time exceeds threshold.
-- **Fidelity gate** (`--svg-fidelity-threshold`, default 55.0): After vectorization,
-  re-rasterizes SVG via nanosvg, computes SSIMULACRA2 vs original pixels,
-  rejects if score is below threshold. Uses `svg_rasterizer.h` for rasterization.
+- **Preset-based geometry**: `SvgVectorizerConfig::preset` (0=bw, 1=poster, 2=photo)
+  controls VTracer corner_threshold, segment_length, splice_threshold, and mode. The
+  worker leaves it at the default: `--svg-preset` is reserved and has no effect yet.
+- `--svg-timeout-ms` and `--svg-fidelity-threshold` are reserved too: no timeout and no
+  fidelity gate run. `svg_rasterizer.h` is built and tested for the fidelity gate.
 
 ## SVG Rasterizer (`svg_rasterizer.h`)
 

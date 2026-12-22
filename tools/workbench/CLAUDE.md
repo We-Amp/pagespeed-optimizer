@@ -8,7 +8,7 @@ Management console for mod_pagespeed — a pnpm monorepo with 4 packages.
 |---------|---------|-------|
 | `packages/api-client` | TypeScript API client, transport abstraction, types | `src/index.ts` |
 | `packages/ui` | Shared CSS (theme, base) — no Svelte components yet | `src/index.ts` |
-| `packages/web-shell` | SvelteKit web console (7 routes, 22 components) | `src/routes/` |
+| `packages/web-shell` | SvelteKit web console | `src/routes/` |
 | `packages/vscode-shell` | VS Code extension (TreeViews, commands, placeholder webviews) | `src/extension.ts` |
 
 ## Build & Test
@@ -16,9 +16,9 @@ Management console for mod_pagespeed — a pnpm monorepo with 4 packages.
 ```bash
 cd tools/workbench
 pnpm install                          # Install all deps
-pnpm test                             # Run all tests (478 TS across 18 files)
-pnpm -C packages/api-client test      # api-client only (168 tests)
-pnpm -C packages/web-shell test       # web-shell only (310 tests)
+pnpm test                             # Run all tests
+pnpm -C packages/api-client test      # api-client only
+pnpm -C packages/web-shell test       # web-shell only
 pnpm -C packages/web-shell dev        # Dev server (Vite hot reload)
 pnpm build                            # Build all packages
 ```
@@ -30,13 +30,13 @@ worker :9880) plus the Vite dev server (:5173).
 
 ```bash
 cd tools/workbench/packages/web-shell
-npx playwright test                   # Run all E2E tests (14 files)
-npx playwright test waterfall         # Waterfall viewer tests only
+npx playwright test                   # Run all E2E tests
+npx playwright test critical-css      # One spec file only
 npx playwright test --headed          # Watch in browser
 ```
 
 Test files in `tests/e2e/`: audit, auth, config, console, critical-css, demo-sites,
-diff, error-states, exports, logs, metrics, navigation, reconnection, urls, waterfall.
+error-states, exports, logs, metrics, navigation, reconnection, urls.
 Capture-heavy tests use `test.slow()` (3x timeout). URLs passed to capture endpoints
 must be reachable from inside Docker (e.g., `http://nginx:8080/...`).
 
@@ -55,7 +55,7 @@ must be reachable from inside Docker (e.g., `http://nginx:8080/...`).
 The web console connects to the worker's HTTP API (default `http://localhost:9880`).
 - Auth: Bearer token via `PAGESPEED_API_TOKEN` env var on worker
 - WebSocket: `/v1/ws/stats` (live metrics), `/v1/ws/events` (real-time events), `/v1/ws/logs` (log streaming)
-- All 23 API endpoints documented in the workbench design document, Section 4.2
+- The API endpoints are listed in `src/worker/CLAUDE.md`
 
 ## Known Gaps
 

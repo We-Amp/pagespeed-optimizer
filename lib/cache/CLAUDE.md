@@ -9,7 +9,8 @@ Cyclone cache wrapper providing variant-aware storage with capability-based keys
 ## Architecture
 
 `PageSpeedCache` wraps Cyclone's C library with a C++ API for variant storage.
-Cache keys are `SHA-256(URL, hostname)`. Multiple variants per URL are stored as
+Cache keys are a SHA-256 over scheme, hostname and URL, plus the site when one is
+set. Multiple variants per URL are stored as
 alternates, each identified by an `AlternateId` (low 8 bits of `CapabilityMask`).
 
 Key methods:
@@ -65,7 +66,8 @@ bazel test //test/lib/cache/...
 ```
 
 ## Gotchas
-- Write invariant: nginx writes the default alternate (`CapabilityMask()` = 0x08);
+- Write invariant: nginx writes the default alternate (`CapabilityMask()` = 0x08) and
+  the response-header sidecar (`0x6C`);
   the worker writes the others. No write contention by design. The ids are NOT
   disjoint: `0x08` holds origin bytes only until an optimized variant for that
   same mask overwrites it, so "the original" durably means the `0x0C` class,
@@ -194,7 +196,7 @@ bazel test //test/lib/cache/...
   release image). Don't close the cache's fds behind
   its back.
 - RAM cache defaults to 64MB (per-process CLFUS). Set `ram_cache_size=0` to disable.
-- `ComposeKey()` is private -- keys are always composed from `(url, hostname)` pairs.
+- `ComposeKey()` is private -- keys are always composed from URL, hostname, scheme and site.
 - `max_metadata_size` is DERIVED, not chosen: it defaults to
   `AlternateMetadata::kRecommendedMaxMetadataSize`, which comes from the metadata
   format's worst case plus a stated reserve (see the prefix-budget block in

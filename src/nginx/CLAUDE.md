@@ -165,7 +165,7 @@ fall back to a full 200 (correct per RFC 9110).
      MISS (origin re-fetch)
    - **no-store/private** → defensively served as `no-cache`
    - **no-cache** → passed through verbatim
-   - **Type defaults** (no CC header): HTML=`no-cache`, CSS/JS=300s, Images=3600s
+   - **Type defaults** (no CC header, safe cache mode): HTML=`no-cache`, CSS/JS=300s, Images=1800s
    - **SWR synthesis** (configurable): `stale-while-revalidate=min(eff_max_age, 86400)`
      suppressed when must-revalidate, proxy-revalidate, or s-maxage present
    - **Age header** emitted on all HIT responses
@@ -176,8 +176,8 @@ fall back to a full 200 (correct per RFC 9110).
 - `pagespeed_synthesize_swr on|off;` — SWR synthesis (default: on)
 - `pagespeed_conditional_revalidation on|off;` — conditional revalidation (default: on)
 - `pagespeed_html_max_age N;` — default max-age for HTML when origin sends no CC (default: 0)
-- `pagespeed_css_max_age N;` — default max-age for CSS/JS when origin sends no CC (default: 300)
-- `pagespeed_image_max_age N;` — default max-age for images when origin sends no CC (default: 3600)
+- `pagespeed_css_max_age N;` — default max-age for CSS/JS when origin sends no CC (default: 300 in safe cache mode, 86400 in aggressive)
+- `pagespeed_image_max_age N;` — default max-age for images when origin sends no CC (default: 1800 in safe cache mode, 86400 in aggressive)
 - `pagespeed_force_refresh_html on|off;` — force revalidation on browser Ctrl+F5 for HTML (default: on)
 - `pagespeed_force_refresh on|off;` — force revalidation on browser Ctrl+F5 for all non-HTML types (default: off)
 
