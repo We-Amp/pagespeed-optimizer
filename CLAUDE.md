@@ -247,8 +247,8 @@ the byte layout here. `lib/classify/CLAUDE.md` summarizes the field set.
 ### Cache Write Invariant
 
 Nginx writes only the default-mask alternate (original content, `CapabilityMask()` =
-0x08) and its response-header sidecar (`0x6C`); the worker writes all other
-alternates. No write contention by design (also in `lib/cache/CLAUDE.md`).
+0x08), its response-header sidecar (`0x6C`) and the route index (`0x0D`); the worker
+writes all other alternates. No write contention by design (also in `lib/cache/CLAUDE.md`).
 
 **Worker identity stripping**: When the worker receives a notification with non-identity
 encoding bits (e.g., 0x88 = Desktop/Brotli), it strips encoding to kIdentity before

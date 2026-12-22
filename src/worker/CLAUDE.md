@@ -135,7 +135,8 @@ a token for configuration changes. WebSocket uses auth-via-first-message
 
 **Tests**: `test/src/worker/`, key ones:
 `http_server_test.cc`, `cache_handlers_test.cc`, `capture_handlers_test.cc`,
-`image_transcoder_test.cc`, `worker_*_test.cc` (one Bazel target, `worker_test`),
+`image_transcoder_test.cc`, `worker_*_test.cc` (most in one Bazel
+target, `worker_test`; `worker_api_test` and `worker_client_disconnect_test` are separate),
 `api_handlers_test.cc`, `websocket_test.cc`.
 SVG pipeline tests in `test/lib/image/`: `svg_vectorizer_test.cc`,
 `svg_sanitizer_test.cc`, `svg_preprocessor_test.cc`,

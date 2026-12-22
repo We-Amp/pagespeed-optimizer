@@ -66,8 +66,8 @@ bazel test //test/lib/cache/...
 ```
 
 ## Gotchas
-- Write invariant: nginx writes the default alternate (`CapabilityMask()` = 0x08) and
-  the response-header sidecar (`0x6C`);
+- Write invariant: nginx writes the default alternate (`CapabilityMask()` = 0x08),
+  the response-header sidecar (`0x6C`) and the route index (`0x0D`);
   the worker writes the others. No write contention by design. The ids are NOT
   disjoint: `0x08` holds origin bytes only until an optimized variant for that
   same mask overwrites it, so "the original" durably means the `0x0C` class,
