@@ -98,13 +98,31 @@ struct ServeStats {
   // A host name and its terminating NUL.  NormalizeServeHost accepts at most
   // kHostNameCapacity - 1 bytes.
   static constexpr size_t kHostNameCapacity = 128;
+
+  // DOWNGRADE DETECTION.  A worker built before counters_since_ms zeroes
+  // every counter when it starts, but does not know that field and leaves it
+  // alone.  After new -> old -> new the stamp would claim a period the
+  // counters no longer cover.  So this build keeps kKeptMark in the last byte
+  // of every host slot's name buffer:
+  //   - the older worker's start zeroes all name buffers whole, so the marks
+  //     are gone, whatever it does afterwards;
+  //   - nothing else touches that byte.  A claim writes the name and its NUL
+  //     only, and reaches the last byte only for a name of the full 127
+  //     bytes, which is why such a slot is not looked at;
+  //   - nothing reads it: every reader, of any version, stops at the name's
+  //     NUL.
+  // A slot without its mark at start therefore means an older worker ran on
+  // the file in between.  Its counters are then reset once and stamped.  The
+  // mark is a constant and not a count, so that a crash of the machine, which
+  // can leave pages of different age on disk, is not taken for a downgrade.
+  static constexpr char kKeptMark = 1;
   struct HostSlot {
     uint64_t key_hash;  // FNV-1a-64 of the normalised name; 0 == free
     uint64_t ready;     // 1 once `name` is written; read with acquire order
     uint64_t hits;
     uint64_t original_bytes;
     uint64_t optimized_bytes;
-    char name[kHostNameCapacity];  // NUL-terminated, NUL-padded
+    char name[kHostNameCapacity];  // NUL-terminated; see kKeptMark
   };
 
   uint32_t magic;
@@ -363,8 +381,8 @@ struct ServeStats {
   // whole block.
   uint32_t worker_pool_threads;
 
-  // High-water mark of the sampled in-flight count since this file was created
-  // (a max, not a last value).  Zeroed by ZeroCounters with the counters.
+  // High-water mark of the sampled in-flight count since the worker started
+  // (a max, not a last value).  Zeroed at every worker start.
   uint32_t saturation_hwm;
   // ---- end v8 block (88 bytes) ----
 
@@ -394,13 +412,14 @@ struct ServeStats {
   // torn by a ZeroCounters racing a claim is never reported.  A serve with
   // no host, a host NormalizeServeHost refuses, or a host that finds every
   // slot taken counts in the other triple, so the slots plus the other triple
-  // always add up to the per-type totals over HTML, CSS, JS and images.
+  // always add up to the per-type totals over HTML, CSS, JS and images (until
+  // a start resets one group for an impossible value, see CreateServeStats).
   // WRITER: the front end, through RecordServeHit().  Slots are released only
-  // by ZeroCounters (a worker restart), so they fill first-come from the
-  // first 64 distinct hosts seen since then.  A ZeroCounters racing a claim
-  // or a counter add can leave one slot unnamed (its serves then read as
+  // by ZeroCounters (a counter reset, not a worker restart), so they fill
+  // first-come from the first 64 distinct hosts seen since then.  A
+  // ZeroCounters racing a claim or a counter add can leave one slot unnamed (its serves then read as
   // other), or leave a few counts in a freed slot that the next claimer
-  // inherits -- cosmetic until the next restart, never corruption.  A
+  // inherits -- cosmetic until the next reset, never corruption.  A
   // ZeroCounters racing a probe can leave one host in two slots; the reader
   // merges slots with the same name, so the host is still reported once.
   HostSlot serve_hosts[kHostSlots];
@@ -444,7 +463,7 @@ struct ServeStats {
   // Random 16-byte INSTANCE identity for this counting file.  Despite the
   // "boot" name it is NOT a per-process boot id: it is minted only on a fresh
   // file create and is STABLE across ordinary same-version worker restarts
-  // (which reuse the file and reset counters but leave this untouched).  It
+  // and counter resets (which reuse the file and leave this untouched).  It
   // changes only when the file is recreated: a version bump, an explicit
   // clear, or file deletion.  This is intended — distinct ids across concurrent
   // origin responses indicate multiple instances / a load balancer, while a
@@ -497,12 +516,24 @@ struct ServeStats {
   uint64_t cache_busy_reads;
   uint64_t cache_busy_retry_hits;
   // ---- end busy-read block (16 bytes) ----
+
+  // ---- counting-period block ----
+  // Appended after the busy-read block the same way: no version bump, no
+  // field moves.  WRITER: the worker only (and --reset-serve-counters).
+  //
+  // Epoch milliseconds since which the counters above count: they survive a
+  // worker restart, the saturation group excepted.  0 in a file no worker
+  // with this field has started on yet.  Stamped when the file is created and
+  // whenever the counters are reset.  Read it through ReadCountersSinceMs().
+  uint64_t counters_since_ms;
+  // ---- end counting-period block (8 bytes) ----
 };
 static_assert(sizeof(ServeStats) <= ServeStats::kFileSize);
-// Pin the EXACT size (v11 plus the split and busy-read blocks).  The <= assert above only catches an overflow; it
-// would happily accept a field silently dropped or re-typed.  Anything that
+// Pin the EXACT size (v11 plus the split, busy-read and counting-period
+// blocks, each appended without a version bump).  The <= assert above only
+// catches an overflow; it would happily accept a field silently dropped or re-typed.  Anything that
 // changes the layout must change this number and the version together.
-static_assert(sizeof(ServeStats) == 11608,
+static_assert(sizeof(ServeStats) == 11616,
               "ServeStats layout changed: bump kVersion and update this pin");
 static_assert(alignof(ServeStats) == 8);
 // The v8 block must stay 8-byte aligned so every u64 in it can be updated with
@@ -525,6 +556,8 @@ static_assert(offsetof(ServeStats, cache_busy_reads) >=
               offsetof(ServeStats, split_image) +
                   sizeof(ServeStats::SplitCounters));
 static_assert(offsetof(ServeStats, cache_busy_reads) % 8 == 0);
+static_assert(offsetof(ServeStats, counters_since_ms) ==
+              offsetof(ServeStats, cache_busy_retry_hits) + sizeof(uint64_t));
 static_assert(offsetof(ServeStats, serve_hits_by_encoding) % 8 == 0);
 static_assert(offsetof(ServeStats, serve_bytes_by_encoding) % 8 == 0);
 static_assert(offsetof(ServeStats, serve_bytes_by_encoding) <
@@ -567,11 +600,27 @@ inline constexpr uint32_t kServeFlagKnownMask = kServeFlagNotifySuppressed;
 // Returns "{parent_of(cache_path)}/.pagespeed-serve-stats".
 std::string ServeStatsPath(const std::string& cache_path);
 
-// Create or reset the serve-stats file and return a pointer to the mmap'd
-// region.  If a valid file already exists, reuses the same inode (zeroing
-// only counters) so that nginx's existing mmap stays valid across worker
-// restarts.  Creates a new file only when missing or invalid.
-// Returns nullptr on failure.  Caller must call CloseServeStats() to unmap.
+// Create the serve-stats file, or reuse a valid existing one, and return a
+// pointer to the mmap'd region.  Reuse keeps the inode, so that nginx's
+// existing mmap stays valid across worker restarts, AND the counters; only
+// the saturation group restarts.  The counters of a reused file are reset
+// (once, with a log line) when the period they cover is not known: the file
+// comes from a worker built before counters_since_ms, or such a worker ran on
+// it in between (see kKeptMark).
+//
+// The content of an existing file is untrusted: the web server's user can
+// write it.  A counter past kMaxTrustedCounter resets the group of counters
+// it belongs to and nothing else; an impossible counters_since_ms is replaced
+// by the day the file was created, or resets the counters when that day is
+// impossible too.  Either is logged in one warning.
+//
+// The counters reach the disk through the page cache: they survive the end or
+// crash of any process, and a crash of the machine loses at most the last
+// writeback interval.  There is no msync: Linux ignores MS_ASYNC, and the
+// kernel writes dirty shared pages back by itself.
+//
+// Creates a new file only when missing or invalid.  Returns nullptr on
+// failure.  Caller must call CloseServeStats() to unmap.
 //
 // When `handler` is supplied and an existing file is discarded because it
 // carries a different version, logs ONE warning naming both versions.  A
@@ -587,6 +636,22 @@ ServeStats* CreateServeStats(const std::string& path,
 // Returns nullptr if the file doesn't exist, is too small, or has wrong
 // magic/version.  Caller must call CloseServeStats() to unmap.
 ServeStats* OpenServeStats(const std::string& path);
+
+// The largest value a counter found at worker start is believed to have.  Far
+// above anything a server counts (2^57 bytes is 144 PB), and low enough that
+// the reader's sum over all host slots and the other triple cannot overflow.
+inline constexpr uint64_t kMaxTrustedCounter = uint64_t{1} << 57;
+
+// Since when the counters count, in epoch milliseconds, or 0 when unknown:
+// no stamp yet, or one no clock can have written (before 2024, or more than a
+// day ahead of now).  stats == nullptr reads as 0.
+uint64_t ReadCountersSinceMs(const ServeStats* stats);
+
+// Reset the counters of the existing file at `path` in place and stamp
+// counters_since_ms (`--reset-serve-counters`).  Keeps the inode, so it is
+// safe while the worker and the web server run.  Returns false when there is
+// no valid file.
+bool ResetServeCounters(const std::string& path);
 
 // Unmap a previously mapped serve-stats region.
 void CloseServeStats(ServeStats* stats);

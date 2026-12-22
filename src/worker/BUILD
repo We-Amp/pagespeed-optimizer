@@ -890,6 +890,7 @@ cc_binary(
         ":cpu_budget",
         ":html_mode",
         ":http_server",
+        ":serve_stats",
         ":shared_config",
         ":syscall_selftest",
         ":unsafe_force_async_css",

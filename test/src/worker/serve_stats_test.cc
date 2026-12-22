@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
@@ -34,6 +35,13 @@ class ServeStatsTest : public ::testing::Test {
   }
 
   void TearDown() override { std::remove(path_.c_str()); }
+
+  // The explicit reset, on a new mapping: what these tests used a second
+  // CreateServeStats() for before counters survived a worker restart.
+  ServeStats* ResetAndReopen() {
+    EXPECT_TRUE(ResetServeCounters(path_));
+    return OpenServeStats(path_);
+  }
 
   std::string path_;
 };
@@ -104,11 +112,10 @@ TEST_F(ServeStatsTest, CountersPersistAcrossReopen) {
   CloseServeStats(reopened);
 }
 
-// CreateServeStats on an existing valid file must reuse the inode (so nginx's
-// mmap stays valid) and zero every counter, preserving magic+version. The
-// zeroing is done with atomic stores (matching concurrent nginx increments),
-// not a racy memset.
-TEST_F(ServeStatsTest, CreateReuseZeroesAllCounters) {
+// An explicit reset must keep the inode (so nginx's mmap stays valid) and zero
+// every counter, preserving magic+version. The zeroing is done with atomic
+// stores (matching concurrent nginx increments), not a racy memset.
+TEST_F(ServeStatsTest, ResetZeroesAllCounters) {
   ServeStats* stats = CreateServeStats(path_);
   ASSERT_NE(stats, nullptr);
   stats->html_original_bytes = 1000;
@@ -139,7 +146,7 @@ TEST_F(ServeStatsTest, CreateReuseZeroesAllCounters) {
   stats->headers_sidecar_stored = 21;
   CloseServeStats(stats);
 
-  ServeStats* reused = CreateServeStats(path_);
+  ServeStats* reused = ResetAndReopen();
   ASSERT_NE(reused, nullptr);
   EXPECT_EQ(reused->magic, ServeStats::kMagic);
   EXPECT_EQ(reused->version, ServeStats::kVersion);
@@ -269,7 +276,7 @@ TEST_F(ServeStatsTest, CacheBusyReadCountersRecordPersistAndReset) {
   EXPECT_EQ(reopened->cache_busy_retry_hits, 2u);
   CloseServeStats(reopened);
 
-  stats = CreateServeStats(path_);
+  stats = ResetAndReopen();
   ASSERT_NE(stats, nullptr);
   EXPECT_EQ(stats->cache_busy_reads, 0u);
   EXPECT_EQ(stats->cache_busy_retry_hits, 0u);
@@ -293,7 +300,9 @@ TEST_F(ServeStatsTest, SplitBlockFollowsTheIdentityPairAndMovesNothing) {
   EXPECT_EQ(offsetof(ServeStats, split_html), 11496u);
   // The busy-read block follows the split block, moving nothing either.
   EXPECT_EQ(offsetof(ServeStats, cache_busy_reads), 11592u);
-  EXPECT_EQ(sizeof(ServeStats), 11608u);
+  // And the counting-period block follows that one.
+  EXPECT_EQ(offsetof(ServeStats, counters_since_ms), 11608u);
+  EXPECT_EQ(sizeof(ServeStats), 11616u);
   EXPECT_LE(sizeof(ServeStats), ServeStats::kFileSize);
 }
 
@@ -354,15 +363,15 @@ TEST_F(ServeStatsTest, ServesRecordedWithoutTheSplitLeaveItAtZero) {
   CloseServeStats(stats);
 }
 
-TEST_F(ServeStatsTest, SplitBlockIsZeroedWithTheCountersOnReuse) {
+TEST_F(ServeStatsTest, SplitBlockIsZeroedWithTheCountersOnReset) {
   ServeStats* stats = CreateServeStats(path_);
   ASSERT_NE(stats, nullptr);
   RecordServeHitSplit(stats, ContentType::kJs, 900, 400, 300, 0, "");
   RecordServeHitSplit(stats, ContentType::kImage, 900, 900, 300, 0, "");
   EXPECT_EQ(ReadServeSplit(stats, ContentType::kJs).original_bytes, 900u);
   CloseServeStats(stats);
-  // Same-version reuse zeroes every counter, the split block included.
-  stats = CreateServeStats(path_);
+  // A reset zeroes every counter, the split block included.
+  stats = ResetAndReopen();
   ASSERT_NE(stats, nullptr);
   for (const ContentType type : {ContentType::kHtml, ContentType::kCss,
                                  ContentType::kJs, ContentType::kImage}) {
@@ -518,20 +527,6 @@ TEST_F(ServeStatsTest, LegacyV3FileIsRejectedAndRecreated) {
   CloseServeStats(reopened);
 }
 
-TEST_F(ServeStatsTest, CreateTruncatesExisting) {
-  // Create, write some data, close.
-  ServeStats* stats = CreateServeStats(path_);
-  ASSERT_NE(stats, nullptr);
-  stats->html_original_bytes = 99999;
-  CloseServeStats(stats);
-
-  // Create again — should truncate and zero.
-  ServeStats* fresh = CreateServeStats(path_);
-  ASSERT_NE(fresh, nullptr);
-  EXPECT_EQ(fresh->html_original_bytes, 0u);
-  CloseServeStats(fresh);
-}
-
 TEST_F(ServeStatsTest, ServeStatsPath) {
   EXPECT_EQ(ServeStatsPath("/var/cache/pagespeed"),
             "/var/cache/.pagespeed-serve-stats");
@@ -559,10 +554,11 @@ TEST_F(ServeStatsTest, StructSize) {
   // The exact size is pinned in the header too; asserted here so the failure
   // names the surface rather than a translation unit.
   // 11496 through v11, plus the 96-byte split block appended after boot_id
-  // and the 16-byte busy-read block after it, both without a version bump.
-  EXPECT_EQ(sizeof(ServeStats), 11608u);
+  // and the 16-byte busy-read and 8-byte counting-period blocks after it,
+  // all without a version bump.
+  EXPECT_EQ(sizeof(ServeStats), 11616u);
   EXPECT_EQ(sizeof(ServeStats::HostSlot), 168u);
-  EXPECT_EQ(ServeStats::kFileSize - sizeof(ServeStats), 4776u)
+  EXPECT_EQ(ServeStats::kFileSize - sizeof(ServeStats), 4768u)
       << "headroom shrank: the next append may need a kFileSize bump";
 }
 
@@ -689,15 +685,14 @@ TEST_F(ServeStatsTest, RecordServeHitSplitsByTransferEncoding) {
   CloseServeStats(stats);
 }
 
-TEST_F(ServeStatsTest, ReusedFileZeroesTheEncodingBlock) {
+TEST_F(ServeStatsTest, ResetZeroesTheEncodingBlock) {
   ServeStats* stats = CreateServeStats(path_);
   ASSERT_NE(stats, nullptr);
   RecordServeHit(stats, ContentType::kCss, 1000, 200, 1u << 6);
   CloseServeStats(stats);
 
-  // A second create over the same path reuses the file and zeroes every
-  // counter, the v9 block included.
-  ServeStats* reused = CreateServeStats(path_);
+  // A reset zeroes every counter, the v9 block included.
+  ServeStats* reused = ResetAndReopen();
   ASSERT_NE(reused, nullptr);
   EXPECT_EQ(reused->version, ServeStats::kVersion);
   EXPECT_EQ(0u, reused->css_optimized_hits);
@@ -921,9 +916,9 @@ TEST_F(ServeStatsTest, V6RoundTrip) {
   CloseServeStats(re);
 }
 
-// ZeroCounters (the create-reuse path) zeroes the new v6 counters but PRESERVES
+// A counter reset zeroes the new v6 counters but PRESERVES
 // boot_id + counting_since_unix_day (identity/epoch).
-TEST_F(ServeStatsTest, V6ReuseZeroesCountersPreservesIdentity) {
+TEST_F(ServeStatsTest, V6ResetZeroesCountersPreservesIdentity) {
   ServeStats* stats = CreateServeStats(path_);
   ASSERT_NE(stats, nullptr);
   RecordWebBotAuthVerifiedSigner(stats, "kid-A", /*latency_us=*/50);
@@ -933,8 +928,7 @@ TEST_F(ServeStatsTest, V6ReuseZeroesCountersPreservesIdentity) {
   uint64_t since = stats->counting_since_unix_day;
   CloseServeStats(stats);
 
-  // Reuse (same inode) — CreateServeStats zeroes counters.
-  ServeStats* reused = CreateServeStats(path_);
+  ServeStats* reused = ResetAndReopen();
   ASSERT_NE(reused, nullptr);
   // Identity PRESERVED.
   EXPECT_EQ(0, std::memcmp(reused->boot_id, boot_copy, 16));
@@ -1402,7 +1396,8 @@ TEST_F(ServeStatsTest, WorkerPoolThreadsIsStampedAndSurvivesReuse) {
   EXPECT_EQ(stats->worker_pool_threads, 12u);
   CloseServeStats(stats);
 
-  // Reuse resets the counters but not the configuration field: a reader that
+  // Reuse resets the saturation group but not the configuration field (nor the
+  // serve counters): a reader that
   // polls across a worker restart must never see the block go "uninstrumented".
   ServeStats* reused = CreateServeStats(path_);
   ASSERT_NE(reused, nullptr);
@@ -1410,11 +1405,11 @@ TEST_F(ServeStatsTest, WorkerPoolThreadsIsStampedAndSurvivesReuse) {
   EXPECT_EQ(reused->saturation_sample_accum, 0u);
   EXPECT_EQ(reused->saturation_sample_count, 0u);
   EXPECT_EQ(reused->saturation_hwm, 0u);
-  EXPECT_EQ(reused->serve_optimized_total, 0u);
+  EXPECT_EQ(reused->serve_optimized_total, 1u);
   CloseServeStats(reused);
 }
 
-TEST_F(ServeStatsTest, V8CountersZeroOnReuseAndIdentitySurvives) {
+TEST_F(ServeStatsTest, V8CountersZeroOnResetAndIdentitySurvives) {
   ServeStats* stats = CreateServeStats(path_);
   ASSERT_NE(stats, nullptr);
   RecordServeClass(stats, ServeClass::kOptimized);
@@ -1432,7 +1427,9 @@ TEST_F(ServeStatsTest, V8CountersZeroOnReuseAndIdentitySurvives) {
                             std::end(stats->boot_id));
   CloseServeStats(stats);
 
-  ServeStats* reused = CreateServeStats(path_);
+  // A worker restart, then a reset.
+  CloseServeStats(CreateServeStats(path_));
+  ServeStats* reused = ResetAndReopen();
   ASSERT_NE(reused, nullptr);
   for (uint64_t counter : ServeClassCounters(reused)) EXPECT_EQ(counter, 0u);
   EXPECT_EQ(reused->notify_suppressed_total, 0u);
@@ -1721,7 +1718,7 @@ TEST_F(ServeStatsTest, ReadTopHostsFoldsTheRestIntoOther) {
   CloseServeStats(stats);
 }
 
-TEST_F(ServeStatsTest, ReusedFileZeroesTheHostBlock) {
+TEST_F(ServeStatsTest, ResetZeroesTheHostBlock) {
   ServeStats* stats = CreateServeStats(path_);
   ASSERT_NE(stats, nullptr);
   RecordServeHostHit(stats, "www.example.com", 10, 5);
@@ -1730,7 +1727,7 @@ TEST_F(ServeStatsTest, ReusedFileZeroesTheHostBlock) {
             1u);
   CloseServeStats(stats);
 
-  ServeStats* reused = CreateServeStats(path_);
+  ServeStats* reused = ResetAndReopen();
   ASSERT_NE(reused, nullptr);
   const ServeSavingsByHost by_host =
       ReadServeSavingsByHost(reused, kServeHostReportLimit);
@@ -1740,6 +1737,8 @@ TEST_F(ServeStatsTest, ReusedFileZeroesTheHostBlock) {
     EXPECT_EQ(slot.key_hash, 0u);
     EXPECT_EQ(slot.ready, 0u);
     EXPECT_EQ(slot.name[0], '\0');
+    EXPECT_EQ(slot.name[ServeStats::kHostNameCapacity - 1],
+              ServeStats::kKeptMark);
   }
   CloseServeStats(reused);
 }
@@ -1840,7 +1839,7 @@ TEST_F(ServeStatsTest, ATornHostNameIsNeverReported) {
   CloseServeStats(stats);
 }
 
-// A ZeroCounters racing a probe across a restart can leave one host in two
+// A ZeroCounters racing a probe can leave one host in two
 // slots.  The host is still reported once, with both slots' serves summed, so
 // /v1/stats never lists it twice and /v1/metrics never repeats a series.
 TEST_F(ServeStatsTest, AHostInTwoSlotsIsReportedOnceWithSummedCounters) {
@@ -1919,6 +1918,281 @@ TEST_F(ServeStatsTest, ServeHostsNullStatsAreNoOps) {
   const ServeSavingsByHost by_host = ReadServeSavingsByHost(nullptr, 32);
   EXPECT_TRUE(by_host.hosts.empty());
   EXPECT_EQ(by_host.other.hits, 0u);
+}
+
+// --- counters that survive a worker restart ---------------------------------
+
+uint64_t TestNowMs() {
+  return static_cast<uint64_t>(
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::system_clock::now().time_since_epoch())
+          .count());
+}
+constexpr uint64_t kTestDayMs = uint64_t{24} * 60 * 60 * 1000;
+
+class ServeStatsRestartTest : public ServeStatsTest {
+ protected:
+  // One worker start with this build: create-or-reuse plus `samples` seconds.
+  ServeStats* StartWorker(int samples = 3) {
+    ServeStats* stats = CreateServeStats(path_, &handler_);
+    EXPECT_NE(stats, nullptr);
+    for (int i = 0; i < samples; ++i) RecordSaturationSample(stats, 2);
+    return stats;
+  }
+
+  // What a worker built before the counting-period block does with a file of
+  // this version: on start it zeroes every counter it knows, the saturation
+  // group and the host names included.  It never touches counters_since_ms.
+  void RunOlderWorker(int samples) {
+    ServeStats* stats = OpenServeStats(path_);
+    ASSERT_NE(stats, nullptr);
+    const uint64_t since = stats->counters_since_ms;
+    uint8_t boot[16];
+    std::memcpy(boot, stats->boot_id, sizeof(boot));
+    const uint64_t day = stats->counting_since_unix_day;
+    char* bytes = reinterpret_cast<char*>(stats);
+    std::memset(bytes + offsetof(ServeStats, html_original_bytes), 0,
+                sizeof(ServeStats) - offsetof(ServeStats, html_original_bytes));
+    std::memcpy(stats->boot_id, boot, sizeof(boot));
+    stats->counting_since_unix_day = day;
+    stats->counters_since_ms = since;
+    stats->saturation_sample_count = static_cast<uint64_t>(samples);
+    RecordServeHit(stats, ContentType::kCss, 10, 5);
+    CloseServeStats(stats);
+  }
+
+  RecordingHandler handler_;
+};
+
+TEST_F(ServeStatsRestartTest, FreshFileIsStamped) {
+  const uint64_t before = TestNowMs();
+  ServeStats* stats = StartWorker();
+  EXPECT_GE(ReadCountersSinceMs(stats), before);
+  EXPECT_LE(ReadCountersSinceMs(stats), TestNowMs());
+  CloseServeStats(stats);
+  EXPECT_EQ(ReadCountersSinceMs(nullptr), 0u);
+}
+
+TEST_F(ServeStatsRestartTest, RestartKeepsCountersHostsAndStamp) {
+  ServeStats* stats = StartWorker();
+  // The web server's mapping, held across the restarts.
+  ServeStats* front = OpenServeStats(path_);
+  ASSERT_NE(front, nullptr);
+  RecordServeHitSplit(front, ContentType::kCss, 1000, 300, 200, 1u << 6,
+                      "www.example.com");
+  RecordWebBotAuthVerifiedSigner(front, "kid", 50);
+  RecordServeClass(front, ServeClass::kOptimized);
+  stats->counters_since_ms -= 5 * kTestDayMs;
+  const uint64_t since = stats->counters_since_ms;
+  CloseServeStats(stats);
+
+  for (int restart = 0; restart < 3; ++restart) {
+    stats = StartWorker(/*samples=*/restart);
+    EXPECT_EQ(stats->saturation_sample_count, static_cast<uint64_t>(restart));
+    RecordServeHit(front, ContentType::kCss, 1000, 200, 1u << 6,
+                   "www.example.com");
+    CloseServeStats(stats);
+  }
+
+  stats = StartWorker();
+  EXPECT_EQ(ReadCountersSinceMs(stats), since);
+  EXPECT_EQ(stats->css_optimized_hits, 4u);
+  EXPECT_EQ(stats->css_original_bytes, 4000u);
+  EXPECT_EQ(stats->serve_hits_by_encoding[1][1], 4u);
+  EXPECT_EQ(ReadServeSplit(stats, ContentType::kCss).original_bytes, 1000u);
+  EXPECT_EQ(stats->webbotauth_signers[0].count, 1u);
+  EXPECT_EQ(stats->serve_optimized_total, 1u);
+  const ServeSavingsByHost by_host = ReadServeSavingsByHost(stats, 32);
+  ASSERT_EQ(by_host.hosts.size(), 1u);
+  EXPECT_EQ(by_host.hosts[0].hits, 4u);
+  EXPECT_TRUE(handler_.warnings().empty());
+  CloseServeStats(front);
+  CloseServeStats(stats);
+}
+
+TEST_F(ServeStatsRestartTest, FileOfAnOlderWorkerIsResetOnceAndStamped) {
+  ServeStats* stats = StartWorker();
+  RecordServeHit(stats, ContentType::kCss, 1000, 200);
+  stats->counters_since_ms = 0;
+  for (auto& slot : stats->serve_hosts) slot.name[127] = '\0';
+  CloseServeStats(stats);
+
+  const uint64_t before = TestNowMs();
+  stats = StartWorker();
+  EXPECT_EQ(stats->css_optimized_hits, 0u);
+  EXPECT_GE(ReadCountersSinceMs(stats), before);
+  RecordServeHit(stats, ContentType::kCss, 1000, 200);
+  CloseServeStats(stats);
+
+  stats = StartWorker();
+  EXPECT_EQ(stats->css_optimized_hits, 1u);
+  CloseServeStats(stats);
+}
+
+// new -> old -> new: the older worker zeroed the counters and left the stamp,
+// so the stamp must not be believed.
+TEST_F(ServeStatsRestartTest, OlderWorkerInBetweenStartsANewPeriod) {
+  // Shorter, longer, and an older worker that never got to a sample.
+  for (const int older_samples : {0, 1, 100}) {
+    SCOPED_TRACE(older_samples);
+    std::remove(path_.c_str());
+    ServeStats* stats = StartWorker(/*samples=*/10);
+    stats->counters_since_ms -= 30 * kTestDayMs;
+    CloseServeStats(stats);
+
+    RunOlderWorker(older_samples);
+
+    const uint64_t before = TestNowMs();
+    stats = StartWorker();
+    EXPECT_GE(ReadCountersSinceMs(stats), before);
+    EXPECT_EQ(stats->css_optimized_hits, 0u);
+    CloseServeStats(stats);
+    // From here on the counters are kept again.
+    const uint64_t since = before;
+    stats = StartWorker();
+    EXPECT_GE(ReadCountersSinceMs(stats), since);
+    RecordServeHit(stats, ContentType::kCss, 10, 5);
+    CloseServeStats(stats);
+    stats = StartWorker();
+    EXPECT_EQ(stats->css_optimized_hits, 1u);
+    CloseServeStats(stats);
+  }
+}
+
+// The mark shares a buffer with the host name: a name of the full 127 bytes
+// takes its byte.  That is no older worker, and the name still reads back.
+TEST_F(ServeStatsRestartTest, AFullLengthHostNameIsNotTakenForADowngrade) {
+  const std::string longest(ServeStats::kHostNameCapacity - 1, 'a');
+  ServeStats* stats = StartWorker();
+  RecordServeHit(stats, ContentType::kCss, 1000, 200, 0, longest);
+  RecordServeHit(stats, ContentType::kCss, 1000, 200, 0, longest.substr(1));
+  CloseServeStats(stats);
+  stats = StartWorker();
+  EXPECT_EQ(stats->css_optimized_hits, 2u);
+  const ServeSavingsByHost by_host = ReadServeSavingsByHost(stats, 32);
+  ASSERT_EQ(by_host.hosts.size(), 2u);
+  EXPECT_EQ(by_host.hosts[0].host, longest.substr(1));
+  EXPECT_EQ(by_host.hosts[1].host, longest);
+  CloseServeStats(stats);
+}
+
+// A machine crash can leave pages of different age on disk.  The worker's
+// own samples, on another page than the names, must not look like a downgrade.
+TEST_F(ServeStatsRestartTest, StaleSamplesAfterACrashKeepTheCounters) {
+  ServeStats* stats = StartWorker(/*samples=*/40);
+  RecordServeHit(stats, ContentType::kCss, 1000, 200);
+  stats->saturation_sample_count = 9;
+  CloseServeStats(stats);
+  stats = StartWorker();
+  EXPECT_EQ(stats->css_optimized_hits, 1u);
+  CloseServeStats(stats);
+}
+
+TEST_F(ServeStatsRestartTest, AnImpossibleCounterResetsOnlyItsGroup) {
+  ServeStats* stats = StartWorker();
+  RecordServeHit(stats, ContentType::kCss, 1000, 200, 0, "a.example.com");
+  RecordServeHit(stats, ContentType::kImage, 5000, 900, 0, "b.example.com");
+  // Larger than the original is legitimate: inlined critical CSS does that.
+  RecordServeHit(stats, ContentType::kHtml, 100, 90000, 0, "b.example.com");
+  RecordServeClass(stats, ServeClass::kOriginalCold);
+  stats->css_optimized_bytes = UINT64_MAX;
+  stats->serve_original_cold_total = kMaxTrustedCounter + 1;
+  stats->rslcap_authorized = kMaxTrustedCounter;
+  for (auto& slot : stats->serve_hosts) {
+    if (std::strcmp(slot.name, "a.example.com") == 0) slot.hits = UINT64_MAX;
+  }
+  const uint64_t since = stats->counters_since_ms;
+  CloseServeStats(stats);
+
+  stats = StartWorker();
+  EXPECT_EQ(stats->css_optimized_bytes, 0u);
+  EXPECT_EQ(stats->css_original_bytes, 0u);
+  EXPECT_EQ(stats->serve_original_cold_total, 0u);
+  EXPECT_EQ(stats->image_original_bytes, 5000u);
+  EXPECT_EQ(stats->html_optimized_bytes, 90000u);
+  EXPECT_EQ(stats->rslcap_authorized, kMaxTrustedCounter);
+  EXPECT_EQ(ReadCountersSinceMs(stats), since);
+  const ServeSavingsByHost by_host = ReadServeSavingsByHost(stats, 32);
+  ASSERT_EQ(by_host.hosts.size(), 1u);
+  EXPECT_EQ(by_host.hosts[0].host, "b.example.com");
+  CloseServeStats(stats);
+
+  const std::vector<std::string> warnings = handler_.warnings();
+  ASSERT_EQ(warnings.size(), 1u);
+  EXPECT_NE(warnings[0].find("css"), std::string::npos) << warnings[0];
+  EXPECT_NE(warnings[0].find("serve classes"), std::string::npos)
+      << warnings[0];
+  EXPECT_EQ(warnings[0].find("image"), std::string::npos) << warnings[0];
+}
+
+TEST_F(ServeStatsRestartTest, AnImpossibleStampFallsBackToTheCreationDay) {
+  for (const uint64_t bad :
+       {uint64_t{1}, TestNowMs() + 2 * kTestDayMs, UINT64_MAX}) {
+    SCOPED_TRACE(bad);
+    std::remove(path_.c_str());
+    ServeStats* stats = StartWorker();
+    RecordServeHit(stats, ContentType::kCss, 1000, 200);
+    stats->counters_since_ms = bad;
+    // Never reported, not even before the next start repairs it.
+    EXPECT_EQ(ReadCountersSinceMs(stats), 0u);
+    const uint64_t day = stats->counting_since_unix_day;
+    CloseServeStats(stats);
+
+    stats = StartWorker();
+    EXPECT_EQ(stats->css_optimized_hits, 1u);
+    EXPECT_EQ(ReadCountersSinceMs(stats), day * kTestDayMs);
+
+    // With the creation day impossible as well, nothing dates the counters.
+    stats->counters_since_ms = bad;
+    stats->counting_since_unix_day = UINT64_MAX;
+    CloseServeStats(stats);
+    const uint64_t before = TestNowMs();
+    stats = StartWorker();
+    EXPECT_EQ(stats->css_optimized_hits, 0u);
+    EXPECT_GE(ReadCountersSinceMs(stats), before);
+    CloseServeStats(stats);
+  }
+  EXPECT_EQ(handler_.warnings().size(), 6u);
+}
+
+// Whatever the file holds, a start and every reader survive it and no sum
+// overflows into nonsense.
+TEST_F(ServeStatsRestartTest, GarbageContentIsHarmless) {
+  ServeStats* stats = StartWorker();
+  CloseServeStats(stats);
+  for (const int fill : {0xFF, 0x41, 0x80, 0x01}) {
+    SCOPED_TRACE(fill);
+    stats = OpenServeStats(path_);
+    ASSERT_NE(stats, nullptr);
+    char* bytes = reinterpret_cast<char*>(stats);
+    std::memset(bytes + 8, fill, ServeStats::kFileSize - 8);
+    CloseServeStats(stats);
+    stats = StartWorker();
+    EXPECT_LE(stats->css_original_bytes, kMaxTrustedCounter);
+    EXPECT_NE(ReadCountersSinceMs(stats), 0u);
+    const ServeSavingsByHost by_host = ReadServeSavingsByHost(stats, 32);
+    EXPECT_TRUE(by_host.hosts.empty());
+    EXPECT_LE(by_host.other.hits, 65 * kMaxTrustedCounter);
+    CloseServeStats(stats);
+  }
+}
+
+TEST_F(ServeStatsRestartTest, ResetWorksUnderLiveMappingsAndSurvivesARestart) {
+  EXPECT_FALSE(ResetServeCounters(path_)) << "no file yet";
+  ServeStats* worker = StartWorker();
+  RecordServeHit(worker, ContentType::kCss, 1000, 200, 0, "a.example.com");
+  worker->counters_since_ms -= kTestDayMs;
+  const uint64_t before = TestNowMs();
+  ASSERT_TRUE(ResetServeCounters(path_));
+  // Same inode: the mapping sees the reset and keeps counting into the file.
+  EXPECT_EQ(worker->css_optimized_hits, 0u);
+  EXPECT_GE(ReadCountersSinceMs(worker), before);
+  RecordSaturationSample(worker, 1);
+  RecordServeHit(worker, ContentType::kCss, 1000, 200, 0, "a.example.com");
+  CloseServeStats(worker);
+  worker = StartWorker();
+  EXPECT_EQ(worker->css_optimized_hits, 1u);
+  CloseServeStats(worker);
 }
 
 }  // namespace

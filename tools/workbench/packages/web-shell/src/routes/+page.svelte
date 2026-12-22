@@ -20,7 +20,7 @@
   import type { ActiveAlert } from '#lib/alerts.ts';
   import { RingBuffer } from '#lib/ring-buffer.ts';
   import { exportJson, exportCsv, timestampedFilename } from '#lib/export.ts';
-  import { summarizeServeSavings } from '#lib/savings.ts';
+  import { serveSavingsSince, summarizeServeSavings } from '#lib/savings.ts';
 
   // -- Context ---------------------------------------------------------------
 
@@ -101,6 +101,7 @@
   // clamps the headline to >= 0 (matching the Savings page) and exposes the
   // honest signal via hasRegression.
   let serveSavings = $derived(summarizeServeSavings(stats?.serve_savings));
+  let savingsSince = $derived(serveSavingsSince(stats));
   let savedBytesIn = $derived(serveSavings.originalBytes);
   let savedBytesOut = $derived(serveSavings.optimizedBytes);
   let savedBytesDelta = $derived(serveSavings.savedBytes);
@@ -516,7 +517,7 @@
     <!-- Hero: Total Bandwidth Saved -->
     {#if savedBytesIn > 0}
       <div class="ps-card hero-card">
-        <div class="hero-label">Total Bandwidth Saved</div>
+        <div class="hero-label">Total Bandwidth Saved, {savingsSince}</div>
         {#if savingsHasRegression}
           <!-- Served bytes currently exceed origin (e.g. critical-CSS inlining
                trades payload for faster first paint). Don't paint a green

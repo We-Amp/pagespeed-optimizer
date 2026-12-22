@@ -142,6 +142,14 @@ export interface StatsResponse {
     js: ServeSavingsEntry;
     image: ServeSavingsEntry;
   };
+  /** When this optimizer process started (epoch ms). */
+  started_at_ms?: number;
+  /**
+   * Since when `serve_savings` and the other serve counters count (epoch ms):
+   * they survive a restart of the optimizer. Absent from an optimizer before
+   * 2.14, whose serve counters count since `started_at_ms`.
+   */
+  counters_since_ms?: number;
 }
 
 // ---- GET /v1/config  &  PATCH /v1/config ----------------------------------

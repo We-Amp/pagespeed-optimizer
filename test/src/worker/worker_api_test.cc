@@ -292,5 +292,28 @@ TEST_F(WorkerApiTest, ServeStatsSaturationBlockIsWrittenByTheWorker) {
   StopWorker(worker);
 }
 
+// The serve counters survive a restart of the worker, under a front end that
+// keeps its mapping, and /v1/stats keeps saying since when they count.
+TEST_F(WorkerApiTest, ServeCountersSurviveAWorkerRestart) {
+  Worker* worker = StartWorker(/*with_console=*/false, /*num_threads=*/1);
+  ASSERT_NE(worker, nullptr);
+  ServeStats* front = OpenServeStats(ServeStatsPath(cache_path_));
+  ASSERT_NE(front, nullptr);
+  RecordServeHit(front, ContentType::kCss, 1000, 200, 0, "www.example.com");
+  const uint64_t since = ReadCountersSinceMs(front);
+  EXPECT_NE(since, 0u);
+  StopWorker(worker);
+
+  worker = StartWorker(/*with_console=*/false, /*num_threads=*/1);
+  ASSERT_NE(worker, nullptr);
+  RecordServeHit(front, ContentType::kCss, 1000, 200, 0, "www.example.com");
+  ASSERT_NE(worker->serve_stats(), nullptr);
+  EXPECT_EQ(worker->serve_stats()->css_optimized_hits, 2u);
+  EXPECT_EQ(worker->serve_stats()->css_original_bytes, 2000u);
+  EXPECT_EQ(ReadCountersSinceMs(worker->serve_stats()), since);
+  CloseServeStats(front);
+  StopWorker(worker);
+}
+
 }  // namespace
 }  // namespace pagespeed
