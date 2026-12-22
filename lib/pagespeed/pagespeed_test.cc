@@ -43,6 +43,7 @@
 #include "src/worker/shared_config.h"
 #include "test/lib/cache/daemon_html_policy_cases.h"
 #include "test/test_util/temp_dir.h"
+#include "test/test_util/volume_files.h"
 
 // ================================================================
 // Version tests
@@ -4610,6 +4611,37 @@ TEST(PageSpeedCApi, CacheOpenRefusedVolumeReportsReason) {
   std::filesystem::remove_all(dir);
 }
 #endif  // _WIN32
+
+// An embedder attaches to a cache directory that the optimizer daemon owns, so
+// an open through the C API never removes a volume file of another format.
+TEST(PageSpeedCApi, CacheOpenKeepsVolumesOfOtherFormats) {
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string path = dir + "/cache.vol";
+
+  ps_cache_config_t config;
+  ps_cache_config_init(&config);
+  config.volume_path = path.c_str();
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  ps_cache_t* cache = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &cache), PS_OK);
+  ps_cache_close(cache);
+
+  std::string volume;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() == ".vol") volume = entry.path().string();
+  }
+  ASSERT_FALSE(volume.empty());
+  const std::string other =
+      dir + "/" + pagespeed::test::OtherFormatVolumeName("cache", ".vol", -1);
+  ASSERT_TRUE(pagespeed::test::CopyVolumeStart(volume, other));
+
+  cache = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &cache), PS_OK);
+  ps_cache_close(cache);
+  EXPECT_TRUE(std::filesystem::exists(other));
+
+  std::filesystem::remove_all(dir);
+}
 
 // ================================================================
 // Read early hints from non-existent key (NOT_FOUND via MapError)

@@ -8,7 +8,6 @@
 
 #ifndef _WIN32
 #include <fcntl.h>
-#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -47,6 +46,7 @@
 #include "lib/classify/capability_mask.h"
 #include "test/test_util/cache_test_peer.h"
 #include "test/test_util/temp_dir.h"
+#include "test/test_util/volume_files.h"
 #include "volume.hpp"
 
 namespace pagespeed {
@@ -2144,10 +2144,10 @@ TEST_F(PageSpeedCacheTest, ResetVolumeRecreatesCleanCache) {
 TEST_F(PageSpeedCacheTest, ResetKeepsAnEarlierFormatVolumeAndClearsThisFormat) {
   // The volume filename carries the on-disk FORMAT the file was written in,
   // which is what lets two builds share a cache directory without reading each
-  // other's bytes.  The clean-slate sweep must respect that boundary: an
-  // operator who upgrades across a format change keeps the old volume on
-  // purpose — it is the warm rollback — and a cache purge (this path) or the
-  // serving module's open-failure recovery (the static path below) must not
+  // other's bytes.  The clean-slate sweep must respect that boundary: it
+  // deletes by name without checking whether a file is in use, and a process of
+  // another build may have the other format's volume open.  So neither a cache
+  // purge (this path) nor the open-failure recovery (the static path below) may
   // take it away.  Within THIS format the sweep still has to be thorough,
   // including a file left by an earlier geometry that this instance never
   // opened.
@@ -2202,8 +2202,8 @@ TEST_F(PageSpeedCacheTest, ResetKeepsAnEarlierFormatVolumeAndClearsThisFormat) {
   ASSERT_TRUE(cache_->ResetVolume().has_value());
 
   EXPECT_TRUE(fs::exists(old_main))
-      << "the previous format's volume was deleted: the documented warm "
-         "rollback is gone, and the data was never this build's to remove";
+      << "the previous format's volume was deleted without a check that no "
+         "process has it open";
   EXPECT_TRUE(fs::exists(old_small))
       << "the previous format's small-tier volume was deleted";
   EXPECT_FALSE(fs::exists(same_format))
@@ -2236,6 +2236,108 @@ TEST_F(PageSpeedCacheTest, ResetKeepsAnEarlierFormatVolumeAndClearsThisFormat) {
   EXPECT_FALSE(fs::exists(live_after))
       << "the recovery path must still remove this format's volume";
 }
+
+// Removal of old volume files needs proof that no process has them open.  On
+// POSIX that takes open-file-description locks, which macOS does not have:
+// there nothing is ever removed.
+#if defined(F_OFD_SETLK)
+constexpr uint64_t kReclaimTestVolumeSize =
+    static_cast<uint64_t>(10 * 1024 * 1024);
+
+TEST_F(PageSpeedCacheTest, OpenRemovesOtherFormatsOnlyWhenAsked) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = kReclaimTestVolumeSize;
+  std::string older;
+  std::string newer;
+  std::string live;
+  {
+    auto cache = PageSpeedCache::Create(config);
+    ASSERT_TRUE(cache.has_value());
+    live = (*cache)->VolumeFilePath();
+    older = temp_dir_ + "/" + test::OtherFormatVolumeName("cache", ".vol", -1);
+    newer = temp_dir_ + "/" + test::OtherFormatVolumeName("cache", ".vol", 1);
+    ASSERT_TRUE(test::CopyVolumeStart(live, older));
+    ASSERT_TRUE(test::CopyVolumeStart(live, newer));
+  }
+  // The default, sized and unsized: nothing is removed.
+  ASSERT_TRUE(PageSpeedCache::Create(config).has_value());
+  PageSpeedCacheConfig unsized = config;
+  unsized.volume_size = 0;
+  ASSERT_TRUE(PageSpeedCache::Create(unsized).has_value());
+  EXPECT_TRUE(std::filesystem::exists(older));
+  EXPECT_TRUE(std::filesystem::exists(newer));
+
+  // A file that only looks like a volume by name is nobody's to remove.
+  const std::string not_a_volume = temp_dir_ + "/cache-3-0123456789abcdef.vol";
+  {
+    std::ofstream(not_a_volume) << "not a volume";
+  }
+
+  config.reclaim_cache_files = true;
+  ASSERT_TRUE(PageSpeedCache::Create(config).has_value());
+  EXPECT_FALSE(std::filesystem::exists(older));
+  EXPECT_FALSE(std::filesystem::exists(newer));
+  EXPECT_TRUE(std::filesystem::exists(not_a_volume));
+  EXPECT_TRUE(std::filesystem::exists(live));
+}
+
+TEST_F(PageSpeedCacheTest, UnusedVolumeOfAnotherSizeIsRemovedUnlessHeld) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 2 * kReclaimTestVolumeSize;
+  auto earlier = PageSpeedCache::Create(config);
+  ASSERT_TRUE(earlier.has_value());
+  const std::string earlier_file = (*earlier)->VolumeFilePath();
+
+  config.volume_size = kReclaimTestVolumeSize;
+  auto current = PageSpeedCache::Create(config);
+  ASSERT_TRUE(current.has_value());
+  const std::string current_file = (*current)->VolumeFilePath();
+  ASSERT_NE(earlier_file, current_file);
+
+  EXPECT_TRUE((*current)->ReclaimUnusedVolumeFiles().empty())
+      << "a volume that is still open was removed";
+  EXPECT_TRUE(std::filesystem::exists(earlier_file));
+
+  earlier->reset();
+  const auto removed = (*current)->ReclaimUnusedVolumeFiles();
+  ASSERT_EQ(removed.size(), 1u);
+  EXPECT_EQ(std::filesystem::path(removed[0].path).filename(),
+            std::filesystem::path(earlier_file).filename());
+  EXPECT_GT(removed[0].bytes, 0u);
+  EXPECT_FALSE(std::filesystem::exists(earlier_file));
+  EXPECT_TRUE(std::filesystem::exists(current_file));
+}
+
+TEST_F(PageSpeedCacheTest, ReclaimVolumeFilesInKeepsHeldAndForeignFiles) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = kReclaimTestVolumeSize;
+  auto cache = PageSpeedCache::Create(config);
+  ASSERT_TRUE(cache.has_value());
+  const std::string held = (*cache)->VolumeFilePath();
+  const std::string older =
+      temp_dir_ + "/" + test::OtherFormatVolumeName("cache", ".vol", -1);
+  const std::string other_name =
+      temp_dir_ + "/" + test::OtherFormatVolumeName("other", ".vol", -1);
+  ASSERT_TRUE(test::CopyVolumeStart(held, older));
+  ASSERT_TRUE(test::CopyVolumeStart(held, other_name));
+
+  auto removed = PageSpeedCache::ReclaimVolumeFilesIn(temp_dir_, "cache.vol");
+  EXPECT_EQ(removed.size(), 1u);
+  EXPECT_FALSE(std::filesystem::exists(older));
+  EXPECT_TRUE(std::filesystem::exists(held)) << "an open volume was removed";
+  EXPECT_TRUE(std::filesystem::exists(other_name))
+      << "a file of another cache was removed";
+
+  cache->reset();
+  removed = PageSpeedCache::ReclaimVolumeFilesIn(temp_dir_, "cache.vol");
+  EXPECT_EQ(removed.size(), 1u);
+  EXPECT_FALSE(std::filesystem::exists(held));
+  EXPECT_TRUE(std::filesystem::exists(other_name));
+}
+#endif  // defined(F_OFD_SETLK)
 
 // The classification the worker's startup recovery consults (#428): which
 // Create() failures mean the volume file is damaged (so a
@@ -2393,37 +2495,6 @@ TEST_F(PageSpeedCacheTest, UnsizedOpenLeavesAnEmptyFileAlone) {
 }
 
 #ifndef _WIN32
-// Holds the lock a process holds while it opens a volume, for as long as the
-// object lives.  The byte is Cyclone's kInitLockByte (src/core/volume.cpp);
-// where open-file-description locks are missing, Cyclone uses flock.
-class HeldVolumeOpenLock {
- public:
-  explicit HeldVolumeOpenLock(const std::string& path)
-      : fd_(::open(path.c_str(), O_RDWR | O_CLOEXEC)) {
-    if (fd_ < 0) return;
-#if defined(F_OFD_SETLK)
-    struct flock lock = {};
-    lock.l_type = F_WRLCK;
-    lock.l_whence = SEEK_SET;
-    lock.l_start = static_cast<off_t>(0x7FFFFFFFFFFFFFFELL);
-    lock.l_len = 1;
-    held_ = ::fcntl(fd_, F_OFD_SETLK, &lock) == 0;
-#else
-    held_ = ::flock(fd_, LOCK_EX | LOCK_NB) == 0;
-#endif
-  }
-  ~HeldVolumeOpenLock() {
-    if (fd_ >= 0) ::close(fd_);
-  }
-  HeldVolumeOpenLock(const HeldVolumeOpenLock&) = delete;
-  HeldVolumeOpenLock& operator=(const HeldVolumeOpenLock&) = delete;
-  bool held() const { return held_; }
-
- private:
-  int fd_ = -1;
-  bool held_ = false;
-};
-
 // open_wait_limit reaches the storage layer: an open that another process is
 // in the way of gives up with Timeout after about that long, not after the
 // automatic limit (30 seconds or more), and a new Create() succeeds once the
@@ -2442,7 +2513,7 @@ TEST_F(PageSpeedCacheTest, OpenWaitLimitBoundsTheWaitForAnotherOpener) {
   for (const uint64_t size : {config.volume_size, uint64_t{0}}) {
     config.volume_size = size;
     {
-      HeldVolumeOpenLock other(volume_file);
+      test::HeldVolumeOpenLock other(volume_file);
       ASSERT_TRUE(other.held());
       const auto start = std::chrono::steady_clock::now();
       auto result = PageSpeedCache::Create(config);

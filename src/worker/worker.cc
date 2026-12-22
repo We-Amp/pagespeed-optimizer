@@ -1517,6 +1517,19 @@ class UmaskGuard {
 }  // namespace
 #endif
 
+void Worker::LogReclaimedFiles(
+    const std::vector<PageSpeedCache::ReclaimedVolumeFile>& files) {
+  if (files.empty()) return;
+  uint64_t total = 0;
+  for (const auto& file : files) {
+    total += file.bytes;
+    LogInfo("Removed old cache volume %s (%" PRIu64 " bytes)",
+            file.path.c_str(), file.bytes);
+  }
+  LogInfo("Removed %zu old cache volume(s), %" PRIu64 " bytes in total",
+          files.size(), total);
+}
+
 bool Worker::Initialize() {
   // Gate reads that feed a shared copy (the agent render's document,
   // /llms.txt) ask with the shared-copy HEAD: the same refusals as the
@@ -1733,7 +1746,25 @@ bool Worker::Initialize() {
     cache_config.lease_wrap_ceiling =
         std::chrono::milliseconds(config_.lease_wrap_ceiling_ms);
 
+#ifndef _WIN32
+    // The packaged unit waits 30 seconds for the socket, which is created
+    // after this open, so two attempts have to fit in that.  Windows keeps the
+    // automatic limit: another process may be filling a large new volume.
+    cache_config.open_wait_limit = std::chrono::seconds(10);
+#endif
+    // This process owns the cache directory: it alone removes the volume
+    // files that no build in use reads any more.
+    cache_config.reclaim_cache_files = true;
+
     auto cache_result = PageSpeedCache::Create(cache_config);
+    if (!cache_result.has_value() &&
+        cache_result.error() == cyclone::CacheError::Timeout) {
+      LogWarning(
+          "Cache open at %s waited too long for another process that is "
+          "opening the same volume; trying once more",
+          config_.cache_path.c_str());
+      cache_result = PageSpeedCache::Create(cache_config);
+    }
     if (!cache_result.has_value()) {
       const cyclone::CacheError open_error = cache_result.error();
       if (PageSpeedCache::OpenFailureIsDamagedVolume(open_error)) {
@@ -1741,11 +1772,9 @@ bool Worker::Initialize() {
         // The file on disk is not the configured path but its
         // structural-fingerprint sibling, so unlinking the configured path
         // removed nothing and the retry reopened the same damaged volume
-        // (#428).  RemoveVolumeFiles removes the real files.  At the
-        // pinned storage layer a damaged volume with no live peer is
-        // reset in place inside Create() and never reaches this branch;
-        // it is the backstop for a build that reports the damage
-        // directly.
+        // (#428).  RemoveVolumeFiles removes the real files.  This open is
+        // sized, so the storage layer resets a damaged volume with no live
+        // peer itself and does not report it; this branch is a backstop.
         LogWarning(
             "Cache open failed at %s (%s), attempting recovery "
             "(delete and recreate)",
@@ -1777,6 +1806,17 @@ bool Worker::Initialize() {
             "Cache open failed at %s (%s): another process holds the cache "
             "volume; starting degraded. Restart the web server so the cache "
             "can be reset.",
+            config_.cache_path.c_str(),
+            make_error_code(open_error).message().c_str());
+        cache_degraded_ = true;
+        // cache_ stays nullptr, as above.
+      } else if (open_error == cyclone::CacheError::Timeout) {
+        // Other processes were still opening the volume after both waits.
+        // Nothing is wrong with the file, so nothing is deleted.
+        LogError(
+            "Cache open failed at %s (%s): another process was still opening "
+            "the cache volume; starting degraded. Restart the daemon to try "
+            "again.",
             config_.cache_path.c_str(),
             make_error_code(open_error).message().c_str());
         cache_degraded_ = true;
@@ -1840,6 +1880,11 @@ bool Worker::Initialize() {
 
       LogInfo("Cache opened at %s (%" PRIu64 " bytes)",
               config_.cache_path.c_str(), config_.cache_size_bytes);
+
+      // A changed --cache-size leaves the volume of the earlier size behind.
+      // Files of other formats went during the open above; Cyclone reports
+      // those on stderr.
+      LogReclaimedFiles(cache_->ReclaimUnusedVolumeFiles());
 
       // Create shared mmap for serve-time bandwidth counters.
       std::string stats_path = ServeStatsPath(config_.cache_path);

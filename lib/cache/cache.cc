@@ -30,6 +30,7 @@ inline int chmod(const char*, int) { return 0; }
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <mutex>
 #include <optional>
@@ -37,8 +38,10 @@ inline int chmod(const char*, int) { return 0; }
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
+#include "cyclone/reclaim.hpp"
 #include "lib/base/message_handler.h"
 #include "lib/cache/site_purge_epoch.h"
 #include "lib/classify/option_context.h"
@@ -220,6 +223,9 @@ PageSpeedCache::Create(const PageSpeedCacheConfig& config) {
   cc.read_lease_duration = config.read_lease_duration;
   cc.lease_wrap_ceiling = config.lease_wrap_ceiling;
   cc.open_wait_limit = config.open_wait_limit;
+  cc.reclaim_policy = config.reclaim_cache_files
+                          ? cyclone::ReclaimPolicy::kSuperseded
+                          : cyclone::ReclaimPolicy::kOff;
 
   // An unsized open attaches to a volume someone else created; it must never
   // create one.  The storage layer guarantees that: such an open never
@@ -1831,9 +1837,8 @@ std::expected<void, cyclone::CacheError> PageSpeedCache::ResetVolume(
   // clean-slate helper is used rather than the remembered instance paths so
   // that a fingerprint-named file this instance did not open — one left by an
   // earlier geometry of the SAME format — goes too.  It stops at the format
-  // boundary: a volume written in another format is not this build's data and
-  // survives the reset (see IsFingerprintSibling), so a purge no longer costs
-  // an operator the rollback they were keeping.
+  // boundary (see IsFingerprintSibling): a volume written in another format may
+  // be in use by another build, and this deletes without checking that.
   //
   // The result is checked.  A file this cache had open that could not be
   // removed (on Windows, one another process still has open) would be
@@ -2116,10 +2121,10 @@ namespace {
 // which is exactly what the fingerprint exists to keep apart: a build opens
 // the file bearing ITS major and never touches the others.  Matching any digit
 // run made every earlier format's volume a sibling of this one, so the
-// clean-slate sweep below deleted files this build does not own and cannot
-// read — and those files are the warm rollback an operator keeps deliberately
-// after a format change.  A file whose major is not ours is therefore not a
-// sibling at all.  The constant comes from the storage layer, so a future
+// clean-slate sweep below, which does not check whether a file is in use,
+// deleted files a process of another build could have open.  A file whose
+// major is not ours is therefore not a sibling at all; the daemon removes those
+// through Cyclone's reclaim, which does check.  The constant comes from the storage layer, so a future
 // format bump moves this rule with it rather than leaving a literal behind.
 bool IsFingerprintSibling(const std::string& name, const std::string& stem,
                           const std::string& ext) {
@@ -2299,10 +2304,8 @@ bool PageSpeedCache::RemoveVolumeFiles(const std::string& volume_path,
   // "<stem>-<major>-<hex><ext>" for the main volume,
   // "<basename>-<major>-<hex>.small" for the small-tier sibling (Cyclone
   // fingerprints "<volume_path>.small", whose stem is the full basename of
-  // volume_path).  A volume written in an earlier format is deliberately left
-  // alone — see IsFingerprintSibling.  It is the operator's to delete, once
-  // they are sure they will not roll back to the build that wrote it; nothing
-  // in this process will reclaim that space for them.
+  // volume_path).  A volume written in another format is deliberately left
+  // alone — see IsFingerprintSibling.
   const fs::path p(volume_path);
   const fs::path dir = p.has_parent_path() ? p.parent_path() : fs::path(".");
   const std::string stem = p.stem().string();
@@ -2321,6 +2324,55 @@ bool PageSpeedCache::RemoveVolumeFiles(const std::string& volume_path,
     remove_one(stale);
   }
   return all_removed;
+}
+
+namespace {
+
+std::vector<PageSpeedCache::ReclaimedVolumeFile> ToReclaimedVolumeFiles(
+    std::vector<cyclone::ReclaimedFile> removed) {
+  std::vector<PageSpeedCache::ReclaimedVolumeFile> files;
+  files.reserve(removed.size());
+  for (cyclone::ReclaimedFile& file : removed) {
+    files.push_back({std::move(file.path), file.bytes});
+  }
+  return files;
+}
+
+}  // namespace
+
+std::vector<PageSpeedCache::ReclaimedVolumeFile>
+PageSpeedCache::ReclaimUnusedVolumeFiles() {
+  std::shared_lock lock(reset_mutex_);
+  if (!cache_) return {};
+  // The directory spelled the way the volume is configured: Cyclone compares
+  // the two as written.
+  const std::filesystem::path volume(config_.volume_path);
+  const std::string dir =
+      volume.has_parent_path() ? volume.parent_path().string() : ".";
+  cyclone::ReclaimOptions options;
+  options.include_orphans = true;
+  return ToReclaimedVolumeFiles(cyclone::reclaim_cache_files(
+      dir, {.caches = {cache_.get()}, .complete = true}, options));
+}
+
+std::vector<PageSpeedCache::ReclaimedVolumeFile>
+PageSpeedCache::ReclaimVolumeFilesIn(const std::string& dir,
+                                     const std::string& volume_name) {
+  cyclone::ReclaimOptions options;
+  options.include_orphans = true;
+  // With no live cache to compare with, orphans go only without an age limit.
+  options.incomplete_floor = std::chrono::seconds(0);
+  options.extra_base_stems = {volume_name};
+  std::vector<cyclone::ReclaimedFile> all;
+  // One call checks a limited number of files.
+  for (;;) {
+    std::vector<cyclone::ReclaimedFile> removed =
+        cyclone::reclaim_cache_files(dir, cyclone::LiveSet{}, options);
+    if (removed.empty()) break;
+    all.insert(all.end(), std::make_move_iterator(removed.begin()),
+               std::make_move_iterator(removed.end()));
+  }
+  return ToReclaimedVolumeFiles(std::move(all));
 }
 
 uint64_t PageSpeedCache::ReadGenerationFile(const std::string& path) {

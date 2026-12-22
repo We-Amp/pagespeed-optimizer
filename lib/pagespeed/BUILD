@@ -153,6 +153,7 @@ gtest_test(
         "//src/worker:serve_stats",
         "//src/worker:shared_config",
         "//test/test_util:temp_dir",
+        "//test/test_util:volume_files",
         "@nlohmann_json//:json",
     ],
 )

@@ -1566,6 +1566,10 @@ class Worker {
     if (handler_) handler_->Error(format, args...);
   }
 
+  // One log line per removed volume file, and one with the total.
+  void LogReclaimedFiles(
+      const std::vector<PageSpeedCache::ReclaimedVolumeFile>& files);
+
   // Startup configuration.  Infrastructure fields (socket_path,
   // max_connections, max_buffer_size, connection_timeout_ms,
   // shutdown_timeout_ms, num_threads, cache_path, cache_size_bytes)

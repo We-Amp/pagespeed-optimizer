@@ -593,6 +593,7 @@ gtest_test(
         "//test/test_util:pipe_client",
         "//test/test_util:tcp_client",
         "//test/test_util:temp_dir",
+        "//test/test_util:volume_files",
         "//test/test_util:worker_quiescence",
     ],
 )

@@ -19,9 +19,11 @@
 // clang-format on
 
 #ifndef _WIN32
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -41,6 +43,7 @@
 #include "src/worker/worker.h"
 #include "test/test_util/pipe_client.h"
 #include "test/test_util/tcp_client.h"
+#include "test/test_util/volume_files.h"
 #include "test/test_util/worker_quiescence.h"
 
 namespace pagespeed {
@@ -1619,6 +1622,92 @@ TEST_F(WorkerTest, CacheOpenUnderLivePeerStartsDegradedAndDeletesNothing) {
 
     worker.Shutdown();
   }  // The peer closes last, on its own inode.
+}
+#endif  // defined(F_OFD_SETLK)
+
+#ifndef _WIN32
+// Another process that stays in the middle of opening the volume: the worker
+// tries twice, for 10 seconds each, then starts degraded and says that a
+// restart tries again.  The volume is left alone, and the next start works.
+TEST_F(WorkerTest, CacheOpenTimeoutStartsDegradedInBoundedTime) {
+  const uint64_t volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  std::string volume_file;
+  {
+    PageSpeedCacheConfig create_config;
+    create_config.volume_path = cache_path_;
+    create_config.volume_size = volume_size;
+    auto created = PageSpeedCache::Create(create_config);
+    ASSERT_TRUE(created.has_value());
+    volume_file = (*created)->VolumeFilePath();
+  }
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = volume_size;
+  {
+    test::HeldVolumeOpenLock other(volume_file);
+    ASSERT_TRUE(other.held());
+    WarningRecordingHandler handler;
+    Worker worker(config, &handler);
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_TRUE(worker.Initialize());
+    const auto took = std::chrono::steady_clock::now() - start;
+    EXPECT_EQ(worker.cache(), nullptr);
+    EXPECT_GE(took, std::chrono::seconds(20));
+    EXPECT_LT(took, std::chrono::seconds(120));
+    bool said_retry = false;
+    for (const std::string& warning : handler.warnings()) {
+      said_retry |= warning.find("trying once more") != std::string::npos;
+    }
+    EXPECT_TRUE(said_retry);
+    EXPECT_TRUE(std::filesystem::exists(volume_file));
+    worker.Shutdown();
+  }
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  EXPECT_TRUE(worker.Initialize());
+  EXPECT_NE(worker.cache(), nullptr);
+  worker.Shutdown();
+}
+#endif  // !_WIN32
+
+// The daemon owns its cache directory and removes the volume files nothing
+// uses any more: another format's, and one of an earlier cache size.  Needs
+// open-file-description locks, like every removal of a volume.
+#if defined(F_OFD_SETLK)
+TEST_F(WorkerTest, StartRemovesOldVolumesFromTheCacheDirectory) {
+  const uint64_t volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  std::string earlier_size;
+  {
+    PageSpeedCacheConfig create_config;
+    create_config.volume_path = cache_path_;
+    create_config.volume_size = 2 * volume_size;
+    auto created = PageSpeedCache::Create(create_config);
+    ASSERT_TRUE(created.has_value());
+    earlier_size = (*created)->VolumeFilePath();
+  }
+  const std::string earlier_format =
+      temp_dir_ + "/" + test::OtherFormatVolumeName("cache", "", -1);
+  ASSERT_TRUE(test::CopyVolumeStart(earlier_size, earlier_format));
+
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = volume_size;
+  WarningRecordingHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  ASSERT_NE(worker.cache(), nullptr);
+  EXPECT_FALSE(std::filesystem::exists(earlier_format));
+  EXPECT_FALSE(std::filesystem::exists(earlier_size));
+  EXPECT_TRUE(std::filesystem::exists(worker.cache()->VolumeFilePath()));
+  bool said_removed = false;
+  for (const std::string& info : handler.infos()) {
+    said_removed |= info.find(earlier_size) != std::string::npos &&
+                    info.find("Removed old cache volume") != std::string::npos;
+  }
+  EXPECT_TRUE(said_removed);
+  worker.Shutdown();
 }
 #endif  // defined(F_OFD_SETLK)
 
