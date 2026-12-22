@@ -493,9 +493,9 @@ PS_EXPORT PS_NODISCARD ps_error_t ps_cache_open(const ps_cache_config_t* config,
  * changed, and a later call can succeed; pause between attempts.  The other
  * errors are those of ps_cache_open.  With volume_size 0 (attach to the volume
  * another process created) they include PS_ERR_INVALID_ARG when there is no
- * volume yet, PS_ERR_CORRUPTED when it is damaged, and
- * PS_ERR_VERSION_MISMATCH when it has another cache format.  On any error
- * *out_cache is not written.
+ * volume yet (one of another cache format, which has another file name, does
+ * not count) and PS_ERR_CORRUPTED when it is damaged.  On any error *out_cache
+ * is not written.
  *
  * Available from PS_API 1.20. */
 PS_EXPORT PS_NODISCARD ps_error_t
