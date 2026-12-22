@@ -1,1 +1,0 @@
-Added: **C API (1.20):** `ps_cache_open_with_limit` opens the cache like `ps_cache_open`, with a limit on how long it may wait for another process that is opening the same volume. When the limit passes it returns `PS_ERR_BUSY`, and a later call can succeed. `ps_cache_open` is unchanged.
