@@ -236,6 +236,87 @@ reload_case() { # label script-text -> logs the calls, checks restart ran
 reload_case "deb postinst" "$deb_postinst"
 reload_case "rpm %post" "$rpm_post"
 
+# --------------------------------------- old cache directories after upgrade --
+# The shipped functions and loop, with the absolute paths moved under a
+# fixture root, this user in the place of the daemon's, and a fake runuser that
+# logs the call and empties the directory when EMPTY is set (what the daemon
+# binary removes is tested with it).
+reclaim_block() { # script text on stdin -> the functions and the loop
+  sed -n '/^ps_path_in_use() {/,/^}$/p; /^ps_reclaim_cache_dir() {/,/^}$/p; /^ *for ps_gen in /,/^ *done$/p' \
+    | sed 's/^  \(for ps_gen\|done\)/\1/'
+}
+deb_reclaim="$(printf '%s\n' "$deb_postinst" | reclaim_block)"
+rpm_reclaim="$(printf '%s\n' "$rpm_post" | reclaim_block)"
+check "deb and rpm ship the same old-directory step" "same" \
+  "$([[ -n "$deb_reclaim" && "$(tr -d ' ' <<<"$deb_reclaim")" == "$(tr -d ' ' <<<"$rpm_reclaim")" ]] \
+    && echo same || echo differ)"
+check "the old-directory step deletes nothing recursively" "0" \
+  "$(grep -cE '(^|[[:space:];&|])rm[[:space:]]' <<<"$deb_reclaim" || true)"
+
+cat > "$fake/runuser" <<'SH'
+#!/bin/sh
+echo "$*" >> "$RUNUSER_LOG"
+for dir; do :; done
+[ -z "$EMPTY" ] || rm -f "$dir"/*
+exit "${RUNUSER_RC:-0}"
+SH
+chmod +x "$fake/runuser"
+reclaim_fixture() { # name -> a root with v1 to v3, each with one file
+  fx="$tmp/reclaim-$1"
+  cache="$fx/var/cache/pagespeed-optimizer"
+  mkdir -p "$fx/etc/nginx" "$fx/etc/default" "$cache/v1" "$cache/v2" \
+    "$cache/v3" "$cache/v4"
+  for d in v1 v2 v3 v4; do echo x > "$cache/$d/cache.gen"; done
+}
+run_reclaim() { # [daemon-user] -> output; the directories left, in $left
+  printf 'set -e\n%s\necho done\n' "$deb_reclaim" \
+    | sed "s#/etc/#$fx/etc/#g; s#/usr/local/#$fx/usr/local/#g; s#/var/cache/#$fx/var/cache/#g; s#-user pagespeed #-user ${1:-$(id -un)} #" \
+    > "$tmp/reclaim.sh"
+  : > "$tmp/runuser.log"
+  out="$(RUNUSER_LOG="$tmp/runuser.log" PATH="$fake:$PATH" sh "$tmp/reclaim.sh" 2>&1)" \
+    || out="aborted"
+  left="$(cd "$cache" && echo *)"
+}
+export EMPTY=1 RUNUSER_RC=0
+
+reclaim_fixture all
+run_reclaim
+check "emptied old directories are removed, the current one stays" "v4" "$left"
+check "the current directory is never passed to the reclaim" "0" \
+  "$(grep -c '/v4' "$tmp/runuser.log" || true)"
+check "the reclaim runs as the daemon user" "3" \
+  "$(grep -c '^-u pagespeed -- /usr/bin/pagespeed-optimizer --reclaim-cache-dir ' "$tmp/runuser.log" || true)"
+
+reclaim_fixture refused
+EMPTY="" RUNUSER_RC=1 run_reclaim
+check "a refusal does not abort the script" "done" "$(tail -n 1 <<<"$out")"
+check "a directory that is not empty stays" "v1 v2 v3 v4" "$left"
+
+reclaim_fixture named
+echo "pagespeed DaemonVolumePath $cache/v3/cache;" > "$fx/etc/nginx/nginx.conf.bak"
+printf '# CACHE_DIR=%s\nCACHE_DIR=%s\n' "$cache/v1" "$cache/v2" \
+  > "$fx/etc/default/pagespeed-optimizer"
+run_reclaim
+check "directories a configuration names stay, a comment in the service settings does not count" \
+  "v2 v3 v4" "$left"
+check "their files stay too" "2" \
+  "$(ls "$cache/v2/cache.gen" "$cache/v3/cache.gen" 2>/dev/null | wc -l | tr -d ' ')"
+check "and the reason is printed" "2" \
+  "$(grep -c 'a configuration file still names it' <<<"$out" || true)"
+
+reclaim_fixture symlink
+mv "$cache/v3" "$fx/elsewhere"
+ln -s "$fx/elsewhere" "$cache/v3"
+run_reclaim
+check "a symlink stays" "v3 v4" "$left"
+check "and is not followed" "x" "$(cat "$fx/elsewhere/cache.gen" 2>/dev/null)"
+
+reclaim_fixture foreign
+run_reclaim nobody
+check "directories of another user stay" "v1 v2 v3 v4" "$left"
+check "nothing runs for them" "0" "$(wc -l < "$tmp/runuser.log" | tr -d ' ')"
+unset EMPTY RUNUSER_RC
+
 if [[ "$fails" -gt 0 ]]; then
   echo "test-postinst-stale-config: $fails FAILURE(S)" >&2
   exit 1

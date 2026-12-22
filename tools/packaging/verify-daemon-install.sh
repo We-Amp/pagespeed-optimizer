@@ -333,6 +333,18 @@ if [[ "$SCENARIO" == legacy ]]; then
   # upgrade warned on exactly such a backup).
   printf 'ModPagespeedDaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache\n' \
     > /etc/apache2/conf-available/pagespeed-daemon.conf
+  # Old cache directories as a started daemon of this release leaves them
+  # (there is no systemd here to restart it): marked as retired.  The web
+  # server's configuration still names v2, in a file it does not load.
+  for old in v2 v3; do
+    install -d -o pagespeed -g pagespeed -m 3770 "$CACHE_ROOT/$old"
+    printf 'version=1\ncache_dir_generation=4\n' \
+      > "$CACHE_ROOT/$old/pagespeed-shared.conf"
+    echo 1 > "$CACHE_ROOT/$old/cache.gen"
+    chown pagespeed:pagespeed "$CACHE_ROOT/$old"/*
+  done
+  printf 'ModPagespeedDaemonVolumePath /var/cache/pagespeed-optimizer/v2/cache\n' \
+    > /etc/apache2/conf-available/old-pagespeed.conf
   UPGRADE_LOG="$WORK/upgrade-${SCENARIO}.log"
   set +e
   if [[ "$FLAVOR" == deb ]]; then
@@ -344,6 +356,12 @@ if [[ "$SCENARIO" == legacy ]]; then
   set -e
   cat "$UPGRADE_LOG"
   check "upgrade/reinstall exits cleanly" "0" "$urc"
+  check "the unused old cache directory is removed" "absent" \
+    "$([[ -e "$CACHE_ROOT/v3" ]] && echo present || echo absent)"
+  check "the old cache directory a configuration names keeps its files" "2" \
+    "$(find "$CACHE_ROOT/v2" -type f 2>/dev/null | wc -l | tr -d ' ')"
+  check "and the reason is printed" "1" \
+    "$(grep -c 'kept /var/cache/pagespeed-optimizer/v2: a configuration file still names it' "$UPGRADE_LOG" || true)"
   check "reinstall keeps the cold-start facts" "1" \
     "$(grep -c 'pre-existing root-owned cache detected' "$UPGRADE_LOG" || true)"
   check "repointed config: backup-only old paths earn no ACTION REQUIRED" "0" \

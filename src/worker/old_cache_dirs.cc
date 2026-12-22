@@ -4,6 +4,7 @@
 #include "src/worker/old_cache_dirs.h"
 
 #ifndef _WIN32
+#include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -12,12 +13,14 @@
 #include <cstring>
 #endif
 
+#include <algorithm>
 #include <charconv>
 #include <filesystem>
 #include <string>
 #include <string_view>
 
 #include "lib/base/atomic_file_writer.h"
+#include "src/worker/cache_dir.h"
 #include "src/worker/shared_config.h"
 
 namespace pagespeed {
@@ -127,6 +130,113 @@ bool ReadOwnFile(const std::string& path, uint32_t self_uid, off_t max_bytes,
   }
   ::close(fd);
   return ok;
+}
+
+constexpr std::string_view kSharedConfigName = "pagespeed-shared.conf";
+
+// The name of the volume in a default cache directory.
+constexpr std::string_view kVolumeName = "cache";
+
+// The files the daemon writes beside its volume, except its volumes, its shared
+// config and the saved settings.  Each is also staged as "<name>.tmp".
+constexpr std::string_view kRemovableFiles[] = {
+    ".pagespeed-serve-stats", "cache.gen",
+    "pagespeed-hosts.conf",   "pagespeed-rslcap-keys.conf",
+    "pagespeed-sites.conf",   "pagespeed-webbotauth-keys.conf",
+};
+
+bool IsRemovableFile(std::string_view name) {
+  if (name.ends_with(".tmp")) {
+    name.remove_suffix(4);
+    if (name == kSharedConfigName) return true;
+  }
+  return std::ranges::find(kRemovableFiles, name) !=
+         std::ranges::end(kRemovableFiles);
+}
+
+bool IsVolumeFile(std::string_view name) {
+  return name == kVolumeName || name == "cache.small" ||
+         name.starts_with("cache-");
+}
+
+// The names in the directory open as `dir_fd`, sorted.  False when it cannot be
+// read in full.
+bool ListDirectory(int dir_fd, std::vector<std::string>* names) {
+  names->clear();
+  const int fd = ::openat(dir_fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (fd < 0) return false;
+  DIR* stream = ::fdopendir(fd);
+  if (stream == nullptr) {
+    ::close(fd);
+    return false;
+  }
+  errno = 0;
+  while (const struct dirent* entry = ::readdir(stream)) {
+    const std::string_view name = entry->d_name;
+    if (name != "." && name != "..") names->emplace_back(name);
+    errno = 0;
+  }
+  const bool ok = errno == 0;
+  ::closedir(stream);
+  std::ranges::sort(*names);
+  return ok;
+}
+
+// Unlinks `name` when it is a regular file, owned by `self_uid` unless
+// `any_owner`.  Returns the reason when it stays, else an empty string.
+std::string RemoveFileAt(int dir_fd, const std::string& name, uint32_t self_uid,
+                         bool any_owner) {
+  struct stat st;
+  if (::fstatat(dir_fd, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) {
+    return std::strerror(errno);
+  }
+  if (!S_ISREG(st.st_mode)) return "not a plain file";
+  if (!any_owner && st.st_uid != static_cast<uid_t>(self_uid)) {
+    return "belongs to uid " + std::to_string(st.st_uid);
+  }
+  return ::unlinkat(dir_fd, name.c_str(), 0) == 0 ? std::string()
+                                                  : std::strerror(errno);
+}
+
+// Steps 2 and 3 of ReclaimOldCacheDir, in the directory open as `dir_fd`.
+void RemoveOwnFiles(int dir_fd, const std::string& dir, uint32_t self_uid,
+                    std::vector<std::string>* log) {
+  std::vector<std::string> names;
+  if (!ListDirectory(dir_fd, &names)) {
+    log->push_back("kept " + dir + ": it could not be listed");
+    return;
+  }
+  for (const std::string& name : names) {
+    if (IsVolumeFile(name)) {
+      log->push_back("kept " + dir + ": " + name +
+                     " is in use or could not be checked");
+      return;
+    }
+  }
+  const auto remove = [&](const std::string& name, bool any_owner) {
+    const std::string why = RemoveFileAt(dir_fd, name, self_uid, any_owner);
+    log->push_back(why.empty() ? "removed " + dir + "/" + name
+                               : "kept " + dir + "/" + name + ": " + why);
+  };
+  for (const std::string& name : names) {
+    if (IsSharedSiteRecordEntry(name, std::string(kVolumeName))) {
+      remove(name, /*any_owner=*/true);
+    } else if (IsRemovableFile(name)) {
+      remove(name, /*any_owner=*/false);
+    }
+  }
+  if (!ListDirectory(dir_fd, &names)) return;
+  if (names.size() == 1 && names.front() == kSharedConfigName) {
+    remove(names.front(), /*any_owner=*/false);
+    return;
+  }
+  for (const std::string& name : names) {
+    if (name == kSettingsFile) {
+      log->push_back("kept " + dir + "/" + name + ": saved settings");
+    } else if (name != kSharedConfigName) {
+      log->push_back("kept " + dir + "/" + name);
+    }
+  }
 }
 
 #endif  // !_WIN32
@@ -301,6 +411,56 @@ std::string CarryOverConfigFile(const std::string& cache_path,
     return "Saved settings carried over from " + source + " to " + target;
   }
   return {};
+#endif
+}
+
+bool ReclaimOldCacheDir(const std::string& dir, uint32_t self_uid,
+                        const VolumeReclaimer& reclaim_volumes,
+                        std::vector<std::string>* log) {
+#ifdef _WIN32
+  (void)self_uid;
+  (void)reclaim_volumes;
+  log->push_back("refused " + dir + ": not supported on Windows");
+  return false;
+#else
+  const auto refuse = [&](const std::string& why) {
+    log->push_back("refused " + dir + ": " + why);
+    return false;
+  };
+  if (self_uid == 0)
+    return refuse("run this as the daemon's user, not as root");
+  // Without a trailing slash, which would make the open below follow a link.
+  std::filesystem::path path = std::filesystem::path(dir).lexically_normal();
+  if (!path.has_filename()) path = path.parent_path();
+  const std::string clean = path.string();
+  const int generation = CacheDirGenerationOf(clean);
+  if (generation == 0 || generation >= kCacheDirGeneration) {
+    return refuse("not the cache directory of an earlier generation");
+  }
+  const int dir_fd =
+      ::open(clean.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (dir_fd < 0) return refuse(std::strerror(errno));
+  struct stat st;
+  bool own =
+      ::fstat(dir_fd, &st) == 0 && st.st_uid == static_cast<uid_t>(self_uid);
+  std::string content;
+  int error = 0;
+  std::string why = "it does not belong to this user";
+  own =
+      own && ReadOwnFile(clean + "/" + std::string(kSharedConfigName), self_uid,
+                         kMaxSharedConfigBytes, &content, &st, &error, &why);
+  if (own && !IsRetiredSharedConfig(content)) {
+    own = false;
+    why = "its shared config is not marked as retired";
+  }
+  if (!own) {
+    ::close(dir_fd);
+    return refuse(why);
+  }
+  reclaim_volumes(clean);
+  RemoveOwnFiles(dir_fd, clean, self_uid, log);
+  ::close(dir_fd);
+  return true;
 #endif
 }
 

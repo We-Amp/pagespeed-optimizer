@@ -296,6 +296,143 @@ TEST_F(OldCacheDirsFileTest, SettingsThatCannotBeTrustedAreReported) {
   EXPECT_EQ(EntriesIn(own_), 0u);
 }
 
+class ReclaimOldCacheDirTest : public OldCacheDirsFileTest {
+ protected:
+  void SetUp() override {
+    OldCacheDirsFileTest::SetUp();
+    if (uid_ == 0) GTEST_SKIP() << "refused as root";
+    std::filesystem::create_directory(v3_);
+    Write(v3_conf_, "version=1\n" + kRetiredLine);
+  }
+
+  // The reclaimer here removes `volumes_`: which files of a volume may go is
+  // the cache library's decision, tested with it.
+  bool Reclaim(const std::string& dir) {
+    log_.clear();
+    return ReclaimOldCacheDir(
+        dir, uid_,
+        [this](const std::string& in) {
+          for (const std::string& name : volumes_) {
+            std::filesystem::remove(in + "/" + name);
+          }
+        },
+        &log_);
+  }
+
+  bool Logged(const std::string& text) const {
+    for (const std::string& line : log_) {
+      if (line.find(text) != std::string::npos) return true;
+    }
+    return false;
+  }
+
+  bool Exists(const std::string& name) const {
+    return std::filesystem::exists(
+        std::filesystem::symlink_status(v3_ + "/" + name));
+  }
+
+  std::vector<std::string> volumes_;
+  std::vector<std::string> log_;
+  const std::string site_ = std::string(64, 'a');
+};
+
+TEST_F(ReclaimOldCacheDirTest, RemovesEverythingTheDaemonWrote) {
+  volumes_ = {"cache-9-0123456789abcdef"};
+  for (const std::string& name :
+       {std::string("cache-9-0123456789abcdef"), std::string("cache.gen"),
+        std::string("cache.gen.tmp"), std::string(".pagespeed-serve-stats"),
+        std::string("pagespeed-hosts.conf"),
+        std::string("pagespeed-sites.conf"),
+        std::string("pagespeed-rslcap-keys.conf"),
+        std::string("pagespeed-webbotauth-keys.conf"),
+        std::string("pagespeed-shared.conf.tmp"), "cache.purge-epoch." + site_,
+        "cache.html-trip." + site_}) {
+    Write(v3_ + "/" + name, "x");
+  }
+  EXPECT_TRUE(Reclaim(v3_ + "/"));
+  EXPECT_EQ(EntriesIn(v3_), 0u);
+  EXPECT_TRUE(std::filesystem::is_directory(v3_));
+}
+
+TEST_F(ReclaimOldCacheDirTest, AVolumeInUseKeepsEverything) {
+  Write(v3_ + "/cache-9-0123456789abcdef", "x");
+  Write(v3_ + "/cache.gen", "1");
+  EXPECT_TRUE(Reclaim(v3_));
+  EXPECT_EQ(EntriesIn(v3_), 3u);
+  EXPECT_TRUE(Logged("in use"));
+}
+
+TEST_F(ReclaimOldCacheDirTest, SavedSettingsStayWithTheSharedConfig) {
+  Write(v3_json_, "{}");
+  Write(v3_json_ + ".tmp", "{");
+  Write(v3_ + "/cache.gen", "1");
+  EXPECT_TRUE(Reclaim(v3_));
+  EXPECT_FALSE(Exists("cache.gen"));
+  EXPECT_TRUE(Exists("pagespeed.json"));
+  EXPECT_TRUE(Exists("pagespeed.json.tmp"));
+  EXPECT_TRUE(Exists("pagespeed-shared.conf"));
+  EXPECT_TRUE(Logged("saved settings"));
+}
+
+TEST_F(ReclaimOldCacheDirTest, KeepsWhatTheDaemonDidNotWrite) {
+  const std::string outside = tmp_.path() + "/outside";
+  Write(outside, "x");
+  std::filesystem::create_directory(v3_ + "/lost+found");
+  std::filesystem::create_directory(v3_ + "/cache.gen");
+  std::filesystem::create_symlink(outside, v3_ + "/pagespeed-hosts.conf");
+  std::filesystem::create_symlink(outside, v3_ + "/cache.html-trip." + site_);
+  const std::vector<std::string> names = {
+      "notes.txt",
+      "pagespeed.license",
+      "cache.genX",
+      "cache.purge-epoch.short",
+      "cache.purge-epoch." + std::string(64, 'A'),
+      "cache.purge-epoch." + site_ + ".bak"};
+  for (const std::string& name : names) Write(v3_ + "/" + name, "x");
+
+  EXPECT_TRUE(Reclaim(v3_));
+  for (const std::string& name : names) EXPECT_TRUE(Exists(name)) << name;
+  EXPECT_TRUE(Exists("lost+found"));
+  EXPECT_TRUE(Exists("cache.gen"));
+  EXPECT_TRUE(Exists("pagespeed-hosts.conf"));
+  EXPECT_TRUE(Exists("cache.html-trip." + site_));
+  EXPECT_TRUE(Exists("pagespeed-shared.conf"));
+  EXPECT_EQ(Read(outside), "x");
+}
+
+TEST_F(ReclaimOldCacheDirTest, RefusesEveryOtherDirectory) {
+  Write(v3_ + "/cache.gen", "1");
+
+  // Root, and a directory of another user.
+  EXPECT_FALSE(ReclaimOldCacheDir(v3_, 0, [](const std::string&) {}, &log_));
+  EXPECT_FALSE(
+      ReclaimOldCacheDir(v3_, uid_ + 1, [](const std::string&) {}, &log_));
+
+  // The current generation, a later one and another name, all marked.
+  for (const std::string& dir :
+       {own_, Dir(kCacheDirGeneration + 1), tmp_.path() + "/custom"}) {
+    std::filesystem::create_directories(dir);
+    Write(dir + "/pagespeed-shared.conf", "version=1\n" + kRetiredLine);
+    EXPECT_FALSE(Reclaim(dir)) << dir;
+    EXPECT_EQ(EntriesIn(dir), 1u) << dir;
+  }
+
+  // A symlink, also with a trailing slash.
+  std::filesystem::create_directory_symlink(v3_, Dir(2));
+  EXPECT_FALSE(Reclaim(Dir(2)));
+  EXPECT_FALSE(Reclaim(Dir(2) + "/"));
+
+  // Missing.
+  EXPECT_FALSE(Reclaim(Dir(1)));
+
+  // Not marked as retired, and without a shared config.
+  Write(v3_conf_, "version=1\nvolume_size=5\n" + kRetiredLine);
+  EXPECT_FALSE(Reclaim(v3_));
+  std::filesystem::remove(v3_conf_);
+  EXPECT_FALSE(Reclaim(v3_));
+  EXPECT_TRUE(Exists("cache.gen"));
+}
+
 #endif  // !_WIN32
 
 }  // namespace

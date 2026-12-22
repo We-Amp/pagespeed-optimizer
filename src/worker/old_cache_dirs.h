@@ -22,6 +22,7 @@
 #define SRC_WORKER_OLD_CACHE_DIRS_H_
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -85,6 +86,30 @@ RetireResult RetireOldCacheDir(const std::string& dir, uint32_t self_uid,
 // nothing to do.
 std::string CarryOverConfigFile(const std::string& cache_path,
                                 uint32_t self_uid);
+
+// Removes the volume files in a directory that no process has open.
+using VolumeReclaimer = std::function<void(const std::string& dir)>;
+
+// Empties a retired directory (--reclaim-cache-dir, which the package scripts
+// run once no web-server configuration names it).  The caller removes the
+// directory itself: that takes rights on its parent.
+//
+// Refuses, returning false, to run as root, and to touch anything but a real
+// directory of this user named v<M>, M older than this build's, whose shared
+// config is marked as retired.  Otherwise removes, in this order:
+//   1. the volume files, through `reclaim_volumes`; when one stays because it
+//      is in use, nothing else is removed;
+//   2. the files the daemon and the web-server modules write beside a volume,
+//      each by its exact name;
+//   3. the shared config, only when nothing else is left.  An older module that
+//      finds a directory without one would open a volume there.
+// pagespeed.json is never removed: it holds the operator's settings, and a
+// return to the earlier release finds them there.  Neither is any file not
+// named above.  `log` gets a line for each file removed or kept in step 2 and
+// 3, and one for a refusal.
+bool ReclaimOldCacheDir(const std::string& dir, uint32_t self_uid,
+                        const VolumeReclaimer& reclaim_volumes,
+                        std::vector<std::string>* log);
 
 }  // namespace pagespeed
 

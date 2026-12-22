@@ -396,15 +396,15 @@ PSENVHDR
     fi
   done
   # Generation notice: the cache-directory generation moved from v3 to v4
-  # (cache format change).  The daemon never reads v2/ again and nothing
-  # deletes it.  It is raised only while a loaded web-server file still
-  # names the v1 or v2 path (the configured volume path is what decides, not
-  # whether the old directory is still on disk), as one line.  It repeats on
-  # every configure until the configuration is fixed (intended; do not turn
-  # it into a once-only notice).
-  for ps_old in v1 v2; do
+  # (cache format change).  The daemon never reads an older directory again.
+  # The notice is raised only while a loaded web-server file still names one
+  # (the configured volume path is what decides, not whether the old
+  # directory is still on disk), as one line.  It repeats on every configure
+  # until the configuration is fixed (intended; do not turn it into a
+  # once-only notice).
+  for ps_old in v1 v2 v3; do
     if ps_stale_web_config / /var/cache/pagespeed-optimizer/$ps_old; then
-      echo "pagespeed-optimizer: ACTION REQUIRED: your web-server configuration still names the cache path /var/cache/pagespeed-optimizer/$ps_old (the cache format changed and the directory moved to v4); set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath (Apache) to /var/cache/pagespeed-optimizer/v4/cache and restart the web server; the cache starts empty and refills as traffic arrives, and the $ps_old directory is left in place until you delete it."
+      echo "pagespeed-optimizer: ACTION REQUIRED: your web-server configuration still names the cache path /var/cache/pagespeed-optimizer/$ps_old (the cache format changed and the directory moved to v4); set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath (Apache) to /var/cache/pagespeed-optimizer/v4/cache and restart the web server; the cache starts empty and refills as traffic arrives, and a later package upgrade removes the cache files in $ps_old once no web-server configuration names it."
     fi
   done
 fi
@@ -416,6 +416,43 @@ if [ -d /run/systemd/system ]; then
   if [ "$1" = "configure" ] || [ "$1" = "abort-remove" ]; then
     systemctl restart pagespeed-optimizer.service || true
   fi
+fi
+# Empty and remove the cache directories of earlier generations.  The daemon
+# marks them as retired when it starts, so this comes after the restart.  One
+# stays when anything in the web server's configuration directories (backups
+# and disabled files included: when in doubt it stays) or the service's own
+# settings name it, when it is a symlink or not the daemon user's, while a
+# process has its volume open, and when it holds saved settings or a file the
+# daemon did not write.  What was kept is tried again at the next upgrade.
+# The files are removed by the daemon binary as the daemon user; root only
+# ever removes an empty directory.
+ps_path_in_use() { # path
+  if grep -q -R -F "$1" /etc/nginx /etc/apache2 /etc/httpd \
+      /usr/local/nginx/conf /usr/local/openresty/nginx/conf 2>/dev/null; then
+    return 0
+  fi
+  cat /etc/default/pagespeed-optimizer /etc/pagespeed-optimizer/daemon.env \
+    /etc/systemd/system/pagespeed-optimizer.service \
+    /etc/systemd/system/pagespeed-optimizer.service.d/*.conf 2>/dev/null \
+    | grep -v '^[[:space:]]*[#;]' | grep -q -F "$1"
+}
+ps_reclaim_cache_dir() { # path
+  if [ ! -d "$1" ] || [ -L "$1" ]; then return 0; fi
+  if [ -z "$(find "$1" -maxdepth 0 -user pagespeed 2>/dev/null)" ]; then
+    echo "pagespeed-optimizer: kept $1: it does not belong to the pagespeed user"
+    return 0
+  fi
+  if ps_path_in_use "$1"; then
+    echo "pagespeed-optimizer: kept $1: a configuration file still names it"
+    return 0
+  fi
+  runuser -u pagespeed -- /usr/bin/pagespeed-optimizer --reclaim-cache-dir "$1" || true
+  if [ -d "$1" ] && [ ! -L "$1" ]; then rmdir "$1" 2>/dev/null || true; fi
+}
+if [ "$1" = "configure" ]; then
+  for ps_gen in v1 v2 v3; do
+    ps_reclaim_cache_dir "/var/cache/pagespeed-optimizer/$ps_gen"
+  done
 fi
 EOF
   cat > "$staging/DEBIAN/prerm" <<'EOF'
@@ -741,8 +778,17 @@ print(1 if need <= a and not leak else 0)')"
     "$(grep -c 'pagespeed_cache_path' "$ctrl/postinst" || true)"
   check "postinst names the native nginx directive" "2" \
     "$(grep -c "'pagespeed DaemonVolumePath'" "$ctrl/postinst")"
-  check "stale-path notice loops over v1 and v2" "1" \
-    "$(grep -c 'for ps_old in v1 v2; do' "$ctrl/postinst")"
+  check "stale-path notice loops over v1 to v3" "1" \
+    "$(grep -c 'for ps_old in v1 v2 v3; do' "$ctrl/postinst")"
+  # Old cache directories: emptied by the daemon binary as the daemon user,
+  # after the restart, and never with a recursive delete.
+  check "postinst empties v1 to v3 after the restart" "1" \
+    "$(awk '/systemctl restart pagespeed-optimizer.service/{r=NR} /for ps_gen in v1 v2 v3; do/{if (r && NR>r) print 1}' \
+      "$ctrl/postinst")"
+  check "postinst runs the reclaim as the daemon user" "1" \
+    "$(grep -c -F 'runuser -u pagespeed -- /usr/bin/pagespeed-optimizer --reclaim-cache-dir "$1" || true' "$ctrl/postinst")"
+  check "postinst never deletes recursively" "0" \
+    "$(grep -cE '(^|[[:space:];&|])rm[[:space:]]+-[a-zA-Z]*[rR]' "$ctrl/postinst" || true)"
   check "stale-path notice is gated on the configured path, not the directory" "1" \
     "$(grep -c -F 'if ps_stale_web_config / /var/cache/pagespeed-optimizer/$ps_old; then' "$ctrl/postinst")"
   check "stale-path notice has no directory-presence clause" "0" \

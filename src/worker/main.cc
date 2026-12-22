@@ -22,6 +22,7 @@
 #include "absl/strings/str_split.h"
 #include "lib/base/json_message_handler.h"
 #include "lib/base/message_handler.h"
+#include "lib/cache/cache.h"
 #include "src/browser/agent_fetcher.h"
 #include "src/browser/browser_sandbox.h"
 #include "src/product_version/build_commit.h"
@@ -661,6 +662,26 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
     if (pagespeed::MaybeRunSyscallSelftest(argc, argv, &selftest_exit)) {
       return selftest_exit;
     }
+  }
+
+  // For the package scripts: `--reclaim-cache-dir <dir>` empties the cache
+  // directory of an earlier generation and exits.  Not part of the usage text:
+  // it is not an option of the daemon.
+  if (argc == 3 && std::string_view(argv[1]) == "--reclaim-cache-dir") {
+    std::vector<std::string> log;
+    const bool done = pagespeed::ReclaimOldCacheDir(
+        argv[2], pagespeed::EffectiveUid(),
+        [&log](const std::string& dir) {
+          for (const auto& file :
+               pagespeed::PageSpeedCache::ReclaimVolumeFilesIn(dir, "cache")) {
+            log.push_back("removed " + file.path);
+          }
+        },
+        &log);
+    for (const std::string& line : log) {
+      std::cout << "pagespeed-optimizer: " << line << "\n";
+    }
+    return done ? 0 : 1;
   }
 
 #ifndef _WIN32

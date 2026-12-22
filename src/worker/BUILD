@@ -598,6 +598,7 @@ cc_library(
     hdrs = ["old_cache_dirs.h"],
     visibility = ["//visibility:public"],
     deps = [
+        ":cache_dir",
         ":shared_config",
         "//lib/base:atomic_file_writer",
     ],
@@ -893,6 +894,7 @@ cc_binary(
             "-Wl,-Bdynamic",
             "-Wl,-rpath,$$ORIGIN",
         ],
+        "//lib/cache:pagespeed_cache",
         "//conditions:default": [],
     }),
     # The test that runs this binary as a child process.
