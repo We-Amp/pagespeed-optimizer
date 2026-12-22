@@ -59,8 +59,9 @@ optimizer's cache directory moves with it: the default is now
   server's configuration directories or the optimizer's own settings name it,
   and any file the optimizer did not write. If your configuration names the path
   only in a file outside the standard directories (`/etc/nginx`, `/etc/apache2`,
-  `/etc/httpd`, and `conf` under `/usr/local/nginx` or
-  `/usr/local/openresty/nginx`), change it before you upgrade.
+  `/etc/httpd` without its links, such as `logs`, and `conf` under
+  `/usr/local/nginx` or `/usr/local/openresty/nginx`), change it before you
+  upgrade.
 - **Access rules (`rsl_cap_enforcement`).** When an old directory has them turned
   on, the package removes only its volumes. A web server that is still configured
   for it reads the rules and the keys from there. They are frozen as they were at
@@ -68,7 +69,10 @@ optimizer's cache directory moves with it: the default is now
   no web server uses it.
 - **Saved settings move along.** Settings saved through the admin console or the
   API (`pagespeed.json`) are copied from the most recent older directory when
-  `v4/` has none. The original is never deleted, so a rollback finds it. The old
+  `v4/` has none. If that fails, the optimizer starts with default settings and
+  logs an error: saved access rules are then not in force until you copy the
+  file by hand and restart it. The original is never deleted, so a rollback
+  finds it. The old
   directory then stays, with that file and `pagespeed-shared.conf`. Keep the two
   together, or delete the whole directory.
 - **Repoint web-server configuration that names `v3`.** A default package
