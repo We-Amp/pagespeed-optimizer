@@ -17,6 +17,8 @@ use Test::Nginx::Socket 'no_plan';
 #   mismatch  -> one error line; requests pass through uncached (no HIT, no
 #                recording) and the module keeps serving
 #   none      -> one warning; the cache is used as before
+#   retired   -> the cache moved to a newer directory: one error line naming
+#                the new path, pass-through
 #   recovery  -> the optimizer rewrites its shared config with the matching
 #                generation and the running nginx re-enables the cache
 #                without a reload
@@ -53,6 +55,7 @@ write_shared_conf('match', "cache_dir_generation=$gen\n");
 write_shared_conf('older', "cache_dir_generation=$older\n");
 write_shared_conf('newer', "cache_dir_generation=$newer\n");
 write_shared_conf('none', "");
+write_shared_conf("root/v$older", "cache_dir_generation=$gen\n");
 write_shared_conf('recover', "cache_dir_generation=$older\n");
 
 BEGIN {
@@ -298,3 +301,40 @@ location = /gen {
 --- no_error_log
 failed to open cache
 [crit]
+
+
+=== TEST 8: retired cache directory - one error naming the new path, pass-through
+The optimizer has moved to this generation's directory and marked the older one:
+its own generation, and no volume size.
+--- http_config eval
+"pagespeed_cache_path /tmp/psgen-106-root/v$::older/cache.vol;"
+--- config
+pagespeed on;
+
+location /origin {
+    pagespeed off;
+    default_type text/css;
+    return 200 "from-origin";
+}
+location = /t {
+    proxy_pass http://127.0.0.1:$server_port/origin;
+    proxy_set_header Accept-Encoding "";
+}
+location = /gen {
+    return 200 "$pagespeed_cache_generation $pagespeed_cache_generation_module $pagespeed_cache_generation_optimizer";
+}
+location = /errlog {
+    pagespeed off;
+    default_type text/plain;
+    alias logs/error.log;
+}
+--- request eval
+["GET /t", "GET /t", "GET /gen", "GET /errlog"]
+--- response_body_like eval
+["^from-origin\$", "^from-origin\$", "^retired $::gen $::gen\$",
+ "(?s)\\A(?:(?!cache has moved).)*cache has moved: /tmp/psgen-106-root/v$::older is no longer used(?:(?!cache has moved).)*set the cache path to /tmp/psgen-106-root/v$::gen/cache (?:(?!cache has moved).)*\\z"]
+--- no_error_log
+waiting for the optimizer to create the cache volume
+failed to open cache
+[crit]
+[alert]

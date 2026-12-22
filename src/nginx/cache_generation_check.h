@@ -36,6 +36,13 @@
 // module's existing ~1s mtime poll), so a completed rolling upgrade
 // re-enables the cache without an nginx reload.
 //
+// WHAT "RETIRED" DOES: an optimizer whose cache directory moved to a new
+// generation marks the older directories beside it: current generation, no
+// volume size.  A module of that same generation that is still configured for
+// an old directory sees matching generations, but no volume will ever appear
+// there.  It runs with the shared cache disabled, as for a mismatch, and says
+// that the cache path has to change.
+//
 // WHAT "UNKNOWN" DOES: an optimizer that states no generation (it predates
 // the field, the shared config is missing or unreadable, or its schema
 // version is one this module cannot read) keeps today's behaviour — the
@@ -56,9 +63,10 @@ enum class CacheGenerationState : std::uint8_t {
   kUnknown,   // The optimizer stated no generation.
   kMatch,     // Same generation: the cache is shared.
   kMismatch,  // Different generations: the shared cache is disabled.
+  kRetired,   // The cache moved to a newer directory: disabled as well.
 };
 
-// "unknown", "match" or "mismatch" — the value of the
+// "unknown", "match", "mismatch" or "retired" — the value of the
 // $pagespeed_cache_generation variable.
 const char* CacheGenerationStateName(CacheGenerationState state);
 
@@ -69,9 +77,11 @@ struct CacheGenerationVerdict {
   int optimizer_generation = 0;
 
   // Whether the module may use the shared cache: read, record, notify.
-  // Only a proven mismatch turns it off; unknown keeps today's behaviour.
+  // Only a proven mismatch or a retired directory turns it off; unknown keeps
+  // today's behaviour.
   [[nodiscard]] bool cache_enabled() const {
-    return state != CacheGenerationState::kMismatch;
+    return state != CacheGenerationState::kMismatch &&
+           state != CacheGenerationState::kRetired;
   }
 
   bool operator==(const CacheGenerationVerdict&) const = default;
@@ -79,8 +89,18 @@ struct CacheGenerationVerdict {
 
 // optimizer_generation <= 0 means "not stated" (the parser leaves 0 for an
 // absent or unparseable key), never a generation to compare against.
+// `retired_directory` is IsRetiredCacheDirectory's answer; it only matters
+// when the generations match.
 CacheGenerationVerdict EvaluateCacheGeneration(int optimizer_generation,
-                                               int module_generation);
+                                               int module_generation,
+                                               bool retired_directory = false);
+
+// Whether `cache_dir` is one an optimizer has retired: its shared config
+// publishes no volume size, and it is named v<M> with M older than this
+// module's generation.  A directory with another name never is.
+bool IsRetiredCacheDirectory(const std::string& cache_dir,
+                             uint64_t published_volume_size,
+                             int module_generation);
 
 // The one log line for a verdict.  `shared_config_path` names the file the
 // optimizer's generation was read from; `previous` is the state before this
@@ -104,7 +124,7 @@ class CacheGenerationMonitor {
 
   // Records the generation from a fresh read of the shared config.  Returns
   // true iff the verdict changed (the first read always counts as a change).
-  bool Update(int optimizer_generation);
+  bool Update(int optimizer_generation, bool retired_directory = false);
 
   // A new configuration cycle (start or reload): the next verdict is logged
   // even if it equals the current one.
