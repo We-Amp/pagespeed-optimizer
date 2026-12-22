@@ -51,6 +51,7 @@ gtest_test(
         "//lib/classify:capability_mask",
         "//test/test_util:cache_test_peer",
         "//test/test_util:temp_dir",
+        "//test/test_util:volume_files",
         "@cyclone",
     ],
 )

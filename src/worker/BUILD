@@ -590,6 +590,22 @@ cc_library(
     ],
 )
 
+# The cache directories of earlier generations beside the daemon's own: marks
+# them as retired, carries the saved settings over, and empties them for the
+# package scripts.
+cc_library(
+    name = "old_cache_dirs",
+    srcs = ["old_cache_dirs.cc"],
+    hdrs = ["old_cache_dirs.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":cache_dir",
+        ":shared_config",
+        "//lib/base:atomic_file_writer",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
 # Lock-free histogram with two-significant-digit buckets, for statistics whose
 # values span several orders of magnitude (job durations, memory sizes)
 cc_library(
@@ -798,6 +814,7 @@ cc_library(
         ":known_sites",
         ":layer_order_sources",
         ":llms_txt_builder",
+        ":old_cache_dirs",
         ":optimization_policy",
         ":pipe_dacl",
         ":posix_compat",
@@ -890,6 +907,7 @@ cc_binary(
         ":cpu_budget",
         ":html_mode",
         ":http_server",
+        ":old_cache_dirs",
         ":serve_stats",
         ":shared_config",
         ":syscall_selftest",
@@ -898,6 +916,7 @@ cc_binary(
         ":worker_lib",
         "//lib/base:json_message_handler",
         "//lib/base:message_handler",
+        "//lib/cache:pagespeed_cache",
         "//src/browser:agent_fetcher",
         "//src/browser:browser_sandbox",
         "//src/product_version:build_commit",

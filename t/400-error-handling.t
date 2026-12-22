@@ -12,7 +12,7 @@ log_level('warn');
 # entries. TEST 1's /nonexistent/path/cache.vol stays missing on purpose:
 # it pins the misconfiguration contract. The seed script also prepares the
 # empty directory TEST 3 waits in, the unreadable one TEST 4 uses and the
-# damaged volume of TEST 5.
+# damaged volumes of TESTS 5 and 6.
 BEGIN {
     system("bash t/seed-400.sh") == 0
         or die "Cache volume creation failed";
@@ -193,5 +193,43 @@ location = /errlog {
 --- no_error_log
 waiting for the optimizer to create the cache volume
 cannot look for the cache volume
+[crit]
+[alert]
+
+
+=== TEST 6: a running nginx attaches once the optimizer has repaired the volume
+The background script sends a first request, which finds the volume damaged, and
+then plays the optimizer that starts again. The request below completes its
+header 10 seconds later and is served from the cache, without a reload.
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/test-ps-400-repair/cache.vol;
+
+location /origin {
+    pagespeed off;
+    default_type text/css;
+    return 200 "from-origin";
+}
+location = /t {
+    proxy_pass http://127.0.0.1:$server_port/origin;
+    proxy_set_header Accept-Encoding "";
+}
+location = /style.css {
+    proxy_pass http://127.0.0.1:$server_port/origin;
+    proxy_set_header Accept-Encoding "";
+}
+--- init
+system("bash t/seed-400.sh repair </dev/null >/tmp/test-ps-400-repair/log 2>&1 &");
+--- raw_request eval
+["GET /style.css HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n", "\r\n"]
+--- raw_request_middle_delay: 10
+--- timeout: 30
+--- response_body chomp
+h1{color:red}
+--- response_headers
+X-PageSpeed: HIT
+--- error_log
+failed to open cache at /tmp/test-ps-400-repair/cache.vol
+--- no_error_log
 [crit]
 [alert]

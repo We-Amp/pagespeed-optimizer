@@ -19,15 +19,22 @@
 // clang-format on
 
 #ifndef _WIN32
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
+#include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <map>
+#include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -41,6 +48,7 @@
 #include "src/worker/worker.h"
 #include "test/test_util/pipe_client.h"
 #include "test/test_util/tcp_client.h"
+#include "test/test_util/volume_files.h"
 #include "test/test_util/worker_quiescence.h"
 
 namespace pagespeed {
@@ -1621,6 +1629,171 @@ TEST_F(WorkerTest, CacheOpenUnderLivePeerStartsDegradedAndDeletesNothing) {
   }  // The peer closes last, on its own inode.
 }
 #endif  // defined(F_OFD_SETLK)
+
+#ifndef _WIN32
+// Another process that stays in the middle of opening the volume: the worker
+// tries twice, for 10 seconds each, then starts degraded and says that a
+// restart tries again.  The volume is left alone, and the next start works.
+TEST_F(WorkerTest, CacheOpenTimeoutStartsDegradedInBoundedTime) {
+  const uint64_t volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  std::string volume_file;
+  {
+    PageSpeedCacheConfig create_config;
+    create_config.volume_path = cache_path_;
+    create_config.volume_size = volume_size;
+    auto created = PageSpeedCache::Create(create_config);
+    ASSERT_TRUE(created.has_value());
+    volume_file = (*created)->VolumeFilePath();
+  }
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = volume_size;
+  {
+    test::HeldVolumeOpenLock other(volume_file);
+    ASSERT_TRUE(other.held());
+    WarningRecordingHandler handler;
+    Worker worker(config, &handler);
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_TRUE(worker.Initialize());
+    const auto took = std::chrono::steady_clock::now() - start;
+    EXPECT_EQ(worker.cache(), nullptr);
+    EXPECT_GE(took, std::chrono::seconds(20));
+    EXPECT_LT(took, std::chrono::seconds(120));
+    bool said_retry = false;
+    for (const std::string& warning : handler.warnings()) {
+      said_retry |= warning.find("trying once more") != std::string::npos;
+    }
+    EXPECT_TRUE(said_retry);
+    EXPECT_TRUE(std::filesystem::exists(volume_file));
+    worker.Shutdown();
+  }
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  EXPECT_TRUE(worker.Initialize());
+  EXPECT_NE(worker.cache(), nullptr);
+  worker.Shutdown();
+}
+#endif  // !_WIN32
+
+// The daemon owns its cache directory and removes the volume files nothing
+// uses any more: another format's, and one of an earlier cache size.  Needs
+// open-file-description locks, like every removal of a volume.
+#if defined(F_OFD_SETLK)
+TEST_F(WorkerTest, StartRemovesOldVolumesFromTheCacheDirectory) {
+  const uint64_t volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  std::string earlier_size;
+  {
+    PageSpeedCacheConfig create_config;
+    create_config.volume_path = cache_path_;
+    create_config.volume_size = 2 * volume_size;
+    auto created = PageSpeedCache::Create(create_config);
+    ASSERT_TRUE(created.has_value());
+    earlier_size = (*created)->VolumeFilePath();
+  }
+  const std::string earlier_format =
+      temp_dir_ + "/" + test::OtherFormatVolumeName("cache", "", -1);
+  ASSERT_TRUE(test::WriteOtherFormatVolume(earlier_size, earlier_format, -1));
+
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = volume_size;
+  WarningRecordingHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  ASSERT_NE(worker.cache(), nullptr);
+  EXPECT_FALSE(std::filesystem::exists(earlier_format));
+  EXPECT_FALSE(std::filesystem::exists(earlier_size));
+  EXPECT_TRUE(std::filesystem::exists(worker.cache()->VolumeFilePath()));
+  bool said_removed = false;
+  for (const std::string& info : handler.infos()) {
+    said_removed |= info.find(earlier_size) != std::string::npos &&
+                    info.find("Removed old cache volume") != std::string::npos;
+  }
+  EXPECT_TRUE(said_removed);
+  worker.Shutdown();
+}
+#endif  // defined(F_OFD_SETLK)
+
+// What went wrong before the worker existed is an error in its own log, and
+// does not keep it from starting.
+TEST_F(WorkerTest, StartupErrorIsLogged) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.startup_error = "Saved settings were not carried over (100%s)";
+  WarningRecordingHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  const std::vector<std::string> errors = handler.errors();
+  EXPECT_EQ(std::count(errors.begin(), errors.end(), config.startup_error), 1);
+  worker.Shutdown();
+}
+
+#ifndef _WIN32
+// The first start in the current cache directory beside those of earlier
+// generations.  Each is marked as retired, whatever its generation.  Only
+// volume files go, only where every web-server module checks the generation
+// before it opens a volume, and not one that is still open.
+TEST_F(WorkerTest, StartRetiresOlderCacheDirectories) {
+  const uint64_t volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  const auto dir = [this](int generation) {
+    return temp_dir_ + "/v" + std::to_string(generation);
+  };
+  const auto plant = [&](int generation) {
+    std::filesystem::create_directory(dir(generation));
+    std::ofstream(dir(generation) + "/pagespeed-shared.conf")
+        << "version=1\nvolume_size=" << volume_size
+        << "\nrsl_cap_enforcement=true\n";
+    std::ofstream(dir(generation) + "/pagespeed.json") << "{}";
+    PageSpeedCacheConfig create_config;
+    create_config.volume_path = dir(generation) + "/cache";
+    create_config.volume_size = volume_size;
+    auto created = PageSpeedCache::Create(create_config);
+    EXPECT_TRUE(created.has_value());
+    return created.has_value() ? std::move(*created) : nullptr;
+  };
+  std::map<int, std::string> volumes;
+  std::map<int, std::unique_ptr<PageSpeedCache>> caches;
+  for (int generation = 1; generation < kCacheDirGeneration; ++generation) {
+    caches[generation] = plant(generation);
+    ASSERT_NE(caches[generation], nullptr);
+    volumes[generation] = caches[generation]->VolumeFilePath();
+  }
+  // Another process still uses the volume of the second generation.
+  for (auto& [generation, cache] : caches) {
+    if (generation != 2) cache.reset();
+  }
+
+  std::filesystem::create_directory(dir(kCacheDirGeneration));
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = dir(kCacheDirGeneration) + "/cache";
+  config.cache_size_bytes = volume_size;
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  for (int generation = 1; generation < kCacheDirGeneration; ++generation) {
+    std::ifstream in(dir(generation) + "/pagespeed-shared.conf");
+    const std::string content{std::istreambuf_iterator<char>(in), {}};
+    const SharedConfig shared = ParseSharedConfig(content);
+    EXPECT_EQ(shared.cache_dir_generation, kCacheDirGeneration) << generation;
+    EXPECT_EQ(shared.volume_size, 0u) << generation;
+    EXPECT_TRUE(shared.rsl_cap_enforcement) << generation;
+    EXPECT_TRUE(std::filesystem::exists(dir(generation) + "/pagespeed.json"))
+        << generation;
+  }
+  EXPECT_TRUE(std::filesystem::exists(volumes[1]))
+      << "the modules of generation 1 do not check the generation";
+  EXPECT_TRUE(std::filesystem::exists(volumes[2]))
+      << "an open volume was removed";
+#if defined(F_OFD_SETLK)
+  EXPECT_FALSE(std::filesystem::exists(volumes[kCacheDirGeneration - 1]));
+#endif
+  worker.Shutdown();
+}
+#endif  // !_WIN32
 
 #ifndef _WIN32
 // A symlink at the volume path is a refusal, not damage: the open reaches

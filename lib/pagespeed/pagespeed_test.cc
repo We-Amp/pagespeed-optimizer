@@ -25,6 +25,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <set>
 #include <span>
 #include <sstream>
@@ -43,6 +44,7 @@
 #include "src/worker/shared_config.h"
 #include "test/lib/cache/daemon_html_policy_cases.h"
 #include "test/test_util/temp_dir.h"
+#include "test/test_util/volume_files.h"
 
 // ================================================================
 // Version tests
@@ -4610,6 +4612,226 @@ TEST(PageSpeedCApi, CacheOpenRefusedVolumeReportsReason) {
   std::filesystem::remove_all(dir);
 }
 #endif  // _WIN32
+
+// An embedder attaches to a cache directory that the optimizer daemon owns, so
+// an open through the C API never removes a volume file of another format.
+TEST(PageSpeedCApi, CacheOpenKeepsVolumesOfOtherFormats) {
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string path = dir + "/cache.vol";
+
+  ps_cache_config_t config;
+  ps_cache_config_init(&config);
+  config.volume_path = path.c_str();
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  ps_cache_t* cache = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &cache), PS_OK);
+  ps_cache_close(cache);
+
+  std::string volume;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() == ".vol") volume = entry.path().string();
+  }
+  ASSERT_FALSE(volume.empty());
+  const std::string other =
+      dir + "/" + pagespeed::test::OtherFormatVolumeName("cache", ".vol", -1);
+  ASSERT_TRUE(pagespeed::test::WriteOtherFormatVolume(volume, other, -1));
+
+  cache = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &cache), PS_OK);
+  ps_cache_close(cache);
+  EXPECT_TRUE(std::filesystem::exists(other));
+
+  std::filesystem::remove_all(dir);
+}
+
+// ================================================================
+// ps_cache_attach
+// ================================================================
+
+namespace {
+
+// The volume files in `dir`, by name with their sizes.
+std::map<std::string, std::uintmax_t> VolumeFiles(const std::string& dir) {
+  std::map<std::string, std::uintmax_t> out;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    out[entry.path().filename().string()] = entry.file_size();
+  }
+  return out;
+}
+
+constexpr uint64_t kAttachSize = uint64_t{10} * 1024 * 1024;
+
+}  // namespace
+
+TEST(PageSpeedCApi, CacheAttachNeverCreatesAVolume) {
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string path = dir + "/cache.vol";
+  ps_cache_config_t config;
+  ps_cache_config_init(&config);
+  config.volume_path = path.c_str();
+  config.volume_size = kAttachSize;
+  ps_cache_t* cache = nullptr;
+  EXPECT_EQ(ps_cache_attach(&config, 100, &cache), PS_ERR_NOT_FOUND);
+  EXPECT_EQ(cache, nullptr);
+  EXPECT_STRNE(ps_last_error_message(), "");
+  EXPECT_TRUE(VolumeFiles(dir).empty());
+
+  // A volume of another size is not the one asked for.
+  config.volume_size = 2 * kAttachSize;
+  ps_cache_t* other = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &other), PS_OK);
+  const auto before = VolumeFiles(dir);
+  config.volume_size = kAttachSize;
+  EXPECT_EQ(ps_cache_attach(&config, 100, &cache), PS_ERR_NOT_FOUND);
+  EXPECT_EQ(cache, nullptr);
+  EXPECT_EQ(VolumeFiles(dir), before);
+
+  // Once the owner has made it, the same call attaches, with either limit.
+  ps_cache_t* owner = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &owner), PS_OK);
+  const auto both = VolumeFiles(dir);
+  for (const uint32_t limit : {100U, 0U}) {
+    cache = nullptr;
+    EXPECT_EQ(ps_cache_attach(&config, limit, &cache), PS_OK) << limit;
+    ps_cache_close(cache);
+  }
+  EXPECT_EQ(VolumeFiles(dir), both);
+  ps_cache_close(owner);
+  ps_cache_close(other);
+  std::filesystem::remove_all(dir);
+}
+
+TEST(PageSpeedCApi, CacheAttachReportsADamagedVolumeAndLeavesIt) {
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string path = dir + "/cache.vol";
+  ps_cache_config_t config;
+  ps_cache_config_init(&config);
+  config.volume_path = path.c_str();
+  config.volume_size = kAttachSize;
+  ps_cache_t* cache = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &cache), PS_OK);
+  ps_cache_close(cache);
+  cache = nullptr;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() == ".vol") {
+      std::ofstream(entry.path(), std::ios::binary) << "damaged volume!!";
+    }
+  }
+  const auto before = VolumeFiles(dir);
+  EXPECT_EQ(ps_cache_attach(&config, 100, &cache), PS_ERR_CORRUPTED);
+  EXPECT_EQ(cache, nullptr);
+  EXPECT_EQ(VolumeFiles(dir), before);
+  std::filesystem::remove_all(dir);
+}
+
+TEST(PageSpeedCApi, CacheAttachChecksItsArguments) {
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string path = dir + "/cache.vol";
+  ps_cache_config_t config;
+  ps_cache_config_init(&config);
+  config.volume_size = kAttachSize;
+  ps_cache_t* cache = nullptr;
+  EXPECT_EQ(ps_cache_attach(nullptr, 100, &cache), PS_ERR_INVALID_ARG);
+  EXPECT_EQ(ps_cache_attach(&config, 100, nullptr), PS_ERR_INVALID_ARG);
+  EXPECT_EQ(ps_cache_attach(&config, 100, &cache), PS_ERR_INVALID_ARG)
+      << "no volume path";
+
+  // No size is an error also when there is a volume.
+  config.volume_path = path.c_str();
+  ps_cache_t* owner = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &owner), PS_OK);
+  config.volume_size = 0;
+  EXPECT_EQ(ps_cache_attach(&config, 100, &cache), PS_ERR_INVALID_ARG);
+  EXPECT_EQ(cache, nullptr);
+  EXPECT_NE(std::string(ps_last_error_message()).find("volume_size"),
+            std::string::npos);
+  ps_cache_close(owner);
+  std::filesystem::remove_all(dir);
+}
+
+#ifndef _WIN32
+// Attaching never changes the mode of the volume, and refuses one that other
+// users have access to until the owner has set it.
+TEST(PageSpeedCApi, CacheAttachRefusesAVolumeOpenToOthers) {
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string path = dir + "/cache.vol";
+  ps_cache_config_t config;
+  ps_cache_config_init(&config);
+  config.volume_path = path.c_str();
+  config.volume_size = kAttachSize;
+  ps_cache_t* owner = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &owner), PS_OK);
+  std::string volume;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() == ".vol") volume = entry.path().string();
+  }
+  ASSERT_FALSE(volume.empty());
+
+  struct Case {
+    unsigned mode;
+    const char* text;
+    ps_error_t expected;
+  };
+  for (const Case& c :
+       {Case{0664, "0664", PS_ERR_IO}, Case{0666, "0666", PS_ERR_IO},
+        Case{0660, "0660", PS_OK}}) {
+    const auto mode = static_cast<std::filesystem::perms>(c.mode);
+    std::filesystem::permissions(volume, mode);
+    ps_cache_t* cache = nullptr;
+    EXPECT_EQ(ps_cache_attach(&config, 100, &cache), c.expected) << c.text;
+    EXPECT_EQ(cache != nullptr, c.expected == PS_OK) << c.text;
+    if (c.expected != PS_OK) {
+      const std::string error = ps_last_error_message();
+      EXPECT_NE(error.find(std::string("mode is ") + c.text), std::string::npos)
+          << error;
+    }
+    ps_cache_close(cache);
+    EXPECT_EQ(std::filesystem::status(volume).permissions(), mode) << c.text;
+  }
+  ps_cache_close(owner);
+  std::filesystem::remove_all(dir);
+}
+
+// Another process in the middle of opening the volume: a short limit returns
+// quickly with an error of its own, and 0 waits until the other is done.
+TEST(PageSpeedCApi, CacheAttachReportsABusyVolume) {
+  const std::string dir = pagespeed::test::MakeTempDir();
+  const std::string path = dir + "/cache.vol";
+  ps_cache_config_t config;
+  ps_cache_config_init(&config);
+  config.volume_path = path.c_str();
+  config.volume_size = kAttachSize;
+  ps_cache_t* cache = nullptr;
+  ASSERT_EQ(ps_cache_open(&config, &cache), PS_OK);
+  ps_cache_close(cache);
+  cache = nullptr;
+  std::string volume;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    if (entry.path().extension() == ".vol") volume = entry.path().string();
+  }
+  ASSERT_FALSE(volume.empty());
+
+  auto other = std::make_unique<pagespeed::test::HeldVolumeOpenLock>(volume);
+  ASSERT_TRUE(other->held());
+  const auto start = std::chrono::steady_clock::now();
+  EXPECT_EQ(ps_cache_attach(&config, 100, &cache), PS_ERR_BUSY);
+  const auto took = std::chrono::steady_clock::now() - start;
+  EXPECT_GE(took, std::chrono::milliseconds(90));
+  EXPECT_LT(took, std::chrono::seconds(10));
+  EXPECT_EQ(cache, nullptr);
+  EXPECT_STRNE(ps_last_error_message(), "");
+
+  std::thread release([&other] {
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    other.reset();
+  });
+  const ps_error_t waited = ps_cache_attach(&config, 0, &cache);
+  release.join();
+  EXPECT_EQ(waited, PS_OK);
+  ps_cache_close(cache);
+  std::filesystem::remove_all(dir);
+}
+#endif  // !_WIN32
 
 // ================================================================
 // Read early hints from non-existent key (NOT_FOUND via MapError)

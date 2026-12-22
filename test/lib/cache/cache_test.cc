@@ -32,8 +32,11 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <map>
+#include <span>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "cyclone/cache.hpp"
@@ -46,6 +49,7 @@
 #include "lib/classify/capability_mask.h"
 #include "test/test_util/cache_test_peer.h"
 #include "test/test_util/temp_dir.h"
+#include "test/test_util/volume_files.h"
 #include "volume.hpp"
 
 namespace pagespeed {
@@ -2143,10 +2147,10 @@ TEST_F(PageSpeedCacheTest, ResetVolumeRecreatesCleanCache) {
 TEST_F(PageSpeedCacheTest, ResetKeepsAnEarlierFormatVolumeAndClearsThisFormat) {
   // The volume filename carries the on-disk FORMAT the file was written in,
   // which is what lets two builds share a cache directory without reading each
-  // other's bytes.  The clean-slate sweep must respect that boundary: an
-  // operator who upgrades across a format change keeps the old volume on
-  // purpose — it is the warm rollback — and a cache purge (this path) or the
-  // serving module's open-failure recovery (the static path below) must not
+  // other's bytes.  The clean-slate sweep must respect that boundary: it
+  // deletes by name without checking whether a file is in use, and a process of
+  // another build may have the other format's volume open.  So neither a cache
+  // purge (this path) nor the open-failure recovery (the static path below) may
   // take it away.  Within THIS format the sweep still has to be thorough,
   // including a file left by an earlier geometry that this instance never
   // opened.
@@ -2201,8 +2205,8 @@ TEST_F(PageSpeedCacheTest, ResetKeepsAnEarlierFormatVolumeAndClearsThisFormat) {
   ASSERT_TRUE(cache_->ResetVolume().has_value());
 
   EXPECT_TRUE(fs::exists(old_main))
-      << "the previous format's volume was deleted: the documented warm "
-         "rollback is gone, and the data was never this build's to remove";
+      << "the previous format's volume was deleted without a check that no "
+         "process has it open";
   EXPECT_TRUE(fs::exists(old_small))
       << "the previous format's small-tier volume was deleted";
   EXPECT_FALSE(fs::exists(same_format))
@@ -2236,23 +2240,164 @@ TEST_F(PageSpeedCacheTest, ResetKeepsAnEarlierFormatVolumeAndClearsThisFormat) {
       << "the recovery path must still remove this format's volume";
 }
 
+// Removal of old volume files needs proof that no process has them open.  On
+// POSIX that takes open-file-description locks, which macOS does not have:
+// there nothing is ever removed.
+#if defined(F_OFD_SETLK)
+constexpr uint64_t kReclaimTestVolumeSize =
+    static_cast<uint64_t>(10 * 1024 * 1024);
+
+TEST_F(PageSpeedCacheTest, OpenRemovesOtherFormatsOnlyWhenAsked) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = kReclaimTestVolumeSize;
+  std::string older;
+  std::string newer;
+  std::string live;
+  {
+    auto cache = PageSpeedCache::Create(config);
+    ASSERT_TRUE(cache.has_value());
+    live = (*cache)->VolumeFilePath();
+    older = temp_dir_ + "/" + test::OtherFormatVolumeName("cache", ".vol", -1);
+    newer = temp_dir_ + "/" + test::OtherFormatVolumeName("cache", ".vol", 1);
+    ASSERT_TRUE(test::WriteOtherFormatVolume(live, older, -1));
+    ASSERT_TRUE(test::WriteOtherFormatVolume(live, newer, 1));
+  }
+  // The default, sized and unsized: nothing is removed.
+  ASSERT_TRUE(PageSpeedCache::Create(config).has_value());
+  PageSpeedCacheConfig unsized = config;
+  unsized.volume_size = 0;
+  ASSERT_TRUE(PageSpeedCache::Create(unsized).has_value());
+  EXPECT_TRUE(std::filesystem::exists(older));
+  EXPECT_TRUE(std::filesystem::exists(newer));
+
+  // A file that only looks like a volume by name is nobody's to remove.
+  const std::string not_a_volume = temp_dir_ + "/cache-3-0123456789abcdef.vol";
+  {
+    std::ofstream(not_a_volume) << "not a volume";
+  }
+
+  config.reclaim_cache_files = true;
+  ASSERT_TRUE(PageSpeedCache::Create(config).has_value());
+  EXPECT_FALSE(std::filesystem::exists(older));
+  EXPECT_FALSE(std::filesystem::exists(newer));
+  EXPECT_TRUE(std::filesystem::exists(not_a_volume));
+  EXPECT_TRUE(std::filesystem::exists(live));
+}
+
+TEST_F(PageSpeedCacheTest, UnusedVolumeOfAnotherSizeIsRemovedUnlessHeld) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 2 * kReclaimTestVolumeSize;
+  auto earlier = PageSpeedCache::Create(config);
+  ASSERT_TRUE(earlier.has_value());
+  const std::string earlier_file = (*earlier)->VolumeFilePath();
+
+  config.volume_size = kReclaimTestVolumeSize;
+  auto current = PageSpeedCache::Create(config);
+  ASSERT_TRUE(current.has_value());
+  const std::string current_file = (*current)->VolumeFilePath();
+  ASSERT_NE(earlier_file, current_file);
+
+  EXPECT_TRUE((*current)->ReclaimUnusedVolumeFiles().empty())
+      << "a volume that is still open was removed";
+  EXPECT_TRUE(std::filesystem::exists(earlier_file));
+
+  earlier->reset();
+  const auto removed = (*current)->ReclaimUnusedVolumeFiles();
+  ASSERT_EQ(removed.size(), 1u);
+  EXPECT_EQ(std::filesystem::path(removed[0].path).filename(),
+            std::filesystem::path(earlier_file).filename());
+  EXPECT_GT(removed[0].bytes, 0u);
+  EXPECT_FALSE(std::filesystem::exists(earlier_file));
+  EXPECT_TRUE(std::filesystem::exists(current_file));
+}
+
+// The process that is still running after an upgrade: a web server or an
+// optimizer of an earlier release with its format 9 volume open.
+TEST_F(PageSpeedCacheTest, AFormat9VolumeInUseIsNeverRemoved) {
+  static_assert(cyclone::VolumeHeader::kFormatVersionMajor == 10,
+                "format 9 is no longer the previous format");
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = kReclaimTestVolumeSize;
+  auto cache = PageSpeedCache::Create(config);
+  ASSERT_TRUE(cache.has_value());
+  const std::string format9 =
+      temp_dir_ + "/" + test::OtherFormatVolumeName("cache", ".vol", -1);
+  ASSERT_TRUE(
+      test::WriteOtherFormatVolume((*cache)->VolumeFilePath(), format9, -1));
+  cache->reset();
+  config.reclaim_cache_files = true;
+  {
+    test::HeldFormat9Volume first(format9);
+    ASSERT_TRUE(first.held());
+    {
+      // The optimizer and a web-server module share the lock.
+      test::HeldFormat9Volume second(format9);
+      ASSERT_TRUE(second.held());
+      EXPECT_TRUE(PageSpeedCache::Create(config).has_value());
+      EXPECT_TRUE(std::filesystem::exists(format9));
+    }
+    // One of the two has gone; the other still uses it.
+    EXPECT_TRUE(PageSpeedCache::Create(config).has_value());
+    EXPECT_TRUE(std::filesystem::exists(format9));
+    for (const auto& file :
+         PageSpeedCache::ReclaimVolumeFilesIn(temp_dir_, "cache.vol")) {
+      EXPECT_NE(std::filesystem::path(file.path).filename(),
+                std::filesystem::path(format9).filename());
+    }
+    EXPECT_TRUE(std::filesystem::exists(format9));
+  }
+  PageSpeedCache::ReclaimVolumeFilesIn(temp_dir_, "cache.vol");
+  EXPECT_FALSE(std::filesystem::exists(format9));
+}
+
+TEST_F(PageSpeedCacheTest, ReclaimVolumeFilesInKeepsHeldAndForeignFiles) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = kReclaimTestVolumeSize;
+  auto cache = PageSpeedCache::Create(config);
+  ASSERT_TRUE(cache.has_value());
+  const std::string held = (*cache)->VolumeFilePath();
+  const std::string older =
+      temp_dir_ + "/" + test::OtherFormatVolumeName("cache", ".vol", -1);
+  const std::string other_name =
+      temp_dir_ + "/" + test::OtherFormatVolumeName("other", ".vol", -1);
+  ASSERT_TRUE(test::WriteOtherFormatVolume(held, older, -1));
+  ASSERT_TRUE(test::WriteOtherFormatVolume(held, other_name, -1));
+
+  auto removed = PageSpeedCache::ReclaimVolumeFilesIn(temp_dir_, "cache.vol");
+  EXPECT_EQ(removed.size(), 1u);
+  EXPECT_FALSE(std::filesystem::exists(older));
+  EXPECT_TRUE(std::filesystem::exists(held)) << "an open volume was removed";
+  EXPECT_TRUE(std::filesystem::exists(other_name))
+      << "a file of another cache was removed";
+
+  cache->reset();
+  removed = PageSpeedCache::ReclaimVolumeFilesIn(temp_dir_, "cache.vol");
+  EXPECT_EQ(removed.size(), 1u);
+  EXPECT_FALSE(std::filesystem::exists(held));
+  EXPECT_TRUE(std::filesystem::exists(other_name));
+}
+#endif  // defined(F_OFD_SETLK)
+
 // The classification the worker's startup recovery consults (#428): which
 // Create() failures mean the volume file is damaged (so a
 // delete-and-recreate retry may fix the open) and which are live peers,
 // refusals or environment failures the recovery must leave alone.
 TEST_F(PageSpeedCacheTest, OpenFailureIsDamagedVolumeClassification) {
   // The damaged-volume error: a file too small for a volume header, or a
-  // header that fails validation.  At the pinned storage layer such a
-  // volume is reset in place inside Create() when no peer holds it, so
-  // the classification is a backstop for a build that reports it directly.
+  // header that fails validation.  An unsized open reports it; a sized open
+  // resets such a volume itself when no peer holds it.
   EXPECT_TRUE(PageSpeedCache::OpenFailureIsDamagedVolume(
       cyclone::CacheError::Corrupted))
       << "a truncated file or an invalid header is the damaged-volume error";
 
   // A live peer, never damage: ResetRefusedLivePeer means the volume
-  // needs a reset and another process holds it, and the remaining
-  // IncompatibleVersion path on open fires only when a peer raced the
-  // open in.  Deleting under a possible live peer splits two processes
+  // needs a reset and another process holds it, and IncompatibleVersion that
+  // the file belongs to a build with another format, which may be running.
+  // Deleting under a possible live peer splits two processes
   // onto different volume files with no reset signal, so the recovery
   // must leave the files alone.
   EXPECT_FALSE(PageSpeedCache::OpenFailureIsDamagedVolume(
@@ -2260,7 +2405,10 @@ TEST_F(PageSpeedCacheTest, OpenFailureIsDamagedVolumeClassification) {
       << "a volume another live process holds must not be deleted";
   EXPECT_FALSE(PageSpeedCache::OpenFailureIsDamagedVolume(
       cyclone::CacheError::IncompatibleVersion))
-      << "a peer racing the open in must not be deleted for";
+      << "another build's volume must not be deleted";
+  EXPECT_FALSE(
+      PageSpeedCache::OpenFailureIsDamagedVolume(cyclone::CacheError::Timeout))
+      << "a volume other processes are opening is not damaged";
 
   // IoError is the refusal code: the ownership, permission and symlink
   // refusals share it with genuine I/O failures, so it must never be
@@ -2286,9 +2434,8 @@ TEST_F(PageSpeedCacheTest, OpenFailureIsDamagedVolumeClassification) {
 }
 
 // An opener without a size attaches to a volume another process owns, so its
-// recovery may delete nothing, damaged or not.  Tested on the decision itself:
-// the pinned storage layer never returns Corrupted from an open, so no file on
-// disk can lead CreateRecreatingDamagedVolume into its delete branch.
+// recovery may delete nothing, damaged or not.  This is the decision itself;
+// UnsizedOpenLeavesATruncatedVolumeForItsOwner takes the same path with a file.
 TEST_F(PageSpeedCacheTest, UnsizedRecoveryMayNeverDeleteTheVolume) {
   PageSpeedCacheConfig config;
   config.volume_path = cache_path_;
@@ -2329,7 +2476,9 @@ TEST_F(PageSpeedCacheTest, UnsizedOpenLeavesATruncatedVolumeForItsOwner) {
   PageSpeedCacheConfig unsized_config;
   unsized_config.volume_path = cache_path_;
   unsized_config.volume_size = 0;
-  EXPECT_FALSE(PageSpeedCache::Create(unsized_config).has_value());
+  auto unsized = PageSpeedCache::Create(unsized_config);
+  ASSERT_FALSE(unsized.has_value());
+  EXPECT_EQ(unsized.error(), cyclone::CacheError::Corrupted);
   EXPECT_EQ(read_file(), before) << "an unsized open changed the volume";
 
   bool deleted = true;
@@ -2338,6 +2487,8 @@ TEST_F(PageSpeedCacheTest, UnsizedOpenLeavesATruncatedVolumeForItsOwner) {
       unsized_config, &deleted, &first_error);
   ASSERT_FALSE(result.has_value());
   EXPECT_EQ(result.error(), first_error) << "the first error is the answer";
+  EXPECT_EQ(first_error, cyclone::CacheError::Corrupted)
+      << "expected the error a sized open would delete the file for";
   EXPECT_FALSE(deleted);
   EXPECT_EQ(read_file(), before) << "the recovery changed the volume";
 
@@ -2347,6 +2498,261 @@ TEST_F(PageSpeedCacheTest, UnsizedOpenLeavesATruncatedVolumeForItsOwner) {
   EXPECT_TRUE(PageSpeedCache::Create(unsized_config).has_value())
       << "the repaired volume must open unsized";
 }
+
+// A volume cut off after its header (a full disk, an interrupted copy) is
+// damaged too, and an unsized open must not bring it back to full length.
+TEST_F(PageSpeedCacheTest, UnsizedOpenDoesNotExtendAShortenedVolume) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  std::string volume_file;
+  {
+    auto created = PageSpeedCache::Create(config);
+    ASSERT_TRUE(created.has_value());
+    volume_file = (*created)->VolumeFilePath();
+  }
+  constexpr std::uintmax_t kShort = 64 * 1024;
+  std::error_code ec;
+  std::filesystem::resize_file(volume_file, kShort, ec);
+  ASSERT_FALSE(ec) << ec.message();
+
+  config.volume_size = 0;
+  auto result = PageSpeedCache::Create(config);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::Corrupted);
+  EXPECT_EQ(std::filesystem::file_size(volume_file), kShort);
+}
+
+// An empty file at the volume's name is not a volume: an unsized open fails
+// and leaves it empty for the owner.
+TEST_F(PageSpeedCacheTest, UnsizedOpenLeavesAnEmptyFileAlone) {
+  {
+    std::ofstream create(cache_path_);
+  }
+  ASSERT_TRUE(std::filesystem::exists(cache_path_));
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 0;
+  EXPECT_FALSE(PageSpeedCache::Create(config).has_value());
+  EXPECT_EQ(std::filesystem::file_size(cache_path_), 0u);
+}
+
+// What is in the cache directory: every name with its size and mode.
+std::map<std::string, std::pair<std::uintmax_t, std::filesystem::perms>>
+DirectoryState(const std::string& dir) {
+  std::map<std::string, std::pair<std::uintmax_t, std::filesystem::perms>> out;
+  for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+    out[entry.path().filename().string()] = {
+        entry.is_regular_file() ? entry.file_size() : 0,
+        entry.symlink_status().permissions()};
+  }
+  return out;
+}
+
+// attach_only: the volume of exactly the given size or nothing, and nothing in
+// the directory changes on a failure.
+TEST_F(PageSpeedCacheTest, AttachOnlyTakesTheVolumeOfItsSizeAndMakesNone) {
+  constexpr uint64_t kSmall = uint64_t{10} * 1024 * 1024;
+  constexpr uint64_t kLarge = uint64_t{20} * 1024 * 1024;
+  PageSpeedCacheConfig attach;
+  attach.volume_path = cache_path_;
+  attach.volume_size = kSmall;
+  attach.attach_only = true;
+
+  // No volume at all.
+  auto result = PageSpeedCache::Create(attach);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::NotFound);
+  EXPECT_TRUE(DirectoryState(temp_dir_).empty());
+
+  // Only one of another size.
+  PageSpeedCacheConfig owner;
+  owner.volume_path = cache_path_;
+  owner.volume_size = kLarge;
+  auto large = PageSpeedCache::Create(owner);
+  ASSERT_TRUE(large.has_value());
+  const auto before = DirectoryState(temp_dir_);
+  result = PageSpeedCache::Create(attach);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::NotFound);
+  EXPECT_EQ(DirectoryState(temp_dir_), before);
+
+  // Both: each size gets its own, whichever is the newest.
+  owner.volume_size = kSmall;
+  auto small = PageSpeedCache::Create(owner);
+  ASSERT_TRUE(small.has_value());
+  ASSERT_NE((*small)->VolumeFilePath(), (*large)->VolumeFilePath());
+  const auto both = DirectoryState(temp_dir_);
+  for (const auto* created : {&*small, &*large}) {
+    attach.volume_size = created == &*small ? kSmall : kLarge;
+    auto attached = PageSpeedCache::Create(attach);
+    ASSERT_TRUE(attached.has_value()) << attach.volume_size;
+    EXPECT_EQ((*attached)->VolumeFilePath(), (*created)->VolumeFilePath());
+  }
+  EXPECT_EQ(DirectoryState(temp_dir_), both);
+}
+
+TEST_F(PageSpeedCacheTest, AttachOnlyNeedsASize) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  ASSERT_TRUE(PageSpeedCache::Create(config).has_value());
+  config.volume_size = 0;
+  config.attach_only = true;
+  auto result = PageSpeedCache::Create(config);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::InvalidArgument);
+}
+
+// A damaged volume is reported and left as it is, also by the call that
+// deletes and recreates one for an opener that may create.
+TEST_F(PageSpeedCacheTest, AttachOnlyLeavesADamagedVolumeForItsOwner) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  std::string volume_file;
+  {
+    auto created = PageSpeedCache::Create(config);
+    ASSERT_TRUE(created.has_value());
+    volume_file = (*created)->VolumeFilePath();
+  }
+  std::error_code ec;
+  std::filesystem::resize_file(volume_file, 16, ec);
+  ASSERT_FALSE(ec) << ec.message();
+  const auto before = DirectoryState(temp_dir_);
+
+  PageSpeedCacheConfig attach = config;
+  attach.attach_only = true;
+  EXPECT_FALSE(PageSpeedCache::RecoveryMayDeleteVolume(
+      attach, cyclone::CacheError::Corrupted));
+  bool deleted = true;
+  auto result = PageSpeedCache::CreateRecreatingDamagedVolume(attach, &deleted);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::Corrupted);
+  EXPECT_FALSE(deleted);
+  EXPECT_EQ(DirectoryState(temp_dir_), before);
+
+  ASSERT_TRUE(PageSpeedCache::Create(config).has_value());
+  EXPECT_TRUE(PageSpeedCache::Create(attach).has_value());
+}
+
+// It shares the owner's entries, and does not replace the owner's volume.
+TEST_F(PageSpeedCacheTest, AttachOnlySharesEntriesAndDoesNotReset) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto owner = PageSpeedCache::Create(config);
+  ASSERT_TRUE(owner.has_value());
+  config.attach_only = true;
+  auto attached = PageSpeedCache::Create(config);
+  ASSERT_TRUE(attached.has_value());
+
+  const std::string body = "body{}";
+  auto write = (*owner)->WriteAlternate("/a.css", "example.com", "https",
+                                        CapabilityMask().Encode(), body.size(),
+                                        AlternateMetadata{});
+  ASSERT_TRUE(write.has_value());
+  ASSERT_TRUE(write->write_sync(std::as_bytes(std::span(body))).has_value());
+  ASSERT_TRUE(write->close_sync().has_value());
+
+  std::string detail;
+  auto reset = (*attached)->ResetVolume(&detail);
+  ASSERT_FALSE(reset.has_value());
+  EXPECT_EQ(reset.error(), cyclone::CacheError::NotOwned);
+  EXPECT_FALSE(detail.empty());
+
+  auto read = (*attached)->ReadBestAlternate("/a.css", "example.com", "https",
+                                             CapabilityMask());
+  ASSERT_TRUE(read.has_value());
+  EXPECT_EQ(read->content_length(), body.size());
+}
+
+#ifndef _WIN32
+// The owner gives the volume its mode; attaching does not change it.
+TEST_F(PageSpeedCacheTest, AttachOnlyLeavesTheFileModeAlone) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto owner = PageSpeedCache::Create(config);
+  ASSERT_TRUE(owner.has_value());
+  const std::string file = (*owner)->VolumeFilePath();
+  constexpr auto kMode =
+      std::filesystem::perms::owner_read | std::filesystem::perms::owner_write;
+  std::filesystem::permissions(file, kMode);
+  config.attach_only = true;
+  EXPECT_TRUE(PageSpeedCache::Create(config).has_value());
+  EXPECT_EQ(std::filesystem::status(file).permissions(), kMode);
+}
+
+// A volume other users have access to is refused, with its mode in the error,
+// and works again as soon as the owner has set the mode.
+TEST_F(PageSpeedCacheTest, AttachOnlyRefusesAVolumeOpenToOthers) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  auto owner = PageSpeedCache::Create(config);
+  ASSERT_TRUE(owner.has_value());
+  const std::string file = (*owner)->VolumeFilePath();
+  config.attach_only = true;
+  TestCacheHandler handler;
+  config.handler = &handler;
+  struct Case {
+    unsigned mode;
+    const char* text;
+    bool accepted;
+  };
+  for (const Case& c : {Case{0664, "0664", false}, Case{0666, "0666", false},
+                        Case{0661, "0661", false}, Case{0660, "0660", true}}) {
+    const auto mode = static_cast<std::filesystem::perms>(c.mode);
+    std::filesystem::permissions(file, mode);
+    const int messages = handler.count();
+    auto attached = PageSpeedCache::Create(config);
+    EXPECT_EQ(attached.has_value(), c.accepted) << c.text;
+    if (!c.accepted && !attached.has_value()) {
+      EXPECT_EQ(attached.error(), cyclone::CacheError::IoError) << c.text;
+      EXPECT_GT(handler.count(), messages) << c.text;
+      EXPECT_NE(handler.last_message().find(std::string("mode is ") + c.text),
+                std::string::npos)
+          << handler.last_message();
+    }
+    EXPECT_EQ(std::filesystem::status(file).permissions(), mode) << c.text;
+  }
+}
+#endif  // !_WIN32
+
+#ifndef _WIN32
+// open_wait_limit reaches the storage layer: an open that another process is
+// in the way of gives up with Timeout after about that long, not after the
+// automatic limit (30 seconds or more), and a new Create() succeeds once the
+// other process is done.
+TEST_F(PageSpeedCacheTest, OpenWaitLimitBoundsTheWaitForAnotherOpener) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  std::string volume_file;
+  {
+    auto created = PageSpeedCache::Create(config);
+    ASSERT_TRUE(created.has_value());
+    volume_file = (*created)->VolumeFilePath();
+  }
+  config.open_wait_limit = std::chrono::milliseconds(100);
+  for (const uint64_t size : {config.volume_size, uint64_t{0}}) {
+    config.volume_size = size;
+    {
+      test::HeldVolumeOpenLock other(volume_file);
+      ASSERT_TRUE(other.held());
+      const auto start = std::chrono::steady_clock::now();
+      auto result = PageSpeedCache::Create(config);
+      const auto waited = std::chrono::steady_clock::now() - start;
+      ASSERT_FALSE(result.has_value());
+      EXPECT_EQ(result.error(), cyclone::CacheError::Timeout);
+      EXPECT_GE(waited, std::chrono::milliseconds(100));
+      EXPECT_LT(waited, std::chrono::seconds(15));
+    }
+    EXPECT_TRUE(PageSpeedCache::Create(config).has_value());
+  }
+}
+#endif  // !_WIN32
 
 // The recovery of a sized opener (#439): only a damaged volume is deleted and
 // recreated; a volume another live process holds is left exactly as it is.  The live-peer case needs OFD locks (POSIX

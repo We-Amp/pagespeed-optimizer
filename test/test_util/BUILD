@@ -13,6 +13,17 @@ cc_library(
 )
 
 cc_library(
+    name = "volume_files",
+    testonly = True,
+    hdrs = ["volume_files.h"],
+    visibility = [
+        "//lib:__subpackages__",
+        "//test:__subpackages__",
+    ],
+    deps = ["@cyclone"],
+)
+
+cc_library(
     name = "tcp_client",
     hdrs = ["tcp_client.h"],
     visibility = [

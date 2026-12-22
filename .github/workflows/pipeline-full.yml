@@ -1341,7 +1341,15 @@ jobs:
           fi
           echo -n "$GITHUB_SHA" > GIT_COMMIT
 
-      - name: Set up MSVC environment
+      - name: Set up MSVC environment (hosted runner)
+        if: runner.environment == 'github-hosted'
+        shell: powershell
+        run: |
+          & "$($env:GITHUB_WORKSPACE)\tools\ci\setup-msvc-env.ps1"
+          exit $LASTEXITCODE
+
+      - name: Set up MSVC environment (build runner)
+        if: runner.environment != 'github-hosted'
         shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'

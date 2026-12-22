@@ -198,12 +198,9 @@ struct SharedConfig {
   std::string rsl_cap_requested_scope;
   std::string rsl_cap_issuer;
   // The volume size the worker opened its cache with; 0 = not stated (an
-  // older worker, or one that could not tell).  Mirrored here only to keep
-  // this struct a faithful copy of the one it is documented to track — THIS
-  // module never consults it, because it opens the cache with volume_size = 0
-  // and lets Cyclone resolve the existing file (see GetCache).  A peer that
-  // cannot do that, such as an out-of-process reader on another product's
-  // release train, needs the real number and reads it through the C API.
+  // older worker, or one that could not tell).  This module attaches to the
+  // volume of this size (see MakeNginxCacheConfig), and tells a retired cache
+  // directory by its absence (see ApplyCacheDirGeneration).
   uint64_t volume_size = 0;
   // The cache-directory generation the optimizer was compiled with; 0 = not
   // stated (an optimizer predating the field).  Compared with this module's
@@ -869,7 +866,7 @@ static void LogCacheDirGenerationIfPending(ngx_log_t* log) {
   const std::string line = pagespeed::DescribeCacheGenerationVerdict(
       v, g_cache_dir_gen.logged_state(), g_cache_dir_gen_conf_path);
   ngx_uint_t level = NGX_LOG_NOTICE;
-  if (v.state == pagespeed::CacheGenerationState::kMismatch) {
+  if (!v.cache_enabled()) {
     level = NGX_LOG_ERR;
   } else if (v.state == pagespeed::CacheGenerationState::kUnknown) {
     level = NGX_LOG_WARN;
@@ -885,9 +882,13 @@ static void LogCacheDirGenerationIfPending(ngx_log_t* log) {
 static void ApplyCacheDirGeneration(std::string_view cache_path,
                                     ngx_log_t* log) {
   g_cache_dir_gen_conf_path = SharedConfigPathFor(cache_path);
-  g_cache_dir_gen.Update(g_shared_config.cache_dir_generation);
+  g_cache_dir_gen.Update(
+      g_shared_config.cache_dir_generation,
+      pagespeed::IsRetiredCacheDirectory(
+          std::filesystem::path(cache_path).parent_path().string(),
+          g_shared_config.volume_size, pagespeed::ModuleCacheDirGeneration()));
   if (!g_cache_dir_gen.cache_enabled() && g_cache) {
-    // Mismatch: stop holding the volume.  In-flight requests keep the
+    // Mismatch or retired: stop holding the volume.  In-flight requests keep the
     // instance (and its mmap) alive through their own shared_ptr; GetCache
     // reopens once the generations match again.
     g_cache.reset();
@@ -951,15 +952,21 @@ static void RefreshSharedConfigIfChanged(std::string_view cache_path,
 // construction point so the two paths can never drift (issue #652: the
 // reopen path used to rebuild the config inline — any override added only
 // to GetCache silently vanished after the first generation change).
+// Caller must hold g_cache_mutex and have g_shared_config up to date.
 static PageSpeedCacheConfig MakeNginxCacheConfig(std::string_view cache_path) {
   PageSpeedCacheConfig config;
   config.volume_path = std::string(cache_path);
-  // Auto-detect volume size from the existing file rather than using the
-  // 1GB default.  The worker creates the volume at its configured size
-  // (e.g. 2GB via --cache-size); using a mismatched size here causes
-  // Cyclone to compute a different stripe layout, making nginx writes
-  // invisible to the worker and vice versa.
-  config.volume_size = 0;
+  // The volume is the worker's: attach to it, never create one.  With the size
+  // the worker publishes, this is exactly its volume, also when a change of
+  // --cache-size left an older one beside it.  A worker that publishes no size
+  // or another generation gets the open without a size (0): it takes the
+  // newest volume that is there, and its size from the file.  Never the 1GB
+  // default: a size other than the worker's is another file, so nginx writes
+  // would be invisible to the worker and vice versa.
+  config.volume_size = pagespeed::VolumeSizeToAttach(
+      g_shared_config.cache_dir_generation, g_shared_config.volume_size,
+      pagespeed::ModuleCacheDirGeneration());
+  config.attach_only = config.volume_size != 0;
   // CRC32 verification enabled — Cyclone's validation cache skips the
   // CRC on repeat reads of already-verified entries, so the first-read
   // cost is amortized to near zero on hot content.
@@ -975,6 +982,10 @@ static PageSpeedCacheConfig MakeNginxCacheConfig(std::string_view cache_path) {
   // Re-enable once Cyclone validates RAM hits against the directory entry
   // (tracked as a Cyclone follow-up).
   config.ram_cache_size = 0;
+  // Opening runs on the event loop.  When another process is opening the
+  // volume at this moment, give up soon: requests run without the cache and
+  // CacheVolumeWait holds off the next attempt, which uses a new cache object.
+  config.open_wait_limit = std::chrono::milliseconds(100);
   return config;
 }
 
@@ -990,6 +1001,20 @@ static void InstallBusyReadObserver(PageSpeedCache& cache) {
   cache.SetBusyReadObserver([](bool retry_hit) {
     pagespeed::RecordCacheBusyRead(g_serve_stats, retry_hit);
   });
+}
+
+// There is no volume to attach to yet: a wait, not a failure.  Said when it
+// starts and once a minute.  Caller must hold g_cache_mutex.
+static void NoteNoCacheVolume(std::string_view cache_path, ngx_log_t* log) {
+  if (g_cache_volume_wait.NoteNoVolume(
+          pagespeed::CacheVolumeWait::Clock::now())) {
+    ngx_log_error(NGX_LOG_WARN, log, 0,
+                  "pagespeed: waiting for the optimizer to create the "
+                  "cache volume at %*s; requests run without the cache "
+                  "until it exists",
+                  cache_path.size(), cache_path.data());
+  }
+  g_cache_volume_waiting.store(true, std::memory_order_relaxed);
 }
 
 static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
@@ -1017,24 +1042,21 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
   if (!g_cache_volume_wait.ShouldCheck(now)) {
     return nullptr;
   }
+  const PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
   const std::string volume_path(cache_path);
   std::string probe_error;
   switch (PageSpeedCache::ProbeUnsizedVolume(volume_path, &probe_error)) {
     case PageSpeedCache::UnsizedVolumeProbe::kPresent:
-      // Does not end a run of failed opens; the open below decides that.
-      g_cache_volume_wait.NoteVolumePresent();
-      g_cache_volume_waiting.store(g_cache_volume_wait.reporting(),
-                                   std::memory_order_relaxed);
+      // Does not end a run of failed opens; the open below decides that.  Nor,
+      // when attaching by size, a wait: this may be a volume of another size.
+      if (!config.attach_only) {
+        g_cache_volume_wait.NoteVolumePresent();
+        g_cache_volume_waiting.store(g_cache_volume_wait.reporting(),
+                                     std::memory_order_relaxed);
+      }
       break;
     case PageSpeedCache::UnsizedVolumeProbe::kAbsent:
-      if (g_cache_volume_wait.NoteNoVolume(now)) {
-        ngx_log_error(NGX_LOG_WARN, log, 0,
-                      "pagespeed: waiting for the optimizer to create the "
-                      "cache volume at %*s; requests run without the cache "
-                      "until it exists",
-                      cache_path.size(), cache_path.data());
-      }
-      g_cache_volume_waiting.store(true, std::memory_order_relaxed);
+      NoteNoCacheVolume(cache_path, log);
       return nullptr;
     case PageSpeedCache::UnsizedVolumeProbe::kError:
       if (g_cache_volume_wait.NoteCheckError(now)) {
@@ -1050,10 +1072,9 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
       return nullptr;
   }
 
-  PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
   // One attempt, with no sleep and no second try: this runs on the event
   // loop.  Whatever made it fail, the next attempt comes with the first
-  // request after the pause below.  The open is unsized, so a failure never
+  // request after the pause below.  The open only attaches, so a failure never
   // deletes the volume (see RecoveryMayDeleteVolume): the optimizer daemon
   // owns the file.
   auto result = PageSpeedCache::CreateRecreatingDamagedVolume(config);
@@ -1089,11 +1110,20 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
                   cache_path.size(), cache_path.data());
     // Last: a mismatch found by this re-read releases the cache just opened.
     ApplyCacheDirGeneration(cache_path, log);
+  } else if (config.attach_only &&
+             result.error() == cyclone::CacheError::NotFound) {
+    // Only volumes of another size are there.
+    NoteNoCacheVolume(cache_path, log);
   } else {
     // The clock is read again: the pause starts when the attempt ended.
     if (g_cache_volume_wait.NoteOpenFailed(
             pagespeed::CacheVolumeWait::Clock::now())) {
-      ngx_log_error(NGX_LOG_ERR, log, 0,
+      // A timeout is another process opening the volume, normal while the
+      // optimizer starts.
+      const ngx_uint_t level = result.error() == cyclone::CacheError::Timeout
+                                   ? NGX_LOG_WARN
+                                   : NGX_LOG_ERR;
+      ngx_log_error(level, log, 0,
                     "pagespeed: failed to open cache at %*s (%s); requests "
                     "run without the cache, and the open is retried at most "
                     "once a second. The optimizer daemon owns the cache file, "
@@ -1137,7 +1167,7 @@ static std::shared_ptr<PageSpeedCache> CheckGenerationAndGetCache(
   // Shared construction with GetCache — keeps the ram_cache_size=0
   // override (and any future override) in effect after a generation
   // change reopen (issue #652).
-  PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
+  const PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
   auto result = PageSpeedCache::Create(config);
   if (result.has_value()) {
     // Drop our owning reference to the retired instance.  It stays alive
@@ -1178,6 +1208,10 @@ static std::shared_ptr<PageSpeedCache> CheckGenerationAndGetCache(
     if (g_cache_sendfile_fd != NGX_INVALID_FILE) {
       ngx_close_file(g_cache_sendfile_fd);
       g_cache_sendfile_fd = NGX_INVALID_FILE;
+    }
+    if (config.attach_only && result.error() == cyclone::CacheError::NotFound) {
+      NoteNoCacheVolume(cache_path, log);
+      return g_cache;
     }
     if (g_cache_volume_wait.NoteOpenFailed(
             pagespeed::CacheVolumeWait::Clock::now())) {
@@ -1220,10 +1254,9 @@ static std::shared_ptr<PageSpeedCache> MaybePollSharedState(
   if (now - last >= kGenerationCheckIntervalSec) {
     if (g_last_generation_check.compare_exchange_strong(
             last, now, std::memory_order_relaxed)) {
-      std::shared_ptr<PageSpeedCache> cache =
-          CheckGenerationAndGetCache(cache_path, log);
+      // The shared config first: a reopen attaches by the size it states.
       RefreshSharedConfigIfChanged(cache_path, log);
-      return cache;
+      return CheckGenerationAndGetCache(cache_path, log);
     }
   }
   return nullptr;

@@ -92,9 +92,22 @@ inline constexpr int kSharedConfigVersion = 1;
 // volume in v3/ and never touches v2/, including v2/pagespeed-shared.conf,
 // which 2.4.0 left saying generation 2.  The handshake limits listed under
 // N = 2 apply unchanged.
+// N = 4: cyclone's format major went 9 -> 10 (a volume uses the full
+// configured size) after 2.13.0 shipped with v3, so trigger 2 fires against a
+// released generation again.  The new binary opens a new, empty volume in v4/.
+// From this generation on the daemon marks the older directories beside its own
+// as retired and removes their volumes (old_cache_dirs.h).  With a bump, add the
+// previous generation to the loops in the deb and rpm package scripts.
 // Do NOT bump for entry-schema changes (those ride per-entry versioning
 // inside the volume) or serve-stats layout changes (own namespace, own file).
-inline constexpr int kCacheDirGeneration = 3;
+inline constexpr int kCacheDirGeneration = 4;
+
+// The whole of `text` as a positive number without a leading zero, else 0.
+int ParseCacheDirGeneration(std::string_view text);
+
+// The generation in the last component of `dir` ("v<number>"), or 0 when it has
+// another name.
+int CacheDirGenerationOf(const std::string& dir);
 
 // SharedConfig::markdown_codings for the worker's compression levels: a
 // level of 0 disables that coding.

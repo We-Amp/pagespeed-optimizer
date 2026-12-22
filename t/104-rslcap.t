@@ -27,6 +27,9 @@
 # immediately and never touches a request — and pinned explicitly by the
 # garbage-Authorization passthrough case in t/102-webbotauth.t.
 #
+# A cache directory that a newer optimizer has retired answers the same way
+# (TESTS 9-11): the module turns the cache off there, not the enforcement.
+#
 # Requires WEBBOTAUTH_SIGN_TOOL (path to a built webbotauth_sign_tool);
 # skipped otherwise (the harness scripts export it after building the tool).
 
@@ -73,6 +76,27 @@ close($fh);
 my $store = qx($tool --emit=keystore --kid=$kid --directory-host=$host --realm=rsl);
 die "sign tool --emit=keystore failed" if $? != 0 || $store !~ /^k=P,/m;
 open($fh, '>', "$dir/pagespeed-rslcap-keys.conf") or die $!;
+print $fh $store;
+close($fh);
+
+# The same directory after an optimizer with a newer cache directory has marked
+# it as retired: no volume size, a later generation, every other line as it was.
+my $gen;
+open($fh, '<', 'src/worker/shared_config.h') or die "shared_config.h: $!";
+while (<$fh>) {
+    $gen = $1 if /kCacheDirGeneration\s*=\s*(\d+)\s*;/;
+}
+close($fh);
+die "kCacheDirGeneration not found" unless $gen;
+my $retired = "$dir/retired";
+make_path($retired);
+open($fh, '<', "$dir/pagespeed-shared.conf") or die $!;
+my $conf = do { local $/; <$fh> };
+close($fh);
+open($fh, '>', "$retired/pagespeed-shared.conf") or die $!;
+print $fh $conf . "cache_dir_generation=" . ($gen + 1) . "\n";
+close($fh);
+open($fh, '>', "$retired/pagespeed-rslcap-keys.conf") or die $!;
 print $fh $store;
 close($fh);
 
@@ -209,3 +233,57 @@ GET /rce-probe
 --- more_headers eval
 "Authorization: $::T_BIG"
 --- error_code: 401
+
+
+=== TEST 9: retired cache directory - no token -> 401
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/rslcap-104/retired/cache.vol;
+root /tmp/rslcap-104/www;
+location = /rce-probe { }
+--- request
+GET /rce-probe
+--- error_code: 401
+--- response_headers
+WWW-Authenticate: License
+--- error_log
+cache-directory generation mismatch
+--- no_error_log
+[crit]
+[alert]
+
+
+=== TEST 10: retired cache directory - licence not granted -> 402
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/rslcap-104/retired/cache.vol;
+root /tmp/rslcap-104/www;
+location = /rce-probe { }
+--- request
+GET /rce-probe
+--- more_headers eval
+"Authorization: $::T_UNLIC"
+--- error_code: 402
+--- error_log
+cache-directory generation mismatch
+--- no_error_log
+[crit]
+[alert]
+
+
+=== TEST 11: retired cache directory - valid token -> 200
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/rslcap-104/retired/cache.vol;
+root /tmp/rslcap-104/www;
+location = /rce-probe { }
+--- request
+GET /rce-probe
+--- more_headers eval
+"Authorization: $::T_OK"
+--- error_code: 200
+--- error_log
+cache-directory generation mismatch
+--- no_error_log
+[crit]
+[alert]

@@ -394,20 +394,23 @@ ps_stale_web_config() { # [root]
       ps_paths="\$ps_paths \$ps_scan_root/etc/\$ps_dir"
     fi
   done
-  [ -n "\$ps_paths" ] || return 1
+  [ -n "\$ps_paths" ] && [ -z "\${ps_scan_ended:-}" ] || return 1
   # Include/IncludeOptional targets outside these standard trees are unseen; such an operator keeps the warning behaviour of a manual check.
   # the grep's own exit status is the answer: -q keeps a found match 0
   # even when another entry in the tree errors (a dangling enabled
   # symlink); 1 = no loaded file names an old path, and a bare scan
   # error never warns on its own
-  grep -q -R -F "\$ps_needle" \\
+  timeout -k 5 30 grep -q -R -D skip -F "\$ps_needle" \\
     --exclude='*.bak*' --exclude='*.dpkg-*' --exclude='*.rpmsave' \\
     --exclude='*.rpmnew' --exclude='*.orig' --exclude='*~' \\
-    \$ps_paths 2>/dev/null
+    \$ps_paths 2>/dev/null && return 0
+  # 124 and up: not finished in time; do not search again
+  [ \$? -lt 124 ] || ps_scan_ended=1
+  return 1
 }
 # Cold-start notice: a pre-existing ROOT-OWNED pagespeed cache can never
 # be chowned or migrated.  The daemon cold-starts into
-# /var/cache/pagespeed-optimizer/v3.  One line (apt and dnf show only the
+# /var/cache/pagespeed-optimizer/v4.  One line (apt and dnf show only the
 # first line of a maintainer-script message), and only while it is news:
 # the daemon has not yet written a v2 cache volume, or the web-server
 # configuration still names a pre-2.1 path.  A host whose configuration
@@ -420,29 +423,29 @@ for legacy in /var/lib/pagespeed-optimizer /var/lib/pagespeed; do
      [ -n "\$(find "\$legacy" -mindepth 1 -maxdepth 1 -uid 0 -print -quit 2>/dev/null)" ]; then
     ps_action=""
     if ps_stale_web_config; then
-      ps_action=" ACTION REQUIRED: the daemon's default paths moved, but your web-server configuration still points at the old ones; set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath / ModPagespeedDaemonSocketPath (Apache) to /var/cache/pagespeed-optimizer/v3/cache and /run/pagespeed-optimizer/notify.sock and restart the web server, otherwise in-place optimization stays OFF."
+      ps_action=" ACTION REQUIRED: the daemon's default paths moved, but your web-server configuration still points at the old ones; set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath / ModPagespeedDaemonSocketPath (Apache) to /var/cache/pagespeed-optimizer/v4/cache and /run/pagespeed-optimizer/notify.sock and restart the web server, otherwise in-place optimization stays OFF."
     fi
     ps_cold=1
-    if [ -n "\$(find /var/cache/pagespeed-optimizer/v3 -name 'cache-*' -print -quit 2>/dev/null)" ]; then ps_cold=""; fi
+    if [ -n "\$(find /var/cache/pagespeed-optimizer/v4 -name 'cache-*' -print -quit 2>/dev/null)" ]; then ps_cold=""; fi
     # a configuration that names some OTHER volume path is not served by the v2 default
-    if ps_stale_web_config / DaemonVolumePath && ! ps_stale_web_config / /var/cache/pagespeed-optimizer/v3; then ps_cold=""; fi
+    if ps_stale_web_config / DaemonVolumePath && ! ps_stale_web_config / /var/cache/pagespeed-optimizer/v4; then ps_cold=""; fi
     if [ -n "\$ps_action\$ps_cold" ]; then
-      ps_msg="pre-existing root-owned cache detected at \$legacy; the daemon now runs unprivileged (user pagespeed) with a fresh cache at /var/cache/pagespeed-optimizer/v3, so the cache will cold-start; no content is migrated or chowned."
+      ps_msg="pre-existing root-owned cache detected at \$legacy; the daemon now runs unprivileged (user pagespeed) with a fresh cache at /var/cache/pagespeed-optimizer/v4, so the cache will cold-start; no content is migrated or chowned."
       echo "%{name}: \$ps_msg\$ps_action See https://modpagespeed.com/docs/deployment/"
     fi
     break
   fi
 done
-# Generation notice: the cache-directory generation moved from v2 to v3
-# (cache format change).  The daemon never reads v2/ again and nothing
-# deletes it.  It is raised only while a loaded web-server file still
-# names the v1 or v2 path (the configured volume path is what decides, not
-# whether the old directory is still on disk), as one line.  It repeats on
-# every configure until the configuration is fixed (intended; do not turn
-# it into a once-only notice).
-for ps_old in v1 v2; do
+# Generation notice: the cache-directory generation moved from v3 to v4
+# (cache format change).  The daemon never reads an older directory again.
+# The notice is raised only while a loaded web-server file still names one
+# (the configured volume path is what decides, not whether the old
+# directory is still on disk), as one line.  It repeats on every configure
+# until the configuration is fixed (intended; do not turn it into a
+# once-only notice).
+for ps_old in v1 v2 v3; do
   if ps_stale_web_config / /var/cache/pagespeed-optimizer/\$ps_old; then
-    echo "%{name}: ACTION REQUIRED: your web-server configuration still names the cache path /var/cache/pagespeed-optimizer/\$ps_old (the cache format changed and the directory moved to v3); set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath (Apache) to /var/cache/pagespeed-optimizer/v3/cache and restart the web server; the cache starts empty and refills as traffic arrives, and the \$ps_old directory is left in place until you delete it."
+    echo "%{name}: ACTION REQUIRED: your web-server configuration still names the cache path /var/cache/pagespeed-optimizer/\$ps_old (the cache format changed and the directory moved to v4); set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath (Apache) to /var/cache/pagespeed-optimizer/v4/cache and restart the web server; the cache starts empty and refills as traffic arrives, and a later package upgrade removes the cache files in \$ps_old once no web-server configuration names it."
   fi
 done
 if [ -d /run/systemd/system ]; then
@@ -450,6 +453,63 @@ if [ -d /run/systemd/system ]; then
   systemctl enable $PKG.service >/dev/null 2>&1 || true
   systemctl restart $PKG.service || true
 fi
+# Empty and remove the cache directories of earlier generations.  The daemon
+# marks them as retired when it starts, so this comes after the restart.  One
+# stays when anything in the web server's configuration directories (backups
+# and disabled files included: when in doubt it stays) or the service's own
+# settings name it, when that search does not finish in time, when it is a
+# symlink or not the daemon user's, while a process has its volume open, and
+# when it holds saved settings or a file the daemon did not write.  What was kept is tried again at the next upgrade.
+# The files are removed by the daemon binary as the daemon user; root only
+# ever removes an empty directory.
+ps_path_in_use() { # path -> 0 = keep it, with the reason in \$ps_why
+  ps_needle="\$1"
+  # The entries of /etc/httpd that are links lead to logs, modules and run-time
+  # files; the rest is configuration.
+  set --
+  for ps_conf in /etc/nginx /etc/apache2 /etc/httpd/* \\
+      /usr/local/nginx/conf /usr/local/openresty/nginx/conf; do
+    [ -e "\$ps_conf" ] || continue
+    case "\$ps_conf" in /etc/httpd/*) if [ -L "\$ps_conf" ]; then continue; fi ;; esac
+    set -- "\$@" "\$ps_conf"
+  done
+  if [ "\$#" -gt 0 ]; then
+    ps_rc=124
+    if [ -z "\${ps_scan_ended:-}" ]; then
+      ps_rc=0
+      timeout -k 5 30 grep -q -R -D skip -F "\$ps_needle" "\$@" 2>/dev/null || ps_rc=\$?
+    fi
+    case "\$ps_rc" in
+      0) ps_why="a configuration file still names it"; return 0 ;;
+      # 2: a file could not be read (a dangling link), and no other names it
+      1|2) ;;
+      *) ps_scan_ended=1
+        ps_why="the search of the web server's configuration did not finish within 30 seconds"
+        return 0 ;;
+    esac
+  fi
+  ps_why="a configuration file still names it"
+  cat /etc/default/pagespeed-optimizer /etc/pagespeed-optimizer/daemon.env \\
+    /etc/systemd/system/pagespeed-optimizer.service \\
+    /etc/systemd/system/pagespeed-optimizer.service.d/*.conf 2>/dev/null \\
+    | grep -v '^[[:space:]]*[#;]' | grep -q -F "\$ps_needle"
+}
+ps_reclaim_cache_dir() { # path
+  if [ ! -d "\$1" ] || [ -L "\$1" ]; then return 0; fi
+  if [ -z "\$(find "\$1" -maxdepth 0 -user pagespeed 2>/dev/null)" ]; then
+    echo "pagespeed-optimizer: kept \$1: it does not belong to the pagespeed user"
+    return 0
+  fi
+  if ps_path_in_use "\$1"; then
+    echo "pagespeed-optimizer: kept \$1: \$ps_why"
+    return 0
+  fi
+  runuser -u pagespeed -- /usr/bin/pagespeed-optimizer --reclaim-cache-dir "\$1" </dev/null || true
+  if [ -d "\$1" ] && [ ! -L "\$1" ]; then rmdir "\$1" 2>/dev/null || true; fi
+}
+for ps_gen in v1 v2 v3; do
+  ps_reclaim_cache_dir "/var/cache/pagespeed-optimizer/\$ps_gen"
+done
 
 %preun
 if [ "\$1" -eq 0 ] && [ -d /run/systemd/system ]; then
@@ -626,14 +686,24 @@ self_test() {
     "$(printf '%s\n' "$scripts" | grep -c 'pagespeed_cache_path' || true)"
   check "post names the native nginx directive" "2" \
     "$(printf '%s\n' "$scripts" | grep -c "'pagespeed DaemonVolumePath'")"
-  check "stale-path notice loops over v1 and v2" "1" \
-    "$(printf '%s\n' "$scripts" | grep -c 'for ps_old in v1 v2; do')"
+  check "stale-path notice loops over v1 to v3" "1" \
+    "$(printf '%s\n' "$scripts" | grep -c 'for ps_old in v1 v2 v3; do')"
+  # Old cache directories: emptied by the daemon binary as the daemon user,
+  # after the restart, and never with a recursive delete.
+  check "post empties v1 to v3 after the restart" "1" \
+    "$(printf '%s\n' "$scripts" \
+      | awk -v s="systemctl restart $PKG.service" 'index($0,s){r=NR} /for ps_gen in v1 v2 v3; do/{if (r && NR>r) print 1}')"
+  check "post runs the reclaim as the daemon user" "1" \
+    "$(printf '%s\n' "$scripts" \
+      | grep -c -F 'runuser -u pagespeed -- /usr/bin/pagespeed-optimizer --reclaim-cache-dir "$1" </dev/null || true')"
+  check "no scriptlet deletes recursively" "0" \
+    "$(printf '%s\n' "$scripts" | grep -cE '(^|[[:space:];&|])rm[[:space:]]+-[a-zA-Z]*[rR]' || true)"
   check "stale-path notice is gated on the configured path, not the directory" "1" \
     "$(printf '%s\n' "$scripts" | grep -c -F 'if ps_stale_web_config / /var/cache/pagespeed-optimizer/$ps_old; then')"
   check "stale-path notice has no directory-presence clause" "0" \
     "$(printf '%s\n' "$scripts" | grep -c -F -- '-d /var/cache/pagespeed-optimizer/' || true)"
   check "cold-start notice stays silent for another configured volume path" "1" \
-    "$(printf '%s\n' "$scripts" | grep -c 'ps_stale_web_config / DaemonVolumePath && ! ps_stale_web_config / /var/cache/pagespeed-optimizer/v3')"
+    "$(printf '%s\n' "$scripts" | grep -c 'ps_stale_web_config / DaemonVolumePath && ! ps_stale_web_config / /var/cache/pagespeed-optimizer/v4')"
   check "post has no redundant ps_stale" "0" \
     "$(printf '%s\n' "$scripts" | grep -c 'ps_stale=' || true)"
   check "post restarts service" "1" \
@@ -724,7 +794,7 @@ self_test() {
   check "tmpfiles.d creates the cache dir 3770 pagespeed:pagespeed" "1" \
     "$(rpm2cpio "$rpmf" 2>/dev/null \
       | cpio -i --quiet --to-stdout "./usr/lib/tmpfiles.d/$PKG.conf" 2>/dev/null \
-      | grep -cE "^d +/var/cache/pagespeed-optimizer/v3 +3770 +pagespeed +pagespeed")"
+      | grep -cE "^d +/var/cache/pagespeed-optimizer/v4 +3770 +pagespeed +pagespeed")"
   # #1486: both env files get their group scope re-asserted by `z` lines on
   # every install/upgrade/boot.
   check "tmpfiles.d re-scopes the daemon.env secrets file" "1" \

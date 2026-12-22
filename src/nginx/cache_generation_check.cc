@@ -3,6 +3,8 @@
 
 #include "src/nginx/cache_generation_check.h"
 
+#include <cstdint>
+#include <filesystem>
 #include <string>
 #include <string_view>
 
@@ -18,6 +20,8 @@ const char* CacheGenerationStateName(CacheGenerationState state) {
       return "match";
     case CacheGenerationState::kMismatch:
       return "mismatch";
+    case CacheGenerationState::kRetired:
+      return "retired";
     case CacheGenerationState::kUnknown:
       break;
   }
@@ -25,7 +29,8 @@ const char* CacheGenerationStateName(CacheGenerationState state) {
 }
 
 CacheGenerationVerdict EvaluateCacheGeneration(int optimizer_generation,
-                                               int module_generation) {
+                                               int module_generation,
+                                               bool retired_directory) {
   CacheGenerationVerdict v;
   v.module_generation = module_generation;
   if (optimizer_generation <= 0) {
@@ -33,10 +38,27 @@ CacheGenerationVerdict EvaluateCacheGeneration(int optimizer_generation,
     return v;
   }
   v.optimizer_generation = optimizer_generation;
-  v.state = optimizer_generation == module_generation
-                ? CacheGenerationState::kMatch
-                : CacheGenerationState::kMismatch;
+  if (optimizer_generation != module_generation) {
+    v.state = CacheGenerationState::kMismatch;
+  } else {
+    v.state = retired_directory ? CacheGenerationState::kRetired
+                                : CacheGenerationState::kMatch;
+  }
   return v;
+}
+
+bool IsRetiredCacheDirectory(const std::string& cache_dir,
+                             uint64_t published_volume_size,
+                             int module_generation) {
+  const int generation = CacheDirGenerationOf(cache_dir);
+  return published_volume_size == 0 && generation > 0 &&
+         generation < module_generation;
+}
+
+uint64_t VolumeSizeToAttach(int optimizer_generation,
+                            uint64_t published_volume_size,
+                            int module_generation) {
+  return optimizer_generation == module_generation ? published_volume_size : 0;
 }
 
 std::string DescribeCacheGenerationVerdict(
@@ -63,8 +85,20 @@ std::string DescribeCacheGenerationVerdict(
              "(containers). Rechecked whenever the optimizer rewrites its "
              "shared config; no nginx reload needed.";
     }
+    case CacheGenerationState::kRetired: {
+      const std::filesystem::path old_dir =
+          std::filesystem::path(path).parent_path();
+      const std::string new_cache =
+          (old_dir.parent_path() / ("v" + module_gen) / "cache")
+              .generic_string();
+      return "pagespeed: the optimizer's cache has moved: " + old_dir.string() +
+             " is no longer used, so the cache is DISABLED and requests pass "
+             "through to the origin unoptimized. Fix: set the cache path to " +
+             new_cache + " and reload nginx.";
+    }
     case CacheGenerationState::kMatch:
-      if (previous == CacheGenerationState::kMismatch) {
+      if (previous == CacheGenerationState::kMismatch ||
+          previous == CacheGenerationState::kRetired) {
         return "pagespeed: cache-directory generation now matches the "
                "optimizer (" +
                path + "): both are generation " + module_gen +
@@ -83,9 +117,10 @@ std::string DescribeCacheGenerationVerdict(
          ". If the optimizer is older, upgrade both to the same release.";
 }
 
-bool CacheGenerationMonitor::Update(int optimizer_generation) {
-  const CacheGenerationVerdict next =
-      EvaluateCacheGeneration(optimizer_generation, module_generation_);
+bool CacheGenerationMonitor::Update(int optimizer_generation,
+                                    bool retired_directory) {
+  const CacheGenerationVerdict next = EvaluateCacheGeneration(
+      optimizer_generation, module_generation_, retired_directory);
   const bool changed = !has_verdict_ || next != verdict_;
   has_verdict_ = true;
   verdict_ = next;
