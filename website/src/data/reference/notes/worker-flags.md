@@ -53,6 +53,9 @@ factory_worker --cache-size 536870912  # 512 MB
 Total size of the Cyclone Cache volume. The volume is written as a ring: when it
 is full, the oldest entries are overwritten first. See [Sizing the cache](#sizing-the-cache).
 
+After you change the size, restart the optimizer and then reload nginx: a
+running nginx keeps using the volume of the old size until it is reloaded.
+
 ## --ram-cache-size
 
 The RAM tier uses write-around semantics: writes go to the volume, reads

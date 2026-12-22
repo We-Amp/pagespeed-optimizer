@@ -34,7 +34,8 @@
 # relocated socket needs no module-side change.
 # SOCKET_PATH=/run/pagespeed-optimizer/notify.sock
 
-# Cache volume size in bytes.
+# Cache volume size in bytes. After a change, restart the optimizer, then
+# reload nginx.
 # CACHE_SIZE=536870912
 
 # debug | info | warning | error
