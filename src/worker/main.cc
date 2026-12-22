@@ -735,8 +735,11 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   }
 
   // The first start in a new cache directory: bring the settings saved in the
-  // previous one along, before they are read.
-  {
+  // previous one along, before they are read.  Not for the one-shot below,
+  // which touches nothing but the counters.
+  if (std::none_of(argv + 1, argv + argc, [](const char* arg) {
+        return std::string_view(arg) == "--reset-serve-counters";
+      })) {
     bool failed = false;
     const std::string carried = pagespeed::CarryOverConfigFile(
         config.cache_path, pagespeed::EffectiveUid(), &failed);

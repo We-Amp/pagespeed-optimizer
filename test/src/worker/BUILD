@@ -500,6 +500,7 @@ gtest_test(
     deps = [
         "//src/proto:worker_ipc",
         "//src/worker:serve_stats",
+        "//src/worker:shared_config",
         "//test/test_util:tcp_client",
         "//test/test_util:temp_dir",
     ],
@@ -590,6 +591,7 @@ gtest_test(
         "//src/worker:critical_css_extractor",
         "//src/worker:html_scanner",
         "//src/worker:layer_order_sources",
+        "//src/worker:serve_stats",
         "//src/worker:shared_config",
         "//src/worker:known_sites",
         "//src/worker:subresource_gate",

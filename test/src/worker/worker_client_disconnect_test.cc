@@ -48,6 +48,7 @@
 #include "gtest/gtest.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/serve_stats.h"
+#include "src/worker/shared_config.h"
 #include "test/test_util/tcp_client.h"
 #include "test/test_util/temp_dir.h"
 
@@ -636,6 +637,29 @@ TEST_F(WorkerClientDisconnectTest, ResetServeCountersUnderALiveWorker) {
       << DescribeWaitStatus(status);
   EXPECT_FALSE(std::filesystem::exists(dir_.path() + "/no-such"));
   ExpectStillServing();
+}
+
+// Beside the directory of an earlier generation, a start carries the saved
+// settings over; the one-shot leaves that to the start.
+TEST_F(WorkerClientDisconnectTest, ResetServeCountersCarriesNoSettingsOver) {
+  const std::string old_dir =
+      dir_.path() + "/v" + std::to_string(kCacheDirGeneration - 1);
+  const std::string own_dir =
+      dir_.path() + "/v" + std::to_string(kCacheDirGeneration);
+  std::filesystem::create_directory(old_dir);
+  std::filesystem::create_directory(own_dir);
+  std::ofstream(old_dir + "/pagespeed.json") << "{}";
+  ServeStats* stats = CreateServeStats(own_dir + "/.pagespeed-serve-stats");
+  ASSERT_NE(stats, nullptr);
+  RecordServeHit(stats, ContentType::kCss, 1000, 200, 0, "www.example.com");
+
+  const int status =
+      RunToExit({"--reset-serve-counters", "--cache-dir", own_dir});
+  EXPECT_TRUE(status != -1 && WIFEXITED(status) && WEXITSTATUS(status) == 0)
+      << DescribeWaitStatus(status);
+  EXPECT_EQ(stats->css_optimized_hits, 0u);
+  CloseServeStats(stats);
+  EXPECT_FALSE(std::filesystem::exists(own_dir + "/pagespeed.json"));
 }
 
 }  // namespace
