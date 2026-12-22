@@ -2,13 +2,14 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 // Tests for the nginx module's wait for the optimizer to create the cache
-// volume (src/nginx/cache_volume_wait.h): the check cadence, the log-once
-// bookkeeping: a wait and a failure to look are each reported when they
-// start and again every report interval.
+// volume and its pause after a failed open (src/nginx/cache_volume_wait.h):
+// the check cadence, and the log-once bookkeeping: a wait, a failure to look
+// and a failure to open are each reported when they start and again every
+// report interval.
 //
 // NOT covered here (module wiring): that GetCache consults it before any open
 // attempt and that the per-request "failed to open cache" lines stay quiet
-// while it waits.  Whether a volume exists is PageSpeedCache::
+// while it waits (t/400-error-handling.t covers both).  Whether a volume exists is PageSpeedCache::
 // ProbeUnsizedVolume, covered in test/lib/cache/cache_test.cc.
 
 #include "src/nginx/cache_volume_wait.h"
@@ -97,6 +98,58 @@ TEST(CacheVolumeWaitTest, SwitchingBetweenErrorAndWaitReportsTheNewState) {
   wait.NoteVolumePresent();
   EXPECT_FALSE(wait.reporting());
   EXPECT_TRUE(wait.ShouldCheck(t0 + seconds(2)));
+  EXPECT_TRUE(wait.NoteCheckError(t0 + seconds(3)));
+}
+
+// A volume that is there but does not open: the next attempt waits for the
+// check interval.  GetCache looks for the volume and calls
+// NoteVolumePresent() before every attempt, so that must not end the pause or
+// make each failure look like a new one.
+TEST(CacheVolumeWaitTest, FailedOpenPausesAttemptsAndIsReportedOncePerMinute) {
+  CacheVolumeWait wait(seconds(1), seconds(60));
+  const Clock::time_point t0 = Clock::now();
+  wait.NoteVolumePresent();
+  EXPECT_TRUE(wait.NoteOpenFailed(t0)) << "the first failure is reported";
+  EXPECT_TRUE(wait.reporting());
+  EXPECT_FALSE(wait.ShouldCheck(t0));
+  EXPECT_FALSE(wait.ShouldCheck(t0 + milliseconds(999)));
+
+  int reports = 0;
+  for (int s = 1; s < 60; ++s) {
+    ASSERT_TRUE(wait.ShouldCheck(t0 + seconds(s)));
+    wait.NoteVolumePresent();
+    EXPECT_TRUE(wait.reporting()) << "seeing the file is not opening it";
+    EXPECT_FALSE(wait.ShouldCheck(t0 + seconds(s - 1) + milliseconds(999)));
+    reports += wait.NoteOpenFailed(t0 + seconds(s)) ? 1 : 0;
+    EXPECT_FALSE(wait.ShouldCheck(t0 + seconds(s) + milliseconds(999)));
+  }
+  EXPECT_EQ(reports, 0) << "the same failure was reported again too soon";
+
+  wait.NoteVolumePresent();
+  EXPECT_TRUE(wait.NoteOpenFailed(t0 + seconds(60)))
+      << "a failure that lasts is reported again after the interval";
+}
+
+TEST(CacheVolumeWaitTest, OpeningTheVolumeEndsTheFailedOpenState) {
+  CacheVolumeWait wait(seconds(1), seconds(60));
+  const Clock::time_point t0 = Clock::now();
+  EXPECT_TRUE(wait.NoteOpenFailed(t0));
+  wait.NoteOpened();
+  EXPECT_FALSE(wait.reporting());
+  EXPECT_TRUE(wait.ShouldCheck(t0));
+  // The reopen after a purge fails later: a new failure, reported at once.
+  EXPECT_TRUE(wait.NoteOpenFailed(t0 + seconds(1)));
+}
+
+TEST(CacheVolumeWaitTest, SwitchingToAndFromAFailedOpenReportsTheNewState) {
+  CacheVolumeWait wait(seconds(1), seconds(60));
+  const Clock::time_point t0 = Clock::now();
+  EXPECT_TRUE(wait.NoteOpenFailed(t0));
+  EXPECT_TRUE(wait.NoteNoVolume(t0 + seconds(1)))
+      << "the file was removed: this is a wait now";
+  wait.NoteVolumePresent();
+  EXPECT_FALSE(wait.reporting()) << "the volume appearing ends a wait";
+  EXPECT_TRUE(wait.NoteOpenFailed(t0 + seconds(2)));
   EXPECT_TRUE(wait.NoteCheckError(t0 + seconds(3)));
 }
 

@@ -11,7 +11,8 @@ log_level('warn');
 # cold-create a volume — TEST 2 requires a volume that exists but has no
 # entries. TEST 1's /nonexistent/path/cache.vol stays missing on purpose:
 # it pins the misconfiguration contract. The seed script also prepares the
-# empty directory TEST 3 waits in and the unreadable one TEST 4 uses.
+# empty directory TEST 3 waits in, the unreadable one TEST 4 uses and the
+# damaged volume of TEST 5.
 BEGIN {
     system("bash t/seed-400.sh") == 0
         or die "Cache volume creation failed";
@@ -150,5 +151,47 @@ body
 qr{\[error\].*cannot look for the cache volume at /tmp/test-ps-400-locked/cache\.vol \(.*Permission denied\)}
 --- no_error_log
 waiting for the optimizer to create the cache volume
+[crit]
+[alert]
+
+
+
+=== TEST 5: a damaged volume is left alone, reported once AND fail-open
+The volume file is there but is not a usable volume. The optimizer owns it
+and repairs it when it next starts, so the module must not delete or replace
+it. It reports the failed open once (and again every minute), not once per
+request, and serves by proxying to upstream.
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/test-ps-400-damaged/cache.vol;
+
+location /origin {
+    pagespeed off;
+    default_type text/css;
+    return 200 "body";
+}
+location /t {
+    proxy_pass http://127.0.0.1:$server_port/origin;
+    proxy_set_header Accept-Encoding "";
+}
+location /listing {
+    pagespeed off;
+    alias /tmp/test-ps-400-damaged/;
+    autoindex on;
+}
+location = /errlog {
+    pagespeed off;
+    default_type text/plain;
+    alias logs/error.log;
+}
+--- request eval
+["GET /t", "GET /t", "GET /t", "GET /listing/", "GET /errlog"]
+--- response_body_like eval
+["^body\$", "^body\$", "^body\$",
+ "cache-\\d+-[0-9a-f]{16}\\.vol</a>[^\\n]* 16\\r?\\n",
+ "(?s)\\A(?:(?!failed to open cache).)*failed to open cache at /tmp/test-ps-400-damaged/cache\\.vol \\((?:(?!failed to open cache).)*\\z"]
+--- no_error_log
+waiting for the optimizer to create the cache volume
+cannot look for the cache volume
 [crit]
 [alert]

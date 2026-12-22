@@ -4,7 +4,8 @@
 #ifndef PAGESPEED_SRC_NGINX_CACHE_VOLUME_WAIT_H_
 #define PAGESPEED_SRC_NGINX_CACHE_VOLUME_WAIT_H_
 
-// The nginx module's wait for the optimizer to create the cache volume.
+// The nginx module's wait for the optimizer to create the cache volume, and
+// its pause after an open of an existing volume failed.
 // Pure C++ (no nginx headers) so the decision and the log bookkeeping are
 // unit-testable without an nginx build (same pattern as
 // cache_generation_check).
@@ -23,8 +24,17 @@
 // is wrong) is NOT that state: it is a configuration problem, usually the
 // web-server user outside the cache directory's group or a cache path that
 // differs from the optimizer's.  It is checked and reported at the same
-// cadence, under its own message.  Moving from one state to the other is
-// reported at once.
+// cadence, under its own message.
+//
+// Nor is a volume that is there but cannot be opened (a damaged file, one the
+// web-server user may not open, one the storage layer refuses).  An open runs
+// on nginx's event loop, so a failed one is not repeated for every request:
+// the next attempt waits for the check interval, and the failure is reported
+// at the same cadence, under its own message.  Seeing the file again before
+// the next attempt says nothing about whether it opens, so only a successful
+// open (NoteOpened) or another state ends this one.
+//
+// Moving from one state to another is reported at once.
 
 #include <chrono>
 #include <cstdint>
@@ -39,8 +49,9 @@ class CacheVolumeWait {
                   Clock::duration report_interval)
       : check_interval_(check_interval), report_interval_(report_interval) {}
 
-  // Whether to look for the volume now: always when not waiting, and at most
-  // once per check interval while waiting or failing to look.
+  // Whether to look for the volume (and open it) now: always when idle, and
+  // at most once per check interval while waiting, failing to look or failing
+  // to open.
   bool ShouldCheck(Clock::time_point now) const {
     return state_ == State::kIdle || now - last_check_ >= check_interval_;
   }
@@ -59,16 +70,33 @@ class CacheVolumeWait {
     return Note(State::kError, now);
   }
 
-  // Records that a volume was found (whether or not the open then
-  // succeeded), ending the wait.
-  void NoteVolumePresent() { state_ = State::kIdle; }
+  // Records that opening the volume failed at `now` (the time the attempt
+  // ended, so a slow one is still followed by a full pause).  Returns true
+  // when the caller should log the failure: when opens start to fail, and
+  // again every report interval while they keep failing.
+  bool NoteOpenFailed(Clock::time_point now) {
+    return Note(State::kOpenFailed, now);
+  }
 
-  // True while waiting for the volume or failing to look for it: GetCache
-  // reports either itself, so the per-request open-failure lines stay quiet.
+  // Records that a volume was found, before it is opened.  Ends a wait or a
+  // failure to look, but not a run of failed opens: the file being there is
+  // what those have in common.
+  void NoteVolumePresent() {
+    if (state_ != State::kOpenFailed) {
+      state_ = State::kIdle;
+    }
+  }
+
+  // Records that the volume was opened, ending every state.
+  void NoteOpened() { state_ = State::kIdle; }
+
+  // True while waiting for the volume, failing to look for it or failing to
+  // open it: the module reports each itself, so the per-request open-failure
+  // lines stay quiet.
   bool reporting() const { return state_ != State::kIdle; }
 
  private:
-  enum class State : std::uint8_t { kIdle, kWaiting, kError };
+  enum class State : std::uint8_t { kIdle, kWaiting, kError, kOpenFailed };
 
   bool Note(State state, Clock::time_point now) {
     last_check_ = now;

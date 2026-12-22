@@ -2198,6 +2198,13 @@ bool PageSpeedCache::OpenFailureIsDamagedVolume(cyclone::CacheError error) {
   }
 }
 
+bool PageSpeedCache::RecoveryMayDeleteVolume(const PageSpeedCacheConfig& config,
+                                             cyclone::CacheError error) {
+  // An unsized opener attaches to a volume another process created.  It has
+  // no size to recreate the file with, and the owner may have it open.
+  return config.volume_size != 0 && OpenFailureIsDamagedVolume(error);
+}
+
 std::expected<std::unique_ptr<PageSpeedCache>, cyclone::CacheError>
 PageSpeedCache::CreateRecreatingDamagedVolume(
     const PageSpeedCacheConfig& config, bool* deleted_damaged_volume,
@@ -2206,7 +2213,7 @@ PageSpeedCache::CreateRecreatingDamagedVolume(
   auto result = Create(config);
   if (result.has_value()) return result;
   if (first_error != nullptr) *first_error = result.error();
-  if (!OpenFailureIsDamagedVolume(result.error())) return result;
+  if (!RecoveryMayDeleteVolume(config, result.error())) return result;
   RemoveVolumeFiles(config.volume_path);
   if (deleted_damaged_volume != nullptr) *deleted_damaged_volume = true;
   return Create(config);
