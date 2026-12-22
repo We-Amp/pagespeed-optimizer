@@ -435,8 +435,10 @@ else
 fi
 
 member="$(docker run --rm --user nginx -v "${RUN_ID}-migrate:/data" --entrypoint sh "$NGINX_IMAGE" -c "$probe" 2>&1)"
-if echo "$member" | grep -q "VOLUME: RW-OK" && echo "$member" | grep -q "SOCKET: W-OK"; then
-  pass "the nginx peer reaches the migrated volume and socket"
+if echo "$member" | grep -q "VOLUME: RW-OK" \
+   && ! echo "$member" | grep -q "VOLUME: NO-ACCESS" \
+   && echo "$member" | grep -q "SOCKET: W-OK"; then
+  pass "the nginx peer reaches the migrated volume, the one in use and the socket"
 else
   fail "the nginx peer cannot reach the migrated volume:"
   echo "$member" | sed 's/^/          /'
@@ -1018,6 +1020,30 @@ head_ "10. Pre-contract images keep the old behaviour (the tools/ harnesses)"
 # exec this entrypoint without the identity or the library.  They must be
 # untouched by all of the above, or this change silently reaches the periodic
 # compose suites.
+
+# pre_contract_peer <user>: starts the nginx image with its workers as <user> on
+# the harness volume and sends requests until a worker has a volume mapped or
+# reports that it cannot open one.  Results in PEER_VOL and PEER_LOG.
+PEER_VOL="" PEER_LOG=""
+pre_contract_peer() {
+  PEER_VOL="" PEER_LOG=""
+  docker run -d --name "${RUN_ID}-nginx" -v "${RUN_ID}-harness:/data" \
+    -e BACKEND_HOST=127.0.0.1 -e BACKEND_PORT=1 \
+    "$NGINX_IMAGE" nginx -g "daemon off; user $1;" >/dev/null 2>&1
+  for _ in $(seq 1 30); do
+    sleep 1
+    docker exec "${RUN_ID}-nginx" curl -s -o /dev/null http://127.0.0.1/a.css 2>/dev/null
+    # Only the maps of workers that run as root can be read here; for another
+    # uid the error log is what tells.
+    PEER_VOL="$(docker exec "${RUN_ID}-nginx" sh -c \
+      'cat /proc/[0-9]*/maps 2>/dev/null | grep -o "/data/cache.*" | sort -u' 2>/dev/null)"
+    PEER_LOG="$(docker exec "${RUN_ID}-nginx" cat /var/log/nginx/error.log 2>/dev/null)"
+    if [ -n "$PEER_VOL" ]; then break; fi
+    if echo "$PEER_LOG" | grep -qF "failed to open cache"; then break; fi
+  done
+  docker rm -f "${RUN_ID}-nginx" >/dev/null 2>&1 || true
+}
+
 harness_ctx="$(mktemp -d)"
 docker run --rm --entrypoint sh "$WORKER_IMAGE" -c 'cat /docker/entrypoint-worker.sh' \
   > "$harness_ctx/entrypoint-worker.sh" 2>/dev/null
@@ -1035,12 +1061,38 @@ if docker build -q -t "${RUN_ID}-harness" "$harness_ctx" >/dev/null 2>&1; then
   docker run -d --name "${RUN_ID}-worker" -v "${RUN_ID}-harness:/data" \
     -e CACHE_SIZE=67108864 "${RUN_ID}-harness" >/dev/null
   if wait_for_worker "${RUN_ID}-worker"; then
-    st="$(docker exec "${RUN_ID}-worker" sh -c 'stat -c %a /data; stat -c %a /data/cache.vol' 2>/dev/null | tr '\n' ' ')"
+    # The volume is the file the daemon has mapped.  /data/cache.vol is not it:
+    # the entrypoint creates that name empty, and the daemon removes it.
+    vol="$(docker exec "${RUN_ID}-worker" sh -c \
+      'grep -ho "/data/cache.*" "/proc/$(pgrep -n factory_worker)/maps" | sort -u' 2>/dev/null)"
+    dmode="$(docker exec "${RUN_ID}-worker" stat -c %a /data 2>/dev/null)"
+    vmode="$(docker exec "${RUN_ID}-worker" stat -c '%a %u:%g' "$vol" 2>/dev/null)"
     uid="$(docker exec "${RUN_ID}-worker" sh -c 'ps -o uid= -C factory_worker | head -1' 2>/dev/null | tr -d ' ')"
-    if [ "$st" = "777 666 " ] && [ "$uid" = "0" ]; then
-      pass "a pre-contract image is bit-for-bit unchanged (/data 777, cache.vol 666, daemon uid 0)"
+    if [ "$dmode" = "777" ] && [ "$uid" = "0" ]; then
+      pass "a pre-contract image keeps /data 777 and runs the daemon as uid 0"
     else
-      fail "pre-contract image behaviour drifted: modes '$st' uid '$uid'"
+      fail "pre-contract image behaviour drifted: /data '$dmode' uid '$uid'"
+    fi
+    # The daemon gives its volume 0660 whatever the umask is, so here it is
+    # shared with root only.  The harnesses run nginx with `user root;`.
+    if [ "$vmode" = "660 0:0" ]; then
+      pass "the volume the daemon uses is 0660 0:0 ($vol)"
+    else
+      fail "the volume the daemon uses ('$vol') is '$vmode', expected 660 0:0"
+    fi
+    pre_contract_peer root
+    if [ -n "$vol" ] && [ "$PEER_VOL" = "$vol" ]; then
+      pass "nginx as root, as in the harnesses, attaches to the daemon's volume"
+    else
+      fail "nginx as root has '$PEER_VOL' mapped, expected '$vol'"
+      echo "$PEER_LOG" | tail -5 | cut -c1-300 | sed 's/^/          /'
+    fi
+    pre_contract_peer nginx
+    if [ -z "$PEER_VOL" ] && echo "$PEER_LOG" | grep -qF "failed to open cache at /data/cache.vol"; then
+      pass "nginx under another uid cannot open the volume, and says so"
+    else
+      fail "nginx under another uid: volume '$PEER_VOL', expected none and a logged refusal"
+      echo "$PEER_LOG" | tail -5 | cut -c1-300 | sed 's/^/          /'
     fi
   else
     fail "a pre-contract image no longer starts"
