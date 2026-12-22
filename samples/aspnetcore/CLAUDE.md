@@ -5,12 +5,13 @@ processing into ASP.NET Core applications via native P/Invoke to `libpagespeed.s
 
 ## Architecture
 
-Two NuGet packages:
+NuGet packages:
 
 | Package | Purpose |
 |---------|---------|
 | `WeAmp.PageSpeed` | Low-level P/Invoke bindings to `libpagespeed.so` (C API) |
 | `WeAmp.PageSpeed.AspNetCore` | ASP.NET middleware, health checks, worker notification |
+| `WeAmp.PageSpeed.NativeAssets.{Linux,macOS,Windows}` | Native binaries, pulled in transitively |
 
 The middleware intercepts responses, passes them through the native library for
 optimization, and notifies the external worker for async variant generation.

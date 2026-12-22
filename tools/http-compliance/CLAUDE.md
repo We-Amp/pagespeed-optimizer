@@ -33,10 +33,10 @@ and manages Docker Compose lifecycle automatically.
 ## Docker Dependency
 
 Requires the `pagespeed2-dev` image. Build it first with `./tools/docker-build.sh`.
-The Docker Compose stack runs three services on a shared volume:
-- **origin** (:8081) -- Programmable Python HTTP server (`compliance_origin.py`)
+The Docker Compose stack runs four services; worker and nginx share a volume:
+- **origin** (host :8181, container :8081) -- Programmable Python HTTP server (`compliance_origin.py`)
 - **worker** -- PageSpeed factory worker
-- **nginx** (:8080, :8083) -- Nginx with pagespeed module (system under test)
+- **nginx** (host :8180 and :8183, container :8080 and :8083) -- Nginx with pagespeed module (system under test)
 - **module-worker** -- a second worker on its own volume with no network; the
   module stand-in (`module_standin.py`, run with `docker compose exec`) stores
   pages in it through `libpagespeed.so` the way a web-server module does

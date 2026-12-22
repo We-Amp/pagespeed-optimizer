@@ -99,7 +99,7 @@ space is harmless and virtually never emitted by build tools, so preserving it
 costs nothing in practice. This is handled in Phase 2 of `css_minify.cc`.
 
 Always test minifier changes with real-world CSS that includes `@layer`/`@supports`
-nesting (e.g., Tailwind v4 output). See commits ba9afa8 and 22ba65e.
+nesting (e.g., Tailwind v4 output).
 
 ## Testing
 ```bash
@@ -118,61 +118,35 @@ bazel test //test/lib/css/...
   recursive flattening
 - `lib/css/css_minify_fuzz.cc` -- libFuzzer/deterministic-replay harness for
   `MinifyCss` (mirror of `lib/html/html_fuzz.cc`; bazel target
-  `//lib/css:css_minify_fuzz`, tagged `manual`). Oracles: crash-free/no-throw
-  under ASan, and strict idempotence (minify(minify(x)) == minify(x)) --
-  restored as a hard oracle after the #1133 fix, which aligned Phase 1 and
-  Phase 2 tokenization in both directions: Phase 1's kNormal now consumes
-  backslash escapes (an escaped quote had opened a phantom string and an
-  escaped '/' a phantom comment, breaking idempotence on trailing spaces
-  and corrupting valid `\/` escapes in custom-property values), and Phase
-  2 now mirrors Phase 1's unquoted-url() state (url content had been
-  scanned as ordinary CSS, stripping spaces before operator chars and
-  diverging on unterminated urls at end of input). The url()
-  trailing-space trims are parity-guarded like the custom-property
-  value trim: an escaped space ("\ " is a URL character) is never
-  popped (#1154). Phases 3 and 5 are url()-opaque too (#1158): ';',
-  '{' and '}' inside an unquoted url() are URL code points, so
-  Phase 3's ';'-trim and Phase 5's declaration/block scanners
-  (ParseBlockDecls, the brace matcher, the top-level loop, via
-  ScanUnquotedUrl) skip url content verbatim. Phases 3 and 4 also
-  mirror Phase 2's custom-property opacity (in_custom + custom_url,
-  audit P3-d/P4-d): Phase 3's ';'-trim never fires inside a custom
-  value but still trims the terminator (a{--x:v;} -> a{--x:v}), and
-  Phase 4 no longer rewrites decimals inside custom values
-  (--x:0.5 keeps its 0 -- an intentional behavior change) or inside
-  identifiers (.a0.5 keeps its 0 -- the decimal rule fires only at a
-  number-token start, #1163). Both phases
-  consume backslash-escape pairs in kNormal (P3-a/P4-a), Phase 5's
-  brace matcher tracks paren depth, and AtCustomPropertyColon's ident
-  scan stops at combinators (#1156). Second oracle (audit PR-C):
-  token-stream equivalence via the harness-local css-syntax-3-LITE
-  tokenizer in `lib/css/css_token_stream.h` -- catches
-  behavior-preserving corruption the idempotence oracle cannot see
-  (e.g. #1158); v1 compares url-token, string-token, and
-  custom-property-value-region channels byte-for-byte between input
-  and output (see the header for sanctioned edits and blind spots).
-  Deterministic main() replays a valid-CSS seed set (kValidCssSeeds)
-  through both oracles before any file args. The new oracle's first
-  catch: #1167 (Phase 5 rewrites brace-group content inside
-  custom-property values); the {;x} face was re-found by libFuzzer
-  and filed as #1168, since dup'd into #1167 -- the oracle red-lines
-  on the custom-value faces until fixed. PR-D tail fixes: Phase 5's
-  scanners (ParseBlockDecls, the top-level scan, the brace matcher)
-  consume escape pairs outside strings (escaped ';' is value content,
-  never a terminator; escaped quotes open no phantom strings, #1164);
-  Phase 2's calc math-mode never strips a space that would glue
-  '/'+'*' (or the mirror) into a comment token (#1159);
-  TryCollapseFamily refuses empty longhand values and values whose
-  edge chars make the emitted separator space Phase-2-trimmable
-  (#1162). PR-E: brace groups inside declaration values are opaque --
-  Phase 5 no longer recurses/collapses into them and Phase 3's
-  ';'-trim no longer fires inside them (#1167; shared
-  IsValueGroupBrace classification: declaration-like segment =
-  top-level ':' with a property-name-ish run before it, custom-only
-  at top level). PR-F: TryCollapseFamily also refuses paren-unbalanced
-  longhand values (#1170 -- the rejoin reorders values, so a relocated
-  paren shifted the next pass's block boundaries and with them Phase
-  3's trim context; invalid-input-only strict red-line, now closed).
-  The remaining strict-oracle red-line after PR-F: none on #1170's
-  class; the token-stream oracle still has its disclosed over-catches
-  on invalid input (comparator work, separate from the minifier).
+  `//lib/css:css_minify_fuzz`, tagged `manual`). Deterministic main() replays a
+  valid-CSS seed set (kValidCssSeeds) through both oracles before any file args.
+  - Oracle 1: crash-free/no-throw under ASan, and strict idempotence
+    (minify(minify(x)) == minify(x)).
+  - Oracle 2: token-stream equivalence via the harness-local css-syntax-3-LITE
+    tokenizer in `lib/css/css_token_stream.h`. It compares url-token, string-token
+    and custom-property-value-region channels byte-for-byte between input and output
+    (see the header for sanctioned edits and blind spots), and catches
+    behavior-preserving corruption that idempotence cannot see. It over-catches on
+    some invalid input; that is a comparator limit, not a minifier bug.
+
+### Tokenization rules the phases share
+Breaking one of these breaks idempotence or corrupts valid CSS:
+- All phases consume backslash-escape pairs outside strings: an escaped quote opens
+  no string, an escaped '/' no comment, and an escaped ';' is value content.
+- Unquoted `url()` content is opaque in every phase (';', '{' and '}' are URL code
+  points there). An escaped trailing space is a URL character and is never trimmed.
+- Custom-property values are opaque: no ';'-trim inside them (the terminator is still
+  trimmed: `a{--x:v;}` -> `a{--x:v}`) and no decimal rewrite (`--x:0.5` keeps its 0).
+  The decimal rule fires only at a number-token start, so `.a0.5` keeps its 0.
+- Brace groups inside declaration values are opaque to Phase 3 and Phase 5
+  (`IsValueGroupBrace`: a top-level ':' with a property-name-ish run before it;
+  custom properties only at top level).
+- Phase 2's calc math-mode never strips a space that would glue '/' and '*' (or the
+  mirror) into a comment token.
+- `TryCollapseFamily` refuses empty longhand values, paren-unbalanced values, and
+  values whose edge characters make the emitted separator space trimmable in Phase 2.
+  It also collapses only values that `IsFamilyLegalValue` recognizes, because one invalid
+  value makes the browser drop the whole shorthand. A new family needs a `ValueClass` per
+  longhand.
+- Phase 5's brace matcher tracks paren depth, and `AtCustomPropertyColon`'s ident
+  scan stops at combinators.

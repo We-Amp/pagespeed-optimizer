@@ -27,7 +27,7 @@ cross-language integration. Primary consumer: ASP.NET Core middleware in
 | **Cache writes** | `ps_cache_write_begin`, `ps_write_data`, `ps_write_close`, `ps_write_abort` | Streaming cache writes |
 | **Cache management** | `ps_cache_remove`, `ps_cache_list_alternates`, `ps_cache_stats` | Cache inspection and eviction |
 | **HTML processing** | `ps_html_process`, `ps_html_scan`, `ps_html_transform_*` | Full HTML optimization pipeline |
-| **HTML scanning** | `ps_html_scan`, `ps_scan_get_*`, `ps_scan_result_destroy` | Scan HTML for resources and metadata |
+| **HTML scanning** | `ps_html_scan`, `ps_scan_*`, `ps_scan_result_free` | Scan HTML for resources and metadata |
 | **HTML transform** | `ps_html_transform_*` | Transform HTML with PageSpeed optimizations |
 | **Critical CSS** | `ps_css_extract_critical`, `ps_critical_css_output` | Above-the-fold CSS extraction |
 | **CSS utilities** | `ps_css_validate`, `ps_css_minify`, `ps_css_flatten_imports` | CSS processing tools |
