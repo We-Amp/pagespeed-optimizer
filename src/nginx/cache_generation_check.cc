@@ -83,7 +83,8 @@ std::string DescribeCacheGenerationVerdict(
       const std::filesystem::path old_dir =
           std::filesystem::path(path).parent_path();
       const std::string new_cache =
-          (old_dir.parent_path() / ("v" + module_gen) / "cache").string();
+          (old_dir.parent_path() / ("v" + module_gen) / "cache")
+              .generic_string();
       return "pagespeed: the optimizer's cache has moved: " + old_dir.string() +
              " is no longer used, so the cache is DISABLED and requests pass "
              "through to the origin unoptimized. Fix: set the cache path to " +
