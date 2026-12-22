@@ -202,6 +202,15 @@ TEST(CacheGenerationCheckTest, RetiredMattersOnlyWhenTheGenerationsMatch) {
                "retired");
 }
 
+TEST(CacheGenerationCheckTest, AttachesBySizeOnlyForItsOwnGeneration) {
+  constexpr uint64_t kSize = uint64_t{5} << 30;  // more than 32 bits
+  EXPECT_EQ(VolumeSizeToAttach(4, kSize, 4), kSize);
+  EXPECT_EQ(VolumeSizeToAttach(4, 0, 4), 0u) << "no size published";
+  EXPECT_EQ(VolumeSizeToAttach(0, kSize, 4), 0u) << "no generation published";
+  EXPECT_EQ(VolumeSizeToAttach(3, kSize, 4), 0u);
+  EXPECT_EQ(VolumeSizeToAttach(5, kSize, 4), 0u);
+}
+
 TEST(CacheGenerationCheckTest, RetiredLineNamesBothPaths) {
   const std::string line = DescribeCacheGenerationVerdict(
       EvaluateCacheGeneration(4, 4, true), CacheGenerationState::kUnknown,

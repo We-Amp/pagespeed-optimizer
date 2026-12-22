@@ -94,6 +94,10 @@ ABSL_FLAG(bool, create_only, false,
           "pre-create empty volumes for the resolve-only nginx module "
           "(volume_size = 0 cannot cold-create a volume).");
 
+ABSL_FLAG(uint64_t, cache_size, 0,
+          "Volume size in bytes, for tests with volumes of several sizes.  0 = "
+          "the library's default (1 GiB).");
+
 ABSL_FLAG(bool, dump, false,
           "Print what the cache holds for --url instead of writing: the "
           "flags byte of the --mask entry and the stored response-header "
@@ -287,11 +291,12 @@ int main(int argc, char* argv[]) {
     return 0;
   }
 
-  // Create cache. Use default 1GB volume size to match nginx module's default
-  // PageSpeedCacheConfig. Cyclone re-stripes on open if sizes differ, making
-  // seeded data invisible.
+  // Create the volume, as the optimizer does.  Another size is another file.
   pagespeed::PageSpeedCacheConfig config;
   config.volume_path = cache_path;
+  if (const uint64_t size = absl::GetFlag(FLAGS_cache_size); size != 0) {
+    config.volume_size = size;
+  }
   config.enable_checksum = true;
 
   auto cache_result = pagespeed::PageSpeedCache::Create(config);

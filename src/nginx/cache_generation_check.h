@@ -102,6 +102,13 @@ bool IsRetiredCacheDirectory(const std::string& cache_dir,
                              uint64_t published_volume_size,
                              int module_generation);
 
+// The size of the volume the module attaches to: the one the optimizer
+// publishes, when it is of this module's generation.  0 = not known: the
+// module then takes the volume that is there, without a size.
+uint64_t VolumeSizeToAttach(int optimizer_generation,
+                            uint64_t published_volume_size,
+                            int module_generation);
+
 // The one log line for a verdict.  `shared_config_path` names the file the
 // optimizer's generation was read from; `previous` is the state before this
 // verdict (a mismatch -> match move is reported as the cache coming back).

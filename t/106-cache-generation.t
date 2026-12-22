@@ -19,6 +19,7 @@ use Test::Nginx::Socket 'no_plan';
 #   none      -> one warning; the cache is used as before
 #   retired   -> the cache moved to a newer directory: one error line naming
 #                the new path, pass-through
+#   size      -> with a published size, only the volume of that size is used
 #   recovery  -> the optimizer rewrites its shared config with the matching
 #                generation and the running nginx re-enables the cache
 #                without a reload
@@ -57,6 +58,10 @@ write_shared_conf('newer', "cache_dir_generation=$newer\n");
 write_shared_conf('none', "");
 write_shared_conf("root/v$older", "cache_dir_generation=$gen\n");
 write_shared_conf('recover', "cache_dir_generation=$older\n");
+write_shared_conf('resized',
+    "cache_dir_generation=$gen\nvolume_size=1073741824\n");
+write_shared_conf('pending',
+    "cache_dir_generation=$gen\nvolume_size=134217728\n");
 
 BEGIN {
     system("bash t/seed-106.sh") == 0
@@ -336,5 +341,68 @@ location = /errlog {
 --- no_error_log
 waiting for the optimizer to create the cache volume
 failed to open cache
+[crit]
+[alert]
+
+
+=== TEST 9: a published size - its volume is used, not a newer one of another size
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/psgen-106-resized/cache.vol;
+
+location /origin {
+    pagespeed off;
+    default_type text/css;
+    return 200 "from-origin";
+}
+location = /style.css {
+    proxy_pass http://127.0.0.1:$server_port/origin;
+    proxy_set_header Accept-Encoding "";
+}
+--- request
+GET /style.css
+--- response_body chomp
+h1{color:red}
+--- response_headers
+X-PageSpeed: HIT
+--- no_error_log
+waiting for the optimizer to create the cache volume
+[error]
+
+
+=== TEST 10: a published size no volume has - waits, and creates nothing
+The volume that is there was left by another size. The module waits for the one
+the optimizer is about to create, says so once, and passes requests through.
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/psgen-106-pending/cache.vol;
+
+location /origin {
+    pagespeed off;
+    default_type text/css;
+    return 200 "from-origin";
+}
+location = /style.css {
+    proxy_pass http://127.0.0.1:$server_port/origin;
+    proxy_set_header Accept-Encoding "";
+}
+location /listing {
+    pagespeed off;
+    alias /tmp/psgen-106-pending/;
+    autoindex on;
+}
+location = /errlog {
+    pagespeed off;
+    default_type text/plain;
+    alias logs/error.log;
+}
+--- request eval
+["GET /style.css", "GET /style.css", "GET /listing/", "GET /errlog"]
+--- response_body_like eval
+["^from-origin\$", "^from-origin\$",
+ "(?s)\\A(?:(?!\\.vol</a>).)*\\.vol</a>(?:(?!\\.vol</a>).)*\\z",
+ "(?s)\\A(?:(?!waiting for the optimizer).)*waiting for the optimizer to create the cache volume at /tmp/psgen-106-pending/cache\\.vol(?:(?!waiting for the optimizer).)*\\z"]
+--- no_error_log
+[error]
 [crit]
 [alert]

@@ -55,6 +55,12 @@ bool IsRetiredCacheDirectory(const std::string& cache_dir,
          generation < module_generation;
 }
 
+uint64_t VolumeSizeToAttach(int optimizer_generation,
+                            uint64_t published_volume_size,
+                            int module_generation) {
+  return optimizer_generation == module_generation ? published_volume_size : 0;
+}
+
 std::string DescribeCacheGenerationVerdict(
     const CacheGenerationVerdict& v, CacheGenerationState previous,
     std::string_view shared_config_path) {
