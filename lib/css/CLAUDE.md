@@ -145,5 +145,8 @@ Breaking one of these breaks idempotence or corrupts valid CSS:
   mirror) into a comment token.
 - `TryCollapseFamily` refuses empty longhand values, paren-unbalanced values, and
   values whose edge characters make the emitted separator space trimmable in Phase 2.
+  It also collapses only values that `IsFamilyLegalValue` recognizes, because one invalid
+  value makes the browser drop the whole shorthand. A new family needs a `ValueClass` per
+  longhand.
 - Phase 5's brace matcher tracks paren depth, and `AtCustomPropertyColon`'s ident
   scan stops at combinators.

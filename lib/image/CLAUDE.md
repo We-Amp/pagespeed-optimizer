@@ -80,8 +80,8 @@ Applied before vectorization to improve output quality:
 2. **Binary alpha thresholding** -- Snaps alpha to 0 or 255 at threshold 128.
    Eliminates semi-transparent paths that inflate SVG size.
 3. **Optional morphological close** -- 1px radius dilate-then-erode. Fills
-   anti-aliasing gaps in thin features. Applied only for alpha images with
-   quantized_unique_colors <= 16.
+   anti-aliasing gaps in thin features. Off by default
+   (`PreprocessConfig::morphological_close`); the vectorizer does not enable it.
 
 Cost: O(n) per step, negligible compared to vectorization.
 
@@ -92,12 +92,12 @@ Wraps VTracer (Rust) via FFI for raster-to-SVG conversion.
 Pipeline: preprocess pixels -> VTracer FFI (`vtracer_convert`) -> sanitize
 -> path count gate -> size gate.
 
-- **Adaptive color precision** (in `worker.cc`): `quantized_unique_colors <= 8` ->
-  precision 3; `<= 32` -> precision 5; otherwise precision 6.
+- **Adaptive color precision** (`AdaptiveColorPrecision` in `svg_vectorizer.cc`): by color
+  count after preprocessing, `<= 16` -> 4, `<= 64` -> 5, `<= 256` -> 6. Only above 256 does
+  the value set in `worker.cc` apply (3/5/6 by candidacy colors, or `--svg-color-precision`).
 - VTracer FFI built as Rust staticlib via `rules_rust`. C API in
-  `lib/image/vtracer_ffi/src/lib.rs`. Rust side validates all pointers, buffer
-  sizes (overflow-safe `u64` arithmetic), and clamps parameters.
-  Built with `panic = "abort"` and system allocator.
+  `lib/image/vtracer_ffi/src/lib.rs`. Rust side validates all pointers and buffer
+  sizes (overflow-safe `u64` arithmetic); it passes the config values through unclamped.
 - **Preset-based geometry**: `SvgVectorizerConfig::preset` (0=bw, 1=poster, 2=photo)
   controls VTracer corner_threshold, segment_length, splice_threshold, and mode. The
   worker leaves it at the default: `--svg-preset` is reserved and has no effect yet.
@@ -120,7 +120,8 @@ Allowlist-based structural validator for generated SVG output.
 
 **12 dangerous elements stripped with subtrees**: `script`, `style`,
 `foreignObject`, `use`, `animate`, `set`, `a`, `metadata`, `image`,
-`handler`, `iframe`, `embed`. Also strips all `on*` event attributes,
+`animateTransform`, `animateMotion`, `animateColor`. Any other unknown element loses
+its tag but keeps its children. Also strips all `on*` event attributes,
 `href`/`xlink:href`, DOCTYPE/ENTITY declarations, and comments.
 
 Post-processing: coordinate rounding (1 decimal), explicit `width`/`height`
