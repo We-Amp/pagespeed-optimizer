@@ -291,9 +291,12 @@ const jsonLd = [
         For the optimizer worker, enable the admin API with{' '}
         <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">--api-port</code>. Since 2.11.0,
         page requests that carry a session cookie go to WordPress, not to the worker's page cache,
-        so logged-in and cart visitors get their own page. A front cache such as nginx{' '}
-        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">proxy_cache</code>, Varnish or a
-        CDN needs its own cookie bypass; for nginx, the wizard provides a map block to copy.
+        so logged-in visitors and WooCommerce shoppers get their own page. Another cart or
+        membership plugin is covered only if its cookie has a common session name, such as{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">PHPSESSID</code>. A front cache
+        such as nginx <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">proxy_cache</code>,
+        Varnish or a CDN needs its own cookie bypass; for nginx, the wizard provides a map block to
+        copy.
       </p>
     </section>
 
