@@ -95,6 +95,9 @@ inline constexpr int kSharedConfigVersion = 1;
 // N = 4: cyclone's format major went 9 -> 10 (a volume uses the full
 // configured size) after 2.13.0 shipped with v3, so trigger 2 fires against a
 // released generation again.  The new binary opens a new, empty volume in v4/.
+// From this generation on the daemon marks the older directories beside its own
+// as retired and removes their volumes (old_cache_dirs.h).  With a bump, add the
+// previous generation to the loops in the deb and rpm package scripts.
 // Do NOT bump for entry-schema changes (those ride per-entry versioning
 // inside the volume) or serve-stats layout changes (own namespace, own file).
 inline constexpr int kCacheDirGeneration = 4;

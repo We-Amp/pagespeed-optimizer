@@ -5,6 +5,9 @@ This document covers upgrading to mod_pagespeed:
 - **To 2.9 through 2.13:** the one-time steps and settings to check for each
   release are in the first five sections below; the site's
   [upgrade guide](https://modpagespeed.com/docs/upgrade/) has the fuller list.
+- **From 2.13 or earlier 2.x:** the cache directory moves to `v4`, the cache
+  starts empty, and the old cache directories are now removed — see "Upgrading
+  from 2.13" below.
 - **From 2.8.x or earlier 2.x:** the cache starts empty, and responses
   fetched for visitors with cookies are shared only when the origin marks
   them shareable — see "Upgrading from 2.8.x" below.
@@ -18,6 +21,49 @@ This document covers upgrading to mod_pagespeed:
 - The long appendix at the end describes the 1.x → 2.0 architecture change
   for readers of the nginx line. It is background, not a migration guide:
   a 1.x install upgraded to 2.1.0 or later through the packages does not go through it.
+
+## Upgrading from 2.13
+
+The cache storage library moved to a new on-disk format (major 10). The
+optimizer's cache directory moves with it: the default is now
+`/var/cache/pagespeed-optimizer/v4` (2.5 through 2.13 used `.../v3`), and the
+`cache_dir_generation` the optimizer publishes in `pagespeed-shared.conf` is now
+`4`. This applies to the optimizer worker, the nginx module and the
+`WeAmp.PageSpeed.NativeAssets.*` NuGet packages.
+
+- **The cache starts empty.** The new optimizer opens a new volume in `v4/`. The
+  first requests after the upgrade are misses and the cache refills as traffic
+  arrives. Pick a quiet hour if your origin is sensitive to that.
+- **Old cache files are now deleted.** Earlier releases left them for you to
+  delete. When it starts, the optimizer removes the cache volumes in `v2/` and
+  `v3/` that no process has open. It also removes unused volumes from its own
+  cache directory: those of another cache format, and those an earlier
+  `--cache-size` left behind. After that, the package removes `v1/`, `v2/` and
+  `v3/`. A running web server can still hold an old volume; the next upgrade,
+  or for `v2/` and `v3/` the next restart of the optimizer, then removes it. A
+  rollback to 2.13 therefore starts with an empty cache too.
+- **What stays.** The package keeps an old directory when a file in the web
+  server's configuration directories or the optimizer's own settings name it,
+  and any file the optimizer did not write. If your configuration names the path
+  only in a file outside the standard directories (`/etc/nginx`, `/etc/apache2`,
+  `/etc/httpd`, and `conf` under `/usr/local/nginx` or
+  `/usr/local/openresty/nginx`), change it before you upgrade.
+- **Saved settings move along.** Settings saved through the admin console or the
+  API (`pagespeed.json`) are copied from the most recent older directory when
+  `v4/` has none. The original is never deleted, so a rollback finds it. The old
+  directory then stays, with that file and `pagespeed-shared.conf`. Keep the two
+  together, or delete the whole directory.
+- **Repoint web-server configuration that names `v3`.** A default package
+  install needs nothing. If your configuration names the cache path explicitly
+  (`pagespeed_cache_path` or `pagespeed DaemonVolumePath` in nginx,
+  `ModPagespeedDaemonVolumePath` in Apache), change `.../v3/cache` to
+  `.../v4/cache` and restart the web server. Until then, the optimizer marks the
+  old directory as retired and a module that uses it serves without the
+  optimizer's cache. Access rules it reads from there stay in force, as they
+  were at the upgrade.
+- **Give each optimizer its own cache directory.** Two optimizers that share one
+  directory, with different `--cache-size` values, now remove each other's
+  volume while the other is stopped.
 
 ## Upgrading to 2.13.0
 
