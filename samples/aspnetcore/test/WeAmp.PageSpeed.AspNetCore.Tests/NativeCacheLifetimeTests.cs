@@ -125,7 +125,9 @@ public sealed class NativeCacheLifetimeTests
             using var stop = new CancellationTokenSource();
             var errors = new List<Exception>();
             long reads = 0, hits = 0;
-            var readers = Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
+            // On their own threads: readers that spin on pool threads keep
+            // every other test in the process waiting for one.
+            var readers = Enumerable.Range(0, 8).Select(_ => Task.Factory.StartNew(() =>
             {
                 while (!stop.IsCancellationRequested)
                 {
@@ -136,7 +138,7 @@ public sealed class NativeCacheLifetimeTests
                         if (result != null)
                         {
                             var memory = result.ContentMemory;
-                            await Task.Yield();
+                            Thread.Yield();
                             if (!memory.Span.SequenceEqual(body))
                                 throw new Exception("content mismatch");
                             Interlocked.Increment(ref hits);
@@ -148,18 +150,24 @@ public sealed class NativeCacheLifetimeTests
                         return;
                     }
                 }
-            })).ToArray();
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
 
-            for (ulong gen = 1; gen < 150; gen++)
+            try
             {
-                var tmp = genPath + ".tmp";
-                File.WriteAllText(tmp, $"{gen}\n");
-                File.Move(tmp, genPath, overwrite: true);
-                cache.CheckGenerationNow();
-                await Task.Yield();
+                for (ulong gen = 1; gen < 150; gen++)
+                {
+                    var tmp = genPath + ".tmp";
+                    File.WriteAllText(tmp, $"{gen}\n");
+                    File.Move(tmp, genPath, overwrite: true);
+                    cache.CheckGenerationNow();
+                    await Task.Yield();
+                }
             }
-            stop.Cancel();
-            await Task.WhenAll(readers);
+            finally
+            {
+                stop.Cancel();
+                await Task.WhenAll(readers);
+            }
 
             _output.WriteLine($"reads={reads} hits={hits} gen={cache.CurrentGeneration}");
             foreach (var e in errors) _output.WriteLine(e.ToString());

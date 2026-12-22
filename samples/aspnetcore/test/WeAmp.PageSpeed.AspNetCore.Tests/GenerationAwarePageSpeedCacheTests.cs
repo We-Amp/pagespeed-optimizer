@@ -269,7 +269,9 @@ public sealed class GenerationAwarePageSpeedCacheTests : IDisposable
         using var stop = new CancellationTokenSource();
         var errors = new List<Exception>();
 
-        var readers = Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+        // On their own threads: readers that spin on pool threads keep every
+        // other test in the process, and the loop below, waiting for one.
+        var readers = Enumerable.Range(0, 8).Select(_ => Task.Factory.StartNew(() =>
         {
             while (!stop.IsCancellationRequested)
             {
@@ -286,16 +288,22 @@ public sealed class GenerationAwarePageSpeedCacheTests : IDisposable
                     return;
                 }
             }
-        })).ToArray();
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
 
-        for (ulong gen = 2; gen < 200; gen++)
+        try
         {
-            WriteGeneration(gen);
-            cache.CheckGenerationNow();
-            await Task.Yield();
+            for (ulong gen = 2; gen < 200; gen++)
+            {
+                WriteGeneration(gen);
+                cache.CheckGenerationNow();
+                await Task.Yield();
+            }
         }
-        stop.Cancel();
-        await Task.WhenAll(readers);
+        finally
+        {
+            stop.Cancel();
+            await Task.WhenAll(readers);
+        }
 
         Assert.Empty(errors);
         lock (_opened)
