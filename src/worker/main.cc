@@ -22,6 +22,7 @@
 #include "absl/strings/str_split.h"
 #include "lib/base/json_message_handler.h"
 #include "lib/base/message_handler.h"
+#include "lib/cache/cache.h"
 #include "src/browser/agent_fetcher.h"
 #include "src/browser/browser_sandbox.h"
 #include "src/product_version/build_commit.h"
@@ -32,6 +33,7 @@
 #include "src/worker/cpu_budget.h"
 #include "src/worker/html_mode.h"
 #include "src/worker/http_server.h"
+#include "src/worker/old_cache_dirs.h"
 #include "src/worker/shared_config.h"
 #include "src/worker/syscall_selftest.h"
 #include "src/worker/unsafe_force_async_css.h"
@@ -92,7 +94,7 @@ void PrintUsage(const char* program) {
       << "  --cache-dir DIR            Cache directory; the volume, shared "
          "config and\n"
       << "                             serve-stats live inside it (default: "
-         "/var/cache/pagespeed-optimizer/v3)\n"
+         "/var/cache/pagespeed-optimizer/v4)\n"
       << "  --cache-path PATH          Expert override: full cache volume "
          "file STEM\n"
       << "                             (deliberately extensionless); wins "
@@ -662,6 +664,26 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
     }
   }
 
+  // For the package scripts: `--reclaim-cache-dir <dir>` empties the cache
+  // directory of an earlier generation and exits.  Not part of the usage text:
+  // it is not an option of the daemon.
+  if (argc == 3 && std::string_view(argv[1]) == "--reclaim-cache-dir") {
+    std::vector<std::string> log;
+    const bool done = pagespeed::ReclaimOldCacheDir(
+        argv[2], pagespeed::EffectiveUid(),
+        [&log](const std::string& dir) {
+          for (const auto& file :
+               pagespeed::PageSpeedCache::ReclaimVolumeFilesIn(dir, "cache")) {
+            log.push_back("removed " + file.path);
+          }
+        },
+        &log);
+    for (const std::string& line : log) {
+      std::cout << "pagespeed-optimizer: " << line << "\n";
+    }
+    return done ? 0 : 1;
+  }
+
 #ifndef _WIN32
   // Ignore SIGPIPE for the whole process, before any thread or the event
   // loop exists.  Every listener (the health, management and notification
@@ -702,6 +724,16 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   if (config.cache_path.empty()) {
     config.cache_path = CachePathFromDir(
         cache_dir_arg.empty() ? DefaultCacheDir() : cache_dir_arg);
+  }
+
+  // The first start in a new cache directory: bring the settings saved in the
+  // previous one along, before they are read.
+  {
+    bool failed = false;
+    const std::string carried = pagespeed::CarryOverConfigFile(
+        config.cache_path, pagespeed::EffectiveUid(), &failed);
+    if (!carried.empty()) std::cerr << carried << "\n";
+    if (failed) config.startup_error = carried;
   }
 
   // Load persisted config file (defaults -> file -> env -> CLI).

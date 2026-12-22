@@ -22,7 +22,7 @@ cross-language integration. Primary consumer: ASP.NET Core middleware in
 |-------|-----------|---------|
 | **Version** | `ps_version_major/minor/patch`, `ps_git_commit` | Runtime version queries |
 | **Classification** | `ps_classify`, `ps_classify_content_type`, `ps_mask_set_viewport_from_width` | Request capability bitmask and content type detection |
-| **Cache lifecycle** | `ps_cache_open`, `ps_cache_close`, `ps_cache_config_init` | Open/close Cyclone cache volume |
+| **Cache lifecycle** | `ps_cache_open`, `ps_cache_attach`, `ps_cache_close`, `ps_cache_config_init` | Open/close Cyclone cache volume |
 | **Cache reads** | `ps_cache_read_best`, `ps_cache_read_alternate`, `ps_cache_read_early_hints` | Variant-aware cache lookups |
 | **Cache writes** | `ps_cache_write_begin`, `ps_write_data`, `ps_write_close`, `ps_write_abort` | Streaming cache writes |
 | **Cache management** | `ps_cache_remove`, `ps_cache_list_alternates`, `ps_cache_stats` | Cache inspection and eviction |

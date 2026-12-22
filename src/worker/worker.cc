@@ -90,6 +90,7 @@
 #include "src/worker/known_sites.h"
 #include "src/worker/layer_order_sources.h"
 #include "src/worker/llms_txt_builder.h"
+#include "src/worker/old_cache_dirs.h"
 #include "src/worker/pipe_dacl.h"
 #include "src/worker/posix_compat.h"
 #include "src/worker/serve_stats.h"
@@ -1517,7 +1518,23 @@ class UmaskGuard {
 }  // namespace
 #endif
 
+void Worker::LogReclaimedFiles(
+    const std::vector<PageSpeedCache::ReclaimedVolumeFile>& files) {
+  if (files.empty()) return;
+  uint64_t total = 0;
+  for (const auto& file : files) {
+    total += file.bytes;
+    LogInfo("Removed old cache volume %s (%" PRIu64 " bytes)",
+            file.path.c_str(), file.bytes);
+  }
+  LogInfo("Removed %zu old cache volume(s), %" PRIu64 " bytes in total",
+          files.size(), total);
+}
+
 bool Worker::Initialize() {
+  if (!config_.startup_error.empty()) {
+    LogError("%s", config_.startup_error.c_str());
+  }
   // Gate reads that feed a shared copy (the agent render's document,
   // /llms.txt) ask with the shared-copy HEAD: the same refusals as the
   // render's own fetches.
@@ -1597,6 +1614,9 @@ bool Worker::Initialize() {
       pagespeed::WriteHostAliasesFile(path, config_.host_aliases);
     }
   }
+
+  // Old directories beside this one that are marked as retired.
+  std::vector<OldCacheDir> retired_dirs;
 
   // Write shared config file for nginx.
   if (!config_.cache_path.empty()) {
@@ -1694,8 +1714,32 @@ bool Worker::Initialize() {
       shared.strip_query_params = std::move(params);
     }
     std::string shared_path = SharedConfigFilePath(config_.cache_path);
-    if (!shared_path.empty()) {
-      WriteSharedConfigFile(shared_path, shared);
+    // A web server may still be configured for the directory of an earlier
+    // generation.  Its module must see that the cache moved.
+    if (!shared_path.empty() && WriteSharedConfigFile(shared_path, shared)) {
+      for (OldCacheDir& old :
+           FindOldCacheDirs(config_.cache_path, EffectiveUid())) {
+        std::string why;
+        const RetireResult result =
+            RetireOldCacheDir(old.path, EffectiveUid(), &why);
+        if (result == RetireResult::kLeftAlone) {
+          LogWarning("Old cache directory %s left as it is: %s",
+                     old.path.c_str(), why.c_str());
+          continue;
+        }
+        if (result == RetireResult::kRetired) {
+          LogInfo(
+              "Old cache directory %s marked as retired: the cache is now in "
+              "%s. A web server that is still configured for the old one runs "
+              "without the cache until its cache path is changed.",
+              old.path.c_str(),
+              std::filesystem::path(config_.cache_path)
+                  .parent_path()
+                  .string()
+                  .c_str());
+        }
+        retired_dirs.push_back(std::move(old));
+      }
     }
   }
 
@@ -1733,7 +1777,25 @@ bool Worker::Initialize() {
     cache_config.lease_wrap_ceiling =
         std::chrono::milliseconds(config_.lease_wrap_ceiling_ms);
 
+#ifndef _WIN32
+    // The packaged unit waits 30 seconds for the socket, which is created
+    // after this open, so two attempts have to fit in that.  Windows keeps the
+    // automatic limit: another process may be filling a large new volume.
+    cache_config.open_wait_limit = std::chrono::seconds(10);
+#endif
+    // This process owns the cache directory: it alone removes the volume
+    // files that no build in use reads any more.
+    cache_config.reclaim_cache_files = true;
+
     auto cache_result = PageSpeedCache::Create(cache_config);
+    if (!cache_result.has_value() &&
+        cache_result.error() == cyclone::CacheError::Timeout) {
+      LogWarning(
+          "Cache open at %s waited too long for another process that is "
+          "opening the same volume; trying once more",
+          config_.cache_path.c_str());
+      cache_result = PageSpeedCache::Create(cache_config);
+    }
     if (!cache_result.has_value()) {
       const cyclone::CacheError open_error = cache_result.error();
       if (PageSpeedCache::OpenFailureIsDamagedVolume(open_error)) {
@@ -1741,11 +1803,9 @@ bool Worker::Initialize() {
         // The file on disk is not the configured path but its
         // structural-fingerprint sibling, so unlinking the configured path
         // removed nothing and the retry reopened the same damaged volume
-        // (#428).  RemoveVolumeFiles removes the real files.  At the
-        // pinned storage layer a damaged volume with no live peer is
-        // reset in place inside Create() and never reaches this branch;
-        // it is the backstop for a build that reports the damage
-        // directly.
+        // (#428).  RemoveVolumeFiles removes the real files.  This open is
+        // sized, so the storage layer resets a damaged volume with no live
+        // peer itself and does not report it; this branch is a backstop.
         LogWarning(
             "Cache open failed at %s (%s), attempting recovery "
             "(delete and recreate)",
@@ -1777,6 +1837,17 @@ bool Worker::Initialize() {
             "Cache open failed at %s (%s): another process holds the cache "
             "volume; starting degraded. Restart the web server so the cache "
             "can be reset.",
+            config_.cache_path.c_str(),
+            make_error_code(open_error).message().c_str());
+        cache_degraded_ = true;
+        // cache_ stays nullptr, as above.
+      } else if (open_error == cyclone::CacheError::Timeout) {
+        // Other processes were still opening the volume after both waits.
+        // Nothing is wrong with the file, so nothing is deleted.
+        LogError(
+            "Cache open failed at %s (%s): another process was still opening "
+            "the cache volume; starting degraded. Restart the daemon to try "
+            "again.",
             config_.cache_path.c_str(),
             make_error_code(open_error).message().c_str());
         cache_degraded_ = true;
@@ -1840,6 +1911,21 @@ bool Worker::Initialize() {
 
       LogInfo("Cache opened at %s (%" PRIu64 " bytes)",
               config_.cache_path.c_str(), config_.cache_size_bytes);
+
+      // A changed --cache-size leaves the volume of the earlier size behind.
+      // Files of other formats went during the open above; Cyclone reports
+      // those on stderr.
+      LogReclaimedFiles(cache_->ReclaimUnusedVolumeFiles());
+
+      // The volumes in retired directories.  Only the volumes: whether a web
+      // server is still configured for a directory cannot be seen from here,
+      // so its other files and the directory are for the package scripts.
+      for (const OldCacheDir& old : retired_dirs) {
+        if (old.generation < kFirstGenerationCheckedByModules) continue;
+        LogReclaimedFiles(PageSpeedCache::ReclaimVolumeFilesIn(
+            old.path,
+            std::filesystem::path(config_.cache_path).filename().string()));
+      }
 
       // Create shared mmap for serve-time bandwidth counters.
       std::string stats_path = ServeStatsPath(config_.cache_path);

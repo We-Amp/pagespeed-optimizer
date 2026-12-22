@@ -586,8 +586,8 @@ ps_prepare_data_dir() {
 
   if [ ${#adopted_volumes[@]} -gt 1 ]; then
     echo "NOTE: ${#adopted_volumes[@]} cache volumes are present on $dir. The daemon opens the"
-    echo "NOTE: one matching its configured geometry and leaves the others in place;"
-    echo "NOTE: delete the unused ones to reclaim the disk."
+    echo "NOTE: one matching its configured geometry and removes the others that no"
+    echo "NOTE: process has open."
   fi
 
   # Backstop only -- every mode above is set explicitly, never inherited from

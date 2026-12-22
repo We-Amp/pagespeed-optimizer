@@ -10,7 +10,7 @@
 # Asserts (design doc §4 table):
 #   notify/health/mgmt sockets  0660
 #   volume file(s)              0660
-#   pagespeed-shared.conf       0640, and carries cache_dir_generation=3
+#   pagespeed-shared.conf       0640, and carries cache_dir_generation=4
 #   .pagespeed-serve-stats      0660
 #   no world-writable bit anywhere under the cache or socket dirs
 #   missing cache dir           -> refuses to start, log names "does not exist"
@@ -20,6 +20,10 @@
 #                                  group-writable by design, so only the
 #                                  daemon's OWN files carry the ownership
 #                                  rule (root only)
+#   upgrade from v3 to v4       -> settings carried over, v3 marked as retired
+#                                  and emptied by --reclaim-cache-dir, which
+#                                  keeps saved settings and refuses to run as
+#                                  root
 #
 # POSIX-only (modes are a POSIX concept here). Cheap and local: no
 # systemd, no packaging, no web server. The full multi-distro install
@@ -150,8 +154,8 @@ check "serve-stats mode 0660" "660" "$(mode_of "$CACHE_DIR/.pagespeed-serve-stat
 volume="$(find "$CACHE_DIR" -maxdepth 1 -name 'cache-*' -type f | head -1)"
 [[ -n "$volume" ]] || { echo "FAIL: no volume file in $CACHE_DIR" >&2; exit 1; }
 check "volume file mode 0660" "660" "$(mode_of "$volume")"
-check "shared config publishes cache_dir_generation=3" "1" \
-  "$(grep -c '^cache_dir_generation=3$' "$CACHE_DIR/pagespeed-shared.conf")"
+check "shared config publishes cache_dir_generation=4" "1" \
+  "$(grep -c '^cache_dir_generation=4$' "$CACHE_DIR/pagespeed-shared.conf")"
 check "no world-writable file under cache dir" "0" \
   "$(find "$CACHE_DIR" -perm -o+w | wc -l | tr -d ' ')"
 check "no world-writable entry under socket dir" "0" \
@@ -215,6 +219,68 @@ if [[ "$(id -u)" -eq 0 ]]; then
   stop_pid "$bystander_pid"
 else
   echo "skip: foreign-owned legs need root (to chown the fixtures)"
+fi
+
+# --- upgrade to a new cache directory --------------------------------------
+OLD="$TMP/up/v3"
+NEW="$TMP/up/v4"
+mkdir -p "$OLD" "$NEW"
+start_and_stop() { # cache-dir log -- until the socket is there
+  local sock="$RUN_DIR/up.sock" pid
+  rm -f "$sock"
+  "$BINARY" --cache-dir "$1" --socket "$sock" --cache-size 16777216 \
+    --log-level info >"$2" 2>&1 &
+  pid=$!
+  for _ in $(seq 1 1200); do
+    [[ -S "$sock" ]] && break
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  check "daemon starts on $(basename "$1")" "1" "$([[ -S "$sock" ]] && echo 1 || echo 0)"
+  stop_pid "$pid"
+}
+volumes_in() { find "$1" -maxdepth 1 -name 'cache-*' | wc -l | tr -d ' '; }
+start_and_stop "$OLD" "$TMP/up-old.log"
+check "the old directory has a volume" "1" "$(volumes_in "$OLD")"
+echo '{}' > "$OLD/pagespeed.json"
+check "a directory in use as it was is not reclaimed (exit)" "1" \
+  "$("$BINARY" --reclaim-cache-dir "$OLD" >/dev/null 2>&1; echo $?)"
+check "and keeps its volume" "1" "$(volumes_in "$OLD")"
+
+# Settings that cannot be copied: the daemon starts and its log says so, beside
+# the line printed before the log exists.
+mkdir -p "$TMP/up-fail/v3" "$TMP/up-fail/v4/pagespeed.json.carry-over/x"
+echo '{}' > "$TMP/up-fail/v3/pagespeed.json"
+start_and_stop "$TMP/up-fail/v4" "$TMP/up-fail.log"
+check "settings that cannot be carried over are an error in the log" "2" \
+  "$(grep -c 'Saved settings were not carried over .* are NOT in force' "$TMP/up-fail.log" || true)"
+
+start_and_stop "$NEW" "$TMP/up-new.log"
+check "settings carried over" "1" "$([[ -f "$NEW/pagespeed.json" ]] && echo 1 || echo 0)"
+check "the old shared config publishes no volume size" "0" \
+  "$(grep -c '^volume_size=' "$OLD/pagespeed-shared.conf" || true)"
+check "the old shared config states the new generation" "1" \
+  "$(grep -c '^cache_dir_generation=4$' "$OLD/pagespeed-shared.conf" || true)"
+# Removing a volume takes open-file-description locks (Linux).
+if [[ "$(uname -s)" == "Linux" ]]; then
+  check "the old volume is gone" "0" "$(volumes_in "$OLD")"
+  if [[ "$(id -u)" -eq 0 ]]; then
+    check "reclaim refuses to run as root (exit)" "1" \
+      "$("$BINARY" --reclaim-cache-dir "$OLD" >/dev/null 2>&1; echo $?)"
+    check "and removes nothing" "1" \
+      "$([[ -f "$OLD/pagespeed-shared.conf" ]] && echo 1 || echo 0)"
+  else
+    check "reclaim (exit)" "0" \
+      "$("$BINARY" --reclaim-cache-dir "$OLD" >"$TMP/reclaim.log" 2>&1; echo $?)"
+    check "saved settings and the shared config stay" \
+      "pagespeed-shared.conf pagespeed.json" "$(ls -A "$OLD" | sort | xargs)"
+    rm "$OLD/pagespeed.json"
+    check "reclaim without saved settings (exit)" "0" \
+      "$("$BINARY" --reclaim-cache-dir "$OLD" >>"$TMP/reclaim.log" 2>&1; echo $?)"
+    check "the old directory is empty" "" "$(ls -A "$OLD")"
+    check "the current directory is refused (exit)" "1" \
+      "$("$BINARY" --reclaim-cache-dir "$NEW" >/dev/null 2>&1; echo $?)"
+  fi
 fi
 
 if [[ "$fails" -gt 0 ]]; then

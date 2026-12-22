@@ -293,6 +293,15 @@ gtest_test(
 )
 
 gtest_test(
+    name = "old_cache_dirs_test",
+    deps = [
+        "//src/worker:old_cache_dirs",
+        "//src/worker:shared_config",
+        "//test/test_util:temp_dir",
+    ],
+)
+
+gtest_test(
     name = "two_digit_histogram_test",
     deps = [
         "//src/worker:two_digit_histogram",
@@ -593,6 +602,7 @@ gtest_test(
         "//test/test_util:pipe_client",
         "//test/test_util:tcp_client",
         "//test/test_util:temp_dir",
+        "//test/test_util:volume_files",
         "//test/test_util:worker_quiescence",
     ],
 )

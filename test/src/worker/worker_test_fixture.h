@@ -651,6 +651,10 @@ class WarningRecordingHandler : public MessageHandler {
     std::lock_guard<std::mutex> lock(mu_);
     return infos_;
   }
+  std::vector<std::string> errors() const {
+    std::lock_guard<std::mutex> lock(mu_);
+    return errors_;
+  }
 
  protected:
   void MessageV(MessageType type, const char* format, va_list args) override {
@@ -658,12 +662,14 @@ class WarningRecordingHandler : public MessageHandler {
     std::lock_guard<std::mutex> lock(mu_);
     if (type == MessageType::kWarning) warnings_.push_back(formatted);
     if (type == MessageType::kInfo) infos_.push_back(formatted);
+    if (type == MessageType::kError) errors_.push_back(formatted);
   }
 
  private:
   mutable std::mutex mu_;
   std::vector<std::string> warnings_;
   std::vector<std::string> infos_;
+  std::vector<std::string> errors_;
 };
 
 // Reads a one-shot mgmt response to EOF (the server closes the connection

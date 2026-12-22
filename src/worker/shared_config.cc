@@ -110,6 +110,23 @@ void SetSharedConfigMessageHandler(MessageHandler* handler) {
   HandlerSlot().store(handler, std::memory_order_release);
 }
 
+int ParseCacheDirGeneration(std::string_view text) {
+  if (text.empty() || text.front() < '1' || text.front() > '9') return 0;
+  int value = 0;
+  const auto [end, error] =
+      std::from_chars(text.data(), text.data() + text.size(), value);
+  return error == std::errc{} && end == text.data() + text.size() ? value : 0;
+}
+
+int CacheDirGenerationOf(const std::string& dir) {
+  std::filesystem::path path = std::filesystem::path(dir).lexically_normal();
+  if (!path.has_filename()) path = path.parent_path();
+  const std::string name = path.filename().string();
+  return name.starts_with('v')
+             ? ParseCacheDirGeneration(std::string_view(name).substr(1))
+             : 0;
+}
+
 std::string SharedConfigFilePath(const std::string& cache_path) {
   if (cache_path.empty()) {
     return {};

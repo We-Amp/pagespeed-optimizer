@@ -536,6 +536,13 @@ the front-end store refusals are, on report-only lines too, and they are not
 added to the store or serve reason enumerations. No struct or symbol
 changes, and no constant other than the minor version.
 
+**Attaching to a volume (PS_API 1.20).** 1.20 adds `ps_cache_attach`, which
+opens the volume another process owns by its size and never creates or resets
+one. `ps_cache_open` behaves as before. The wait limit is an argument and not a
+field of `ps_cache_config_t`, because `ps_cache_open` does not consult
+`struct_size`: an appended field would be read past the end of an older caller's
+struct. No struct changes.
+
 **Language floor.** The anonymous union makes the header need C11 (or any
 C++) from 1.16; a C99 compiler needs anonymous-union support as an extension.
 `//test/lib/pagespeed:c_header_test` compiles the header as C11 with

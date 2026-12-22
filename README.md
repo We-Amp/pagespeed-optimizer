@@ -184,10 +184,10 @@ the worker side and shared with nginx automatically via `pagespeed-shared.conf`
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--cache-dir DIR` | `/var/cache/pagespeed-optimizer/v3` | Directory holding the cache volume, shared config and serve-stats |
+| `--cache-dir DIR` | `/var/cache/pagespeed-optimizer/v4` | Directory holding the cache volume, shared config and serve-stats |
 | `--cache-path PATH` | (derived from `--cache-dir`) | Expert override: full cache volume file stem |
 | `--socket PATH` | `/run/pagespeed-optimizer/notify.sock` | Unix socket path |
-| `--cache-size BYTES` | `1073741824` | Cache size (1 GiB) |
+| `--cache-size BYTES` | `1073741824` | Cache size (1 GiB); after a change, restart the optimizer, then reload nginx |
 | `--max-connections N` | `128` | Max simultaneous connections |
 | `--max-buffer-size BYTES` | `1048576` | Max per-client buffer (1MB) |
 | `--connection-timeout MS` | `30000` | Idle connection timeout |

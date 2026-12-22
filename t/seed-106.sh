@@ -32,7 +32,7 @@ fi
 SITE=(--site_listen "0.0.0.0:${TEST_NGINX_SERVER_PORT:-${TEST_NGINX_PORT:-1984}}"
   --site_names 'localhost')
 
-for name in match older newer none recover; do
+for name in match older newer none recover resized pending; do
   dir="/tmp/psgen-106-${name}"
   vol="${dir}/cache.vol"
   mkdir -p "$dir"
@@ -49,3 +49,13 @@ for name in match older newer none recover; do
     --content_type css \
     --mask 0x08
 done
+
+# TEST 9: the optimizer publishes the size of the volume above (the seed tool's
+# default); one of another size, with nothing in it, is newer.  TEST 10
+# publishes a size no volume has.
+"$SEED" "${SITE[@]}" --cache /tmp/psgen-106-resized/cache.vol \
+  --cache_size 134217728 --create_only
+[ "$(ls /tmp/psgen-106-resized/cache-*.vol | wc -l)" -eq 2 ] || {
+  echo "Error: expected two volumes in /tmp/psgen-106-resized"
+  exit 1
+}

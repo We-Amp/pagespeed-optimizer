@@ -180,6 +180,61 @@ TEST(CacheGenerationMonitorTest, UnknownKeepsTheCacheAndLogsOnce) {
   EXPECT_FALSE(m.log_pending());
 }
 
+TEST(CacheGenerationCheckTest, ARetiredDirectoryIsAnOlderOneWithoutASize) {
+  EXPECT_TRUE(IsRetiredCacheDirectory("/c/v3", 0, 4));
+  EXPECT_TRUE(IsRetiredCacheDirectory("/c/v1/", 0, 4));
+  EXPECT_FALSE(IsRetiredCacheDirectory("/c/v3", 1024, 4));
+  EXPECT_FALSE(IsRetiredCacheDirectory("/c/v4", 0, 4));
+  EXPECT_FALSE(IsRetiredCacheDirectory("/c/v5", 0, 4));
+  EXPECT_FALSE(IsRetiredCacheDirectory("/c/custom", 0, 4));
+  EXPECT_FALSE(IsRetiredCacheDirectory("", 0, 4));
+}
+
+TEST(CacheGenerationCheckTest, RetiredMattersOnlyWhenTheGenerationsMatch) {
+  EXPECT_EQ(EvaluateCacheGeneration(4, 4, true).state,
+            CacheGenerationState::kRetired);
+  EXPECT_FALSE(EvaluateCacheGeneration(4, 4, true).cache_enabled());
+  EXPECT_EQ(EvaluateCacheGeneration(5, 4, true).state,
+            CacheGenerationState::kMismatch);
+  EXPECT_EQ(EvaluateCacheGeneration(0, 4, true).state,
+            CacheGenerationState::kUnknown);
+  EXPECT_STREQ(CacheGenerationStateName(CacheGenerationState::kRetired),
+               "retired");
+}
+
+TEST(CacheGenerationCheckTest, AttachesBySizeOnlyForItsOwnGeneration) {
+  constexpr uint64_t kSize = uint64_t{5} << 30;  // more than 32 bits
+  EXPECT_EQ(VolumeSizeToAttach(4, kSize, 4), kSize);
+  EXPECT_EQ(VolumeSizeToAttach(4, 0, 4), 0u) << "no size published";
+  EXPECT_EQ(VolumeSizeToAttach(0, kSize, 4), 0u) << "no generation published";
+  EXPECT_EQ(VolumeSizeToAttach(3, kSize, 4), 0u);
+  EXPECT_EQ(VolumeSizeToAttach(5, kSize, 4), 0u);
+}
+
+TEST(CacheGenerationCheckTest, RetiredLineNamesBothPaths) {
+  const std::string line = DescribeCacheGenerationVerdict(
+      EvaluateCacheGeneration(4, 4, true), CacheGenerationState::kUnknown,
+      "/var/cache/pagespeed-optimizer/v3/pagespeed-shared.conf");
+  EXPECT_NE(line.find("/var/cache/pagespeed-optimizer/v3 is no longer used"),
+            std::string::npos)
+      << line;
+  EXPECT_NE(line.find("/var/cache/pagespeed-optimizer/v4/cache"),
+            std::string::npos)
+      << line;
+}
+
+TEST(CacheGenerationMonitorTest, RetiredIsLoggedOncePerConfigurationCycle) {
+  CacheGenerationMonitor m(4);
+  EXPECT_TRUE(m.Update(4, true));
+  EXPECT_TRUE(m.log_pending());
+  EXPECT_FALSE(m.cache_enabled());
+  m.MarkLogged();
+  EXPECT_FALSE(m.Update(4, true));
+  EXPECT_FALSE(m.log_pending());
+  m.Rearm();
+  EXPECT_TRUE(m.log_pending());
+}
+
 TEST(CacheGenerationMonitorTest, ReloadRepeatsAnUnresolvedMismatch) {
   CacheGenerationMonitor m(2);
   m.Update(1);

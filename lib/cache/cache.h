@@ -106,6 +106,31 @@ struct PageSpeedCacheConfig {
   std::chrono::milliseconds read_lease_duration{5000};
   std::chrono::milliseconds lease_wrap_ceiling{60000};
 
+  // How long opening the volume may wait for other processes that are opening
+  // it at the same moment; then Create() fails with CacheError::Timeout.  0
+  // selects Cyclone's automatic limit (at least 30 seconds, more for a large
+  // volume), which is too long for a caller that opens on a request path.
+  // A caller that got Timeout tries again with a new Create().
+  std::chrono::milliseconds open_wait_limit{0};
+
+  // For a process that uses a volume another process owns and knows its size:
+  // with volume_size set to the owner's, Create() opens the file that belongs
+  // to exactly that size, whatever other volumes lie beside it.  It never
+  // creates, extends, resets or deletes a volume, changes no file mode, and
+  // removes no file.  A volume_size of 0 is an error.  Create() fails with
+  // NotFound while there is no volume of that size: try again later with a new
+  // Create(), as after Timeout.  It fails with IoError for a volume other users
+  // have access to; the owner sets the mode right after it creates the file, so
+  // this too can pass.
+  bool attach_only = false;
+
+  // Remove volume files of other cache formats beside the volume when it is
+  // opened, once no process has them open.  Only the process that owns the
+  // cache directory (the optimizer daemon) sets this.  Off everywhere else,
+  // including every open through the C API: an attaching front end must not
+  // decide which files of the directory are old.
+  bool reclaim_cache_files = false;
+
   // Optional diagnostic logger. When set, cache operations log through
   // this handler (read misses, writes, errors). Not owned.
   MessageHandler* handler = nullptr;
@@ -1267,16 +1292,12 @@ class PageSpeedCache {
   // structural-fingerprint-shaped sibling of this format
   // ("<stem>-<current format major>-<16 hex><ext>", both shapes) in
   // volume_path's directory.  Clean-slate semantics for reset/recovery, within
-  // that boundary: a fingerprint-named volume written in ANOTHER format is not
-  // this build's data and survives, so a purge or a recovery cannot destroy the
-  // file a rolled-back build would reopen.  Deliberately NARROWER than Cyclone's
-  // own GC matcher, which accepts every major — do not substitute that matcher
-  // (or its gc_superseded_on_start) for this one without deciding the
-  // cross-format question again.  Like it, this assumes the directory is owned
-  // exclusively by this cache path.  Never touches the ".gen" sidecar.
-  //
-  // Consequence: nothing in this process reclaims another format's volume.
-  // Deleting it is an operator step, and the upgrade guide says so.
+  // that boundary: this deletes by name and does not look whether a file is in
+  // use, and a volume written in ANOTHER format may be in use by a process of
+  // another build.  Files of other formats are removed only by
+  // reclaim_cache_files / ReclaimUnusedVolumeFiles, which check that no
+  // process has them open.  This assumes the directory is owned exclusively by
+  // this cache path.  Never touches the ".gen" sidecar.
   //
   // Returns false when a file that exists could not be removed (on Windows,
   // typically because another process has it open); the first such path is
@@ -1286,6 +1307,25 @@ class PageSpeedCache {
   static bool RemoveVolumeFiles(const std::string& volume_path,
                                 std::string* failed_path = nullptr,
                                 std::string* failure_message = nullptr);
+
+  // Remove volume files beside this cache's own that no process has open: files
+  // of this format under another size or layout (left by a changed cache size),
+  // and what reclaim_cache_files removes at open.  Call it only in the process
+  // that owns the cache directory: a file of another cache with the same base
+  // name in the same directory goes too while no process has it open.  Returns
+  // the removed files; empty when the cache is not open.
+  struct ReclaimedVolumeFile {
+    std::string path;
+    uint64_t bytes = 0;
+  };
+  std::vector<ReclaimedVolumeFile> ReclaimUnusedVolumeFiles();
+
+  // The same for a cache directory that no cache of this process uses: removes
+  // every volume file there that is named after `volume_name` (the file name
+  // the volume was configured with), whatever its format, unless a process has
+  // it open.  `dir` must be a real directory the caller has checked.
+  static std::vector<ReclaimedVolumeFile> ReclaimVolumeFilesIn(
+      const std::string& dir, const std::string& volume_name);
 
   // Whether an unsized open of `volume_path` (volume_size 0) has a volume to
   // attach to: the configured path itself (any kind of entry), or a volume
@@ -1310,20 +1350,19 @@ class PageSpeedCache {
   // Classify a Create() failure: true iff the on-disk volume itself is
   // damaged, so a delete-and-recreate retry (RemoveVolumeFiles + Create)
   // has a chance to succeed.  Only Corrupted qualifies: a file too small
-  // to hold a volume header, or a header that fails validation.  At the
-  // pinned storage layer such a volume is reset in place inside Create()
-  // when no other process holds it, so the error does not surface today;
-  // the classification exists so a build that reports the damage directly
-  // still recovers.
+  // to hold a volume header, or a header that fails validation.  A sized open
+  // resets such a volume itself when no other process holds it, so it does
+  // not report this error; an unsized open does, and leaves the file as it is.
   //
   // False covers everything a delete cannot fix and must not be used to
-  // fix.  ResetRefusedLivePeer and IncompatibleVersion both mean another
-  // process may hold the volume open: the storage layer refuses to reset
-  // under a live peer on purpose, and its remaining IncompatibleVersion
-  // path on open fires only when a peer raced this open in.  Deleting the
-  // files in either case would split the two processes onto different
-  // volumes with no reset signal, silently losing the peer's writes until
-  // it restarts, so the caller logs the reason and degrades instead.
+  // fix.  ResetRefusedLivePeer means another process holds the volume open:
+  // the storage layer refuses to reset under a live peer on purpose.
+  // IncompatibleVersion means the file belongs to a build with another
+  // format, which may be running.  Deleting the files in either case would
+  // split the two processes onto different volumes with no reset signal,
+  // silently losing the peer's writes until it restarts, so the caller logs
+  // the reason and degrades instead.  Timeout means other processes were
+  // still opening the volume when the wait ended: worth another Create().
   // IoError is excluded as a whole because the ownership and permission
   // refusals share it with genuine I/O failures (CaptureVolumePathsAndChmod
   // reports its refusals as IoError, and so does the storage layer's own
@@ -1336,9 +1375,9 @@ class PageSpeedCache {
 
   // Whether CreateRecreatingDamagedVolume may delete the volume files after
   // an open with `config` failed with `error`: only when the volume is
-  // damaged (OpenFailureIsDamagedVolume) AND the open was sized.  An unsized
-  // opener (volume_size 0) attaches to a volume another process owns: it
-  // could not recreate the file, and the owner may still be using it.
+  // damaged (OpenFailureIsDamagedVolume) AND the open may create one.  An
+  // unsized opener (volume_size 0) or one with attach_only uses a volume
+  // another process owns, and the owner may still be using it.
   static bool RecoveryMayDeleteVolume(const PageSpeedCacheConfig& config,
                                       cyclone::CacheError error);
 
@@ -1471,7 +1510,9 @@ class PageSpeedCache {
 
   // Record the actual volume file path(s) from cache_ and chmod them 0660
   // (multi-process: the daemon and its cache-sharing peers in group
-  // `pagespeed` need read/write access; the world needs none).
+  // `pagespeed` need read/write access; the world needs none).  With
+  // attach_only the mode is the owner's to set and is left as it is; the file
+  // is checked all the same, and refused when other users have access to it.
   //
   // Returns false if any volume file's mode could not be set.  That is FATAL
   // to the caller, not a warning: the mode is applied through a descriptor

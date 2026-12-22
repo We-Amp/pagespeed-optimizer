@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
@@ -429,9 +430,9 @@ extern "C" void ps_cache_config_init(ps_cache_config_t* config) {
 namespace {
 
 // Remembers the most recent warning or error the cache logs while it opens, so
-// ps_cache_open can hand the real reason (for example a refused volume file)
+// OpenCache can hand the real reason (for example a refused volume file)
 // to the caller through ps_last_error_message(). It lives on the stack of
-// ps_cache_open and is detached from the cache before that returns.
+// OpenCache and is detached from the cache before that returns.
 class OpenReasonHandler final : public pagespeed::MessageHandler {
  public:
   OpenReasonHandler() { SetMinLogLevel(pagespeed::LogLevel::kWarning); }
@@ -471,14 +472,18 @@ std::string DescribeCacheOpenFailure(cyclone::CacheError err,
   return msg;
 }
 
-}  // namespace
-
-extern "C" ps_error_t ps_cache_open(const ps_cache_config_t* config,
-                                    ps_cache_t** out_cache) {
+// ps_cache_open and ps_cache_attach.
+ps_error_t OpenCache(const ps_cache_config_t* config, bool attach_only,
+                     uint32_t wait_limit_ms, ps_cache_t** out_cache) {
   ClearLastError();
   if ((config == nullptr) || (out_cache == nullptr)) return PS_ERR_INVALID_ARG;
   if (config->volume_path == nullptr) {
     SetLastError("volume_path is NULL");
+    return PS_ERR_INVALID_ARG;
+  }
+
+  if (attach_only && config->volume_size == 0) {
+    SetLastError("volume_size is 0: attaching needs the owner's size");
     return PS_ERR_INVALID_ARG;
   }
 
@@ -491,6 +496,8 @@ extern "C" ps_error_t ps_cache_open(const ps_cache_config_t* config,
     cpp_config.max_metadata_size = config->max_metadata_size;
     // Always enable multi-process sharing.
     cpp_config.multi_process.enabled = true;
+    cpp_config.attach_only = attach_only;
+    cpp_config.open_wait_limit = std::chrono::milliseconds(wait_limit_ms);
 
     OpenReasonHandler open_reason;
     cpp_config.handler = &open_reason;
@@ -512,9 +519,23 @@ extern "C" ps_error_t ps_cache_open(const ps_cache_config_t* config,
     SetLastError(e.what());
     return PS_ERR_INTERNAL;
   } catch (...) {
-    SetLastError("Unknown exception in ps_cache_open");
+    SetLastError("Unknown exception while opening the cache");
     return PS_ERR_INTERNAL;
   }
+}
+
+}  // namespace
+
+extern "C" ps_error_t ps_cache_open(const ps_cache_config_t* config,
+                                    ps_cache_t** out_cache) {
+  return OpenCache(config, /*attach_only=*/false, /*wait_limit_ms=*/0,
+                   out_cache);
+}
+
+extern "C" ps_error_t ps_cache_attach(const ps_cache_config_t* config,
+                                      uint32_t wait_limit_ms,
+                                      ps_cache_t** out_cache) {
+  return OpenCache(config, /*attach_only=*/true, wait_limit_ms, out_cache);
 }
 
 extern "C" void ps_cache_close(ps_cache_t* cache) { delete cache; }

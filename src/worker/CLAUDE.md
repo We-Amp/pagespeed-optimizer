@@ -50,6 +50,26 @@ Nginx reads this file automatically (polled every ~1s) using `pagespeed_cache_pa
 to locate the parent directory. This replaces the former `pagespeed_worker_socket`
 and `pagespeed_critical_css` nginx directives.
 
+## Old Cache Directories
+
+`src/worker/old_cache_dirs.{h,cc}`, POSIX only, and only when the daemon's own
+directory is `v<kCacheDirGeneration>`. At start, for each older `v<M>` beside it
+that belongs to the daemon's user:
+
+- `pagespeed.json` is copied from the most recent one when the own directory has
+  none (before the config is read); never overwritten, never deleted.
+- `pagespeed-shared.conf` is rewritten without `volume_size` and with the current
+  generation. All other lines stay: modules read access rules from this file
+  whatever the generation.
+- Volumes no process has open are removed, except in `v1`
+  (`kFirstGenerationCheckedByModules`).
+
+`--reclaim-cache-dir <dir>` (for the package scripts, not in `--help`) then
+empties a retired directory, or removes only its volumes when
+`rsl_cap_enforcement` is on there; the scripts skip one that a configuration names and
+`rmdir` it as root. Do not call anything from the chown family on this path: the
+packaged unit's syscall filter kills the daemon for it.
+
 ## Production Hardening
 
 - Max connections: 128 (`--max-connections`)

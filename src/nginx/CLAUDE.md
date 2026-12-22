@@ -343,7 +343,12 @@ every ~1 second for changes.
   with the cache off (the GetCache gate + `ctx->uncacheable` in the ACCESS
   handler), one `[error]` per change / config cycle; absent = unknown, cache
   used as before, one `[warn]`. Re-evaluated on every shared-config read, so
-  recovery needs no reload. Exposed as `$pagespeed_cache_generation`,
+  recovery needs no reload. Same generation and a `volume_size` = the module
+  attaches to the volume of that size only (`attach_only`), and waits while
+  there is none; without a size it takes the newest volume. Same generation, but no `volume_size` and a
+  directory named `v<M>` of an older one = `retired`: the optimizer moved on;
+  cache off, one `[error]` with the new path. Exposed as
+  `$pagespeed_cache_generation`,
   `$pagespeed_cache_generation_module`, `$pagespeed_cache_generation_optimizer`.
   Integration test: `t/106-cache-generation.t`.
 
