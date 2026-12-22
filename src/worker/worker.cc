@@ -90,6 +90,7 @@
 #include "src/worker/known_sites.h"
 #include "src/worker/layer_order_sources.h"
 #include "src/worker/llms_txt_builder.h"
+#include "src/worker/old_cache_dirs.h"
 #include "src/worker/pipe_dacl.h"
 #include "src/worker/posix_compat.h"
 #include "src/worker/serve_stats.h"
@@ -1611,6 +1612,9 @@ bool Worker::Initialize() {
     }
   }
 
+  // Old directories beside this one that are marked as retired.
+  std::vector<OldCacheDir> retired_dirs;
+
   // Write shared config file for nginx.
   if (!config_.cache_path.empty()) {
     SharedConfig shared;
@@ -1707,8 +1711,33 @@ bool Worker::Initialize() {
       shared.strip_query_params = std::move(params);
     }
     std::string shared_path = SharedConfigFilePath(config_.cache_path);
-    if (!shared_path.empty()) {
-      WriteSharedConfigFile(shared_path, shared);
+    // A web server may still be configured for the directory of an earlier
+    // generation.  Its module must see that the cache moved.
+    if (!shared_path.empty() && WriteSharedConfigFile(shared_path, shared)) {
+      for (OldCacheDir& old :
+           FindOldCacheDirs(config_.cache_path, EffectiveUid())) {
+        std::string why;
+        const RetireResult result =
+            RetireOldCacheDir(old.path, EffectiveUid(), &why);
+        if (result == RetireResult::kLeftAlone) {
+          LogWarning("Old cache directory %s left as it is: %s",
+                     old.path.c_str(), why.c_str());
+          continue;
+        }
+        if (result == RetireResult::kRetired) {
+          LogInfo(
+              "Old cache directory %s marked as retired: the cache is now in "
+              "%s. A web server that is still configured for the old one runs "
+              "without the cache until its cache path is changed.",
+              old.path.c_str(),
+              std::filesystem::path(config_.cache_path)
+                  .parent_path()
+                  .string()
+                  .c_str());
+          if (!why.empty()) LogWarning("%s", why.c_str());
+        }
+        retired_dirs.push_back(std::move(old));
+      }
     }
   }
 
@@ -1885,6 +1914,16 @@ bool Worker::Initialize() {
       // Files of other formats went during the open above; Cyclone reports
       // those on stderr.
       LogReclaimedFiles(cache_->ReclaimUnusedVolumeFiles());
+
+      // The volumes in retired directories.  Only the volumes: whether a web
+      // server is still configured for a directory cannot be seen from here,
+      // so its other files and the directory are for the package scripts.
+      for (const OldCacheDir& old : retired_dirs) {
+        if (old.generation < kFirstGenerationCheckedByModules) continue;
+        LogReclaimedFiles(PageSpeedCache::ReclaimVolumeFilesIn(
+            old.path,
+            std::filesystem::path(config_.cache_path).filename().string()));
+      }
 
       // Create shared mmap for serve-time bandwidth counters.
       std::string stats_path = ServeStatsPath(config_.cache_path);

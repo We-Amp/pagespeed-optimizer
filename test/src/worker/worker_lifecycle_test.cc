@@ -28,8 +28,12 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <map>
+#include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -1710,6 +1714,71 @@ TEST_F(WorkerTest, StartRemovesOldVolumesFromTheCacheDirectory) {
   worker.Shutdown();
 }
 #endif  // defined(F_OFD_SETLK)
+
+#ifndef _WIN32
+// The first start in the current cache directory beside those of earlier
+// generations.  Each is marked as retired, whatever its generation.  Only
+// volume files go, only where every web-server module checks the generation
+// before it opens a volume, and not one that is still open.
+TEST_F(WorkerTest, StartRetiresOlderCacheDirectories) {
+  const uint64_t volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  const auto dir = [this](int generation) {
+    return temp_dir_ + "/v" + std::to_string(generation);
+  };
+  const auto plant = [&](int generation) {
+    std::filesystem::create_directory(dir(generation));
+    std::ofstream(dir(generation) + "/pagespeed-shared.conf")
+        << "version=1\nvolume_size=" << volume_size
+        << "\nrsl_cap_enforcement=true\n";
+    std::ofstream(dir(generation) + "/pagespeed.json") << "{}";
+    PageSpeedCacheConfig create_config;
+    create_config.volume_path = dir(generation) + "/cache";
+    create_config.volume_size = volume_size;
+    auto created = PageSpeedCache::Create(create_config);
+    EXPECT_TRUE(created.has_value());
+    return created.has_value() ? std::move(*created) : nullptr;
+  };
+  std::map<int, std::string> volumes;
+  std::map<int, std::unique_ptr<PageSpeedCache>> caches;
+  for (int generation = 1; generation < kCacheDirGeneration; ++generation) {
+    caches[generation] = plant(generation);
+    ASSERT_NE(caches[generation], nullptr);
+    volumes[generation] = caches[generation]->VolumeFilePath();
+  }
+  // Another process still uses the volume of the second generation.
+  for (auto& [generation, cache] : caches) {
+    if (generation != 2) cache.reset();
+  }
+
+  std::filesystem::create_directory(dir(kCacheDirGeneration));
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = dir(kCacheDirGeneration) + "/cache";
+  config.cache_size_bytes = volume_size;
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  for (int generation = 1; generation < kCacheDirGeneration; ++generation) {
+    std::ifstream in(dir(generation) + "/pagespeed-shared.conf");
+    const std::string content{std::istreambuf_iterator<char>(in), {}};
+    const SharedConfig shared = ParseSharedConfig(content);
+    EXPECT_EQ(shared.cache_dir_generation, kCacheDirGeneration) << generation;
+    EXPECT_EQ(shared.volume_size, 0u) << generation;
+    EXPECT_TRUE(shared.rsl_cap_enforcement) << generation;
+    EXPECT_TRUE(std::filesystem::exists(dir(generation) + "/pagespeed.json"))
+        << generation;
+  }
+  EXPECT_TRUE(std::filesystem::exists(volumes[1]))
+      << "the modules of generation 1 do not check the generation";
+  EXPECT_TRUE(std::filesystem::exists(volumes[2]))
+      << "an open volume was removed";
+#if defined(F_OFD_SETLK)
+  EXPECT_FALSE(std::filesystem::exists(volumes[kCacheDirGeneration - 1]));
+#endif
+  worker.Shutdown();
+}
+#endif  // !_WIN32
 
 #ifndef _WIN32
 // A symlink at the volume path is a refusal, not damage: the open reaches

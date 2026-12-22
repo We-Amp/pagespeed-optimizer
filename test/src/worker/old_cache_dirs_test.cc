@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+
+#include "src/worker/old_cache_dirs.h"
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/worker/shared_config.h"
+#include "test/test_util/temp_dir.h"
+
+namespace pagespeed {
+namespace {
+
+const std::string kRetiredLine =
+    "cache_dir_generation=" + std::to_string(kCacheDirGeneration) + "\n";
+
+TEST(OldCacheDirsTest, GenerationOfADirectoryName) {
+  EXPECT_EQ(CacheDirGenerationOf("/var/cache/pagespeed-optimizer/v4"), 4);
+  EXPECT_EQ(CacheDirGenerationOf("/var/cache/pagespeed-optimizer/v4/"), 4);
+  EXPECT_EQ(CacheDirGenerationOf("v12"), 12);
+  for (const char* name : {"", "/", "/x/v", "/x/v0", "/x/v03", "/x/v3a",
+                           "/x/V3", "/x/v-3", "/x/v 3", "/x/3", "/x/v3.bak",
+                           "/x/v99999999999999999999"}) {
+    EXPECT_EQ(CacheDirGenerationOf(name), 0) << name;
+  }
+}
+
+TEST(OldCacheDirsTest, RetiredSharedConfigKeepsEveryOtherLine) {
+  const std::string before =
+      "version=1\n"
+      "volume_size=1073741824\n"
+      "# a comment\n"
+      "rsl_cap_enforcement=true\n"
+      "a_key_of_a_later_release=x=y\n"
+      "cache_dir_generation=3\n"
+      "cache_mode=safe\n";
+  const std::optional<std::string> after =
+      RetiredSharedConfig(before, kCacheDirGeneration);
+  ASSERT_TRUE(after.has_value());
+  EXPECT_EQ(*after,
+            "version=1\n"
+            "# a comment\n"
+            "rsl_cap_enforcement=true\n"
+            "a_key_of_a_later_release=x=y\n"
+            "cache_mode=safe\n" +
+                kRetiredLine);
+  EXPECT_FALSE(IsRetiredSharedConfig(before));
+  EXPECT_TRUE(IsRetiredSharedConfig(*after));
+
+  const SharedConfig parsed = ParseSharedConfig(*after);
+  EXPECT_EQ(parsed.volume_size, 0u);
+  EXPECT_EQ(parsed.cache_dir_generation, kCacheDirGeneration);
+  EXPECT_TRUE(parsed.rsl_cap_enforcement);
+}
+
+TEST(OldCacheDirsTest, RetiredSharedConfigRefusesWhatItDoesNotUnderstand) {
+  const std::string later =
+      "version=" + std::to_string(kSharedConfigVersion + 1) + "\n";
+  for (const std::string& content :
+       {std::string(), std::string("volume_size=1\n"),
+        std::string("version=x\n"), std::string("version=0\n"), later,
+        "version=1\n" + later, std::string("version=1\n\0binary", 17)}) {
+    EXPECT_FALSE(RetiredSharedConfig(content, kCacheDirGeneration).has_value())
+        << content;
+  }
+}
+
+TEST(OldCacheDirsTest, OnlyAnUnsizedConfigOfThisGenerationIsRetired) {
+  EXPECT_FALSE(IsRetiredSharedConfig(""));
+  EXPECT_FALSE(IsRetiredSharedConfig("version=1\n"));
+  EXPECT_FALSE(IsRetiredSharedConfig("version=1\ncache_dir_generation=3\n"));
+  EXPECT_FALSE(
+      IsRetiredSharedConfig("version=1\nvolume_size=1\n" + kRetiredLine));
+  EXPECT_TRUE(IsRetiredSharedConfig("version=1\n" + kRetiredLine));
+}
+
+#ifndef _WIN32
+
+class OldCacheDirsFileTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    own_ = Dir(kCacheDirGeneration);
+    std::filesystem::create_directory(own_);
+    cache_path_ = own_ + "/cache";
+  }
+
+  std::string Dir(int generation) const {
+    return tmp_.path() + "/v" + std::to_string(generation);
+  }
+
+  static void Write(const std::string& path, const std::string& content) {
+    std::ofstream(path, std::ios::binary) << content;
+  }
+
+  static std::string Read(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+  }
+
+  static size_t EntriesIn(const std::string& dir) {
+    return static_cast<size_t>(
+        std::distance(std::filesystem::directory_iterator(dir),
+                      std::filesystem::directory_iterator()));
+  }
+
+  test::TempDir tmp_;
+  std::string own_;
+  std::string cache_path_;
+  const uint32_t uid_ = EffectiveUid();
+  const std::string v3_ = Dir(kCacheDirGeneration - 1);
+  const std::string v3_conf_ = v3_ + "/pagespeed-shared.conf";
+  const std::string v3_json_ = v3_ + "/pagespeed.json";
+};
+
+TEST_F(OldCacheDirsFileTest, FindsOnlyRealOlderDirectoriesOfTheSameUser) {
+  std::filesystem::create_directory(v3_);
+  std::filesystem::create_directory(Dir(1));
+  std::filesystem::create_directory(Dir(kCacheDirGeneration + 1));
+  std::filesystem::create_directory_symlink(v3_, Dir(2));
+
+  const std::vector<OldCacheDir> found = FindOldCacheDirs(cache_path_, uid_);
+  ASSERT_EQ(found.size(), 2u);
+  EXPECT_EQ(found[0].path, v3_);
+  EXPECT_EQ(found[0].generation, kCacheDirGeneration - 1);
+  EXPECT_EQ(found[1].path, Dir(1));
+
+  EXPECT_TRUE(FindOldCacheDirs(cache_path_, uid_ + 1).empty());
+}
+
+TEST_F(OldCacheDirsFileTest, ADirectoryWithAnotherNameHasNoOlderOnes) {
+  std::filesystem::create_directory(v3_);
+  const std::string custom = tmp_.path() + "/custom";
+  std::filesystem::create_directory(custom);
+  EXPECT_TRUE(FindOldCacheDirs(custom + "/cache", uid_).empty());
+  EXPECT_TRUE(FindOldCacheDirs(v3_ + "/cache", uid_).empty());
+}
+
+TEST_F(OldCacheDirsFileTest, RetireRewritesOnceAndKeepsTheMode) {
+  std::filesystem::create_directory(v3_);
+  Write(v3_conf_, "version=1\nvolume_size=5\ncache_dir_generation=3\n");
+  ASSERT_EQ(::chmod(v3_conf_.c_str(), 0640), 0);
+  Write(v3_ + "/operator-file", "keep");
+
+  std::string why;
+  EXPECT_EQ(RetireOldCacheDir(v3_, uid_, &why), RetireResult::kRetired) << why;
+  EXPECT_EQ(Read(v3_conf_), "version=1\n" + kRetiredLine);
+  struct stat st;
+  ASSERT_EQ(::stat(v3_conf_.c_str(), &st), 0);
+  EXPECT_EQ(static_cast<unsigned>(st.st_mode & 0777), 0640u);
+  EXPECT_EQ(EntriesIn(v3_), 2u);
+
+  EXPECT_EQ(RetireOldCacheDir(v3_, uid_, &why), RetireResult::kAlreadyRetired);
+  EXPECT_EQ(Read(v3_conf_), "version=1\n" + kRetiredLine);
+}
+
+TEST_F(OldCacheDirsFileTest, RetireCreatesNothing) {
+  std::filesystem::create_directory(v3_);
+  std::string why;
+  EXPECT_EQ(RetireOldCacheDir(v3_, uid_, &why), RetireResult::kLeftAlone);
+  EXPECT_FALSE(why.empty());
+  EXPECT_EQ(EntriesIn(v3_), 0u);
+}
+
+TEST_F(OldCacheDirsFileTest, RetireLeavesWhatItCannotTrustAlone) {
+  std::filesystem::create_directory(v3_);
+  std::string why;
+
+  // Not a shared configuration.
+  Write(v3_conf_, "something else\n");
+  EXPECT_EQ(RetireOldCacheDir(v3_, uid_, &why), RetireResult::kLeftAlone);
+  EXPECT_EQ(Read(v3_conf_), "something else\n");
+
+  // Another user's.
+  const std::string valid = "version=1\nvolume_size=5\n";
+  Write(v3_conf_, valid);
+  EXPECT_EQ(RetireOldCacheDir(v3_, uid_ + 1, &why), RetireResult::kLeftAlone);
+  EXPECT_EQ(Read(v3_conf_), valid);
+
+  // A file with a second name.
+  const std::string second = tmp_.path() + "/second";
+  std::filesystem::create_hard_link(v3_conf_, second);
+  EXPECT_EQ(RetireOldCacheDir(v3_, uid_, &why), RetireResult::kLeftAlone);
+  EXPECT_EQ(Read(v3_conf_), valid);
+
+  // A symlink: neither replaced nor followed.
+  std::filesystem::remove(v3_conf_);
+  std::filesystem::create_symlink(second, v3_conf_);
+  EXPECT_EQ(RetireOldCacheDir(v3_, uid_, &why), RetireResult::kLeftAlone);
+  EXPECT_TRUE(std::filesystem::is_symlink(v3_conf_));
+  EXPECT_EQ(Read(second), valid);
+
+  // A FIFO: must not block.
+  std::filesystem::remove(v3_conf_);
+  ASSERT_EQ(::mkfifo(v3_conf_.c_str(), 0600), 0);
+  EXPECT_EQ(RetireOldCacheDir(v3_, uid_, &why), RetireResult::kLeftAlone);
+}
+
+TEST_F(OldCacheDirsFileTest, CarriesSettingsOverAndKeepsTheOriginal) {
+  std::filesystem::create_directory(v3_);
+  Write(v3_json_, "{\"a\":1}");
+  ASSERT_EQ(::chmod(v3_json_.c_str(), 0600), 0);
+
+  const std::string line = CarryOverConfigFile(cache_path_, uid_);
+  EXPECT_NE(line.find("carried over from " + v3_json_), std::string::npos)
+      << line;
+  EXPECT_EQ(Read(own_ + "/pagespeed.json"), "{\"a\":1}");
+  EXPECT_EQ(Read(v3_json_), "{\"a\":1}");
+  struct stat st;
+  ASSERT_EQ(::stat((own_ + "/pagespeed.json").c_str(), &st), 0);
+  EXPECT_EQ(static_cast<unsigned>(st.st_mode & 0777), 0600u);
+  EXPECT_EQ(static_cast<unsigned>(st.st_nlink), 1u);
+  EXPECT_EQ(EntriesIn(own_), 1u) << "a staged copy was left behind";
+}
+
+TEST_F(OldCacheDirsFileTest, NeverOverwritesSettings) {
+  std::filesystem::create_directory(v3_);
+  Write(v3_json_, "{\"a\":1}");
+  const std::string own_json = own_ + "/pagespeed.json";
+  Write(own_json, "{\"b\":2}");
+  EXPECT_EQ(CarryOverConfigFile(cache_path_, uid_), "");
+  EXPECT_EQ(Read(own_json), "{\"b\":2}");
+
+  // Not even a dangling symlink.
+  std::filesystem::remove(own_json);
+  std::filesystem::create_symlink(tmp_.path() + "/nowhere", own_json);
+  EXPECT_EQ(CarryOverConfigFile(cache_path_, uid_), "");
+  EXPECT_TRUE(std::filesystem::is_symlink(own_json));
+  EXPECT_FALSE(std::filesystem::exists(tmp_.path() + "/nowhere"));
+}
+
+TEST_F(OldCacheDirsFileTest, OnlyTheMostRecentOlderDirectoryIsASource) {
+  // No v3: v2 is the most recent one.
+  std::filesystem::create_directory(Dir(2));
+  Write(Dir(2) + "/pagespeed.json", "{\"v\":2}");
+  EXPECT_NE(CarryOverConfigFile(cache_path_, uid_), "");
+  EXPECT_EQ(Read(own_ + "/pagespeed.json"), "{\"v\":2}");
+
+  // With a v3 that has no settings, those of v2 are out of date.
+  std::filesystem::remove(own_ + "/pagespeed.json");
+  std::filesystem::create_directory(v3_);
+  EXPECT_EQ(CarryOverConfigFile(cache_path_, uid_), "");
+  EXPECT_EQ(EntriesIn(own_), 0u);
+}
+
+TEST_F(OldCacheDirsFileTest, SettingsThatCannotBeTrustedAreReported) {
+  std::filesystem::create_directory(v3_);
+  Write(tmp_.path() + "/elsewhere", "{}");
+  std::filesystem::create_symlink(tmp_.path() + "/elsewhere", v3_json_);
+  EXPECT_NE(CarryOverConfigFile(cache_path_, uid_).find("not carried over"),
+            std::string::npos);
+  EXPECT_EQ(EntriesIn(own_), 0u);
+
+  std::filesystem::remove(v3_json_);
+  Write(v3_json_, std::string((size_t{1024} * 1024) + 1, ' '));
+  EXPECT_NE(CarryOverConfigFile(cache_path_, uid_).find("too large"),
+            std::string::npos);
+  EXPECT_EQ(EntriesIn(own_), 0u);
+}
+
+#endif  // !_WIN32
+
+}  // namespace
+}  // namespace pagespeed

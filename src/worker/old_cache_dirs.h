@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+
+// PageSpeed 2.0 - What the daemon does with the cache directories of earlier
+// generations.
+//
+// The default cache directory carries a generation (v<N>, kCacheDirGeneration).
+// After a move to a new one the earlier directories stay behind beside it.  The
+// daemon never reads them again, but a web server may still be configured for
+// one.  So the daemon
+//   - marks each one as retired in its shared config, so that a module that is
+//     still configured for it turns the cache off instead of using a dead one;
+//   - carries the saved settings (pagespeed.json) over once;
+//   - removes volume files there that no process has open.
+//
+// All of it applies only when the daemon's own directory is named v<N> with the
+// N of this build.  An older directory counts only when it is a real directory
+// (no symlink) owned by the daemon's user.  When in doubt, a file stays and the
+// reason is logged.  POSIX only: on Windows every function here does nothing.
+
+#ifndef SRC_WORKER_OLD_CACHE_DIRS_H_
+#define SRC_WORKER_OLD_CACHE_DIRS_H_
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace pagespeed {
+
+// The first generation whose web-server modules all compare the published
+// generation with their own before they open a volume.  Modules of an earlier
+// generation do not, and one that is still configured for its old directory
+// expects to find the volume there and slows requests down when it is gone.  So
+// the daemon, which cannot see the web server's configuration, leaves the
+// volumes of earlier generations in place.
+inline constexpr int kFirstGenerationCheckedByModules = 2;
+
+struct OldCacheDir {
+  std::string path;
+  int generation = 0;
+};
+
+// The generation in the last component of `dir` ("v<number>", no leading
+// zero), or 0 when it has another name.
+int CacheDirGenerationOf(const std::string& dir);
+
+// The older directories beside the one that holds `cache_path`, newest first.
+// `self_uid` is the user the daemon runs as; the functions below take it too,
+// so that a test can look at its own files as another user's.
+std::vector<OldCacheDir> FindOldCacheDirs(const std::string& cache_path,
+                                          uint32_t self_uid);
+
+// The effective user id; 0 on Windows.
+uint32_t EffectiveUid();
+
+// The shared config `content` of an old directory, marked as retired: every
+// line stays, except that volume_size goes and cache_dir_generation becomes
+// `generation`.  The other lines matter: a module reads its access-control
+// settings from this file whatever the generation.  Nullopt when
+// `content` is not a shared config this build understands.
+std::optional<std::string> RetiredSharedConfig(std::string_view content,
+                                               int generation);
+
+// Whether the shared config `content` is marked as retired by this build's
+// generation or by a later one.
+bool IsRetiredSharedConfig(std::string_view content);
+
+enum class RetireResult : std::uint8_t {
+  kRetired,         // rewritten now
+  kAlreadyRetired,  // nothing to do
+  kLeftAlone,       // not touched; `why` says why
+};
+
+// Marks an old directory as retired, in place and with the same mode.  Creates
+// nothing: a directory without a shared config is left alone.
+RetireResult RetireOldCacheDir(const std::string& dir, uint32_t self_uid,
+                               std::string* why);
+
+// When the daemon's directory has no pagespeed.json and the most recent older
+// directory has one, copies it.  Never overwrites one and never removes the
+// original.  Only the most recent older directory counts: settings from further
+// back were not in use any more.  Returns a line to log, empty when there was
+// nothing to do.
+std::string CarryOverConfigFile(const std::string& cache_path,
+                                uint32_t self_uid);
+
+}  // namespace pagespeed
+
+#endif  // SRC_WORKER_OLD_CACHE_DIRS_H_

@@ -32,6 +32,7 @@
 #include "src/worker/cpu_budget.h"
 #include "src/worker/html_mode.h"
 #include "src/worker/http_server.h"
+#include "src/worker/old_cache_dirs.h"
 #include "src/worker/shared_config.h"
 #include "src/worker/syscall_selftest.h"
 #include "src/worker/unsafe_force_async_css.h"
@@ -702,6 +703,14 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   if (config.cache_path.empty()) {
     config.cache_path = CachePathFromDir(
         cache_dir_arg.empty() ? DefaultCacheDir() : cache_dir_arg);
+  }
+
+  // The first start in a new cache directory: bring the settings saved in the
+  // previous one along, before they are read.
+  {
+    const std::string carried = pagespeed::CarryOverConfigFile(
+        config.cache_path, pagespeed::EffectiveUid());
+    if (!carried.empty()) std::cerr << carried << "\n";
   }
 
   // Load persisted config file (defaults -> file -> env -> CLI).
