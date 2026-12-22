@@ -40,14 +40,32 @@ optimizer's cache directory moves with it: the default is now
   cache directory: those of another cache format, and those an earlier
   `--cache-size` left behind. After that, the package removes `v1/`, `v2/` and
   `v3/`. A running web server can still hold an old volume; the next upgrade,
-  or for `v2/` and `v3/` the next restart of the optimizer, then removes it. A
-  rollback to 2.13 therefore starts with an empty cache too.
+  or for `v2/` and `v3/` the next restart of the optimizer, then removes it.
+  Files are removed only on Linux, and only on a local file system; on NFS, SMB
+  or FUSE, and on macOS, delete the old directories yourself.
+- **The disk needs room for both volumes at the first start.** The optimizer
+  opens the new volume before it removes the old one. If there is too little
+  room, stop the web server and the optimizer, delete the `cache-*` files in the
+  old directory, and start both again.
+- **Stop the old optimizer before you start the new one** when both use the same
+  parent directory, also in a rolling update of containers that share the path.
+  The package upgrade does this for you. At its start, before it opens its own
+  cache, the new optimizer marks the older directories as retired, and it cannot
+  tell whether another optimizer still works in one. If one does, its volume is
+  safe while it runs, but its web servers turn the cache off until that optimizer
+  restarts. Do not name the directory of a second optimizer `v1`, `v2` or `v3`
+  beside a `v4`, for the same reason.
 - **What stays.** The package keeps an old directory when a file in the web
   server's configuration directories or the optimizer's own settings name it,
   and any file the optimizer did not write. If your configuration names the path
   only in a file outside the standard directories (`/etc/nginx`, `/etc/apache2`,
   `/etc/httpd`, and `conf` under `/usr/local/nginx` or
   `/usr/local/openresty/nginx`), change it before you upgrade.
+- **Access rules (`rsl_cap_enforcement`).** When an old directory has them turned
+  on, the package removes only its volumes. A web server that is still configured
+  for it reads the rules and the keys from there. They are frozen as they were at
+  the upgrade, so change the cache path soon. Delete the directory by hand once
+  no web server uses it.
 - **Saved settings move along.** Settings saved through the admin console or the
   API (`pagespeed.json`) are copied from the most recent older directory when
   `v4/` has none. The original is never deleted, so a rollback finds it. The old
@@ -59,8 +77,18 @@ optimizer's cache directory moves with it: the default is now
   `ModPagespeedDaemonVolumePath` in Apache), change `.../v3/cache` to
   `.../v4/cache` and restart the web server. Until then, the optimizer marks the
   old directory as retired and a module that uses it serves without the
-  optimizer's cache. Access rules it reads from there stay in force, as they
-  were at the upgrade.
+  optimizer's cache. The new nginx module logs one error that names the path to
+  set, and `$pagespeed_cache_generation` reads `retired`.
+- **If only `v4/` is writable for the optimizer** (a unit override with
+  `ReadWritePaths=.../v4`), it cannot mark or empty the older directories and
+  logs that at each start. Allow the parent directory, or delete them yourself.
+- **Rolling back to 2.13.** Roll the optimizer and the web-server modules back
+  together, and change a configured cache path back to `.../v3/cache`. The 2.13
+  package creates `v3/` again if it is gone (create it by hand on a host without
+  `systemd-tmpfiles`). The cache starts empty. Settings saved after the upgrade
+  are in `v4/pagespeed.json` and do not come back by themselves; when you upgrade
+  again, that file is used, not newer settings saved under 2.13. The `v4/` volume
+  stays on disk until you delete it.
 - **Give each optimizer its own cache directory.** Two optimizers that share one
   directory, with different `--cache-size` values, now remove each other's
   volume while the other is stopped.

@@ -65,7 +65,8 @@ that belongs to the daemon's user:
   (`kFirstGenerationCheckedByModules`).
 
 `--reclaim-cache-dir <dir>` (for the package scripts, not in `--help`) then
-empties a retired directory; the scripts skip one that a configuration names and
+empties a retired directory, or removes only its volumes when
+`rsl_cap_enforcement` is on there; the scripts skip one that a configuration names and
 `rmdir` it as root. Do not call anything from the chown family on this path: the
 packaged unit's syscall filter kills the daemon for it.
 
