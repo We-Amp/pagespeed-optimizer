@@ -29,9 +29,9 @@ TEST(OldCacheDirsTest, GenerationOfADirectoryName) {
   EXPECT_EQ(CacheDirGenerationOf("/var/cache/pagespeed-optimizer/v4"), 4);
   EXPECT_EQ(CacheDirGenerationOf("/var/cache/pagespeed-optimizer/v4/"), 4);
   EXPECT_EQ(CacheDirGenerationOf("v12"), 12);
-  for (const char* name : {"", "/", "/x/v", "/x/v0", "/x/v03", "/x/v3a",
-                           "/x/V3", "/x/v-3", "/x/v 3", "/x/3", "/x/v3.bak",
-                           "/x/v99999999999999999999"}) {
+  for (const char* name :
+       {"", "/", "/x/v", "/x/v0", "/x/v03", "/x/v3a", "/x/V3", "/x/v-3",
+        "/x/v 3", "/x/3", "/x/v3.bak", "/x/v99999999999999999999"}) {
     EXPECT_EQ(CacheDirGenerationOf(name), 0) << name;
   }
 }
@@ -162,6 +162,34 @@ TEST_F(OldCacheDirsFileTest, RetireRewritesOnceAndKeepsTheMode) {
 
   EXPECT_EQ(RetireOldCacheDir(v3_, uid_, &why), RetireResult::kAlreadyRetired);
   EXPECT_EQ(Read(v3_conf_), "version=1\n" + kRetiredLine);
+}
+
+TEST_F(OldCacheDirsFileTest, RetireNeverTakesTheFileFromItsGroup) {
+  std::filesystem::create_directory(v3_);
+  const std::string valid = "version=1\nvolume_size=5\n";
+  Write(v3_conf_, valid);
+  // Another group of this user, when there is one.
+  std::vector<gid_t> groups(256);
+  const int count = ::getgroups(static_cast<int>(groups.size()), groups.data());
+  struct stat st;
+  ASSERT_EQ(::stat(v3_conf_.c_str(), &st), 0);
+  bool changed = false;
+  for (int i = 0; i < count && !changed; ++i) {
+    const gid_t group = groups[static_cast<size_t>(i)];
+    changed = group != st.st_gid &&
+              ::chown(v3_conf_.c_str(), static_cast<uid_t>(-1), group) == 0;
+  }
+  if (!changed) GTEST_SKIP() << "this user has only one group";
+
+  ASSERT_EQ(::chmod(v3_conf_.c_str(), 0640), 0);
+  std::string why;
+  EXPECT_EQ(RetireOldCacheDir(v3_, uid_, &why), RetireResult::kLeftAlone);
+  EXPECT_NE(why.find("another group"), std::string::npos) << why;
+  EXPECT_EQ(Read(v3_conf_), valid);
+
+  // Readable for everyone: the group does not matter.
+  ASSERT_EQ(::chmod(v3_conf_.c_str(), 0644), 0);
+  EXPECT_EQ(RetireOldCacheDir(v3_, uid_, &why), RetireResult::kRetired) << why;
 }
 
 TEST_F(OldCacheDirsFileTest, RetireCreatesNothing) {

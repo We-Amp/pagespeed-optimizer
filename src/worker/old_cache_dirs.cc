@@ -74,6 +74,17 @@ bool IsOwnDirectory(const std::string& dir, uint32_t self_uid) {
          st.st_uid == static_cast<uid_t>(self_uid);
 }
 
+// The group a file created in `dir` gets.
+gid_t GroupOfNewFilesIn(const std::string& dir) {
+  struct stat st;
+  if (::stat(dir.c_str(), &st) != 0) return ::getegid();
+#ifdef __APPLE__
+  return st.st_gid;
+#else
+  return (st.st_mode & S_ISGID) != 0 ? st.st_gid : ::getegid();
+#endif
+}
+
 // Reads `path` when it is a plain file with one name, owned by `self_uid` and
 // at most `max_bytes` long.  A link is not followed.  Otherwise false, with
 // `error` set to the errno of a failed call (ENOENT: no such file) or 0, and
@@ -83,8 +94,8 @@ bool ReadOwnFile(const std::string& path, uint32_t self_uid, off_t max_bytes,
                  std::string* why) {
   *error = 0;
   // O_NONBLOCK: a FIFO under this name must not hang the start.
-  const int fd = ::open(path.c_str(),
-                        O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+  const int fd =
+      ::open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
   if (fd < 0) {
     *error = errno;
     *why = path + ": " + std::strerror(*error);
@@ -134,8 +145,9 @@ int CacheDirGenerationOf(const std::string& dir) {
   std::filesystem::path path = std::filesystem::path(dir).lexically_normal();
   if (!path.has_filename()) path = path.parent_path();
   const std::string name = path.filename().string();
-  return name.starts_with('v') ? ParseGeneration(std::string_view(name).substr(1))
-                               : 0;
+  return name.starts_with('v')
+             ? ParseGeneration(std::string_view(name).substr(1))
+             : 0;
 }
 
 std::vector<OldCacheDir> FindOldCacheDirs(const std::string& cache_path,
@@ -215,17 +227,16 @@ RetireResult RetireOldCacheDir(const std::string& dir, uint32_t self_uid,
     *why = path + " is not a shared configuration this daemon understands";
     return RetireResult::kLeftAlone;
   }
+  // The web server reads the file through its group, so a rewritten file that
+  // gets another one would take its settings away.  The group cannot be set
+  // here: the packaged unit does not allow the chown calls.
+  if ((st.st_mode & S_IROTH) == 0 && st.st_gid != GroupOfNewFilesIn(dir)) {
+    *why = path + " has another group than a new file there would get";
+    return RetireResult::kLeftAlone;
+  }
   if (!AtomicWriteFile(path, *retired, static_cast<int>(st.st_mode & 0777))) {
     *why = path + " could not be rewritten: " + std::strerror(errno);
     return RetireResult::kLeftAlone;
-  }
-  // The web server reads the file through its group.  The directory's setgid
-  // bit normally gives the new file the same one.
-  struct stat now;
-  if (::lstat(path.c_str(), &now) == 0 && now.st_gid != st.st_gid &&
-      ::lchown(path.c_str(), static_cast<uid_t>(-1), st.st_gid) != 0) {
-    *why = path + " was rewritten, but its group could not be kept: " +
-           std::strerror(errno);
   }
   return RetireResult::kRetired;
 #endif
@@ -275,7 +286,8 @@ std::string CarryOverConfigFile(const std::string& cache_path,
     // Written in full under another name first, then linked: linking fails when
     // the target has appeared meanwhile, where a rename would replace it.
     const std::string staged = target + ".carry-over";
-    if (!AtomicWriteFile(staged, content, static_cast<int>(st.st_mode & 0777))) {
+    if (!AtomicWriteFile(staged, content,
+                         static_cast<int>(st.st_mode & 0777))) {
       return failed + std::strerror(errno) + by_hand;
     }
     const bool linked = ::link(staged.c_str(), target.c_str()) == 0;

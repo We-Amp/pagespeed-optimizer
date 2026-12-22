@@ -1734,7 +1734,6 @@ bool Worker::Initialize() {
                   .parent_path()
                   .string()
                   .c_str());
-          if (!why.empty()) LogWarning("%s", why.c_str());
         }
         retired_dirs.push_back(std::move(old));
       }
