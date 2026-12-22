@@ -282,16 +282,21 @@ const jsonLd = [
           <span class="font-mono text-sm text-interactive">3.</span>
           <span>
             Open <strong class="font-semibold">Settings &rarr; ModPageSpeed</strong> and run the
-            setup wizard: detect the server, enter the admin API URL, test the connection, apply the
-            nginx snippet it hands you, enable caching, and run a test purge.
+            setup wizard: detect the server, enter the admin API URL, test the connection, add the
+            nginx snippet if you run a front cache, enable caching, and run a test purge.
           </span>
         </li>
       </ol>
       <p class="mt-6 text-sm text-text-annotation">
-        For the optimizer worker, the admin API must be enabled (
-        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">--api-port</code>). For correct
-        logged-in behavior on nginx, the wizard provides a copy-paste cookie-bypass map block and
-        verifies it.
+        For the optimizer worker, enable the admin API with{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">--api-port</code>. Since 2.11.0,
+        page requests that carry a session cookie go to WordPress, not to the worker's page cache,
+        so logged-in visitors and WooCommerce shoppers get their own page. Another cart or
+        membership plugin is covered only if its cookie has a common session name, such as{' '}
+        <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">PHPSESSID</code>. A front cache
+        such as nginx <code class="rounded bg-bg-elevated px-1 py-0.5 text-xs">proxy_cache</code>,
+        Varnish or a CDN needs its own cookie bypass; for nginx, the wizard provides a map block to
+        copy.
       </p>
     </section>
 

@@ -121,13 +121,14 @@ Enable it only while debugging fetch problems; it is noisy in production.
 
 ## NumRewriteThreads
 
-Global: set it once per server, not per virtual host or location. How `auto`
+On Apache and nginx this is global: set it once per server, not per virtual host
+or location. On IIS a site's own `pagespeed.config` can set it too. How `auto`
 resolves per server, and when to override it, is in
 [Optimization threads](#optimization-threads).
 
 ## NumExpensiveRewriteThreads
 
-Global, like `NumRewriteThreads`. See [Optimization threads](#optimization-threads).
+Set in the same places as `NumRewriteThreads`. See [Optimization threads](#optimization-threads).
 
 ## MaxSegmentLength
 
