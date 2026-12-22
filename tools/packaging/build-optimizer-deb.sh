@@ -356,16 +356,19 @@ PSENVHDR
         ps_paths="$ps_paths $ps_scan_root/etc/$ps_dir"
       fi
     done
-    [ -n "$ps_paths" ] || return 1
+    [ -n "$ps_paths" ] && [ -z "${ps_scan_ended:-}" ] || return 1
     # Include/IncludeOptional targets outside these standard trees are unseen; such an operator keeps the warning behaviour of a manual check.
     # the grep's own exit status is the answer: -q keeps a found match 0
     # even when another entry in the tree errors (a dangling enabled
     # symlink); 1 = no loaded file names an old path, and a bare scan
     # error never warns on its own
-    grep -q -R -D skip -F "$ps_needle" \
+    timeout -k 5 30 grep -q -R -D skip -F "$ps_needle" \
       --exclude='*.bak*' --exclude='*.dpkg-*' --exclude='*.rpmsave' \
       --exclude='*.rpmnew' --exclude='*.orig' --exclude='*~' \
-      $ps_paths 2>/dev/null
+      $ps_paths 2>/dev/null && return 0
+    # 124 and up: not finished in time; do not search again
+    [ $? -lt 124 ] || ps_scan_ended=1
+    return 1
   }
   # Cold-start notice: a pre-existing ROOT-OWNED pagespeed cache can never
   # be chowned or migrated.  The daemon cold-starts into
@@ -421,20 +424,42 @@ fi
 # marks them as retired when it starts, so this comes after the restart.  One
 # stays when anything in the web server's configuration directories (backups
 # and disabled files included: when in doubt it stays) or the service's own
-# settings name it, when it is a symlink or not the daemon user's, while a
-# process has its volume open, and when it holds saved settings or a file the
-# daemon did not write.  What was kept is tried again at the next upgrade.
+# settings name it, when that search does not finish in time, when it is a
+# symlink or not the daemon user's, while a process has its volume open, and
+# when it holds saved settings or a file the daemon did not write.  What was kept is tried again at the next upgrade.
 # The files are removed by the daemon binary as the daemon user; root only
 # ever removes an empty directory.
-ps_path_in_use() { # path
-  if grep -q -R -D skip -F "$1" /etc/nginx /etc/apache2 /etc/httpd \
-      /usr/local/nginx/conf /usr/local/openresty/nginx/conf 2>/dev/null; then
-    return 0
+ps_path_in_use() { # path -> 0 = keep it, with the reason in $ps_why
+  ps_needle="$1"
+  # The entries of /etc/httpd that are links lead to logs, modules and run-time
+  # files; the rest is configuration.
+  set --
+  for ps_conf in /etc/nginx /etc/apache2 /etc/httpd/* \
+      /usr/local/nginx/conf /usr/local/openresty/nginx/conf; do
+    [ -e "$ps_conf" ] || continue
+    case "$ps_conf" in /etc/httpd/*) if [ -L "$ps_conf" ]; then continue; fi ;; esac
+    set -- "$@" "$ps_conf"
+  done
+  if [ "$#" -gt 0 ]; then
+    ps_rc=124
+    if [ -z "${ps_scan_ended:-}" ]; then
+      ps_rc=0
+      timeout -k 5 30 grep -q -R -D skip -F "$ps_needle" "$@" 2>/dev/null || ps_rc=$?
+    fi
+    case "$ps_rc" in
+      0) ps_why="a configuration file still names it"; return 0 ;;
+      # 2: a file could not be read (a dangling link), and no other names it
+      1|2) ;;
+      *) ps_scan_ended=1
+        ps_why="the search of the web server's configuration did not finish within 30 seconds"
+        return 0 ;;
+    esac
   fi
+  ps_why="a configuration file still names it"
   cat /etc/default/pagespeed-optimizer /etc/pagespeed-optimizer/daemon.env \
     /etc/systemd/system/pagespeed-optimizer.service \
     /etc/systemd/system/pagespeed-optimizer.service.d/*.conf 2>/dev/null \
-    | grep -v '^[[:space:]]*[#;]' | grep -q -F "$1"
+    | grep -v '^[[:space:]]*[#;]' | grep -q -F "$ps_needle"
 }
 ps_reclaim_cache_dir() { # path
   if [ ! -d "$1" ] || [ -L "$1" ]; then return 0; fi
@@ -443,10 +468,10 @@ ps_reclaim_cache_dir() { # path
     return 0
   fi
   if ps_path_in_use "$1"; then
-    echo "pagespeed-optimizer: kept $1: a configuration file still names it"
+    echo "pagespeed-optimizer: kept $1: $ps_why"
     return 0
   fi
-  runuser -u pagespeed -- /usr/bin/pagespeed-optimizer --reclaim-cache-dir "$1" || true
+  runuser -u pagespeed -- /usr/bin/pagespeed-optimizer --reclaim-cache-dir "$1" </dev/null || true
   if [ -d "$1" ] && [ ! -L "$1" ]; then rmdir "$1" 2>/dev/null || true; fi
 }
 if [ "$1" = "configure" ]; then
@@ -786,7 +811,7 @@ print(1 if need <= a and not leak else 0)')"
     "$(awk '/systemctl restart pagespeed-optimizer.service/{r=NR} /for ps_gen in v1 v2 v3; do/{if (r && NR>r) print 1}' \
       "$ctrl/postinst")"
   check "postinst runs the reclaim as the daemon user" "1" \
-    "$(grep -c -F 'runuser -u pagespeed -- /usr/bin/pagespeed-optimizer --reclaim-cache-dir "$1" || true' "$ctrl/postinst")"
+    "$(grep -c -F 'runuser -u pagespeed -- /usr/bin/pagespeed-optimizer --reclaim-cache-dir "$1" </dev/null || true' "$ctrl/postinst")"
   check "postinst never deletes recursively" "0" \
     "$(grep -cE '(^|[[:space:];&|])rm[[:space:]]+-[a-zA-Z]*[rR]' "$ctrl/postinst" || true)"
   check "stale-path notice is gated on the configured path, not the directory" "1" \

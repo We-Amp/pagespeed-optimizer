@@ -262,6 +262,7 @@ check "the old-directory step deletes nothing recursively" "0" \
 cat > "$fake/runuser" <<'SH'
 #!/bin/sh
 echo "$*" >> "$RUNUSER_LOG"
+if IFS= read -r line; then echo "stdin: $line" >> "$RUNUSER_LOG"; fi
 for dir; do :; done
 [ -z "$EMPTY" ] || rm -f "$dir"/*
 exit "${RUNUSER_RC:-0}"
@@ -276,10 +277,10 @@ reclaim_fixture() { # name -> a root with v1 to v3, each with one file
 }
 run_reclaim() { # [daemon-user] -> output; the directories left, in $left
   printf 'set -e\n%s\necho done\n' "$deb_reclaim" \
-    | sed "s#/etc/#$fx/etc/#g; s#/usr/local/#$fx/usr/local/#g; s#/var/cache/#$fx/var/cache/#g; s#-user pagespeed #-user ${1:-$(id -un)} #" \
+    | sed "s#timeout -k 5 30 #timeout -k 1 2 #; s#/etc/#$fx/etc/#g; s#/usr/local/#$fx/usr/local/#g; s#/var/cache/#$fx/var/cache/#g; s#-user pagespeed #-user ${1:-$(id -un)} #" \
     > "$tmp/reclaim.sh"
   : > "$tmp/runuser.log"
-  out="$(RUNUSER_LOG="$tmp/runuser.log" PATH="$fake:$PATH" sh "$tmp/reclaim.sh" 2>&1)" \
+  out="$(RUNUSER_LOG="$tmp/runuser.log" PATH="$fake:$PATH" sh "$tmp/reclaim.sh" 2>&1 <<<"typed")" \
     || out="aborted"
   left="$(cd "$cache" && echo *)"
 }
@@ -292,6 +293,9 @@ check "the current directory is never passed to the reclaim" "0" \
   "$(grep -c '/v4' "$tmp/runuser.log" || true)"
 check "the reclaim runs as the daemon user" "3" \
   "$(grep -c '^-u pagespeed -- /usr/bin/pagespeed-optimizer --reclaim-cache-dir ' "$tmp/runuser.log" || true)"
+
+check "the reclaim does not read the caller's input" "0" \
+  "$(grep -c '^stdin:' "$tmp/runuser.log" || true)"
 
 reclaim_fixture refused
 EMPTY="" RUNUSER_RC=1 run_reclaim
@@ -311,6 +315,51 @@ check "their files stay too" "2" \
   "$(ls "$cache/v2/cache.gen" "$cache/v3/cache.gen" 2>/dev/null | wc -l | tr -d ' ')"
 check "and the reason is printed" "2" \
   "$(grep -c 'a configuration file still names it' <<<"$out" || true)"
+
+# Fedora and RHEL: /etc/httpd has links to logs, modules and run-time files.
+# What those name is not configuration; an administrator's own directory is.
+reclaim_fixture httpd-links
+mkdir -p "$fx/etc/httpd/conf.d" "$fx/var/log/httpd" "$fx/var/lib/httpd" "$fx/run/httpd"
+echo "ServerName localhost" > "$fx/etc/httpd/conf.d/site.conf"
+for d in log/httpd lib/httpd; do echo "$cache/v3/cache" > "$fx/var/$d/file"; done
+echo "$cache/v3/cache" > "$fx/run/httpd/file"
+ln -s ../../var/log/httpd "$fx/etc/httpd/logs"
+ln -s ../../var/lib/httpd "$fx/etc/httpd/state"
+ln -s ../../run/httpd "$fx/etc/httpd/run"
+ln -s gone "$fx/etc/httpd/conf.d/dangling.conf"
+run_reclaim
+check "links in /etc/httpd are not searched" "v4" "$left"
+reclaim_fixture httpd-own
+mkdir -p "$fx/etc/httpd/my sites"
+echo "ModPagespeedDaemonVolumePath $cache/v3/cache" > "$fx/etc/httpd/my sites/a.conf"
+run_reclaim
+check "an own directory in /etc/httpd is searched" "v3 v4" "$left"
+
+# A search that does not finish: every directory stays, after one time limit.
+# This grep takes the place of one that keeps reading.
+cat > "$fake/grep" <<SH
+#!/bin/sh
+case " \$* " in *" -R "*) [ -z "\$SLOW_GREP" ] || { echo x >> "$tmp/slow.log"; sleep 10; exit 1; } ;; esac
+exec "$(command -v grep)" "\$@"
+SH
+chmod +x "$fake/grep"
+reclaim_fixture slow
+: > "$tmp/slow.log"
+SLOW_GREP=1 run_reclaim
+check "directories stay when the search does not finish" "v1 v2 v3 v4" "$left"
+check "nothing runs for them either" "0" "$(wc -l < "$tmp/runuser.log" | tr -d ' ')"
+check "that reason is printed" "3" \
+  "$(grep -c 'did not finish within 30 seconds' <<<"$out" || true)"
+check "and only one search is waited for" "1" "$(wc -l < "$tmp/slow.log" | tr -d ' ')"
+fx="$tmp/stale-slow"
+mkdir -p "$fx/etc/nginx"
+echo "$OLD_PATH" > "$fx/etc/nginx/nginx.conf"
+sed 's/timeout -k 5 30 /timeout -k 1 2 /' "$tmp/helper.sh" > "$tmp/helper-short.sh"
+check "the stale-path scan has a time limit too" "clean 1" \
+  "$(SLOW_GREP=1 PATH="$fake:$PATH" sh -c '. "$1"
+    if ps_stale_web_config "$2"; then echo stale; else echo "clean ${ps_scan_ended:-}"; fi' \
+    _ "$tmp/helper-short.sh" "$fx")"
+rm "$fake/grep"
 
 reclaim_fixture symlink
 mv "$cache/v3" "$fx/elsewhere"
