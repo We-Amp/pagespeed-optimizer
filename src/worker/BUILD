@@ -602,6 +602,7 @@ cc_library(
         ":cache_dir",
         ":shared_config",
         "//lib/base:atomic_file_writer",
+        "@com_google_absl//absl/strings",
     ],
 )
 

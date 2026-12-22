@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 
+#include "absl/strings/str_cat.h"
 #include "lib/base/atomic_file_writer.h"
 #include "src/worker/cache_dir.h"
 #include "src/worker/shared_config.h"
@@ -209,8 +210,8 @@ void RemoveOwnFiles(int dir_fd, const std::string& dir, uint32_t self_uid,
   }
   for (const std::string& name : names) {
     if (IsVolumeFile(name)) {
-      log->push_back("kept " + dir + ": " + name +
-                     " is in use or could not be checked");
+      log->push_back(absl::StrCat("kept ", dir, ": ", name,
+                                  " is in use or could not be checked"));
       return;
     }
   }
@@ -243,7 +244,7 @@ void RemoveOwnFiles(int dir_fd, const std::string& dir, uint32_t self_uid,
       why = "not a file the optimizer removes";
     }
     complete = false;
-    log->push_back("kept " + dir + "/" + name + ": " + why);
+    log->push_back(absl::StrCat("kept ", dir, "/", name, ": ", why));
   }
   if (!complete) return;
   for (const std::string& name : names) {
@@ -396,8 +397,9 @@ std::string CarryOverConfigFile(const std::string& cache_path,
       return {};
     }
     const std::string source = dir + "/" + kSettingsFile;
-    const std::string failed = "Saved settings were not carried over from " +
-                               source + " to " + target + ": ";
+    const std::string failed =
+        absl::StrCat("Saved settings were not carried over from ", source,
+                     " to ", target, ": ");
     const std::string by_hand =
         ". Copy the file by hand to keep them, then restart the daemon";
     std::string content;
@@ -405,19 +407,20 @@ std::string CarryOverConfigFile(const std::string& cache_path,
     std::string why;
     if (!IsOwnDirectory(dir, self_uid)) {
       if (::lstat(source.c_str(), &st) != 0) return {};
-      return failed + dir + " is not a directory of this daemon's user" +
-             by_hand;
+      return absl::StrCat(failed, dir,
+                          " is not a directory of this daemon's user", by_hand);
     }
     if (!ReadOwnFile(source, self_uid, kMaxConfigFileBytes, &content, &st,
                      &error, &why)) {
-      return error == ENOENT ? std::string() : failed + why + by_hand;
+      return error == ENOENT ? std::string()
+                             : absl::StrCat(failed, why, by_hand);
     }
     // Written in full under another name first, then linked: linking fails when
     // the target has appeared meanwhile, where a rename would replace it.
     const std::string staged = target + ".carry-over";
     if (!AtomicWriteFile(staged, content,
                          static_cast<int>(st.st_mode & 0777))) {
-      return failed + std::strerror(errno) + by_hand;
+      return absl::StrCat(failed, std::strerror(errno), by_hand);
     }
     const bool linked = ::link(staged.c_str(), target.c_str()) == 0;
     const int link_error = errno;
@@ -425,9 +428,10 @@ std::string CarryOverConfigFile(const std::string& cache_path,
     if (!linked) {
       return link_error == EEXIST
                  ? std::string()
-                 : failed + std::strerror(link_error) + by_hand;
+                 : absl::StrCat(failed, std::strerror(link_error), by_hand);
     }
-    return "Saved settings carried over from " + source + " to " + target;
+    return absl::StrCat("Saved settings carried over from ", source, " to ",
+                        target);
   }
   return {};
 #endif

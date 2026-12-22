@@ -313,7 +313,7 @@ class ReclaimOldCacheDirTest : public OldCacheDirsFileTest {
         dir, uid_,
         [this](const std::string& in) {
           for (const std::string& name : volumes_) {
-            std::filesystem::remove(in + "/" + name);
+            std::filesystem::remove(std::filesystem::path(in) / name);
           }
         },
         &log_);
