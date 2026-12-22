@@ -490,6 +490,7 @@ gtest_test(
     env = {"FACTORY_WORKER": "$(rootpath //src/worker:factory_worker)"},
     deps = [
         "//src/proto:worker_ipc",
+        "//src/worker:serve_stats",
         "//test/test_util:tcp_client",
         "//test/test_util:temp_dir",
     ],

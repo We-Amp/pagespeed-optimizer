@@ -47,6 +47,7 @@
 
 #include "gtest/gtest.h"
 #include "src/proto/worker_ipc.h"
+#include "src/worker/serve_stats.h"
 #include "test/test_util/tcp_client.h"
 #include "test/test_util/temp_dir.h"
 
@@ -378,6 +379,16 @@ class WorkerClientDisconnectTest : public ::testing::Test {
     return -1;
   }
 
+  // RunToExit() while the fixture's worker keeps running.
+  int RunToExitBesideWorker(const std::vector<std::string>& args) {
+    const pid_t worker = pid_;
+    const int status = RunToExit(args);
+    // It hangs: end it, so that only the worker is left to clean up.
+    if (status == -1 && SignalWorker(SIGKILL)) ::waitpid(pid_, nullptr, 0);
+    pid_ = worker;
+    return status;
+  }
+
   test::TempDir dir_;
   std::string binary_;
   std::string socket_path_;
@@ -583,6 +594,48 @@ TEST_F(WorkerClientDisconnectTest, ViewportWidthZeroReachesLiveConfig) {
                 (reply[value + 1] == ',' || reply[value + 1] == '}'))
         << key << ": " << reply;
   }
+}
+
+// --reset-serve-counters resets the counters a running worker and web server
+// have mapped, starts no worker of its own, and fails where there is no file.
+TEST_F(WorkerClientDisconnectTest, ResetServeCountersUnderALiveWorker) {
+  const std::string api_path = dir_.path() + "/api.sock";
+  StartWorker({"--api-socket", api_path});
+  if (HasFatalFailure()) return;
+  const std::string stats_path = dir_.path() + "/cache/.pagespeed-serve-stats";
+  ServeStats* front = OpenServeStats(stats_path);
+  ASSERT_NE(front, nullptr) << stats_path;
+  RecordServeHit(front, ContentType::kCss, 1000, 200, 0, "www.example.com");
+  const uint64_t since = ReadCountersSinceMs(front);
+  EXPECT_NE(since, 0u);
+  std::this_thread::sleep_for(milliseconds(20));
+
+  int status = RunToExitBesideWorker(
+      {"--reset-serve-counters", "--cache-dir", dir_.path() + "/cache"});
+  EXPECT_TRUE(status != -1 && WIFEXITED(status) && WEXITSTATUS(status) == 0)
+      << DescribeWaitStatus(status);
+  EXPECT_EQ(front->css_optimized_hits, 0u);
+  const uint64_t reset_at = ReadCountersSinceMs(front);
+  EXPECT_GT(reset_at, since);
+
+  // The running worker reports the new period, and counting goes on.
+  RecordServeHit(front, ContentType::kCss, 1000, 200, 0, "www.example.com");
+  EXPECT_EQ(front->css_optimized_hits, 1u);
+  CloseServeStats(front);
+  const std::string reply =
+      UnixRoundTrip(api_path,
+                    "GET /v1/stats HTTP/1.1\r\nHost: localhost\r\n"
+                    "Connection: close\r\n\r\n");
+  EXPECT_NE(reply.find("\"counters_since_ms\":" + std::to_string(reset_at)),
+            std::string::npos)
+      << reply;
+
+  status = RunToExitBesideWorker(
+      {"--reset-serve-counters", "--cache-dir", dir_.path() + "/no-such"});
+  EXPECT_TRUE(status != -1 && WIFEXITED(status) && WEXITSTATUS(status) == 1)
+      << DescribeWaitStatus(status);
+  EXPECT_FALSE(std::filesystem::exists(dir_.path() + "/no-such"));
+  ExpectStillServing();
 }
 
 }  // namespace

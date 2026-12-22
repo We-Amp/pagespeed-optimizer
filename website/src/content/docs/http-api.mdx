@@ -469,7 +469,7 @@ The optimizer and the web server can keep running meanwhile. Add `--cache-dir`
 when yours is not the default. When the optimizer starts and finds a value in
 the file that cannot be right, it resets the counters that belong together with
 that value, keeps the others, and logs one warning naming what it reset; the
-sums below can then differ.
+sums below can then differ. An impossible start time resets them all.
 
 `serve_savings` and `serve_classes` are present when serve-time statistics are
 available (the shared `.pagespeed-serve-stats` file). The `serve_savings` byte

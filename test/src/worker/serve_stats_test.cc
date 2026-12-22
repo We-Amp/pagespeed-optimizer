@@ -2125,34 +2125,37 @@ TEST_F(ServeStatsRestartTest, AnImpossibleCounterResetsOnlyItsGroup) {
   EXPECT_EQ(warnings[0].find("image"), std::string::npos) << warnings[0];
 }
 
-TEST_F(ServeStatsRestartTest, AnImpossibleStampFallsBackToTheCreationDay) {
+TEST_F(ServeStatsRestartTest, AnImpossibleStampRestartsTheCounters) {
   for (const uint64_t bad :
        {uint64_t{1}, TestNowMs() + 2 * kTestDayMs, UINT64_MAX}) {
     SCOPED_TRACE(bad);
-    std::remove(path_.c_str());
     ServeStats* stats = StartWorker();
     RecordServeHit(stats, ContentType::kCss, 1000, 200);
     stats->counters_since_ms = bad;
-    // Never reported, not even before the next start repairs it.
+    // Never reported, not even before the next start resets it.
     EXPECT_EQ(ReadCountersSinceMs(stats), 0u);
-    const uint64_t day = stats->counting_since_unix_day;
     CloseServeStats(stats);
 
-    stats = StartWorker();
-    EXPECT_EQ(stats->css_optimized_hits, 1u);
-    EXPECT_EQ(ReadCountersSinceMs(stats), day * kTestDayMs);
-
-    // With the creation day impossible as well, nothing dates the counters.
-    stats->counters_since_ms = bad;
-    stats->counting_since_unix_day = UINT64_MAX;
-    CloseServeStats(stats);
     const uint64_t before = TestNowMs();
     stats = StartWorker();
     EXPECT_EQ(stats->css_optimized_hits, 0u);
     EXPECT_GE(ReadCountersSinceMs(stats), before);
     CloseServeStats(stats);
   }
-  EXPECT_EQ(handler_.warnings().size(), 6u);
+  EXPECT_EQ(handler_.warnings().size(), 3u);
+}
+
+// A reset cut short leaves the stamp at 0, marks or not: the next start
+// finishes it.
+TEST_F(ServeStatsRestartTest, AnInterruptedResetIsFinishedAtTheNextStart) {
+  ServeStats* stats = StartWorker();
+  RecordServeHit(stats, ContentType::kCss, 1000, 200);
+  stats->counters_since_ms = 0;
+  CloseServeStats(stats);
+  stats = StartWorker();
+  EXPECT_EQ(stats->css_optimized_hits, 0u);
+  EXPECT_NE(ReadCountersSinceMs(stats), 0u);
+  CloseServeStats(stats);
 }
 
 // Whatever the file holds, a start and every reader survive it and no sum

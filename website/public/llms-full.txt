@@ -10605,11 +10605,11 @@ and loopback URLs past the request check; captures still answer `504` (see
 Reset the serve savings and the other counters of the serve statistics file in the cache directory, then exit. Safe while the worker runs
 
 ```bash
-sudo -u pagespeed factory_worker --reset-serve-counters
+sudo -u pagespeed pagespeed-optimizer --reset-serve-counters
 ```
 
-The packages install the worker as `pagespeed-optimizer`. This is a one-shot
-command, not a setting: do not add it to the service's options. It
+Run it as the user the service runs as: `pagespeed` in the packages. This is a
+one-shot command, not a setting: do not add it to the service's options. It
 resets the counters of the serve statistics file and leaves everything else in
 the cache directory alone. The counters survive a restart of the worker, and
 [`GET /v1/stats`](https://modpagespeed.com/docs/http-api/#get-v1stats) says since when they count. Add
@@ -25459,7 +25459,7 @@ The optimizer and the web server can keep running meanwhile. Add `--cache-dir`
 when yours is not the default. When the optimizer starts and finds a value in
 the file that cannot be right, it resets the counters that belong together with
 that value, keeps the others, and logs one warning naming what it reset; the
-sums below can then differ.
+sums below can then differ. An impossible start time resets them all.
 
 `serve_savings` and `serve_classes` are present when serve-time statistics are
 available (the shared `.pagespeed-serve-stats` file). The `serve_savings` byte

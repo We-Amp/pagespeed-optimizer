@@ -113,8 +113,12 @@ struct ServeStats {
   //     NUL.
   // A slot without its mark at start therefore means an older worker ran on
   // the file in between.  Its counters are then reset once and stamped.  The
-  // mark is a constant and not a count, so that a crash of the machine, which
-  // can leave pages of different age on disk, is not taken for a downgrade.
+  // limit: if host names of the full 127 bytes took all 64 slots after the
+  // older worker's start, no slot is left to look at, and the counters keep
+  // a date that is too early.
+  // The mark is a constant and not a count, so that a crash of the machine,
+  // which can leave pages of different age on disk, is not taken for a
+  // downgrade.
   static constexpr char kKeptMark = 1;
   struct HostSlot {
     uint64_t key_hash;  // FNV-1a-64 of the normalised name; 0 == free
@@ -610,9 +614,8 @@ std::string ServeStatsPath(const std::string& cache_path);
 //
 // The content of an existing file is untrusted: the web server's user can
 // write it.  A counter past kMaxTrustedCounter resets the group of counters
-// it belongs to and nothing else; an impossible counters_since_ms is replaced
-// by the day the file was created, or resets the counters when that day is
-// impossible too.  Either is logged in one warning.
+// it belongs to and nothing else; an impossible counters_since_ms resets all
+// of them, since nothing else dates them.  Either is logged in one warning.
 //
 // The counters reach the disk through the page cache: they survive the end or
 // crash of any process, and a crash of the machine loses at most the last

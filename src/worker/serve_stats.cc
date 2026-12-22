@@ -226,34 +226,28 @@ void CheckReusedCounters(ServeStats* s, const std::string& path,
     return;
   }
 
-  std::string repaired;
-  const auto note = [&repaired](const std::string& what) {
-    if (!repaired.empty()) repaired += ", ";
-    repaired += what;
-  };
+  // Nothing in the file says since when such counters count: the day it was
+  // created is too early for every file that was reset since.
   if (!IsPlausibleSince(since)) {
-    const uint64_t day = LoadRelaxed(s->counting_since_unix_day);
-    // Bound the day before multiplying: it is as untrusted as the stamp.
-    if (day > NowMs() / kMsPerDay || !IsPlausibleSince(day * kMsPerDay)) {
-      StartCountingPeriod(s);
-      if (handler != nullptr) {
-        handler->Warning(
-            "serve-stats file %s has an impossible start time: its counters "
-            "restart at zero",
-            path.c_str());
-      }
-      return;
+    StartCountingPeriod(s);
+    if (handler != nullptr) {
+      handler->Warning(
+          "serve-stats file %s has an impossible start time: its counters "
+          "restart at zero",
+          path.c_str());
     }
-    StoreRelaxed(&s->counters_since_ms, day * kMsPerDay);
-    note("start time (now the day the file was created)");
+    return;
   }
+
+  std::string repaired;
   for (const CounterGroup& group : PersistentCounters(s)) {
     if (std::any_of(group.fields.begin(), group.fields.end(),
                     [](uint64_t* field) {
                       return LoadRelaxed(*field) > kMaxTrustedCounter;
                     })) {
       for (uint64_t* field : group.fields) StoreRelaxed(field, 0);
-      note(group.name);
+      if (!repaired.empty()) repaired += ", ";
+      repaired += group.name;
     }
   }
   if (!repaired.empty() && handler != nullptr) {

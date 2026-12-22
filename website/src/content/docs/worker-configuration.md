@@ -1461,11 +1461,11 @@ and loopback URLs past the request check; captures still answer `504` (see
 Reset the serve savings and the other counters of the serve statistics file in the cache directory, then exit. Safe while the worker runs
 
 ```bash
-sudo -u pagespeed factory_worker --reset-serve-counters
+sudo -u pagespeed pagespeed-optimizer --reset-serve-counters
 ```
 
-The packages install the worker as `pagespeed-optimizer`. This is a one-shot
-command, not a setting: do not add it to the service's options. It
+Run it as the user the service runs as: `pagespeed` in the packages. This is a
+one-shot command, not a setting: do not add it to the service's options. It
 resets the counters of the serve statistics file and leaves everything else in
 the cache directory alone. The counters survive a restart of the worker, and
 [`GET /v1/stats`](/docs/http-api/#get-v1stats) says since when they count. Add
