@@ -8,6 +8,7 @@
 
 #ifndef _WIN32
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -2242,17 +2243,16 @@ TEST_F(PageSpeedCacheTest, ResetKeepsAnEarlierFormatVolumeAndClearsThisFormat) {
 // refusals or environment failures the recovery must leave alone.
 TEST_F(PageSpeedCacheTest, OpenFailureIsDamagedVolumeClassification) {
   // The damaged-volume error: a file too small for a volume header, or a
-  // header that fails validation.  At the pinned storage layer such a
-  // volume is reset in place inside Create() when no peer holds it, so
-  // the classification is a backstop for a build that reports it directly.
+  // header that fails validation.  An unsized open reports it; a sized open
+  // resets such a volume itself when no peer holds it.
   EXPECT_TRUE(PageSpeedCache::OpenFailureIsDamagedVolume(
       cyclone::CacheError::Corrupted))
       << "a truncated file or an invalid header is the damaged-volume error";
 
   // A live peer, never damage: ResetRefusedLivePeer means the volume
-  // needs a reset and another process holds it, and the remaining
-  // IncompatibleVersion path on open fires only when a peer raced the
-  // open in.  Deleting under a possible live peer splits two processes
+  // needs a reset and another process holds it, and IncompatibleVersion that
+  // the file belongs to a build with another format, which may be running.
+  // Deleting under a possible live peer splits two processes
   // onto different volume files with no reset signal, so the recovery
   // must leave the files alone.
   EXPECT_FALSE(PageSpeedCache::OpenFailureIsDamagedVolume(
@@ -2260,7 +2260,10 @@ TEST_F(PageSpeedCacheTest, OpenFailureIsDamagedVolumeClassification) {
       << "a volume another live process holds must not be deleted";
   EXPECT_FALSE(PageSpeedCache::OpenFailureIsDamagedVolume(
       cyclone::CacheError::IncompatibleVersion))
-      << "a peer racing the open in must not be deleted for";
+      << "another build's volume must not be deleted";
+  EXPECT_FALSE(
+      PageSpeedCache::OpenFailureIsDamagedVolume(cyclone::CacheError::Timeout))
+      << "a volume other processes are opening is not damaged";
 
   // IoError is the refusal code: the ownership, permission and symlink
   // refusals share it with genuine I/O failures, so it must never be
@@ -2286,9 +2289,8 @@ TEST_F(PageSpeedCacheTest, OpenFailureIsDamagedVolumeClassification) {
 }
 
 // An opener without a size attaches to a volume another process owns, so its
-// recovery may delete nothing, damaged or not.  Tested on the decision itself:
-// the pinned storage layer never returns Corrupted from an open, so no file on
-// disk can lead CreateRecreatingDamagedVolume into its delete branch.
+// recovery may delete nothing, damaged or not.  This is the decision itself;
+// UnsizedOpenLeavesATruncatedVolumeForItsOwner takes the same path with a file.
 TEST_F(PageSpeedCacheTest, UnsizedRecoveryMayNeverDeleteTheVolume) {
   PageSpeedCacheConfig config;
   config.volume_path = cache_path_;
@@ -2329,7 +2331,9 @@ TEST_F(PageSpeedCacheTest, UnsizedOpenLeavesATruncatedVolumeForItsOwner) {
   PageSpeedCacheConfig unsized_config;
   unsized_config.volume_path = cache_path_;
   unsized_config.volume_size = 0;
-  EXPECT_FALSE(PageSpeedCache::Create(unsized_config).has_value());
+  auto unsized = PageSpeedCache::Create(unsized_config);
+  ASSERT_FALSE(unsized.has_value());
+  EXPECT_EQ(unsized.error(), cyclone::CacheError::Corrupted);
   EXPECT_EQ(read_file(), before) << "an unsized open changed the volume";
 
   bool deleted = true;
@@ -2338,6 +2342,8 @@ TEST_F(PageSpeedCacheTest, UnsizedOpenLeavesATruncatedVolumeForItsOwner) {
       unsized_config, &deleted, &first_error);
   ASSERT_FALSE(result.has_value());
   EXPECT_EQ(result.error(), first_error) << "the first error is the answer";
+  EXPECT_EQ(first_error, cyclone::CacheError::Corrupted)
+      << "expected the error a sized open would delete the file for";
   EXPECT_FALSE(deleted);
   EXPECT_EQ(read_file(), before) << "the recovery changed the volume";
 
@@ -2347,6 +2353,109 @@ TEST_F(PageSpeedCacheTest, UnsizedOpenLeavesATruncatedVolumeForItsOwner) {
   EXPECT_TRUE(PageSpeedCache::Create(unsized_config).has_value())
       << "the repaired volume must open unsized";
 }
+
+// A volume cut off after its header (a full disk, an interrupted copy) is
+// damaged too, and an unsized open must not bring it back to full length.
+TEST_F(PageSpeedCacheTest, UnsizedOpenDoesNotExtendAShortenedVolume) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  std::string volume_file;
+  {
+    auto created = PageSpeedCache::Create(config);
+    ASSERT_TRUE(created.has_value());
+    volume_file = (*created)->VolumeFilePath();
+  }
+  constexpr std::uintmax_t kShort = 64 * 1024;
+  std::error_code ec;
+  std::filesystem::resize_file(volume_file, kShort, ec);
+  ASSERT_FALSE(ec) << ec.message();
+
+  config.volume_size = 0;
+  auto result = PageSpeedCache::Create(config);
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(), cyclone::CacheError::Corrupted);
+  EXPECT_EQ(std::filesystem::file_size(volume_file), kShort);
+}
+
+// An empty file at the volume's name is not a volume: an unsized open fails
+// and leaves it empty for the owner.
+TEST_F(PageSpeedCacheTest, UnsizedOpenLeavesAnEmptyFileAlone) {
+  {
+    std::ofstream create(cache_path_);
+  }
+  ASSERT_TRUE(std::filesystem::exists(cache_path_));
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = 0;
+  EXPECT_FALSE(PageSpeedCache::Create(config).has_value());
+  EXPECT_EQ(std::filesystem::file_size(cache_path_), 0u);
+}
+
+#ifndef _WIN32
+// Holds the lock a process holds while it opens a volume, for as long as the
+// object lives.  The byte is Cyclone's kInitLockByte (src/core/volume.cpp);
+// where open-file-description locks are missing, Cyclone uses flock.
+class HeldVolumeOpenLock {
+ public:
+  explicit HeldVolumeOpenLock(const std::string& path)
+      : fd_(::open(path.c_str(), O_RDWR | O_CLOEXEC)) {
+    if (fd_ < 0) return;
+#if defined(F_OFD_SETLK)
+    struct flock lock = {};
+    lock.l_type = F_WRLCK;
+    lock.l_whence = SEEK_SET;
+    lock.l_start = static_cast<off_t>(0x7FFFFFFFFFFFFFFELL);
+    lock.l_len = 1;
+    held_ = ::fcntl(fd_, F_OFD_SETLK, &lock) == 0;
+#else
+    held_ = ::flock(fd_, LOCK_EX | LOCK_NB) == 0;
+#endif
+  }
+  ~HeldVolumeOpenLock() {
+    if (fd_ >= 0) ::close(fd_);
+  }
+  HeldVolumeOpenLock(const HeldVolumeOpenLock&) = delete;
+  HeldVolumeOpenLock& operator=(const HeldVolumeOpenLock&) = delete;
+  bool held() const { return held_; }
+
+ private:
+  int fd_ = -1;
+  bool held_ = false;
+};
+
+// open_wait_limit reaches the storage layer: an open that another process is
+// in the way of gives up with Timeout after about that long, not after the
+// automatic limit (30 seconds or more), and a new Create() succeeds once the
+// other process is done.
+TEST_F(PageSpeedCacheTest, OpenWaitLimitBoundsTheWaitForAnotherOpener) {
+  PageSpeedCacheConfig config;
+  config.volume_path = cache_path_;
+  config.volume_size = static_cast<uint64_t>(10 * 1024 * 1024);
+  std::string volume_file;
+  {
+    auto created = PageSpeedCache::Create(config);
+    ASSERT_TRUE(created.has_value());
+    volume_file = (*created)->VolumeFilePath();
+  }
+  config.open_wait_limit = std::chrono::milliseconds(100);
+  for (const uint64_t size : {config.volume_size, uint64_t{0}}) {
+    config.volume_size = size;
+    {
+      HeldVolumeOpenLock other(volume_file);
+      ASSERT_TRUE(other.held());
+      const auto start = std::chrono::steady_clock::now();
+      auto result = PageSpeedCache::Create(config);
+      const auto waited = std::chrono::steady_clock::now() - start;
+      ASSERT_FALSE(result.has_value());
+      EXPECT_EQ(result.error(), cyclone::CacheError::Timeout);
+      EXPECT_GE(waited, std::chrono::milliseconds(100));
+      EXPECT_LT(waited, std::chrono::seconds(15));
+    }
+    EXPECT_TRUE(PageSpeedCache::Create(config).has_value());
+  }
+}
+#endif  // !_WIN32
 
 // The recovery of a sized opener (#439): only a damaged volume is deleted and
 // recreated; a volume another live process holds is left exactly as it is.  The live-peer case needs OFD locks (POSIX

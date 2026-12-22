@@ -617,12 +617,23 @@ new_git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl"
 # flag, so //third_party:cyclone.BUILD is unchanged.  The other 5 commits
 # are documentation and CI only.
 #
+# Bumped to cyclone be693a4 (4 commits past ff8102c).  On-disk format 9 -> 10:
+# a volume now uses the full configured size, and an existing volume is not
+# read by this build, so the cache starts empty once and the default cache
+# directory moves to v4 (kCacheDirGeneration, src/worker/shared_config.h).
+# Opening a volume is stricter: an open without a size never creates, extends
+# or resets a file, and waiting for another process that is opening the same
+# volume has a time limit (CacheConfig::open_wait_limit).  The library can
+# remove volume files no process uses any more (CacheConfig::reclaim_policy
+# and reclaim_cache_files(), both off by default).  No new source file or
+# define; Windows links advapi32, see //third_party:cyclone.BUILD.
+#
 # mod_pagespeed 1.1 vendors its own copy of Cyclone and must move to the
 # same commit in lockstep wherever it shares a cache with this build.
 new_git_repository(
     name = "cyclone",
     build_file = "//third_party:cyclone.BUILD",
-    commit = "ff8102c16de696d140118d460a05139d11e4bc9a",
+    commit = "be693a47a31953982f0cfaf3eb89bb19b97d26eb",
     remote = "https://github.com/We-Amp/cyclone-cache.git",
 )
 

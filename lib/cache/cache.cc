@@ -219,17 +219,13 @@ PageSpeedCache::Create(const PageSpeedCacheConfig& config) {
   // copies these onto the volume config.
   cc.read_lease_duration = config.read_lease_duration;
   cc.lease_wrap_ceiling = config.lease_wrap_ceiling;
+  cc.open_wait_limit = config.open_wait_limit;
 
   // An unsized open attaches to a volume someone else created; it must never
-  // create one.  The storage layer creates the file before it can learn the
-  // size, then fails because the size is 0, and leaves a 0-byte file at the
-  // volume's name.  The front ends that open unsized run as the web-server
-  // user, and a file of theirs at that name is one the optimizer refuses to
-  // start on.  So when there is nothing to attach to, fail here, with the
-  // error the storage layer itself would report, before any file is made.
-  // Residual: a volume removed between this check and the open (a purge
-  // racing a front end's first open) is still created and left behind by the
-  // storage layer; only the storage layer can close that window.
+  // create one.  The storage layer guarantees that: such an open never
+  // creates, extends or resets a file.  When there is nothing to attach to,
+  // fail here already, with the error it would report, before a cache object
+  // and its threads are set up.
   if (config.volume_size == 0 && !UnsizedVolumeExists(config.volume_path)) {
     return std::unexpected(cyclone::CacheError::InvalidArgument);
   }
@@ -2162,22 +2158,19 @@ bool IsFingerprintSibling(const std::string& name, const std::string& stem,
 bool PageSpeedCache::OpenFailureIsDamagedVolume(cyclone::CacheError error) {
   switch (error) {
     case cyclone::CacheError::Corrupted:
-      // read_header() reports a file too small to hold the 64-byte volume
-      // header, or one whose header fails validation, as Corrupted: the
-      // truncated-after-a-full-disk and torn-after-a-power-loss shapes.
-      // At the pinned storage layer open() absorbs this into its
-      // needs-reset path (a damaged volume with no live peer is reset in
-      // place and never reported as an error), so the classifier holds it
-      // as a backstop for a build that reports the damage directly.
+      // A file too small to hold the volume header, one whose header fails
+      // validation, or one shorter than its header says: the
+      // truncated-after-a-full-disk and torn-after-a-power-loss shapes.  An
+      // unsized open reports it and leaves the file alone
+      // (RecoveryMayDeleteVolume keeps it that way).  A sized open resets a
+      // damaged volume that no live peer holds and reports nothing, so for
+      // that one the classification is a backstop.
       return true;
     case cyclone::CacheError::IncompatibleVersion:
-      // Not another format's rollback volume: that lives under a different
-      // fingerprinted name, which RemoveVolumeFiles leaves alone.  A
-      // format or geometry mismatch at this build's own name is reset in
-      // place by open() (auto-reset is on), so the only
-      // IncompatibleVersion Create() can return at this pin is the storage
-      // layer's fail-closed path when a peer raced this open in.  A
-      // possible live peer: never delete.
+      // A file written in another format: an unsized open reports it and
+      // leaves it alone.  A sized open resets a mismatch at this build's own
+      // name (auto-reset is on) unless a peer holds it.  The file belongs to
+      // another build that may be running: never delete.
     case cyclone::CacheError::ResetRefusedLivePeer:
       // The volume needs a reset and another live process (normally the
       // web server module) holds it: the storage layer refused on purpose,

@@ -975,6 +975,10 @@ static PageSpeedCacheConfig MakeNginxCacheConfig(std::string_view cache_path) {
   // Re-enable once Cyclone validates RAM hits against the directory entry
   // (tracked as a Cyclone follow-up).
   config.ram_cache_size = 0;
+  // Opening runs on the event loop.  When another process is opening the
+  // volume at this moment, give up soon: requests run without the cache and
+  // CacheVolumeWait holds off the next attempt, which uses a new cache object.
+  config.open_wait_limit = std::chrono::milliseconds(100);
   return config;
 }
 

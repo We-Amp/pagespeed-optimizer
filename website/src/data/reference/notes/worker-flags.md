@@ -22,10 +22,10 @@ and be writable by the worker's user (the packaged unit uses a systemd
 ## --cache-dir
 
 ```bash
-factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3
+factory_worker --cache-dir /var/cache/pagespeed-optimizer/v4
 ```
 
-The `v3` in the default is the compiled-in cache-directory generation. The
+The `v4` in the default is the compiled-in cache-directory generation. The
 directory must exist, be writable by the worker, and the volume files and
 shared configuration there must be owned by the worker's user and a per-site
 record must be a regular file; otherwise the worker refuses to start and names the
@@ -37,7 +37,7 @@ member cannot remove another's files).
 ## --cache-path
 
 ```bash
-factory_worker --cache-path /var/cache/pagespeed-optimizer/v3/cache
+factory_worker --cache-path /var/cache/pagespeed-optimizer/v4/cache
 ```
 
 Must match the nginx [`pagespeed_cache_path`](#pagespeed_cache_path) directive.

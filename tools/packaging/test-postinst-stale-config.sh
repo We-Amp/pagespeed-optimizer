@@ -41,7 +41,7 @@ check() { # label expected actual
 }
 
 OLD_PATH='ModPagespeedDaemonVolumePath /var/lib/pagespeed-optimizer/cache'
-NEW_PATH='ModPagespeedDaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache'
+NEW_PATH='ModPagespeedDaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache'
 
 # ------------------------------------------- extract what the packages ship --
 # The deb postinst is a quoted heredoc in build-optimizer-deb.sh; the rpm
@@ -189,10 +189,10 @@ check "live httpd config with old paths warns" "stale" "$(stale "$fx")"
 # cache-path notice fires only while a loaded file still names it.
 fx="$tmp/v2-needle"
 mkdir -p "$fx/etc/nginx"
-printf '%s\n' "pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;" \
+printf '%s\n' "pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;" \
   > "$fx/etc/nginx/nginx.conf"
 needle() { sh -c '. "$1"; if ps_stale_web_config "$2" /var/cache/pagespeed-optimizer/v2; then echo stale; else echo clean; fi' _ "$tmp/helper.sh" "$1"; }
-check "configured v3 path does not match the v2 needle" "clean" "$(needle "$fx")"
+check "configured v4 path does not match the v2 needle" "clean" "$(needle "$fx")"
 printf '%s\n' "pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v2/cache;" \
   > "$fx/etc/nginx/nginx.conf"
 check "configured v2 path matches the v2 needle" "stale" "$(needle "$fx")"

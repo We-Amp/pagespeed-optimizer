@@ -106,6 +106,13 @@ struct PageSpeedCacheConfig {
   std::chrono::milliseconds read_lease_duration{5000};
   std::chrono::milliseconds lease_wrap_ceiling{60000};
 
+  // How long opening the volume may wait for other processes that are opening
+  // it at the same moment; then Create() fails with CacheError::Timeout.  0
+  // selects Cyclone's automatic limit (at least 30 seconds, more for a large
+  // volume), which is too long for a caller that opens on a request path.
+  // A caller that got Timeout tries again with a new Create().
+  std::chrono::milliseconds open_wait_limit{0};
+
   // Optional diagnostic logger. When set, cache operations log through
   // this handler (read misses, writes, errors). Not owned.
   MessageHandler* handler = nullptr;
@@ -1310,20 +1317,19 @@ class PageSpeedCache {
   // Classify a Create() failure: true iff the on-disk volume itself is
   // damaged, so a delete-and-recreate retry (RemoveVolumeFiles + Create)
   // has a chance to succeed.  Only Corrupted qualifies: a file too small
-  // to hold a volume header, or a header that fails validation.  At the
-  // pinned storage layer such a volume is reset in place inside Create()
-  // when no other process holds it, so the error does not surface today;
-  // the classification exists so a build that reports the damage directly
-  // still recovers.
+  // to hold a volume header, or a header that fails validation.  A sized open
+  // resets such a volume itself when no other process holds it, so it does
+  // not report this error; an unsized open does, and leaves the file as it is.
   //
   // False covers everything a delete cannot fix and must not be used to
-  // fix.  ResetRefusedLivePeer and IncompatibleVersion both mean another
-  // process may hold the volume open: the storage layer refuses to reset
-  // under a live peer on purpose, and its remaining IncompatibleVersion
-  // path on open fires only when a peer raced this open in.  Deleting the
-  // files in either case would split the two processes onto different
-  // volumes with no reset signal, silently losing the peer's writes until
-  // it restarts, so the caller logs the reason and degrades instead.
+  // fix.  ResetRefusedLivePeer means another process holds the volume open:
+  // the storage layer refuses to reset under a live peer on purpose.
+  // IncompatibleVersion means the file belongs to a build with another
+  // format, which may be running.  Deleting the files in either case would
+  // split the two processes onto different volumes with no reset signal,
+  // silently losing the peer's writes until it restarts, so the caller logs
+  // the reason and degrades instead.  Timeout means other processes were
+  // still opening the volume when the wait ended: worth another Create().
   // IoError is excluded as a whole because the ownership and permission
   // refusals share it with genuine I/O failures (CaptureVolumePathsAndChmod
   // reports its refusals as IoError, and so does the storage layer's own

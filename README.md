@@ -184,7 +184,7 @@ the worker side and shared with nginx automatically via `pagespeed-shared.conf`
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--cache-dir DIR` | `/var/cache/pagespeed-optimizer/v3` | Directory holding the cache volume, shared config and serve-stats |
+| `--cache-dir DIR` | `/var/cache/pagespeed-optimizer/v4` | Directory holding the cache volume, shared config and serve-stats |
 | `--cache-path PATH` | (derived from `--cache-dir`) | Expert override: full cache volume file stem |
 | `--socket PATH` | `/run/pagespeed-optimizer/notify.sock` | Unix socket path |
 | `--cache-size BYTES` | `1073741824` | Cache size (1 GiB) |

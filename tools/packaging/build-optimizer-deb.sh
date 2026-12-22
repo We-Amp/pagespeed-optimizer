@@ -369,7 +369,7 @@ PSENVHDR
   }
   # Cold-start notice: a pre-existing ROOT-OWNED pagespeed cache can never
   # be chowned or migrated.  The daemon cold-starts into
-  # /var/cache/pagespeed-optimizer/v3.  One line (apt and dnf show only the
+  # /var/cache/pagespeed-optimizer/v4.  One line (apt and dnf show only the
   # first line of a maintainer-script message), and only while it is news:
   # the daemon has not yet written a v2 cache volume, or the web-server
   # configuration still names a pre-2.1 path.  A host whose configuration
@@ -382,20 +382,20 @@ PSENVHDR
        [ -n "$(find "$legacy" -mindepth 1 -maxdepth 1 -uid 0 -print -quit 2>/dev/null)" ]; then
       ps_action=""
       if ps_stale_web_config; then
-        ps_action=" ACTION REQUIRED: the daemon's default paths moved, but your web-server configuration still points at the old ones; set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath / ModPagespeedDaemonSocketPath (Apache) to /var/cache/pagespeed-optimizer/v3/cache and /run/pagespeed-optimizer/notify.sock and restart the web server, otherwise in-place optimization stays OFF."
+        ps_action=" ACTION REQUIRED: the daemon's default paths moved, but your web-server configuration still points at the old ones; set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath / ModPagespeedDaemonSocketPath (Apache) to /var/cache/pagespeed-optimizer/v4/cache and /run/pagespeed-optimizer/notify.sock and restart the web server, otherwise in-place optimization stays OFF."
       fi
       ps_cold=1
-      if [ -n "$(find /var/cache/pagespeed-optimizer/v3 -name 'cache-*' -print -quit 2>/dev/null)" ]; then ps_cold=""; fi
+      if [ -n "$(find /var/cache/pagespeed-optimizer/v4 -name 'cache-*' -print -quit 2>/dev/null)" ]; then ps_cold=""; fi
       # a configuration that names some OTHER volume path is not served by the v2 default
-      if ps_stale_web_config / DaemonVolumePath && ! ps_stale_web_config / /var/cache/pagespeed-optimizer/v3; then ps_cold=""; fi
+      if ps_stale_web_config / DaemonVolumePath && ! ps_stale_web_config / /var/cache/pagespeed-optimizer/v4; then ps_cold=""; fi
       if [ -n "$ps_action$ps_cold" ]; then
-        ps_msg="pre-existing root-owned cache detected at $legacy; the daemon now runs unprivileged (user pagespeed) with a fresh cache at /var/cache/pagespeed-optimizer/v3, so the cache will cold-start; no content is migrated or chowned."
+        ps_msg="pre-existing root-owned cache detected at $legacy; the daemon now runs unprivileged (user pagespeed) with a fresh cache at /var/cache/pagespeed-optimizer/v4, so the cache will cold-start; no content is migrated or chowned."
         echo "pagespeed-optimizer: $ps_msg$ps_action See https://modpagespeed.com/docs/deployment/"
       fi
       break
     fi
   done
-  # Generation notice: the cache-directory generation moved from v2 to v3
+  # Generation notice: the cache-directory generation moved from v3 to v4
   # (cache format change).  The daemon never reads v2/ again and nothing
   # deletes it.  It is raised only while a loaded web-server file still
   # names the v1 or v2 path (the configured volume path is what decides, not
@@ -404,7 +404,7 @@ PSENVHDR
   # it into a once-only notice).
   for ps_old in v1 v2; do
     if ps_stale_web_config / /var/cache/pagespeed-optimizer/$ps_old; then
-      echo "pagespeed-optimizer: ACTION REQUIRED: your web-server configuration still names the cache path /var/cache/pagespeed-optimizer/$ps_old (the cache format changed and the directory moved to v3); set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath (Apache) to /var/cache/pagespeed-optimizer/v3/cache and restart the web server; the cache starts empty and refills as traffic arrives, and the $ps_old directory is left in place until you delete it."
+      echo "pagespeed-optimizer: ACTION REQUIRED: your web-server configuration still names the cache path /var/cache/pagespeed-optimizer/$ps_old (the cache format changed and the directory moved to v4); set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath (Apache) to /var/cache/pagespeed-optimizer/v4/cache and restart the web server; the cache starts empty and refills as traffic arrives, and the $ps_old directory is left in place until you delete it."
     fi
   done
 fi
@@ -545,7 +545,7 @@ self_test() {
   check "tmpfiles.d creates the cache dir 3770 pagespeed:pagespeed" "1" \
     "$(dpkg-deb --fsys-tarfile "$deb" \
       | tar -xO ./usr/lib/tmpfiles.d/$PKG.conf \
-      | grep -cE "^d +/var/cache/pagespeed-optimizer/v3 +3770 +pagespeed +pagespeed")"
+      | grep -cE "^d +/var/cache/pagespeed-optimizer/v4 +3770 +pagespeed +pagespeed")"
   # #1486: both env files get their group scope from `z` lines, so an
   # upgrade that replaced (or kept) either file still converges on
   # 0640 root:pagespeed at the next install/upgrade/boot.
@@ -748,7 +748,7 @@ print(1 if need <= a and not leak else 0)')"
   check "stale-path notice has no directory-presence clause" "0" \
     "$(grep -c -F -- '-d /var/cache/pagespeed-optimizer/' "$ctrl/postinst" || true)"
   check "cold-start notice stays silent for another configured volume path" "1" \
-    "$(grep -c 'ps_stale_web_config / DaemonVolumePath && ! ps_stale_web_config / /var/cache/pagespeed-optimizer/v3' "$ctrl/postinst")"
+    "$(grep -c 'ps_stale_web_config / DaemonVolumePath && ! ps_stale_web_config / /var/cache/pagespeed-optimizer/v4' "$ctrl/postinst")"
   check "postinst has no redundant ps_stale" "0" \
     "$(grep -c 'ps_stale=' "$ctrl/postinst" || true)"
   check "postinst never chowns" "0" \
