@@ -1040,6 +1040,7 @@ TEST_F(ApiHandlersIntegrationTest, StatsAndMetricsSaySinceWhenTheyCount) {
       .max_connections = 1,
       .in_flight_work = 0,
       .serve_stats = &ss,
+      .web_bot_auth_verified_bots = "",
   };
   EXPECT_NE(BuildPrometheusMetricsText(in).find(
                 "\npagespeed_serve_counters_since_timestamp_seconds "
