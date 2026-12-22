@@ -628,12 +628,20 @@ new_git_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:git.bzl"
 # and reclaim_cache_files(), both off by default).  No new source file or
 # define; Windows links advapi32, see //third_party:cyclone.BUILD.
 #
+# Bumped to cyclone f6d704f (3 commits past be693a4).  A process can attach to
+# a volume another process owns by that volume's size, without ever creating or
+# resetting it (VolumeConfig::attach_only, off by default).  Stopping a cache
+# whose optimization engine is on no longer misses an idle thread; this build
+# leaves that engine off.  No on-disk format change, no new source file, define
+# or link flag, so //third_party:cyclone.BUILD is unchanged.  The other commit
+# is tests only.
+#
 # mod_pagespeed 1.1 vendors its own copy of Cyclone and must move to the
 # same commit in lockstep wherever it shares a cache with this build.
 new_git_repository(
     name = "cyclone",
     build_file = "//third_party:cyclone.BUILD",
-    commit = "be693a47a31953982f0cfaf3eb89bb19b97d26eb",
+    commit = "f6d704f3a34acc1ad5cededd153e60976b92b2d7",
     remote = "https://github.com/We-Amp/cyclone-cache.git",
 )
 
