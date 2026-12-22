@@ -4,7 +4,7 @@ seoTitle: 'Configure the PageSpeed cache: file, memcached and Redis'
 description: 'Set up the mod_pagespeed cache on Apache, nginx and IIS: cache path and size, shared memory, memcached, Redis, flushing, purging and sizing.'
 order: 23.5
 group: 'Configure'
-lastUpdated: 2026-12-19
+lastUpdated: 2026-12-09
 ---
 
 This guide is for the administrator who sets up the cache of the in-process
@@ -36,12 +36,6 @@ without optimizing its resources again. It stores them in up to four places:
 The cache file is always there, also when an external cache is configured:
 the flush and purge files live next to it, and with memcached it holds the
 entries that are too large for memcached.
-
-The admin console calls the module's cache the rewrite cache: its rewrite
-results are the metadata cache, kept in shared memory and in the cache file
-under `FileCachePath`. With memcached or Redis, part of it is kept in that
-external cache. The optimizer worker's cache is a separate cache, which the
-console calls the optimizer's cache.
 
 ## Cache path and size
 
@@ -373,41 +367,7 @@ single URL as well, at the cost of some
 you purge through the admin page, as described under
 [Purge with EnableCachePurge on](#purge-with-enablecachepurge-on).
 
-### What a purge clears
-
-- Purging a URL clears everything the cache holds for that URL: its rewritten
-  copy and rewrite results, and, with the optimizer, its stored page and its
-  optimized CSS, JavaScript and images, on every host that uses the optimizer.
-- Purge entire cache clears the rewrite cache and the stored pages for every
-  host that shares the console's cache path. Optimized files are not removed
-  at once, but a page or file stored before the purge is never served again.
-- A purge reaches every server process within one poll interval
-  ([`CacheFlushPollIntervalSec`](/docs/configuration/#cacheflushpollintervalsec),
-  default 5 seconds).
-- After a purge, a file is served without its optimized copy until the
-  optimizer has checked it again and made a new one. When the origin is behind
-  a cache that sends `Age`, a file is optimized again once that cache's copy is
-  newer than the purge.
-- The module keeps the most recent few hundred URL purges. After more than
-  that, optimized files stored before the oldest purge it still keeps are
-  refreshed once, as after a purge of the entire cache.
-- On a server without the optimizer a purge clears the rewrite cache; there are
-  no stored pages or optimized files.
-- A purge from a console reaches the hosts that share its cache path. For a
-  host on another cache path, purge from that host's console.
-- A purge does not reach a CDN or a browser, and it takes one URL, not a
-  pattern. From the whole-server console, a URL ending in `*` purges the entire
-  cache.
-- A purged URL can stay in the console's URL list for a while after the purge.
-
-The admin console's purge result says what each part did. For a URL: its
-rewritten copy and rewrite results cleared, then its stored page and optimized
-files cleared, none stored, not cleared, or could not be cleared. When the
-URL's host is on another cache path of the server, the result says so and
-sends you to that host's console. For the entire cache: the rewrite cache and
-the stored pages cleared, and optimized files not removed yet, though a file
-stored before the purge is not served again. For the HTML cache's own rules,
-see [Purging](/docs/html-cache/#purging) on the HTML cache page.
+A purge does not reach a CDN or a browser.
 
 ### Flush everything with EnableCachePurge off
 
@@ -458,7 +418,7 @@ configuration sets.
 curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
   'http://example.com/pagespeed_admin/cache?purge=http://example.com/style.css'
 
-# The entire cache: only from the global admin page
+# The whole cache: only from the global admin page
 curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
   'http://example.com/pagespeed_global_admin/cache?purge=*'
 ```
@@ -531,7 +491,7 @@ pagespeed PurgeMethod PURGE
 curl -X PURGE http://example.com/style.css
 ```
 
-The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples above. A URL ending in `*` purges the entire cache, for every virtual host that uses the same `FileCachePath`, as described under [What a purge clears](#what-a-purge-clears). On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
+The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples above. A URL ending in `*` purges the whole cache, for every virtual host that uses the same `FileCachePath`. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 ### Several servers
 
@@ -541,12 +501,11 @@ Run it on every server.
 
 ## Size the cache
 
-Start with the default 1 GB cache file and measure. The Storage view of the
-admin console's Cache page (`/pagespeed_admin/#/caches?view=storage`, see
-[Cache page](/docs/admin-console/#cache-page)) shows for each cache file the
-size the cache file reports and whether it has wrapped; its raw counters list
-**Current size bytes** and **Evictions**. The Statistics page has the hit and
-miss counters per layer:
+Start with the default 1 GB cache file and measure. The Caches page of the admin
+console (`/pagespeed_admin/#/caches`, see
+[Cache telemetry](/docs/admin-console/#cache-telemetry)) shows for each cache
+file the **Current size bytes** and **Evictions**, and
+the Statistics page has the hit and miss counters per layer:
 
 | Statistics                                     | Layer                           |
 | ---------------------------------------------- | ------------------------------- |
@@ -576,7 +535,6 @@ miss counters per layer:
   the cache reference for zero-copy serving and IPRO
 - [Configuration reference: caching](/docs/configuration/#area-caching): every
   cache directive with syntax, default and context
-- [Admin console](/docs/admin-console/#cache-page): the Cache page and its
-  Summary, Purge and Storage views
+- [Admin console](/docs/admin-console/): the Caches page and its purge views
 - [Troubleshooting](/docs/troubleshooting/#native-module-issues): a cache that
   never warms, files that are not picked up

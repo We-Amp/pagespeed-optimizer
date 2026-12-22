@@ -9678,11 +9678,11 @@ Boolean `--no-…` flags switch off a transform that is on by default; the
 
 <!-- generated:begin worker-flags -->
 
-Sections: [General options](https://modpagespeed.com/docs/worker-configuration/#flags-general-options) (90) · [Windows service](https://modpagespeed.com/docs/worker-configuration/#flags-windows-service) (2) · [Cache key normalization](https://modpagespeed.com/docs/worker-configuration/#flags-cache-key-normalization) (4) · [SVG auto-vectorization](https://modpagespeed.com/docs/worker-configuration/#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-agent-optimize-experimental-off-by-default) (9) · [Web Bot Auth (observe-only, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
+Sections: [General options](https://modpagespeed.com/docs/worker-configuration/#flags-general-options) (89) · [Windows service](https://modpagespeed.com/docs/worker-configuration/#flags-windows-service) (2) · [Cache key normalization](https://modpagespeed.com/docs/worker-configuration/#flags-cache-key-normalization) (4) · [SVG auto-vectorization](https://modpagespeed.com/docs/worker-configuration/#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-agent-optimize-experimental-off-by-default) (9) · [Web Bot Auth (observe-only, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
 
 ### General options
 
-[`--socket`](https://modpagespeed.com/docs/worker-configuration/#--socket), [`--cache-dir`](https://modpagespeed.com/docs/worker-configuration/#--cache-dir), [`--cache-path`](https://modpagespeed.com/docs/worker-configuration/#--cache-path), [`--cache-size`](https://modpagespeed.com/docs/worker-configuration/#--cache-size), [`--ram-cache-size`](https://modpagespeed.com/docs/worker-configuration/#--ram-cache-size), [`--read-lease-duration`](https://modpagespeed.com/docs/worker-configuration/#--read-lease-duration), [`--lease-wrap-ceiling`](https://modpagespeed.com/docs/worker-configuration/#--lease-wrap-ceiling), [`--num-threads`](https://modpagespeed.com/docs/worker-configuration/#--num-threads), [`--max-connections`](https://modpagespeed.com/docs/worker-configuration/#--max-connections), [`--max-buffer-size`](https://modpagespeed.com/docs/worker-configuration/#--max-buffer-size), [`--connection-timeout`](https://modpagespeed.com/docs/worker-configuration/#--connection-timeout), [`--shutdown-timeout`](https://modpagespeed.com/docs/worker-configuration/#--shutdown-timeout), [`--html-mode`](https://modpagespeed.com/docs/worker-configuration/#--html-mode), [`--disable-html`](https://modpagespeed.com/docs/worker-configuration/#--disable-html), [`--disable-css`](https://modpagespeed.com/docs/worker-configuration/#--disable-css), [`--disable-js`](https://modpagespeed.com/docs/worker-configuration/#--disable-js), [`--disable-image`](https://modpagespeed.com/docs/worker-configuration/#--disable-image), [`--proactive-image-variants`](https://modpagespeed.com/docs/worker-configuration/#--proactive-image-variants), [`--no-proactive-viewport-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-viewport-variants), [`--no-proactive-savedata-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-savedata-variants), [`--no-proactive-density-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-density-variants), [`--enable-warmup`](https://modpagespeed.com/docs/worker-configuration/#--enable-warmup), [`--no-lazy-load-images`](https://modpagespeed.com/docs/worker-configuration/#--no-lazy-load-images), [`--no-image-dimensions`](https://modpagespeed.com/docs/worker-configuration/#--no-image-dimensions), [`--no-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-lcp-preload), [`--no-preconnect-injection`](https://modpagespeed.com/docs/worker-configuration/#--no-preconnect-injection), [`--no-async-css`](https://modpagespeed.com/docs/worker-configuration/#--no-async-css), [`--async-css-min-coverage`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-coverage), [`--async-css-min-deferred-bytes`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-deferred-bytes), [`--enable-speculation-rules`](https://modpagespeed.com/docs/worker-configuration/#--enable-speculation-rules), [`--no-content-analysis`](https://modpagespeed.com/docs/worker-configuration/#--no-content-analysis), [`--no-preserve-c2pa`](https://modpagespeed.com/docs/worker-configuration/#--no-preserve-c2pa), [`--c2pa-carry`](https://modpagespeed.com/docs/worker-configuration/#--c2pa-carry), [`--denoise-threshold`](https://modpagespeed.com/docs/worker-configuration/#--denoise-threshold), [`--denoise-sigma-spatial`](https://modpagespeed.com/docs/worker-configuration/#--denoise-sigma-spatial), [`--denoise-sigma-range`](https://modpagespeed.com/docs/worker-configuration/#--denoise-sigma-range), [`--no-quality-verify`](https://modpagespeed.com/docs/worker-configuration/#--no-quality-verify), [`--target-ssimulacra2`](https://modpagespeed.com/docs/worker-configuration/#--target-ssimulacra2), [`--ssimulacra2-tolerance`](https://modpagespeed.com/docs/worker-configuration/#--ssimulacra2-tolerance), [`--no-learned-quality`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality), [`--no-learned-quality-jpeg`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-jpeg), [`--no-learned-quality-webp`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-webp), [`--no-learned-quality-avif`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-avif), [`--savedata-score-reduction`](https://modpagespeed.com/docs/worker-configuration/#--savedata-score-reduction), [`--gzip-level`](https://modpagespeed.com/docs/worker-configuration/#--gzip-level), [`--brotli-level`](https://modpagespeed.com/docs/worker-configuration/#--brotli-level), [`--no-css-import-flattening`](https://modpagespeed.com/docs/worker-configuration/#--no-css-import-flattening), [`--mobile-width`](https://modpagespeed.com/docs/worker-configuration/#--mobile-width), [`--tablet-width`](https://modpagespeed.com/docs/worker-configuration/#--tablet-width), [`--desktop-width`](https://modpagespeed.com/docs/worker-configuration/#--desktop-width), [`--jpeg-quality`](https://modpagespeed.com/docs/worker-configuration/#--jpeg-quality), [`--webp-quality`](https://modpagespeed.com/docs/worker-configuration/#--webp-quality), [`--avif-quality`](https://modpagespeed.com/docs/worker-configuration/#--avif-quality), [`--savedata-jpeg-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-jpeg-quality), [`--savedata-webp-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-webp-quality), [`--savedata-avif-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-avif-quality), [`--max-url-length`](https://modpagespeed.com/docs/worker-configuration/#--max-url-length), [`--max-html-size`](https://modpagespeed.com/docs/worker-configuration/#--max-html-size), [`--max-css-size`](https://modpagespeed.com/docs/worker-configuration/#--max-css-size), [`--max-js-size`](https://modpagespeed.com/docs/worker-configuration/#--max-js-size), [`--max-image-size`](https://modpagespeed.com/docs/worker-configuration/#--max-image-size), [`--log-level`](https://modpagespeed.com/docs/worker-configuration/#--log-level), [`--log-format`](https://modpagespeed.com/docs/worker-configuration/#--log-format), [`--api-socket`](https://modpagespeed.com/docs/worker-configuration/#--api-socket), [`--api-port`](https://modpagespeed.com/docs/worker-configuration/#--api-port), [`--api-bind`](https://modpagespeed.com/docs/worker-configuration/#--api-bind), [`--api-allow-remote`](https://modpagespeed.com/docs/worker-configuration/#--api-allow-remote), [`--api-no-auth`](https://modpagespeed.com/docs/worker-configuration/#--api-no-auth), [`--api-token`](https://modpagespeed.com/docs/worker-configuration/#--api-token), [`--api-read-open`](https://modpagespeed.com/docs/worker-configuration/#--api-read-open), [`--no-security-headers`](https://modpagespeed.com/docs/worker-configuration/#--no-security-headers), [`--console-dir`](https://modpagespeed.com/docs/worker-configuration/#--console-dir), [`--enable-browser-analysis`](https://modpagespeed.com/docs/worker-configuration/#--enable-browser-analysis), [`--browser-sandbox`](https://modpagespeed.com/docs/worker-configuration/#--browser-sandbox), [`--browser-user-data-dir`](https://modpagespeed.com/docs/worker-configuration/#--browser-user-data-dir), [`--chrome-binary`](https://modpagespeed.com/docs/worker-configuration/#--chrome-binary), [`--chrome-recycle-interval`](https://modpagespeed.com/docs/worker-configuration/#--chrome-recycle-interval), [`--chrome-page-timeout`](https://modpagespeed.com/docs/worker-configuration/#--chrome-page-timeout), [`--chrome-max-memory`](https://modpagespeed.com/docs/worker-configuration/#--chrome-max-memory), [`--chrome-startup-timeout`](https://modpagespeed.com/docs/worker-configuration/#--chrome-startup-timeout), [`--no-browser-critical-css`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-critical-css), [`--no-browser-lazy-loading`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-lazy-loading), [`--no-browser-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-lcp-preload), [`--no-browser-image-sizing`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-image-sizing), [`--browser-queue-size`](https://modpagespeed.com/docs/worker-configuration/#--browser-queue-size), [`--browser-profile-ttl`](https://modpagespeed.com/docs/worker-configuration/#--browser-profile-ttl), [`--allow-private-urls`](https://modpagespeed.com/docs/worker-configuration/#--allow-private-urls), [`--reset-serve-counters`](https://modpagespeed.com/docs/worker-configuration/#--reset-serve-counters), [`--version`](https://modpagespeed.com/docs/worker-configuration/#--version), [`--help`](https://modpagespeed.com/docs/worker-configuration/#--help)
+[`--socket`](https://modpagespeed.com/docs/worker-configuration/#--socket), [`--cache-dir`](https://modpagespeed.com/docs/worker-configuration/#--cache-dir), [`--cache-path`](https://modpagespeed.com/docs/worker-configuration/#--cache-path), [`--cache-size`](https://modpagespeed.com/docs/worker-configuration/#--cache-size), [`--ram-cache-size`](https://modpagespeed.com/docs/worker-configuration/#--ram-cache-size), [`--read-lease-duration`](https://modpagespeed.com/docs/worker-configuration/#--read-lease-duration), [`--lease-wrap-ceiling`](https://modpagespeed.com/docs/worker-configuration/#--lease-wrap-ceiling), [`--num-threads`](https://modpagespeed.com/docs/worker-configuration/#--num-threads), [`--max-connections`](https://modpagespeed.com/docs/worker-configuration/#--max-connections), [`--max-buffer-size`](https://modpagespeed.com/docs/worker-configuration/#--max-buffer-size), [`--connection-timeout`](https://modpagespeed.com/docs/worker-configuration/#--connection-timeout), [`--shutdown-timeout`](https://modpagespeed.com/docs/worker-configuration/#--shutdown-timeout), [`--html-mode`](https://modpagespeed.com/docs/worker-configuration/#--html-mode), [`--disable-html`](https://modpagespeed.com/docs/worker-configuration/#--disable-html), [`--disable-css`](https://modpagespeed.com/docs/worker-configuration/#--disable-css), [`--disable-js`](https://modpagespeed.com/docs/worker-configuration/#--disable-js), [`--disable-image`](https://modpagespeed.com/docs/worker-configuration/#--disable-image), [`--proactive-image-variants`](https://modpagespeed.com/docs/worker-configuration/#--proactive-image-variants), [`--no-proactive-viewport-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-viewport-variants), [`--no-proactive-savedata-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-savedata-variants), [`--no-proactive-density-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-density-variants), [`--enable-warmup`](https://modpagespeed.com/docs/worker-configuration/#--enable-warmup), [`--no-lazy-load-images`](https://modpagespeed.com/docs/worker-configuration/#--no-lazy-load-images), [`--no-image-dimensions`](https://modpagespeed.com/docs/worker-configuration/#--no-image-dimensions), [`--no-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-lcp-preload), [`--no-preconnect-injection`](https://modpagespeed.com/docs/worker-configuration/#--no-preconnect-injection), [`--no-async-css`](https://modpagespeed.com/docs/worker-configuration/#--no-async-css), [`--async-css-min-coverage`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-coverage), [`--async-css-min-deferred-bytes`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-deferred-bytes), [`--enable-speculation-rules`](https://modpagespeed.com/docs/worker-configuration/#--enable-speculation-rules), [`--no-content-analysis`](https://modpagespeed.com/docs/worker-configuration/#--no-content-analysis), [`--no-preserve-c2pa`](https://modpagespeed.com/docs/worker-configuration/#--no-preserve-c2pa), [`--c2pa-carry`](https://modpagespeed.com/docs/worker-configuration/#--c2pa-carry), [`--denoise-threshold`](https://modpagespeed.com/docs/worker-configuration/#--denoise-threshold), [`--denoise-sigma-spatial`](https://modpagespeed.com/docs/worker-configuration/#--denoise-sigma-spatial), [`--denoise-sigma-range`](https://modpagespeed.com/docs/worker-configuration/#--denoise-sigma-range), [`--no-quality-verify`](https://modpagespeed.com/docs/worker-configuration/#--no-quality-verify), [`--target-ssimulacra2`](https://modpagespeed.com/docs/worker-configuration/#--target-ssimulacra2), [`--ssimulacra2-tolerance`](https://modpagespeed.com/docs/worker-configuration/#--ssimulacra2-tolerance), [`--no-learned-quality`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality), [`--no-learned-quality-jpeg`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-jpeg), [`--no-learned-quality-webp`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-webp), [`--no-learned-quality-avif`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-avif), [`--savedata-score-reduction`](https://modpagespeed.com/docs/worker-configuration/#--savedata-score-reduction), [`--gzip-level`](https://modpagespeed.com/docs/worker-configuration/#--gzip-level), [`--brotli-level`](https://modpagespeed.com/docs/worker-configuration/#--brotli-level), [`--no-css-import-flattening`](https://modpagespeed.com/docs/worker-configuration/#--no-css-import-flattening), [`--mobile-width`](https://modpagespeed.com/docs/worker-configuration/#--mobile-width), [`--tablet-width`](https://modpagespeed.com/docs/worker-configuration/#--tablet-width), [`--desktop-width`](https://modpagespeed.com/docs/worker-configuration/#--desktop-width), [`--jpeg-quality`](https://modpagespeed.com/docs/worker-configuration/#--jpeg-quality), [`--webp-quality`](https://modpagespeed.com/docs/worker-configuration/#--webp-quality), [`--avif-quality`](https://modpagespeed.com/docs/worker-configuration/#--avif-quality), [`--savedata-jpeg-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-jpeg-quality), [`--savedata-webp-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-webp-quality), [`--savedata-avif-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-avif-quality), [`--max-url-length`](https://modpagespeed.com/docs/worker-configuration/#--max-url-length), [`--max-html-size`](https://modpagespeed.com/docs/worker-configuration/#--max-html-size), [`--max-css-size`](https://modpagespeed.com/docs/worker-configuration/#--max-css-size), [`--max-js-size`](https://modpagespeed.com/docs/worker-configuration/#--max-js-size), [`--max-image-size`](https://modpagespeed.com/docs/worker-configuration/#--max-image-size), [`--log-level`](https://modpagespeed.com/docs/worker-configuration/#--log-level), [`--log-format`](https://modpagespeed.com/docs/worker-configuration/#--log-format), [`--api-socket`](https://modpagespeed.com/docs/worker-configuration/#--api-socket), [`--api-port`](https://modpagespeed.com/docs/worker-configuration/#--api-port), [`--api-bind`](https://modpagespeed.com/docs/worker-configuration/#--api-bind), [`--api-allow-remote`](https://modpagespeed.com/docs/worker-configuration/#--api-allow-remote), [`--api-no-auth`](https://modpagespeed.com/docs/worker-configuration/#--api-no-auth), [`--api-token`](https://modpagespeed.com/docs/worker-configuration/#--api-token), [`--api-read-open`](https://modpagespeed.com/docs/worker-configuration/#--api-read-open), [`--no-security-headers`](https://modpagespeed.com/docs/worker-configuration/#--no-security-headers), [`--console-dir`](https://modpagespeed.com/docs/worker-configuration/#--console-dir), [`--enable-browser-analysis`](https://modpagespeed.com/docs/worker-configuration/#--enable-browser-analysis), [`--browser-sandbox`](https://modpagespeed.com/docs/worker-configuration/#--browser-sandbox), [`--browser-user-data-dir`](https://modpagespeed.com/docs/worker-configuration/#--browser-user-data-dir), [`--chrome-binary`](https://modpagespeed.com/docs/worker-configuration/#--chrome-binary), [`--chrome-recycle-interval`](https://modpagespeed.com/docs/worker-configuration/#--chrome-recycle-interval), [`--chrome-page-timeout`](https://modpagespeed.com/docs/worker-configuration/#--chrome-page-timeout), [`--chrome-max-memory`](https://modpagespeed.com/docs/worker-configuration/#--chrome-max-memory), [`--chrome-startup-timeout`](https://modpagespeed.com/docs/worker-configuration/#--chrome-startup-timeout), [`--no-browser-critical-css`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-critical-css), [`--no-browser-lazy-loading`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-lazy-loading), [`--no-browser-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-lcp-preload), [`--no-browser-image-sizing`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-image-sizing), [`--browser-queue-size`](https://modpagespeed.com/docs/worker-configuration/#--browser-queue-size), [`--browser-profile-ttl`](https://modpagespeed.com/docs/worker-configuration/#--browser-profile-ttl), [`--allow-private-urls`](https://modpagespeed.com/docs/worker-configuration/#--allow-private-urls), [`--version`](https://modpagespeed.com/docs/worker-configuration/#--version), [`--help`](https://modpagespeed.com/docs/worker-configuration/#--help)
 
 #### --socket
 
@@ -9711,10 +9711,11 @@ and be writable by the worker's user (the packaged unit uses a systemd
 Cache directory; the volume, shared config and serve-stats live inside it (default: /var/cache/pagespeed-optimizer/v4)
 
 ```bash
-factory_worker --cache-dir /var/cache/pagespeed-optimizer/v4
+factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3
 ```
 
-The `v4` in the default is the compiled-in cache-directory generation. The
+The default's last part is the compiled-in cache-directory generation: `v3` up
+to 2.13.0, `v4` from the next release. The
 directory must exist, be writable by the worker, and the volume files and
 shared configuration there must be owned by the worker's user and a per-site
 record must be a regular file; otherwise the worker refuses to start and names the
@@ -9731,7 +9732,7 @@ member cannot remove another's files).
 Expert override: full cache volume file STEM (deliberately extensionless); wins over --cache-dir
 
 ```bash
-factory_worker --cache-path /var/cache/pagespeed-optimizer/v4/cache
+factory_worker --cache-path /var/cache/pagespeed-optimizer/v3/cache
 ```
 
 Must match the nginx [`pagespeed_cache_path`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_cache_path) directive.
@@ -9752,8 +9753,10 @@ factory_worker --cache-size 536870912  # 512 MB
 Total size of the Cyclone Cache volume. The volume is written as a ring: when it
 is full, the oldest entries are overwritten first. See [Sizing the cache](https://modpagespeed.com/docs/worker-configuration/#sizing-the-cache).
 
-After you change the size, restart the optimizer and then reload nginx: a
-running nginx keeps using the volume of the old size until it is reloaded.
+> **From the next release**
+>
+> After you change the size, restart the optimizer and then reload nginx: a
+> running nginx keeps using the volume of the old size until it is reloaded.
 
 #### --ram-cache-size
 
@@ -10617,23 +10620,25 @@ has to analyze sites on private networks. `--allow-private-urls` allows private
 and loopback URLs past the request check; captures still answer `504` (see
 [Browser capture](https://modpagespeed.com/docs/http-api/#browser-capture)).
 
-#### --reset-serve-counters
-
-- **Syntax:** `--reset-serve-counters`
-- **Default:** —
-
-Reset the serve savings and the other counters of the serve statistics file in the cache directory, then exit. Safe while the worker runs
-
-```bash
-sudo -u pagespeed pagespeed-optimizer --reset-serve-counters
-```
-
-Run it as the user the service runs as: `pagespeed` in the packages. This is a
-one-shot command, not a setting: do not add it to the service's options. It
-resets the counters of the serve statistics file and leaves everything else in
-the cache directory alone. The counters survive a restart of the worker, and
-[`GET /v1/stats`](https://modpagespeed.com/docs/http-api/#get-v1stats) says since when they count. Add
-`--cache-dir` when yours is not the default.
+> **From the next release**
+>
+> #### --reset-serve-counters
+>
+> - **Syntax:** `--reset-serve-counters`
+> - **Default:** —
+>
+> Reset the serve savings and the other counters of the serve statistics file in the cache directory, then exit. Safe while the worker runs
+>
+> ```bash
+> sudo -u pagespeed pagespeed-optimizer --reset-serve-counters
+> ```
+>
+> Run it as the user the service runs as: `pagespeed` in the packages. This is a
+> one-shot command, not a setting: do not add it to the service's options. It
+> resets the counters of the serve statistics file and leaves everything else in
+> the cache directory alone. The counters survive a restart of the worker, and
+> [`GET /v1/stats`](https://modpagespeed.com/docs/http-api/#get-v1stats) says since when they count. Add
+> `--cache-dir` when yours is not the default.
 
 #### --version
 
@@ -12652,8 +12657,6 @@ pagespeed RedisTimeoutUs 50000
 
 ### Cache flushing and purging
 
-What a purge clears, and what it leaves until it expires, is described under [Flush and purge](https://modpagespeed.com/docs/cache-configuration/#flush-and-purge).
-
 #### Flush the entire cache
 
 Touch a `cache.flush` file in the `FileCachePath` directory to make mod_pagespeed treat what it cached before the touch as expired. The filename is set by `CacheFlushFilename` (default `cache.flush`; a name that does not start with `/` is relative to `FileCachePath`). Use the cache directory your configuration names. The Apache package's `pagespeed.conf` sets `/var/cache/mod_pagespeed/`; the nginx package's sample configuration uses `/var/cache/ngx_pagespeed`:
@@ -12676,20 +12679,20 @@ sudo touch /var/cache/mod_pagespeed/cache.flush
 
 mod_pagespeed checks the file's modification time every `CacheFlushPollIntervalSec` seconds (default 5). All entries cached before that time are treated as expired.
 
-This works only while `EnableCachePurge` is off (the default). The `pagespeed.config` that the IIS installer writes sets `EnableCachePurge on`, so on a default IIS install touching `cache.flush` does nothing; purge through the admin page instead. With `EnableCachePurge on` the module keeps its purge records in `cache.purge` instead (or in the file `CacheFlushFilename` names) and reads no timestamp from `cache.flush`, so touching a file does nothing: purge the entire cache through the [global admin page](https://modpagespeed.com/docs/cache-modes/#purge-via-admin-page) (`purge=*`).
+This works only while `EnableCachePurge` is off (the default). The `pagespeed.config` that the IIS installer writes sets `EnableCachePurge on`, so on a default IIS install touching `cache.flush` does nothing; purge through the admin page instead. With `EnableCachePurge on` the module keeps its purge records in `cache.purge` instead (or in the file `CacheFlushFilename` names) and reads no timestamp from `cache.flush`, so touching a file does nothing: purge everything through the [global admin page](https://modpagespeed.com/docs/cache-modes/#purge-via-admin-page) (`purge=*`).
 
 #### Purge via admin page
 
 Purging through the admin interface is a `POST` that carries the `X-Requested-With: XMLHttpRequest` header; a command-line client such as `curl` works, as in the examples below. A plain `GET` answers `405`, and a `POST` without the header answers `403`. It also needs `EnableCachePurge` on (see [below](https://modpagespeed.com/docs/cache-modes/#purge-via-http-purge-method)): with it off, the page answers a normal response whose JSON body says `"success":false`, so a script should check that field rather than the status code alone. Send it from a client that your [access rules for the admin pages](https://modpagespeed.com/docs/admin-console/#setup) allow.
 
-The per-vhost admin page (`/pagespeed_admin`) purges only URLs on the host name it was opened under, and refuses a URL on another host with `403`. Purging the entire cache is accepted from the global admin page (`/pagespeed_global_admin`) only. A purge target that ends in `*` purges the entire cache (it does not purge only the URLs that start with it), so the per-vhost page refuses it too.
+The per-vhost admin page (`/pagespeed_admin`) purges only URLs on the host name it was opened under, and refuses a URL on another host with `403`. Purging everything is accepted from the global admin page (`/pagespeed_global_admin`) only. A purge target that ends in `*` is a whole-cache purge (it does not purge only the URLs that start with it), so the per-vhost page refuses it too.
 
 ```bash
 # Purge a specific URL (per-vhost admin page)
 curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
   'http://example.com/pagespeed_admin/cache?purge=http://example.com/style.css'
 
-# Purge the entire cache (global admin page only)
+# Purge everything (global admin page only)
 curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
   'http://example.com/pagespeed_global_admin/cache?purge=*'
 ```
@@ -12698,7 +12701,7 @@ Releases up to and including 1.16.0 accepted a plain `GET` for these URLs. Scrip
 
 #### Purge via HTTP PURGE method
 
-When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples below. A URL ending in `*` purges the entire cache, for every virtual host that uses the same `FileCachePath`. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
+When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples below. A URL ending in `*` purges the whole cache, for every virtual host that uses the same `FileCachePath`. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 <!-- platform: nginx -->
 
@@ -12759,7 +12762,7 @@ Cache purge and flush operations apply only to the server that receives the requ
 
 ### Cache sizing
 
-The cache holds the resources mod_pagespeed fetched as well as the optimized variants it built from them, so it needs space for both. How much depends on the site and the filters, so size it from measurements: start from the default and watch the Storage view of the admin console's [Cache page](https://modpagespeed.com/docs/admin-console/#cache-page). When **Current size bytes** in its raw counters stays at the configured size while **Evictions** keep climbing, raise `FileCacheSizeKb`.
+The cache holds the resources mod_pagespeed fetched as well as the optimized variants it built from them, so it needs space for both. How much depends on the site and the filters, so size it from measurements: start from the default and watch the [cache telemetry](https://modpagespeed.com/docs/admin-console/#cache-telemetry) on the admin console's Caches page. When **Current size bytes** stays at the configured size while **Evictions** keep climbing, raise `FileCacheSizeKb`.
 
 The default cache size is 1 GB. Cache files are sparse on Linux and macOS, so there the default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
 
@@ -12937,12 +12940,6 @@ without optimizing its resources again. It stores them in up to four places:
 The cache file is always there, also when an external cache is configured:
 the flush and purge files live next to it, and with memcached it holds the
 entries that are too large for memcached.
-
-The admin console calls the module's cache the rewrite cache: its rewrite
-results are the metadata cache, kept in shared memory and in the cache file
-under `FileCachePath`. With memcached or Redis, part of it is kept in that
-external cache. The optimizer worker's cache is a separate cache, which the
-console calls the optimizer's cache.
 
 ## Cache path and size
 
@@ -13248,41 +13245,7 @@ single URL as well, at the cost of some
 you purge through the admin page, as described under
 [Purge with EnableCachePurge on](https://modpagespeed.com/docs/cache-configuration/#purge-with-enablecachepurge-on).
 
-### What a purge clears
-
-- Purging a URL clears everything the cache holds for that URL: its rewritten
-  copy and rewrite results, and, with the optimizer, its stored page and its
-  optimized CSS, JavaScript and images, on every host that uses the optimizer.
-- Purge entire cache clears the rewrite cache and the stored pages for every
-  host that shares the console's cache path. Optimized files are not removed
-  at once, but a page or file stored before the purge is never served again.
-- A purge reaches every server process within one poll interval
-  ([`CacheFlushPollIntervalSec`](https://modpagespeed.com/docs/configuration/#cacheflushpollintervalsec),
-  default 5 seconds).
-- After a purge, a file is served without its optimized copy until the
-  optimizer has checked it again and made a new one. When the origin is behind
-  a cache that sends `Age`, a file is optimized again once that cache's copy is
-  newer than the purge.
-- The module keeps the most recent few hundred URL purges. After more than
-  that, optimized files stored before the oldest purge it still keeps are
-  refreshed once, as after a purge of the entire cache.
-- On a server without the optimizer a purge clears the rewrite cache; there are
-  no stored pages or optimized files.
-- A purge from a console reaches the hosts that share its cache path. For a
-  host on another cache path, purge from that host's console.
-- A purge does not reach a CDN or a browser, and it takes one URL, not a
-  pattern. From the whole-server console, a URL ending in `*` purges the entire
-  cache.
-- A purged URL can stay in the console's URL list for a while after the purge.
-
-The admin console's purge result says what each part did. For a URL: its
-rewritten copy and rewrite results cleared, then its stored page and optimized
-files cleared, none stored, not cleared, or could not be cleared. When the
-URL's host is on another cache path of the server, the result says so and
-sends you to that host's console. For the entire cache: the rewrite cache and
-the stored pages cleared, and optimized files not removed yet, though a file
-stored before the purge is not served again. For the HTML cache's own rules,
-see [Purging](https://modpagespeed.com/docs/html-cache/#purging) on the HTML cache page.
+A purge does not reach a CDN or a browser.
 
 ### Flush everything with EnableCachePurge off
 
@@ -13329,7 +13292,7 @@ configuration sets.
 curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
   'http://example.com/pagespeed_admin/cache?purge=http://example.com/style.css'
 
-# The entire cache: only from the global admin page
+# The whole cache: only from the global admin page
 curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
   'http://example.com/pagespeed_global_admin/cache?purge=*'
 ```
@@ -13396,7 +13359,7 @@ pagespeed PurgeMethod PURGE
 curl -X PURGE http://example.com/style.css
 ```
 
-The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples above. A URL ending in `*` purges the entire cache, for every virtual host that uses the same `FileCachePath`, as described under [What a purge clears](https://modpagespeed.com/docs/cache-configuration/#what-a-purge-clears). On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
+The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples above. A URL ending in `*` purges the whole cache, for every virtual host that uses the same `FileCachePath`. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 ### Several servers
 
@@ -13406,12 +13369,11 @@ Run it on every server.
 
 ## Size the cache
 
-Start with the default 1 GB cache file and measure. The Storage view of the
-admin console's Cache page (`/pagespeed_admin/#/caches?view=storage`, see
-[Cache page](https://modpagespeed.com/docs/admin-console/#cache-page)) shows for each cache file the
-size the cache file reports and whether it has wrapped; its raw counters list
-**Current size bytes** and **Evictions**. The Statistics page has the hit and
-miss counters per layer:
+Start with the default 1 GB cache file and measure. The Caches page of the admin
+console (`/pagespeed_admin/#/caches`, see
+[Cache telemetry](https://modpagespeed.com/docs/admin-console/#cache-telemetry)) shows for each cache
+file the **Current size bytes** and **Evictions**, and
+the Statistics page has the hit and miss counters per layer:
 
 | Statistics                                     | Layer                           |
 | ---------------------------------------------- | ------------------------------- |
@@ -13441,8 +13403,7 @@ miss counters per layer:
   the cache reference for zero-copy serving and IPRO
 - [Configuration reference: caching](https://modpagespeed.com/docs/configuration/#area-caching): every
   cache directive with syntax, default and context
-- [Admin console](https://modpagespeed.com/docs/admin-console/#cache-page): the Cache page and its
-  Summary, Purge and Storage views
+- [Admin console](https://modpagespeed.com/docs/admin-console/): the Caches page and its purge views
 - [Troubleshooting](https://modpagespeed.com/docs/troubleshooting/#native-module-issues): a cache that
   never warms, files that are not picked up
 
@@ -19365,17 +19326,16 @@ The console heads the optimizer worker's card on its Overview page "Optimizer", 
 | Overview       | `/pagespeed_admin/` (landing page)            | Module and optimizer status, savings, and alerts        |
 | Savings        | `/pagespeed_admin/#/savings`                  | Bytes saved, per content type and per host              |
 | URLs           | `/pagespeed_global_admin/#/urls`              | Cached URLs (whole-server console only)                 |
-| URL detail     | `/pagespeed_global_admin/#/urls/detail`       | What the cache holds for one URL (opened from URLs or the Cache page) |
+| URL detail     | `/pagespeed_global_admin/#/urls/detail`       | What the cache holds for one URL (opened from URLs)     |
 | Logs           | `/pagespeed_admin/#/logs`                     | Recent log messages, filterable by severity             |
 | Statistics     | `/pagespeed_admin/#/statistics`               | Filter activity, cache hit rates, latency               |
-| Graphs         | `/pagespeed_admin/#/graphs`                   | Statistics over time; history needs StatisticsLogging   |
-| Histograms     | `/pagespeed_admin/#/histograms`               | Every histogram the module keeps, timings on one time axis |
-| Cache          | `/pagespeed_admin/#/caches`                   | What the cache answered, purge, and where it is kept    |
-| HTML cache (experimental) | `/pagespeed_admin/#/html-cache`    | The HTML cache report, opened from the Cache page's Summary or with `g` then `t` |
+| Graphs         | `/pagespeed_admin/#/graphs`                   | Statistics over time, under Statistics (history needs StatisticsLogging) |
+| Histograms     | `/pagespeed_admin/#/histograms`               | Page load time, rewrite latency distributions           |
+| Caches         | `/pagespeed_admin/#/caches`                   | Cache status, inspection, and purge                     |
 | Configuration  | `/pagespeed_admin/#/configuration`            | Active filters and directive values                     |
 | Rule packs     | `/pagespeed_admin/#/rule-packs`               | Rule packs in use                                       |
 | Status         | `/pagespeed_admin/#/optimizer` (sidebar, "Optimizer") | Optimizer worker health, load and cache on one page |
-| About, Help and diagnostics | (in the sidebar under "Help")    | Build/optimizer versions, the diagnostics download, documentation and legal links |
+| About, Support | (in the sidebar under "Help")                 | Build/optimizer versions, documentation and legal links |
 
 Use the `#/` form in a browser. The plain paths under `/pagespeed_admin/` (`statistics`, `config`, `histograms`, `cache`, `message_history`) answer with the JSON that the pages read, not with a page.
 
@@ -19558,7 +19518,7 @@ The optimizer's savings figures (on Overview, Savings and Optimizer status) are 
 
 ### Alerts
 
-The Overview raises alerts above the cards, ranked with errors before warnings. The console keeps these findings on every page, not only on the Overview: the sidebar shows the number that need action next to "Overview", and each finding has a **Copy finding** button that copies it with client addresses, query strings and secrets removed.
+The Overview raises alerts above the cards, ranked with errors before warnings:
 
 | Alert                                    | Severity | Fires when                                                                                                                  |
 | ---------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -19575,7 +19535,6 @@ The Overview raises alerts above the cards, ranked with errors before warnings. 
 | Optimizer threads busy                   | Warning  | Every optimizer worker thread is busy; new work waits                                                                       |
 | Optimizer connections                    | Warning  | Connections to the optimizer's management API are above 90% of its limit                                                    |
 | Image work dropped under load            | Warning  | The server was too busy to optimize images; they are served as they are                                                     |
-| HTML cache breaker tripped               | Warning  | The HTML cache stopped serving stored pages for this host: its [breaker](https://modpagespeed.com/docs/html-cache/#the-breaker) tripped. Links to the HTML cache report |
 
 Info-level findings follow the warnings: "This console is public by configuration", "Optimizer recently started", "Optimizer did not answer earlier", "Development build", and "Warnings in the log".
 
@@ -19681,25 +19640,9 @@ Every statistics variable starts again from zero when the web server restarts or
 
 Upgrading to 2.11.0 starts the caches cold once: entries stored by earlier versions are not used, in the module's cache and in the optimizer's cache, so every resource is fetched and optimized again the first time it is needed. Nothing needs to be done; update the optimizer and the web server module together.
 
-## Cache page
+## Cache telemetry
 
-The Cache page (`/pagespeed_admin/#/caches`, "Cache" in the sidebar) covers both caches a server can use: the optimizer's cache, which holds the HTML cache's stored pages and the optimizer's optimized files, and the module's cache. The console calls the module's cache the rewrite cache: its rewrite results are the metadata cache, kept in shared memory and in the cache file under `FileCachePath` (see [What the module keeps, and where](https://modpagespeed.com/docs/cache-configuration/#what-the-module-keeps-and-where)). The page has three views:
-
-- **Summary** (`#/caches`): what the cache answered since the web server started, one row per feature. Under "Kept in the optimizer's cache" are HTML cache (experimental) and In-place optimization; under "Kept in the module's cache (FileCachePath)" is "Rewritten files and their inputs". Each row is counted in its own unit, so there is no single cache hit rate and the rows do not add up to one. A page served from the HTML cache is still rewritten, so it also uses the rewrite results. The HTML cache row's name opens the HTML cache report; when the HTML cache is off or report-only, the row says so. With no optimizer configured, a line says that the HTML cache and the optimizer's cache are not in use, and there is no HTML cache row.
-- **Purge** (`#/caches?view=purge`): purge one URL or the entire cache. The view says what a purge clears before you send it, and the result line says what each part did. For a URL: its rewritten copy and rewrite results cleared, then its stored page and optimized files cleared, none stored, not cleared or could not be cleared; a URL whose host is on another cache path of the server is sent to that host's console. For the entire cache: the rewrite cache and the stored pages cleared, and optimized files not removed yet, though a page or file stored before the purge is never served again. What each kind of purge clears and leaves is under [What a purge clears](https://modpagespeed.com/docs/cache-configuration/#what-a-purge-clears). Purging the entire cache is offered on the whole-server console only.
-- **Storage** (`#/caches?view=storage`): where the cache is kept and how each part is sized: the optimizer's cache file, the module's cache file for each cache path, the shared-memory metadata cache and, when one is configured, memcached or Redis. The size column is "Size the cache file reports". The **Overwrites** column reads "Has wrapped" or "Not wrapped yet": a cache file is written as a ring, and old entries are overwritten when it wraps. That is normal on a busy server. Below the table, the lookups for rewrite results and page properties are split by where they were answered: memory, disk or neither.
-
-### HTML cache report
-
-The HTML cache report, titled "HTML cache (experimental)", has no sidebar entry of its own: open it from the first row of the Cache page's Summary, or press `g` then `t`. It shows the HTML cache's mode, what happened to HTML pages and why pages were not served or stored, how quickly pages were answered, the current settings, the breaker's state, and every HTML cache counter under "All counters". When the breaker has tripped, the report's "Circuit breaker" card shows when and why, and offers **Re-arm**. When it tripped because a stored page could have been answered to another client, re-arming also purges the site's stored pages. On a console that is public by configuration, the card offers no Re-arm and links to [The breaker](https://modpagespeed.com/docs/html-cache/#the-breaker), which gives the steps to re-arm from the server itself.
-
-### URL detail
-
-A URL's page (from the URL list, or the Cache page's "Inspect a URL" form) is titled with the URL itself. Its card **What the cache holds for this URL** has four rows, each led by its state: Stored page and Optimized files, from the optimizer's record of the URL, and Rewrite result and Rewritten file, from the module's lookup. The module answers only for rewritten URLs, so for any other URL those two rows say so. On a rewritten URL the Rewrite result row has **Look up as**: desktop, phone or a custom `User-Agent`; the module's lookup is then sent with that `User-Agent`. **Copy this answer** copies what the page says about the URL, with the same redaction as a copied finding.
-
-### Raw counters
-
-Under the Storage view, the raw counters list the observability counters of each Cyclone Cache (to size the cache from them, see [Size the cache](https://modpagespeed.com/docs/cache-configuration/#size-the-cache)):
+The caches page (`/pagespeed_admin/#/caches`) reports cache observability counters for each Cyclone Cache (to size the cache from them, see [Size the cache](https://modpagespeed.com/docs/cache-configuration/#size-the-cache)):
 
 - **Scope** — hit, read and eviction counts are for the server process that answered, since it started; entries, size and write buffer wraps are for the whole cache file. The statistics page shows totals for all processes.
 - **Current entries / Current size bytes** — how full the cache is.
@@ -19719,6 +19662,8 @@ When a server is set up with the optimizer worker (see [Caching](https://modpage
 - **Load** — how busy the worker is: thread pool (how many of its threads are busy), connections (active of max), notifications received, and the Skipped (duplicate) and Skipped (in-flight) counts, which say how many change notifications from the web server the optimizer did not queue because it had already handled those URLs or was already working on them. The Cache cooldowns table below names each URL the optimizer is holding back, why, and for how much longer.
 - **Cache** — cache entries and cache size, and serve savings per content type, as the module records them: the optimizer itself never answers a page request; the module serves the optimized response from the optimizer's cache and records it. The section shows responses served, original and served bytes, and the saving for each content type that has traffic, and names the types with nothing recorded instead of listing rows of zeros.
 
+Below them, the HTML cache report shows the HTML cache's mode and counters and, when its [breaker](https://modpagespeed.com/docs/html-cache/#the-breaker) has tripped, when and why, with a **Re-arm** button.
+
 The retired `Daemon Status`, `Daemon Cache` and `Daemon Back-pressure` routes redirect to this page: `#/daemon/status` opens it, `#/daemon/cache` its Cache section and `#/daemon/back-pressure` its Load section, so an old bookmark or documentation link lands on the same page.
 
 The worker is an optional companion, so a section with nothing to show renders an honest empty state rather than an error, naming why:
@@ -19731,7 +19676,7 @@ None of these states raise the [connection banner](https://modpagespeed.com/docs
 
 ## Graphs
 
-The Graphs page ("Graphs" in the sidebar's top group) plots statistics over time. Without a logged history it draws what it reads while the page is open; to keep history, turn on `StatisticsLogging`:
+The Graphs page, reached from Statistics, plots statistics over time. Without a logged history it draws what it reads while the page is open; to keep history, turn on `StatisticsLogging`:
 
 <!-- platform: nginx -->
 
@@ -19764,11 +19709,11 @@ The log directory must be writable by the IIS app pool identity.
 
 ### Graphs empty states
 
-When the logged history has nothing to draw, the Graphs page says why above the graphs:
+When the logged history has nothing to draw, the page says why, and the graphs draw what it reads while it is open:
 
-- **No logged history** — `StatisticsLogging` is off, or has not written a sample yet. The graphs start when the page opens and grow while it stays open; turn on `StatisticsLogging` to keep history (samples are written every `StatisticsLoggingIntervalMs`).
-- **No logged samples in this time range** — the log has samples, just none in the selected range; the graphs draw what the page reads while it is open. Choose a longer range for logged history. On the whole-server console with per-virtual-host statistics on, the whole-server log stops receiving samples, and the page links to each host's own graphs.
-- **This build does not serve graphs data** — the server has no graphs endpoint; the [Statistics](https://modpagespeed.com/docs/admin-console/#statistics) page still shows the current counters.
+- **Statistics logging is off or has not written yet**: no sample has been logged so far.
+- **No logged samples in this time range**: choose a longer range. On the whole-server console with per-virtual-host statistics on, see each host's own graphs.
+- **This build does not serve graphs data**: also shown when `StatisticsLogging` is off.
 
 ## Logs page
 
@@ -19829,7 +19774,7 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 | Key          | Action                                                                                          |
 | ------------ | ----------------------------------------------------------------------------------------------- |
 | `?`          | Show the keyboard shortcuts dialog                                                              |
-| `r`          | Refresh the current page's data now (About and Help and diagnostics have nothing to refresh) |
+| `r`          | Refresh the current page's data now (About and Support have nothing to refresh) |
 | `/`          | Jump to the page's search box                                                                   |
 | `g` then `o` | Go to Overview                                                                                  |
 | `g` then `v` | Go to Savings                                                                                   |
@@ -19838,8 +19783,7 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 | `g` then `c` | Go to Configuration                                                                             |
 | `g` then `p` | Go to Rule packs                                                                                |
 | `g` then `h` | Go to Histograms                                                                                |
-| `g` then `a` | Go to Cache                                                                                     |
-| `g` then `t` | Go to the HTML cache report                                                                     |
+| `g` then `a` | Go to Caches                                                                                    |
 | `g` then `m` | Go to Logs, showing the module's messages                                                       |
 | `g` then `l` | Go to Logs                                                                                      |
 | `g` then `g` | Go to Graphs                                                                                    |
@@ -19852,9 +19796,9 @@ Press `?` (or the **?** button in the top bar) to open the shortcut list. None o
 
 The console is built to work with a keyboard or a screen reader, not just a mouse:
 
-- **Navigation:** the sidebar has an unlabelled top group (Overview, Savings, Graphs, URLs, Cache, Logs), then Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
-- **Tables:** sortable column headers (on Statistics and in a URL's variants table) are real buttons that announce the current sort order; each histogram row is a tab stop, so a histogram can be chosen from the keyboard as well as the mouse.
-- **Tabs:** the Cache page's views (Summary, Purge, Storage) are proper tabs that work with the arrow keys; on a server where cache purging is off, the page explains how to turn purging on instead of offering a purge.
+- **Navigation:** the sidebar has an unlabelled top group (Overview, Savings, URLs, Logs), then Module, Optimizer, and Help; each item is a real link that marks the current page, and a "Skip to content" control leads the tab order. Moving to a new page puts focus on its heading and names the page in the browser tab title. Every interactive control shows a visible focus ring, headings don't skip levels, and an error that leaves a page empty is announced to assistive technology. If the initial configuration read fails when the console first opens, it's retried automatically once the connection to the server is next seen restored.
+- **Tables:** sortable column headers (on Statistics and the live snapshot table) are real buttons that announce the current sort order; a histogram can be chosen from the keyboard as well as the mouse.
+- **Tabs:** the Caches page's views (Cache structure, Cache lookup, Purge, Purge set) are proper tabs that work with the arrow keys; on a server where cache purging is off, the purge views are hidden and the page explains how to turn purging on instead.
 - **Color schemes:** both the light and the dark theme meet the WCAG AA contrast ratio for secondary text (timestamps, hints, empty states, table headers), warning and success text, and links — including the Overview page's "All statistics" and "Optimizer status" links and an alert's "Details" link, which previously used the browser's default link color and were too faint against the dark background. Every console page passes an automated accessibility check in both color schemes.
 
 ## Important notes
@@ -19865,8 +19809,6 @@ The console is built to work with a keyboard or a screen reader, not just a mous
 ## See also
 
 - [Caching](https://modpagespeed.com/docs/cache-modes/#purge-via-admin-page) — cache purging via the admin interface
-- [Flush and purge](https://modpagespeed.com/docs/cache-configuration/#flush-and-purge) — what a purge clears and what it leaves
-- [The breaker](https://modpagespeed.com/docs/html-cache/#the-breaker) — the HTML cache breaker, and re-arming it on a public console
 - [Configuration](https://modpagespeed.com/docs/configuration/) — general configuration reference
 
 ---
@@ -20969,9 +20911,8 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
   and per host, and the serve classes.
   [Call the worker HTTP API](https://modpagespeed.com/docs/http-api/#get-v1stats) lists every field.
 - **`GET /v1/metrics`**: most of the same counters and gauges in Prometheus text
-  exposition format (the `serve_classes`, `known_sites`, `url_index`,
-  `subresource_refusals` and `agent_markdown` blocks of `/v1/stats` are
-  JSON-only) (`pagespeed_notifications_total`,
+  exposition format (the `serve_classes`, `known_sites`, `subresource_refusals`
+  and `agent_markdown` blocks of `/v1/stats` are JSON-only) (`pagespeed_notifications_total`,
   `pagespeed_variants_written_total`, `pagespeed_cache_entries`, the per-host
   `pagespeed_host_*_total` series, and so on). Scrape it over TCP
   (`--api-port`, loopback by default) or through a reverse proxy onto the unix
@@ -23211,68 +23152,35 @@ before it.
   (`CacheFlushPollIntervalSec`) before wiping the file cache. A wipe before any
   server process has seen the touch loses that purge.
 
-What a purge from the admin console clears, for this cache and the module's:
-
-- Purging a URL clears everything the cache holds for that URL: its rewritten
-  copy and rewrite results, and, with the optimizer, its stored page and its
-  optimized files, on every host that uses the optimizer.
-- Purge entire cache clears the rewrite cache and the stored pages for every
-  host that shares the console's cache path. Optimized files are not removed
-  at once, but a page or file stored before the purge is never served again.
-- Optimized files are served again once the optimizer has checked them again
-  and made new copies. After a few hundred URL purges, older optimized files
-  are refreshed once.
-
-The console's purge result says what each part did. The full rules, including
-cache paths and servers without the optimizer, are under
-[What a purge clears](https://modpagespeed.com/docs/cache-configuration/#what-a-purge-clears).
-
 ## The breaker
 
 The HTML cache checks itself while it runs. When a check fails, the breaker
-trips for that site: the HTML cache stops serving stored pages there, in every
-server process and across restarts, and stays stopped until an operator fixes
-the cause and re-arms it. The console's HTML cache report shows the breaker's
-state and the reason it tripped, and on a private console it has the Re-arm
-control. When the breaker tripped because a stored page could have been
-answered to another client, re-arming also purges the site's stored pages, so
-none stored before the trip is served again.
+trips for that site, in every server process and across restarts, and stays
+tripped until an operator fixes the cause and re-arms it. What stops depends on
+the check that failed:
 
-On a server whose admin pages are public by configuration
-([`PublicAdminAccess`](https://modpagespeed.com/docs/configuration/#publicadminaccess) on), HTML cache
-breaker re-arm requests are refused unless they come from the server itself.
-This covers scripted re-arm requests too. On such a server the console's
-report offers no Re-arm control; it links to the steps below.
+- A stored page could have been answered to another client: the site serves no
+  stored pages and no Markdown copies, and stores nothing. Re-arming also purges
+  the site's stored pages, so none stored before the trip is served again.
+- The path that answers with stored pages misbehaved: the site serves no stored
+  HTML pages. Markdown copies are still served, and pages are still stored.
 
-To re-arm on such a server, run these two commands on the server itself
-(inside the container, for a containerised server):
+When the breaker has tripped, the HTML cache part of the console's
+[Optimizer status page](https://modpagespeed.com/docs/admin-console/#optimizer-daemon-panels) says when
+and why, and has a **Re-arm** button.
 
-```sh
-# 1. read the breaker's state; note record.generation and record.trip_time_s
-curl -s -H 'Host: <a host name this server answers for>' \
-  'http://127.0.0.1:<port>/pagespeed_admin/html_cache_breaker'
+Everyone who can open the admin pages can re-arm the breaker, also with
+[`PublicAdminAccess`](https://modpagespeed.com/docs/configuration/#publicadminaccess) on: that option
+does not limit it. If you do not want that, restrict who can open the admin
+pages with your web server's own access rules; see
+[Access control](https://modpagespeed.com/docs/admin-console/#access-control).
 
-# 2. re-arm with the two values from step 1
-curl -s -X POST -H 'Host: <the same host name>' -H 'X-Requested-With: XMLHttpRequest' \
-  'http://127.0.0.1:<port>/pagespeed_admin/html_cache_breaker?rearm=<generation>:<trip_time_s>'
-```
-
-The commands use `/pagespeed_admin`; use the admin path your configuration
-sets (`AdminPath` on nginx and IIS, the `<Location>` with
-`SetHandler pagespeed_admin` on Apache).
-
-The request must reach a listener on the loopback address and carry the Host
-of the site whose breaker tripped. A listener on a Unix socket and a request
-over HTTP/3 are not treated as local. Alternatively turn `PublicAdminAccess`
-off, restart, re-arm from the console, and turn it on again.
-
-On IIS, the request must come from the server itself, by its loopback or its
-own address.
-
-A proxy on the same server that forwards requests without marking them as
-forwarded, or a tunnel that ends on the server, makes every client look local.
-This is the default of many reverse-proxy configurations. Do not rely on this
-rule behind such a set-up; restrict the admin path there.
+> **From the next release**
+>
+> With `PublicAdminAccess` on, a request to re-arm the breaker is refused unless
+> it comes from the server itself, and the console offers no Re-arm button. The
+> steps to re-arm on such a server come with that release. You can also turn
+> `PublicAdminAccess` off, restart, re-arm from the console, and turn it on again.
 
 ## Limits
 
@@ -23288,13 +23196,12 @@ rule behind such a set-up; restrict the admin path there.
   `Accept-Encoding`.
 - One entry is stored per site path, whatever port it is requested on.
 - The decision log is a file under `<LogDir>/daemon-html`; the admin console's
-  HTML cache report (opened from the Summary of its Cache page) shows the mode,
-  the counters and the reasons serving is not active, but does not show the
-  log.
+  HTML cache panel shows the mode, the counters and the reasons serving is not
+  active, but does not show the log.
 
 ## Counters
 
-All are on the statistics page and in the admin console's HTML cache report.
+All are on the statistics page and in the admin console's HTML cache panel.
 
 A request the request policy refuses (for its credentials, cookies, a request
 header or its path) is counted once when its response would be stored, and once
@@ -25345,7 +25252,6 @@ curl http://localhost:9880/v1/stats
   "cache_read_retries": 5,
   "cache_read_failures": 1,
   "started_at_ms": 1759230000000, "uptime_seconds": 3600,
-  "counters_since_ms": 1758000000000,
   "svg": {
     "candidates_evaluated": 500,
     "candidates_rejected": 350,
@@ -25465,36 +25371,44 @@ Key fields:
 | `image_jobs.heavy`               | Jobs whose estimate was 8 MiB or more                         |
 | `image_jobs.inflight.estimated_bytes` / `.heavy` | The estimate summed over the jobs decoding now, and how many of them are heavy |
 | `image_jobs.inflight.estimated_bytes_max` | The highest `inflight.estimated_bytes` since the worker started |
-| `url_index.stale_rows_removed`   | URLs the background check removed from `GET /v1/cache/urls` because nothing was stored for them any more |
 | `serve_savings.*.original_bytes`  | Origin bytes for worker-processed HITs of this type     |
 | `serve_savings.*.optimized_bytes` | Bytes served from cache for those HITs                  |
 | `serve_savings.*.hits`            | Optimized HITs served, per content type                 |
 | `serve_savings.*.by_encoding.<enc>.hits` / `.bytes` | The same serves split by the transfer encoding actually served: `identity`, `gzip`, `br` |
 | `serve_savings.*.split.original_bytes` / `.compressed_original_bytes` / `.optimized_bytes` | For the HITs whose entry recorded how large the origin bytes are in the encoding they were served in: the origin bytes, those bytes encoded the same way, and the bytes served. `original_bytes - compressed_original_bytes` is what the encoding saved and `compressed_original_bytes - optimized_bytes` what the rewrite saved (negative when the rewritten response is larger than the encoded origin); the two add up to `original_bytes - optimized_bytes` of those HITs. All three are 0 until entries written by this version are served; `split.original_bytes` divided by `original_bytes` is the share of HITs the split covers |
-| `serve_savings_by_host.hosts[]`  | Up to `limit` (32) hosts, drawn from the first 64 distinct hosts seen since the counters were last reset, ordered by optimized HITs (most first): `host`, `hits`, `original_bytes`, `optimized_bytes` |
+| `serve_savings_by_host.hosts[]`  | Up to `limit` (32) hosts, drawn from the first 64 distinct hosts seen since the optimizer started, ordered by optimized HITs (most first): `host`, `hits`, `original_bytes`, `optimized_bytes` |
 | `serve_savings_by_host.other`    | Every other HIT: the remaining hosts, and HITs the front end recorded without a host |
 | `verdicts.*.already_optimal.count` / `.bytes` | Entries judged already optimal (no smaller variant produced) and their original bytes; counted once per entry, per worker restart |
 | `started_at_ms` / `uptime_seconds` | When this worker process started (epoch milliseconds) and how long it has been up |
-| `counters_since_ms`               | Since when `serve_savings`, `serve_savings_by_host`, `serve_classes`, `zerocopy`, `stale_serves` and `svg.served` count (epoch milliseconds). They survive a restart of the optimizer; every other counter starts again at `started_at_ms`. From 2.14; absent when unknown |
 | `serve_classes.optimized`         | Serves answered from a worker-produced alternate        |
 | `serve_classes.original_*`        | Serves of origin bytes, split by cause (`cold`, `pending`, `declined`, `skew`) |
 | `serve_classes.notify_suppressed` | Optimizer notifications suppressed by front-end dedup/cooldown |
 | `serve_classes.*_unrecognized`    | Serve-class writes dropped (`class`) or partially ignored (`flags`) |
 
-Counters read from the serve statistics file are kept when the optimizer
-restarts. They start again from zero when that file is created anew (an empty
-or new cache directory, or an upgrade that moves the cache directory), after an
-optimizer older than 2.14 ran on it, and when you reset them:
-
-```bash
-sudo -u pagespeed pagespeed-optimizer --reset-serve-counters
-```
-
-The optimizer and the web server can keep running meanwhile. Add `--cache-dir`
-when yours is not the default. When the optimizer starts and finds a value in
-the file that cannot be right, it resets the counters that belong together with
-that value, keeps the others, and logs one warning naming what it reset; the
-sums below can then differ. An impossible start time resets them all.
+> **From the next release**
+>
+> `counters_since_ms` says since when `serve_savings`, `serve_savings_by_host`,
+> `serve_classes`, `zerocopy`, `stale_serves` and `svg.served` count (epoch
+> milliseconds); it is absent when unknown. Every other counter starts again at
+> `started_at_ms`.
+>
+> Counters read from the serve statistics file are kept when the optimizer
+> restarts. They start again from zero when that file is created anew (an empty
+> or new cache directory, or an upgrade that moves the cache directory), after an
+> optimizer older than 2.14 ran on it, and when you reset them:
+>
+> ```bash
+> sudo -u pagespeed pagespeed-optimizer --reset-serve-counters
+> ```
+>
+> The optimizer and the web server can keep running meanwhile. Add `--cache-dir`
+> when yours is not the default. When the optimizer starts and finds a value in
+> the file that cannot be right, it resets the counters that belong together with
+> that value, keeps the others, and logs one warning naming what it reset; the
+> sums below can then differ. An impossible start time resets them all.
+>
+> The 64 hosts of `serve_savings_by_host` are then the first ones seen since the
+> counters were last reset, not since the optimizer started.
 
 `serve_savings` and `serve_classes` are present when serve-time statistics are
 available (the shared `.pagespeed-serve-stats` file). The `serve_savings` byte
@@ -25518,8 +25432,8 @@ brackets is not accepted). Any other value — empty, longer, containing any
 other character, with a malformed bracket, or still ending in `.`
 (`www.example.com..`) — is never stored or reported: that HIT counts under
 `other`. The optimizer keeps a row for each of the first 64 distinct hosts it
-sees after the counters were last reset and reports up to 32 of them, ordered by
-HITs; a host seen after those 64 counts under `other` until the next reset. The hosts and
+sees after it starts and reports up to 32 of them, ordered by HITs; a host seen
+after those 64 counts under `other` until the optimizer restarts. The hosts and
 `other` together add up to the `serve_savings` totals.
 
 ### GET /v1/metrics
@@ -25551,10 +25465,9 @@ including SVG stats, learned quality and content analysis. Browser analysis
 counters (`pagespeed_browser_*`) are in `/v1/metrics`, and `/v1/stats` carries
 them in its `browser` block when browser analysis is on; `/v1/health` reports
 Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
-`known_sites`, `url_index`, `subresource_refusals`, `agent_markdown`, the
-`by_encoding` split of `serve_savings`, and the `rejected_empty_site`,
-`rejected_hostname`, `rejected_module_render` and `legacy_ex_caller`
-notification counters.
+`known_sites`, `subresource_refusals`, `agent_markdown`, the `by_encoding`
+split of `serve_savings`, and the `rejected_empty_site`, `rejected_hostname`,
+`rejected_module_render` and `legacy_ex_caller` notification counters.
 
 Image job cost is `pagespeed_image_job_duration_seconds` (a histogram labelled
 `outcome`, `decoded` or `skipped`, with buckets from 0.01 to 300 seconds),
@@ -25570,11 +25483,13 @@ Serve savings per host are `pagespeed_host_hits_served_total`,
 names `serve_savings_by_host` reports (the same host-name rule); the rest is
 `host="(other)"`, a value no host name can take.
 
-The series fed by the serve statistics file (bytes and HITs served, serve
-savings per host, Web Bot Auth, RSL-CAP, zero-copy and stale serves) keep their
-values when the optimizer restarts.
-`pagespeed_serve_counters_since_timestamp_seconds` is the Unix time since which
-they count.
+> **From the next release**
+>
+> The series fed by the serve statistics file (bytes and HITs served, serve
+> savings per host, Web Bot Auth, RSL-CAP, zero-copy and stale serves) keep their
+> values when the optimizer restarts.
+> `pagespeed_serve_counters_since_timestamp_seconds` is the Unix time since which
+> they count.
 
 ---
 
@@ -25682,12 +25597,7 @@ request are still applied. A startup-only field is rejected with
 ### GET /v1/cache/urls
 
 Paginated list of all cached URLs. The worker tracks URLs in memory as they are
-processed. A URL whose stored entries are gone leaves the list after two
-"not found" answers in a row for it, from a lookup (`GET /v1/cache/alternates`
-or `/select`) or from a background check that looks at eight listed URLs every
-two seconds and also corrects their `alternate_count`. One answer alone can be
-a read that raced a write, so it does not unlist the URL. On a large index
-(hundreds of thousands of URLs) the background check takes hours to go round.
+processed.
 
 ```bash
 curl "http://localhost:9880/v1/cache/urls?offset=0&limit=50"
@@ -25743,7 +25653,7 @@ curl "http://localhost:9880/v1/cache/alternates?url=/images/hero.jpg&hostname=ex
 | `url`      | string | Yes      | The URL path           |
 | `hostname` | string | No       | Hostname for cache key |
 | `scheme`   | string | No       | `http` or `https` (default `https`). Entries stored under `http://` are found only with `scheme=http`; any other value returns 400 |
-| `site`     | string | No       | Site id (64 lowercase hex characters) as listed by `GET /v1/cache/urls`. A malformed id returns 400, an id this instance never served returns 403. Without `site`, a URL not stored without a site is looked up in the site that holds the listed URLs of its `hostname`, if they are all in one site; the response then carries that `site`. Other sites are never searched. `site=` (empty) reads only entries stored without a site |
+| `site`     | string | No       | Site id (64 lowercase hex characters) as listed by `GET /v1/cache/urls`; required to find an entry stored per site. A malformed id returns 400, an id this instance never served returns 403 |
 
 **Response:**
 
@@ -25817,13 +25727,20 @@ curl "http://localhost:9880/v1/cache/alternates?url=/images/hero.jpg&hostname=ex
 Sentinel entries (Early Hints, warmup, browser profile) are included with
 `is_sentinel: true` and a `sentinel_name` field.
 
-Although it is a `GET`, this lookup can change the URL list: a URL listed by
-`GET /v1/cache/urls` that is found with nothing stored twice in a row leaves
-the list, and a found URL's `alternate_count` there is updated. The same holds
-for `GET /v1/cache/select`, which updates no count.
-
 The optional `cooldown` object appears when the URL is in a processing cooldown
 period. See [Cooldowns](https://modpagespeed.com/docs/http-api/#get-v1cachecooldowns) for details.
+
+> **From the next release**
+>
+> A URL whose stored entries are gone leaves the list of `GET /v1/cache/urls`
+> after two "not found" answers in a row, from a lookup
+> (`GET /v1/cache/alternates` or `/select`) or from a background check. A found URL's
+> `alternate_count` is updated by the check and by `/alternates`.
+> `url_index.stale_rows_removed` in `/v1/stats` counts the URLs the check
+> removed. Without `site`, a URL not stored without a site is looked up in the
+> site that holds the listed URLs of its `hostname`, if they are all in one site;
+> the response then carries that `site`. `site=` (empty) reads only entries
+> stored without a site.
 
 ### GET /v1/cache/select
 
