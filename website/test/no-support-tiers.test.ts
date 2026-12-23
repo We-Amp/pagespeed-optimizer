@@ -10,8 +10,9 @@
 //      page in dist/client, /pricing/ and /support/ in detail.
 //
 // One exception: /contact/ keeps the one link to the customer portal, where
-// existing customers find their invoices. The support promised to running IISpeed
-// subscriptions is stated in full on the migration page, and pinned below.
+// existing customers find their invoices. Running IISpeed subscriptions count as
+// Standard support: /terms/ and the IISpeed migration page say what that is, and
+// the wording is pinned below.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -70,17 +71,34 @@ describe('no support tiers: sources', () => {
       ),
       path.join(ROOT, 'public/llms.txt'),
       path.join(ROOT, 'public/.well-known/ai-plugin.json'),
-    ];
+    ].filter((f) => path.relative(ROOT, f) !== path.join('src', 'pages', 'terms.astro'));
     expect(files.length).toBeGreaterThan(50);
     expect(files.flatMap((f) => hits(f, readFileSync(f, 'utf8').replace(PORTAL, '')))).toEqual([]);
   });
 });
 
 describe('existing IISpeed customers', () => {
+  it('/terms/ keeps the Standard support promise, and no other tier', () => {
+    const terms = readFileSync(path.join(ROOT, 'src/pages/terms.astro'), 'utf8').replace(
+      /\s+/g,
+      ' ',
+    );
+    for (const promise of [
+      'A running IISpeed subscription counts as Standard support:',
+      'Standard support: First response within 2 business days.',
+      'Support runs on CET business days, and business hours are CET.',
+      'advance notice of security releases',
+      'Advance notices of security releases.',
+    ]) {
+      expect(terms).toContain(promise);
+    }
+    expect(terms).not.toMatch(/\bPriority\b|\bEnterprise\b|\btiers?\b/);
+  });
+
   it('the migration page states the support they keep, in full', () => {
     const page = readFileSync(path.join(ROOT, 'src/content/docs/migrate-from-iispeed.md'), 'utf8');
     for (const promise of [
-      'at no extra cost, for as long as it runs',
+      'counts as Standard support for mod_pagespeed, at no extra cost, for as long as it runs',
       'a ticket and email channel',
       'within 2 business days, on CET business days',
       'one person at your organization who can open tickets',
