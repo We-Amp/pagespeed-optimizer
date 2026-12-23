@@ -461,7 +461,10 @@ RUN apt-get update && apt-get install -y curl ca-certificates gnupg \
  && mkdir -p /var/cache/ngx_pagespeed && chown nginx /var/cache/ngx_pagespeed
 ```
 
-Then set the shared settings as in step 5 above.
+Then follow steps 4 and 5 above: turn the module on for your site with the
+restriction file, and set the shared settings. Without the optimizer worker
+running in the container, leave out the `DaemonSocketPath` and
+`DaemonVolumePath` lines.
 
 **When nginx moves.** A new nginx version needs a matching module package,
 which follows nginx.org's stable releases. Until it is available, `apt upgrade`
