@@ -146,11 +146,13 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
 
 3. <a id="which-nginx"></a>**See which nginx you have, then install the module.**
    Your distribution's nginx and nginx.org's nginx take different module
-   packages. This command prints the version of your nginx and who packaged it:
+   packages. This command prints one line for each nginx package you have, with
+   its version and who packaged it:
 
    ```bash
    # Debian/Ubuntu
-   dpkg-query -W -f '${Version}  ${Maintainer}\n' nginx
+   dpkg-query -W -f '${db:Status-Status}  ${Package}  ${Version}  ${Maintainer}\n' \
+     nginx nginx-core nginx-full nginx-light nginx-extras 2>/dev/null | grep '^installed'
    ```
 
    ```bash
@@ -162,7 +164,7 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    | --- | --- |
    | `NGINX Packaging` | nginx.org's nginx |
    | `Debian Nginx Maintainers`, `Ubuntu Developers`, `AlmaLinux`, `Red Hat, Inc.` or `Rocky Enterprise Software Foundation` | the distribution's own nginx |
-   | nothing, `no packages found matching nginx` or `package nginx is not installed` | no nginx package. Run `sudo nginx -v` and `pgrep -x nginx`. If the first prints a version or the second prints any number, install neither package: see below the table. Otherwise follow the steps for the distribution's own nginx, which install it too |
+   | nothing, or `package nginx is not installed` | no nginx package. Run `sudo nginx -v` and `pgrep -x nginx`. If the first prints a version or the second prints any number, install neither package: see below the table. Otherwise follow the steps for the distribution's own nginx, which install it too |
 
    With any other name, or an nginx from another vendor, install neither
    package: [contact us](/contact/) for a matching build. For an nginx you built yourself,
@@ -170,8 +172,9 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
 
    **With nginx.org's nginx**, the package is `nginx-module-pagespeed-nginxorg`.
    It is built for nginx.org's stable nginx, 1.30.9, on Debian 13, Ubuntu 24.04
-   and Enterprise Linux 9 (amd64). There is no package for another
-   nginx.org version (mainline included), another system or arm64. In those
+   and Enterprise Linux 9, for amd64 (also called x86_64). There is no package
+   for another nginx.org version (mainline included), another system or arm64
+   (also called aarch64). In those
    cases install neither package:
    [build the module from source](/docs/build-from-source/) or
    [contact us](/contact/).
@@ -217,10 +220,10 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    on Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so
    add no `include` or `load_module` line.
 
-   If `dnf` lists nginx under "Downgrading", answer no. `apt-get` refuses by
-   itself, with a message that the package depends on another nginx version. In
-   both cases the package does not match your nginx: go back to the check at
-   the start of this step.
+   If `apt-get` or `dnf` offers to downgrade or remove nginx, answer no.
+   `apt-get` may also stop with a message that the package depends on another
+   nginx version. In each of these cases the package does not match your nginx:
+   go back to the check at the start of this step.
 
 4. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
    the stock `nginx.conf` of every supported distribution includes
