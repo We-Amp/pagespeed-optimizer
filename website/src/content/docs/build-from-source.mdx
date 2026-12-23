@@ -1,6 +1,6 @@
 ---
 title: 'Build the nginx module from source'
-seoTitle: 'Build the mod_pagespeed nginx module from source'
+seoTitle: 'Build mod_pagespeed for nginx (ngx_pagespeed) from source'
 description: 'Build the mod_pagespeed nginx module from the signed release source for your exact nginx version, then load it, configure it and check that it works.'
 order: 3.5
 group: 'Install'
@@ -363,7 +363,9 @@ Four things differ for a module you built:
 - Create the restriction file for the admin pages by hand, as step 5 shows. The
   ready-made `pagespeed_admin_localhost.conf` comes only with the package.
 - With nginx from nginx.org's packages, add the `include` line of step 5 inside
-  the `server { }` block of `/etc/nginx/conf.d/default.conf`.
+  the `server { }` block of `/etc/nginx/conf.d/default.conf`; with an nginx you
+  compiled yourself, add it inside every `server { }` block of your `nginx.conf`
+  where the module is on or in standby.
 - If your own `nginx.conf` does not include `conf.d/*.conf` in its `http` block,
   put the lines of step 4 in that block.
 - If you run without the worker, leave out the `DaemonSocketPath` and
