@@ -42,7 +42,7 @@ const current = (await getRelease('2.1')).release.semver;
           const cells = versionRowCells(row);
           const isCurrent = row.release === current;
           return (
-            <tr class={`border-t border-border ${isCurrent ? 'bg-interactive/10' : ''}`}>
+            <tr class={`border-t border-border ${isCurrent ? 'bg-interactive-wash' : ''}`}>
               <th scope="row" class="py-3 px-4 font-mono font-semibold whitespace-nowrap">
                 {cells[0]}
                 {isCurrent && (

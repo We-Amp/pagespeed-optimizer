@@ -1,4 +1,5 @@
 ---
+import { codeTheme } from '../../../lib/code-theme.mjs';
 import SectionHeading from '../../../components/SectionHeading.astro';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import { ogCardPath } from '../../../data/og-image';
@@ -61,10 +62,7 @@ const { topic: t, topics } = Astro.props;
 const byName = new Map(topics.map((x) => [x.name, x]));
 
 const md = await createMarkdownProcessor({
-  shikiConfig: {
-    themes: { light: 'github-light', dark: 'github-dark' },
-    defaultColor: false,
-  },
+  shikiConfig: { theme: codeTheme },
   rehypePlugins: [rehypeCodeBlocks],
 });
 const html = async (src: string) => (await md.render(src)).code;
@@ -226,8 +224,8 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
     current={`${FILTER_REFERENCE}/${t.name}`}
     section={t.section.page}
   />
-  <div class="docs-frame py-20">
-    <div class="page-grid">
+  <div class="docs-frame pb-20">
+    <div class="docs-grid">
       <section
         id="doc-content"
         tabindex="-1"
@@ -587,7 +585,7 @@ const yesNo = (v: boolean | 'partial') => (v === true ? 'Yes' : v === 'partial' 
         </div>
 
         <aside
-          class="mt-12 rounded-lg border border-interactive/40 bg-interactive/10 p-6"
+          class="mt-12 rounded-lg border border-interactive/40 bg-interactive-wash p-6"
           data-pagefind-ignore
         >
           <p class="text-sm font-semibold text-text-body">

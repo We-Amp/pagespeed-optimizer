@@ -52,7 +52,7 @@ const here = docsNavLocation(groups, docs, current);
 const near = here.item === null && section ? section : null;
 const nearGroup = near ? groups.find((g) => g.items.some((i) => i.key === near))?.label : null;
 const openGroup = nearGroup ?? here.group;
-const pad = variant === 'rail' ? 'px-3' : 'px-2';
+const pad = variant === 'rail' ? 'px-3.5' : 'px-3.5';
 ---
 
 <script is:inline>
@@ -82,7 +82,7 @@ const pad = variant === 'rail' ? 'px-3' : 'px-2';
         <button
           type="button"
           class:list={[
-            'docs-nav-toggle eyebrow flex w-full items-center justify-between rounded-md py-2 text-left transition-colors hover:text-text-body',
+            'docs-nav-toggle flex min-h-11 w-full items-center justify-between py-2 text-left text-sm font-bold text-text-muted hover:text-text-body',
             pad,
           ]}
           aria-expanded="true"
@@ -95,7 +95,7 @@ const pad = variant === 'rail' ? 'px-3' : 'px-2';
             class="docs-nav-chevron h-4 w-4 shrink-0 text-text-annotation"
           />
         </button>
-        <ul id={listId} class="docs-nav-list space-y-1 pb-3 pt-1">
+        <ul id={listId} class="docs-nav-list pb-3">
           {group.items.map((item) => (
             <li>
               <a
@@ -104,11 +104,11 @@ const pad = variant === 'rail' ? 'px-3' : 'px-2';
                   item.key === here.item ? 'page' : item.key === near ? 'true' : undefined
                 }
                 class:list={[
-                  'block rounded-md py-2 text-sm transition-colors',
+                  'flex min-h-11 items-center py-2 text-base/[1.375rem]',
                   pad,
                   item.key === here.item || item.key === near
-                    ? 'bg-interactive-wash font-medium text-interactive shadow-[inset_2px_0_0_var(--color-interactive)]'
-                    : 'text-text-muted hover:bg-bg-secondary hover:text-text-body',
+                    ? 'bg-brand font-extrabold text-text-body shadow-[inset_4px_0_0_var(--color-interactive)]'
+                    : 'text-text-body hover:underline',
                 ]}
               >
                 {item.label}

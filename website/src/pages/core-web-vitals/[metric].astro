@@ -40,7 +40,7 @@ const layerLabel: Record<string, string> = {
   both: 'Server + app',
 };
 const layerClass: Record<string, string> = {
-  server: 'bg-interactive/10 text-interactive border-interactive/40',
+  server: 'bg-interactive-wash text-interactive border-interactive/40',
   application: 'bg-accent-wash text-accent border-accent/40',
   both: 'bg-success-wash text-success border-success/40',
 };
@@ -112,7 +112,7 @@ const jsonLd = [
   <article class="reading-column pb-16">
     {serverFilters.length > 0 && (
       <section
-        class="rounded-card border border-interactive/40 bg-interactive/10 p-6"
+        class="rounded-card border border-interactive/40 bg-interactive-wash p-6"
         aria-labelledby="fix-at-the-server"
       >
         <SectionHeading id="fix-at-the-server" class="text-lg font-semibold text-text-body">
