@@ -136,9 +136,9 @@ optimizer's cache directory moves with it: the default is now
   `--set worker.resources.limits.memory=2Gi` to the command with
   `--reuse-values`. If you set `worker.resources` yourself, check that the limit
   is large enough for your number of worker threads.
-- **Helm: settings saved in the console do not survive `helm upgrade`.** They are
-  in the pod's `emptyDir`, so every new pod starts without them. To keep a
-  setting, pass it as a
+- **Helm: a new pod starts without the settings saved in the console.** They are
+  in the pod's `emptyDir`, and an upgrade to a new version replaces the pod. To
+  keep a setting, pass it as a
   [worker flag](https://modpagespeed.com/docs/worker-configuration/#config-file-keys)
   in `worker.extraArgs`, with the flag and its value as two list items:
 
