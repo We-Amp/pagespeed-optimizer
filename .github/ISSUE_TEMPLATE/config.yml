@@ -9,6 +9,6 @@ contact_links:
   - name: Apache, IIS or Envoy module, or the packaged nginx module (nginx-module-pagespeed, ngx_pagespeed tarballs)
     url: https://github.com/We-Amp/mod_pagespeed/issues
     about: Those modules are developed and released in We-Amp/mod_pagespeed.
-  - name: Paid support and IISpeed license transfers
+  - name: Support subscriptions and IISpeed license transfers
     url: https://modpagespeed.com/contact/
-    about: For paid support, write to info@modpagespeed.com. License transfers, migrations and consulting go through the contact form.
+    about: Support subscriptions with first-response targets, migrations and consulting from We-Amp.
