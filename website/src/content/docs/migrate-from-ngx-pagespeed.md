@@ -13,6 +13,8 @@ faq:
     a: 'Each module build is pinned to the exact nginx version your distribution ships. An nginx from another repository, including the one a third-party ngx_pagespeed package was built against, has a different version string and nginx refuses the module. Run the stock nginx, or contact us for a matching build.'
 ---
 
+Already backed up? Go to the [steps](#steps).
+
 The current mod_pagespeed continues the nginx port. If you run the open-source
 `ngx_pagespeed` today, whether you compiled it into nginx yourself or
 installed a third-party package build of it such as the GetPageSpeed packages,
@@ -185,4 +187,4 @@ A rollback puts back the old module and the nginx version it was built for. If y
 
 5. **Test and start:** `sudo nginx -t && sudo systemctl start nginx`.
 
-A third-party package rolls back by reinstalling it from its own repository, after step 1. [Uninstall and rollback](/docs/uninstall/) covers removing the packages for every server; it does not replace the steps above.
+If the old module came from a third-party package, run the steps in the same order: step 1, then step 2 to restore the saved configuration. Before step 3, enable the old repository again if you disabled it, then reinstall the old nginx and module packages from it. Step 4 restores the saved module file and checks the `load_module` line, and step 5 tests the configuration and starts nginx. [Uninstall and rollback](/docs/uninstall/) covers removing the packages for every server; it does not replace the steps above.
