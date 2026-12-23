@@ -111,8 +111,8 @@ const jsonLd = [
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive">
       <SectionHeading id="install">Install</SectionHeading>
       <p>
-        Add the signed repository, then install the optimizer worker and the module, in that order.
-        The package loads the module itself, so you add no <code>load_module</code> line.
+        Add the signed repository, then install the optimizer worker and the module. The package
+        loads the module itself, so you add no <code>load_module</code> line.
       </p>
       <CodeBlock
         lang="bash"
@@ -127,9 +127,9 @@ sudo dnf install ${PKG_OPTIMIZER}
 sudo dnf install ${PKG_NGINX_MODULE}`}
       />
       <p>
-        Install the worker first, in its own command: the module package adds the nginx user to the
-        worker's group only if that group already exists. The module also runs without the worker,
-        on its own filters. The{' '}
+        The two can be installed in either order. The packages add the nginx user to the worker's{' '}
+        <code>pagespeed</code> group, whichever goes in first; restart nginx afterwards so that the
+        membership applies. The module also runs without the worker, on its own filters. The{' '}
         <a href="/docs/installation-module/#native-nginx-module">module installation guide</a> has
         every step, including the admin console restriction.
       </p>
