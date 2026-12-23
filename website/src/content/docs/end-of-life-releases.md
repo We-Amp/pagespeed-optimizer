@@ -4,7 +4,7 @@ seoTitle: 'mod_pagespeed 1.14.36.1 and earlier: end-of-life advisory'
 description: 'Advisory for the archived mod_pagespeed and ngx_pagespeed releases, 1.14.36.1 and earlier: what is known, how to check a server, what to do.'
 order: 17
 group: 'Upgrade and migrate'
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 datePublished: 2026-11-17
 ---
 
@@ -119,8 +119,9 @@ Back up the module's configuration and test each step in staging first.
    directives and any `load_module` line for `ngx_pagespeed_module.so`, then run
    `sudo nginx -t` and restart. If `nginx -V` lists ngx_pagespeed, install an nginx
    build without it. On IIS, uninstall IISpeed under _Apps & features_, then run
-   `iisreset`. An expired license does not switch IISpeed fully off, so uninstall it in
-   that case too.
+   `iisreset`. Save its configuration files first if you may move to the IIS module
+   later; the uninstall deletes the server-level one. An expired license does not switch
+   IISpeed fully off, so uninstall it in that case too.
 2. **Or move to a build that still receives security fixes.** The current mod_pagespeed
    keeps the directives and the filter names, with a few exceptions listed in the
    guides: [Migrate from the archived Google module](/docs/migrate-from-google-mod-pagespeed/)

@@ -25,7 +25,7 @@ const pageDescription = `mod_pagespeed for IIS ${iisVersions} on ${iisOs}: a nat
 const faq = [
   {
     q: 'Is the IIS module the successor to IISpeed?',
-    a: 'Yes. The mod_pagespeed IIS module continues the IIS integration IISpeed offered. Uninstall IISpeed before you run the MSI: both register the same handler in IIS and cannot run on one host. Your IISpeed configuration files keep working.',
+    a: 'Yes. The mod_pagespeed IIS module continues the IIS integration IISpeed offered. Uninstall IISpeed before you run the MSI: both register the same handler in IIS and cannot run on one host. Save your IISpeed configuration files before that, because the uninstall deletes the server-level one.',
   },
   {
     q: 'Does installing the module restart IIS?',
@@ -178,13 +178,14 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
       <SectionHeading id="migrate">Coming from IISpeed</SectionHeading>
       <p>
         IISpeed is end of life and gets no further fixes, including security fixes; its IIS
-        integration continues in this module, and the license transfer is free. Uninstall IISpeed,
-        run <code>iisreset</code>, then run the MSI. Your IISpeed configuration files keep working.
+        integration continues in this module, and the license transfer is free. Save your IISpeed
+        configuration files before you uninstall it: the uninstall deletes the server-level one. The
+        migration guide has the steps in order.
       </p>
       <ul>
         <li>
           <a href="/docs/migrate-from-iispeed/">Migrate from IISpeed</a>: save the configuration,
-          swap the module, keep the cache, roll back.
+          swap the module, put the server-level file back, roll back.
         </li>
         <li>
           <a href="/alternatives/iispeed/">IISpeed successor</a>: the license transfer and the
