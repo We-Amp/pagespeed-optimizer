@@ -406,7 +406,7 @@ ModPagespeedAvifTimeoutMs 5000
 
 **nginx:**
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed AvifRecompressionQuality 60;
@@ -897,7 +897,7 @@ ModPagespeedImageMaxRewritesAtOnce 8
 
 **nginx:**
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `ImageMaxRewritesAtOnce` in a `server` block; the other lines work there too.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `ImageMaxRewritesAtOnce` in a `server` block; the other lines work there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed ImageRecompressionQuality 85;

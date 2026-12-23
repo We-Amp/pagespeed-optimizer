@@ -654,11 +654,11 @@ const code = 'rounded bg-bg-elevated px-1 py-0.5 text-xs';
           {fCritical.name}
         </a>{' '}
         inlines the rules the first screen needs and loads the rest later, which removes the
-        stylesheet chain from the first paint. The optimizer worker inlines critical CSS by default.
-        In the native module it is opt-in and marked test first, so try it on a staging copy before
-        turning it on site-wide. Either way, check pages whose layout depends on late CSS, such as
-        menus and sliders. Removing stylesheets a page never uses is still a plugin and theme
-        decision.
+        stylesheet chain from the first paint. With the optimizer worker, critical CSS needs browser
+        analysis, which is off by default. In the native module it is opt-in and marked test first,
+        so try it on a staging copy before turning it on site-wide. Either way, check pages whose
+        layout depends on late CSS, such as menus and sliders. Removing stylesheets a page never
+        uses is still a plugin and theme decision.
       </p>
     </section>
 

@@ -13402,7 +13402,7 @@ The shared memory metadata cache allows all processes on a server to share small
 
 **nginx**
 
-Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects it in a `server` block.
+Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects it in a `server` block. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed DefaultSharedMemoryCacheKB 100000;
@@ -13807,7 +13807,7 @@ These directives control how mod_pagespeed fetches resources from your origin an
 
 **nginx**
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `FetchWithGzip` in a `server` block; the other lines work there too.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `FetchWithGzip` in a `server` block; the other lines work there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed FetcherTimeOutMs 10000;
@@ -17049,7 +17049,7 @@ ModPagespeedAvifTimeoutMs 5000
 
 **nginx:**
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed AvifRecompressionQuality 60;
@@ -17534,7 +17534,7 @@ ModPagespeedImageMaxRewritesAtOnce 8
 
 **nginx:**
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `ImageMaxRewritesAtOnce` in a `server` block; the other lines work there too.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `ImageMaxRewritesAtOnce` in a `server` block; the other lines work there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed ImageRecompressionQuality 85;
@@ -20493,8 +20493,12 @@ On nginx the console is off until you set a handler path: the module sets none b
 
 Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block, and a path set in the `http` block is served by **every** `server` block in which the module is on. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, that is every `server` block, including the default server. Each `server` block that serves a path needs its restriction; a path set inside one `server` block needs it in that block only.
 
+This example turns the module on for every site on the host:
+
 ```nginx
 http {
+    # A cache path here turns the module on in every server block, so for
+    # every site on this host.
     pagespeed FileCachePath /var/cache/ngx_pagespeed;
 
     # Process-wide pages: set here, served by every server block.
@@ -20727,7 +20731,7 @@ Statistics are enabled by default and required for features like image rewrite c
 
 **nginx**
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `UsePerVHostStatistics` in a `server` block.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `UsePerVHostStatistics` in a `server` block. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed Statistics on;
@@ -20894,7 +20898,7 @@ The Logs page shows the recent log messages the module keeps in memory. Set the 
 
 **nginx**
 
-Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. In a `server` block the module ignores it and nginx logs a warning.
+Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. In a `server` block the module ignores it and nginx logs a warning. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed MessageBufferSize 100000;
@@ -36436,7 +36440,7 @@ These mirror the `Webp*` quality parameters: a value of -1 falls back to the mor
 
 `AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely. A still-image encode cannot be interrupted, so the module estimates its cost from the pixel count and declines it before encoding when it would not fit; an animated encode is stopped between frames when it runs past the budget. Either way the existing WebP or optimized-original output is served, so a timeout never produces a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
 
@@ -36828,7 +36832,7 @@ These mirror the `Webp*` quality parameters: a value of -1 falls back to the mor
 
 `AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely. A still-image encode cannot be interrupted, so the module estimates its cost from the pixel count and declines it before encoding when it would not fit; an animated encode is stopped between frames when it runs past the budget. Either way the existing WebP or optimized-original output is served, so a timeout never produces a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
 
@@ -36951,7 +36955,7 @@ These mirror the `Webp*` quality parameters: a value of -1 falls back to the mor
 
 `AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely. A still-image encode cannot be interrupted, so the module estimates its cost from the pixel count and declines it before encoding when it would not fit; an animated encode is stopped between frames when it runs past the budget. Either way the existing WebP or optimized-original output is served, so a timeout never produces a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
 
@@ -39235,7 +39239,7 @@ These mirror the `Webp*` quality parameters: a value of -1 falls back to the mor
 
 `AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely. A still-image encode cannot be interrupted, so the module estimates its cost from the pixel count and declines it before encoding when it would not fit; an animated encode is stopped between frames when it runs past the budget. Either way the existing WebP or optimized-original output is served, so a timeout never produces a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
 

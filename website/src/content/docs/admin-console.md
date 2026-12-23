@@ -64,8 +64,12 @@ On nginx the console is off until you set a handler path: the module sets none b
 
 Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block, and a path set in the `http` block is served by **every** `server` block in which the module is on. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, that is every `server` block, including the default server. Each `server` block that serves a path needs its restriction; a path set inside one `server` block needs it in that block only.
 
+This example turns the module on for every site on the host:
+
 ```nginx
 http {
+    # A cache path here turns the module on in every server block, so for
+    # every site on this host.
     pagespeed FileCachePath /var/cache/ngx_pagespeed;
 
     # Process-wide pages: set here, served by every server block.
@@ -310,7 +314,7 @@ Statistics are enabled by default and required for features like image rewrite c
 
 <div data-platform="nginx" data-platform-label="nginx">
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `UsePerVHostStatistics` in a `server` block.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `UsePerVHostStatistics` in a `server` block. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed Statistics on;
@@ -489,7 +493,7 @@ The Logs page shows the recent log messages the module keeps in memory. Set the 
 
 <div data-platform="nginx" data-platform-label="nginx">
 
-Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. In a `server` block the module ignores it and nginx logs a warning.
+Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. In a `server` block the module ignores it and nginx logs a warning. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed MessageBufferSize 100000;
