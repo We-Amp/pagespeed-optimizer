@@ -76,7 +76,8 @@ inline constexpr char
 
 describe('options of mod_pagespeed 2.14.0', () => {
   it('knows the scope of an option that only a configuration file may set', () => {
-    expect(CONTEXT_BY_SCOPE[SCOPE_BY_TOKEN.kConfigFileScope]).toMatchObject({
+    const scope = SCOPE_BY_TOKEN.kConfigFileScope as keyof typeof CONTEXT_BY_SCOPE;
+    expect(CONTEXT_BY_SCOPE[scope]).toMatchObject({
       apache: ['server config', 'virtual host', 'directory', '.htaccess'],
       nginx: ['http', 'server', 'location'],
       query: false,
