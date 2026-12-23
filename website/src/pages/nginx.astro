@@ -186,11 +186,9 @@ server {
 }`}
       />
       <p>
-        Every <code>server</code> block with <code>pagespeed on</code> serves the admin console, so
-        keep the <code>include</code> line: it limits the admin pages to localhost. Every{' '}
-        <code>server</code> block where the module is on or in standby includes the restriction
-        file; a block with <code>pagespeed off;</code> needs none. This applies to the stock default
-        server too: on Debian and Ubuntu, add{' '}
+        Every <code>server</code> block where the module is on or in standby includes the
+        restriction file; a block with <code>pagespeed off;</code> needs none. This applies to the
+        stock default server too: on Debian and Ubuntu, add{' '}
         <code>include /etc/nginx/snippets/pagespeed_admin_localhost.conf;</code> inside the{' '}
         <code>{'server { }'}</code> block of <code>/etc/nginx/sites-enabled/default</code>, unless
         it is already there; on Enterprise Linux, create{' '}
