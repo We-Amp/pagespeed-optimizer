@@ -9,10 +9,10 @@
 //   2. Built output (runs after `npm run build`, skips itself otherwise): every
 //      page in dist/client, /pricing/ and /support/ in detail.
 //
-// One exception: /contact/ keeps the one link to the customer portal, where
-// existing customers find their invoices. Running IISpeed subscriptions count as
-// Standard support: /terms/ and the IISpeed migration page say what that is, and
-// the wording is pinned below.
+// Two exceptions. /terms/ keeps its text on support subscriptions
+// (sync/terms-support-targets.test.ts pins it), and /contact/ keeps the one link
+// to the customer portal, where existing customers find their invoices. What a
+// running IISpeed subscription includes is on the migration page, pinned below.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -78,39 +78,28 @@ describe('no support tiers: sources', () => {
 });
 
 describe('existing IISpeed customers', () => {
-  it('/terms/ keeps the Standard support promise, and no other tier', () => {
-    const terms = readFileSync(path.join(ROOT, 'src/pages/terms.astro'), 'utf8').replace(
-      /\s+/g,
-      ' ',
-    );
-    for (const promise of [
-      'A running IISpeed subscription counts as Standard support:',
-      'Standard support: First response within 2 business days.',
-      'Support runs on CET business days, and business hours are CET.',
-      'advance notice of security releases',
-      'Advance notices of security releases.',
-    ]) {
-      expect(terms).toContain(promise);
-    }
-    expect(terms).not.toMatch(/\bPriority\b|\bEnterprise\b|\btiers?\b/);
-  });
-
-  it('the migration page states the support they keep, in full', () => {
+  it('the migration page says what a running subscription includes, and no response time', () => {
     const page = readFileSync(path.join(ROOT, 'src/content/docs/migrate-from-iispeed.md'), 'utf8');
-    for (const promise of [
-      'counts as Standard support for mod_pagespeed, at no extra cost, for as long as it runs',
-      'a ticket and email channel',
-      'within 2 business days, on CET business days',
-      'one person at your organization who can open tickets',
-    ]) {
-      expect(page).toContain(promise);
-    }
+    expect(page).toContain(
+      'A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs.',
+    );
+    expect(page).not.toMatch(/Standard support|first-response|business days?/i);
   });
 
-  it('/pricing/ and /support/ keep the promise on their rate', () => {
-    for (const file of ['src/data/faq-pricing.ts', 'src/pages/support.astro']) {
+  it('the rate promise is about renewing an IISpeed subscription, wherever it stands', () => {
+    for (const file of [
+      'src/data/faq-pricing.ts',
+      'src/pages/support.astro',
+      'src/pages/alternatives/iispeed.astro',
+    ]) {
       const text = readFileSync(path.join(ROOT, file), 'utf8').replace(/\s+/g, ' ');
-      expect(text, file).toContain('Existing customers keep their current rate.');
+      const all = text.match(/keep their current rate[^.]*\./g) ?? [];
+      expect(all.length, file).toBeGreaterThan(0);
+      for (const promise of all) {
+        expect(promise, file).toBe(
+          'keep their current rate when they renew their IISpeed subscription.',
+        );
+      }
     }
   });
 });

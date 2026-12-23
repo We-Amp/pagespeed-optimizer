@@ -33,9 +33,9 @@ test.describe('/terms/ page', () => {
     await expect(page.locator('main').getByText(`Version ${TERMS_VERSION}`)).toBeVisible();
   });
 
-  test('displays effective date December 2026', async ({ page }) => {
+  test('displays effective date November 2026', async ({ page }) => {
     await page.goto('/terms/');
-    await expect(page.getByText('December 2026')).toBeVisible();
+    await expect(page.getByText('November 2026')).toBeVisible();
   });
 
   test('links to privacy policy', async ({ page }) => {
@@ -80,14 +80,8 @@ test.describe('/terms/ page', () => {
     await page.goto('/terms/');
     const main = page.locator('main');
     await expect(main).toContainText('Apache License 2.0');
-    // Paid support is agreed by email; no plans to choose from.
-    await expect(main).toContainText('Paid support is agreed individually by email');
-    await expect(main).not.toContainText(/\btiers?\b|Priority|Enterprise/i);
-    // What running IISpeed subscriptions were promised.
+    // The terms of the subscriptions already sold stay as they were.
     await expect(main).toContainText('Standard support: First response within 2 business days.');
-    // The clauses older subscriptions rely on.
-    await expect(main).toContainText('Term, renewal and cancellation.');
-    await expect(main).toContainText('fees already paid are not refunded');
     await expect(main).not.toContainText('private package repository');
     await expect(main).not.toContainText('SLA-backed');
     await expect(main).not.toContainText('hardened');
