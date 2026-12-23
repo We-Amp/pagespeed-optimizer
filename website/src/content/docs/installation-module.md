@@ -551,7 +551,8 @@ nginx refuses to load a module built for a different version, and
 `--with-compat` does not relax that check, so the native module follows your
 distribution's nginx package, or nginx.org's stable with the
 [separate package](#nginxorgs-nginx-and-the-nginx-docker-image). Running an
-nginx we do not package? [Contact us](/contact/) for a matching pinned build. Debian 11
+nginx we do not package? [Build the module from source](/docs/build-from-source/)
+for your version, or [contact us](/contact/) for a matching pinned build. Debian 11
 (bullseye) is end of life and no longer supported: upgrade to Debian 12 or later.
 
 ## Using the optimizer worker with nginx {#using-the-optimizer-daemon-with-nginx}

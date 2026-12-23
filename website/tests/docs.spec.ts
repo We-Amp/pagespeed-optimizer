@@ -7,6 +7,7 @@ const docSlugs = [
   'getting-started',
   'installation-docker',
   'installation-module',
+  'build-from-source',
   'migrating-to-2-1',
   'configuration',
   'deployment',
