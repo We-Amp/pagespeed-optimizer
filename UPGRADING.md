@@ -112,6 +112,30 @@ optimizer's cache directory moves with it: the default is now
   are in `v4/pagespeed.json` and do not come back by themselves; when you upgrade
   again, that file is used, not newer settings saved under 2.13. The `v4/` volume
   stays on disk until you delete it.
+- **Containers: rolling back to 2.13.** The images keep the cache directly in
+  `/data`, so there are no `v3/` and `v4/` directories and no path to change.
+  Move the worker and nginx back to the same 2.13 tag. The cache starts empty,
+  because 2.14.0 deleted the old volume at its start. The files
+  `/data/cache-10-*` stay until you delete them or upgrade again; 2.14.0 then
+  uses them again. Both versions use the same `/data/pagespeed.json`, so
+  settings saved under one are also used by the other. The exception is image
+  dimensions and script deferral: if you save a setting under 2.13, check both
+  after the next upgrade, because they are then off again. With the Helm chart
+  the cache is an `emptyDir` of the pod, so `helm rollback` starts with an empty
+  cache, and settings saved in the console are gone with the old pod.
+- **Helm: the chart refuses a cache that does not fit its volume.** When
+  `worker.cacheSize` is not smaller than `cache.sizeLimit`, `helm upgrade` stops
+  with an error that names both values, and the running release stays as it is.
+  Earlier charts accepted this, and Kubernetes could evict the pod once the cache
+  grew past the limit. If you raised only `worker.cacheSize`, for example to
+  `2Gi`, set `cache.sizeLimit` as well, to at least 1.5 times that size: the
+  default is `1536Mi`.
+- **Helm: the worker's default memory limit is now `2Gi`, and `--reuse-values`
+  keeps the old `1Gi`.** Upgrade with your own values file
+  (`helm upgrade pagespeed weamp/pagespeed -f my-values.yaml`), or add
+  `--set worker.resources.limits.memory=2Gi` to the command with
+  `--reuse-values`. If you set `worker.resources` yourself, check that the limit
+  is large enough for your number of worker threads.
 - **Give each optimizer its own cache directory.** Two optimizers that share one
   directory, with different `--cache-size` values, now remove each other's
   volume while the other is stopped.

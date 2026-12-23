@@ -198,8 +198,8 @@ The worker is CPU-intensive (image encoding) and needs memory for the
 decode/encode pipeline. Nginx is lightweight.
 
 The worker starts one thread per CPU of its limit, and at least two. Each thread
-can work on one large image at a time. Allow 700Mi of memory per thread plus
-300Mi: 1700Mi for two threads, 3100Mi for four. That is enough for most large
+can work on one large image at a time. As a starting point, allow 700Mi of memory
+per thread plus 300Mi: 1700Mi for two threads, 3100Mi for four. That is enough for most large
 images. Browser analysis needs extra memory for
 the browser.
 
@@ -281,6 +281,14 @@ and `nginx.image.tag` keys are rejected:
     <ImageTag line="2.1" />
   </code>
 </pre>
+
+Coming from 2.13.0 or earlier, `--reuse-values` also keeps the worker's old
+memory limit of `1Gi`. The default is now `2Gi`: add
+`--set worker.resources.limits.memory=2Gi`, or upgrade with your values file.
+The chart also refuses a `worker.cacheSize` that is not smaller than
+`cache.sizeLimit`. `helm upgrade` then stops with an error and the running
+release stays as it is; set `cache.sizeLimit` to at least 1.5 times
+`worker.cacheSize`.
 
 The emptyDir cache is lost on pod restart. After an upgrade, the cache rebuilds
 as requests arrive -- the first few responses will be cache misses while the
