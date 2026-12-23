@@ -136,6 +136,26 @@ optimizer's cache directory moves with it: the default is now
   `--set worker.resources.limits.memory=2Gi` to the command with
   `--reuse-values`. If you set `worker.resources` yourself, check that the limit
   is large enough for your number of worker threads.
+- **Helm: settings saved in the console do not survive `helm upgrade`.** They are
+  in the pod's `emptyDir`, so every new pod starts without them. To keep a
+  setting, pass it as a
+  [worker flag](https://modpagespeed.com/docs/worker-configuration/#config-file-keys)
+  in `worker.extraArgs`, with the flag and its value as two list items:
+
+  ```yaml
+  worker:
+    extraArgs:
+      - --webp-quality
+      - '80'
+  ```
+
+  With the flag and its value in one item, such as `--webp-quality=80` or
+  `--webp-quality 80`, the worker refuses to start and its container keeps
+  restarting, while `helm upgrade` without `--wait` still reports the release as
+  deployed. `--reuse-values` keeps your `extraArgs`. After a restart, a flag in
+  `extraArgs` wins over the same setting saved in the console. Cache mode, font
+  preload and turning off the quality cap have no flag: set them again in the
+  console.
 - **Give each optimizer its own cache directory.** Two optimizers that share one
   directory, with different `--cache-size` values, now remove each other's
   volume while the other is stopped.

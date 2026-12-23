@@ -295,6 +295,25 @@ as requests arrive -- the first few responses will be cache misses while the
 worker re-optimizes content. This is expected and resolves within minutes under
 normal traffic.
 
+Settings saved in the console are in the same `emptyDir`, so every new pod starts
+without them. To keep a setting, pass it as a [worker flag](/docs/worker-configuration/#config-file-keys)
+in `worker.extraArgs`, with the flag and its value as two list items:
+
+```yaml
+worker:
+  extraArgs:
+    - --webp-quality
+    - '80'
+```
+
+With the flag and its value in one item, such as `--webp-quality=80` or
+`--webp-quality 80`, the worker refuses to start and its container keeps
+restarting, while `helm upgrade` without `--wait` still reports the release as
+deployed. `--reuse-values` keeps your `extraArgs`. After a restart, a flag in
+`extraArgs` wins over the same setting saved in the console. Cache mode, font
+preload and turning off the quality cap have no flag: set them again in the
+console.
+
 ## Uninstalling
 
 ```bash
