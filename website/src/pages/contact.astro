@@ -83,23 +83,12 @@ const topicConfig = {
 
 const inputClass =
   'mt-1 block min-h-11 w-full rounded-md border border-control-border bg-bg-elevated text-text-body px-3 py-2 focus:border-interactive focus:ring-2 focus:ring-interactive';
-
-const nextSteps = [
-  {
-    when: 'usually within 1 business day',
-    what: 'We reply to every message.',
-  },
-  {
-    when: 'within 3 business days',
-    what: 'Hosting-partner topics get a written proposal.',
-  },
-];
 ---
 
 <BaseLayout
   breadcrumb
   title="Contact mod_pagespeed: setup, support and partners"
-  description="Setup help, paid support, audits, hosting partners, consulting and IISpeed transfers. One form; we usually reply within one business day (CET)."
+  description="Setup help, paid support, audits, hosting partners, consulting and IISpeed transfers. All through one form."
 >
   <PageHero
     id="contact-title"
@@ -108,8 +97,8 @@ const nextSteps = [
     title="One form for setup, support and partnerships."
   >
     <Fragment slot="lede">
-      Setup help, paid support, partnerships and consulting all go through this form. We usually
-      reply within one business day (CET). Security reports have their own channel.
+      Setup help, paid support, partnerships and consulting all go through this form. Security
+      reports have their own channel.
     </Fragment>
     <p class="mt-3 text-small text-text-annotation max-w-2xl">
       Setup steps live in the
@@ -132,15 +121,6 @@ const nextSteps = [
   </PageHero>
 
   <section class="reading-column pb-20">
-    <ol class="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="What happens next">
-      {nextSteps.map((step) => (
-        <li class="readout-plate px-4 py-3">
-          <p class="font-mono text-xs text-interactive">{step.when}</p>
-          <p class="mt-1 text-sm text-text-muted">{step.what}</p>
-        </li>
-      ))}
-    </ol>
-
     <!-- Contact form. JS-enabled clients intercept the submit and POST JSON to the
          capture endpoint (/ai-readability/api/contact → render service → email +
          logged), with a mailto: fallback if that POST fails. Without JavaScript the
@@ -570,10 +550,7 @@ const nextSteps = [
             wedge: wedgeFromQuery,
             source_path: window.location.pathname,
           });
-          setStatus(
-            'success',
-            'Thanks, your message is in. We usually reply within one business day (CET).',
-          );
+          setStatus('success', 'Thanks, your message is in.');
         } catch {
           // Backend unreachable — open the mail client so the message is never lost.
           setStatus(

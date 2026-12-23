@@ -425,7 +425,7 @@ export const SURFACES = [
         path: '/contact/',
         title: 'Contact',
         description:
-          'Setup help, paid support, the hosting partner program, consulting and IISpeed license transfers; usually replies within one business day (CET). Security disclosure has its own channel.',
+          'Setup help, paid support, the hosting partner program, consulting and IISpeed license transfers. Security disclosure has its own channel.',
       },
       {
         path: '/mod-pagespeed-still-maintained/',
