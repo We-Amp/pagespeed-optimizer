@@ -10,7 +10,7 @@
  *     Config form: `pagespeed EnableFilters foo,bar;`. Filter inventory on the
  *     filters index, `/docs/filters/` (`website/src/data/filters.ts`).
  *
- *   - **2.0** — No `EnableFilters` directive. The nginx module exposes a
+ *   - **2.0** — No `EnableFilters` directive. The nginx in the Docker images has a
  *     master switch (`pagespeed on;`) plus a Cyclone Cache directive
  *     (`pagespeed_cache_path …`); the worker exposes per-transform on/off
  *     flags (e.g. `--no-lazy-load-images`). Image transcoding (WebP + AVIF +
@@ -36,6 +36,18 @@ export type Confidence = 'high' | 'medium' | 'experimental';
 export type Coverage = 'full' | 'partial' | 'none';
 export type Edition = '1.1' | '2.0';
 
+/** A worker container variable for a transform that is off by default. */
+export interface WorkerEnv {
+  setting: string;
+  /** What it switches on, as the start of a sentence. */
+  what: string;
+}
+
+const BROWSER_ANALYSIS: WorkerEnv = {
+  setting: 'PAGESPEED_ENABLE_BROWSER_ANALYSIS=true',
+  what: 'Browser analysis, which critical CSS and async CSS need,',
+};
+
 export interface AuditMapping {
   /** PSI v5 / Lighthouse audit ID (stable identifier). */
   auditId: string;
@@ -53,17 +65,22 @@ export interface AuditMapping {
   caveats?: string;
   /** Which product editions cover this audit. */
   availableIn: Edition[];
-  /** Optional: pagespeed directive(s) that enable the relevant filters (1.1 nginx syntax). */
+  /**
+   * Optional: the directive that enables the relevant filters on a package
+   * install (1.1 nginx syntax). It goes below PACKAGE_NGINX_BASE.
+   */
   snippet11?: string;
   /**
-   * Optional: 2.0 nginx + worker configuration that enables the relevant
-   * transforms. 2.0 has no `EnableFilters` directive; the snippet is a mix
-   * of `pagespeed on;`, `pagespeed_cache_path`, optional nginx directives,
-   * and worker CLI flags (`factory_worker --…`). Comments mark which line
-   * goes where. Undefined when no specific 2.0 directive applies (the
-   * transform is always-on and the master switch alone enables it).
+   * Optional: the line to add to the nginx.conf of the Docker image. That file
+   * already has `pagespeed on;` and the cache path, and 2.0 has no
+   * `EnableFilters` directive, so most audits need no line.
    */
   snippet20?: string;
+  /**
+   * Optional: the environment variable that switches the transform on in the
+   * worker container, for a transform that is off by default there.
+   */
+  workerEnv?: WorkerEnv;
   /**
    * Optional: the Lighthouse 13 insight that replaced or absorbed this audit,
    * when its name differs from `auditTitle`. Lighthouse 13 moved the
@@ -107,10 +124,9 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     availableIn: ['1.1', '2.0'],
     snippet11:
       'pagespeed EnableFilters prioritize_critical_css,inline_css,rewrite_css,rewrite_javascript;',
-    // 2.0: critical CSS + minification + cache extension are all on as soon
-    // as `pagespeed on` is set. The worker enables async CSS automatically
-    // when critical CSS has been injected.
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
+    // 2.0: minification + cache extension are on as soon as `pagespeed on` is
+    // set. Critical CSS and async CSS need browser analysis.
+    workerEnv: BROWSER_ANALYSIS,
   },
   {
     auditId: 'largest-contentful-paint',
@@ -132,10 +148,10 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     availableIn: ['1.1', '2.0'],
     snippet11:
       'pagespeed EnableFilters rewrite_images,convert_jpeg_to_webp,resize_images,prioritize_critical_css,hint_preload_subresources;',
-    // 2.0: image transcoding (WebP + AVIF) + viewport-aware resize + critical
-    // CSS + LCP preload all run from the master switch. `--no-lcp-preload`
-    // is the off switch, not on switch.
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
+    // 2.0: image transcoding (WebP + AVIF) + viewport-aware resize + LCP
+    // preload run from the master switch. `--no-lcp-preload` is the off
+    // switch, not on switch. Critical CSS needs browser analysis.
+    workerEnv: BROWSER_ANALYSIS,
   },
   {
     auditId: 'total-blocking-time',
@@ -152,7 +168,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     // 2.0: JS minification is automatic; script deferral runs against
     // browser-coverage analysis and only defers scripts judged safe to defer
     // (a safer replacement for the 1.1 defer_javascript flag).
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'cumulative-layout-shift',
@@ -167,7 +182,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters insert_image_dimensions;',
     // 2.0: image dimensions injection is on by default; flag is the negation.
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'speed-index',
@@ -188,7 +202,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     availableIn: ['1.1', '2.0'],
     snippet11:
       'pagespeed EnableFilters prioritize_critical_css,rewrite_images,resize_images,lazyload_images;',
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'interaction-to-next-paint',
@@ -248,9 +261,9 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     availableIn: ['1.1', '2.0'],
     snippet11:
       'pagespeed EnableFilters prioritize_critical_css,inline_css,inline_javascript,move_css_to_head;',
-    // 2.0: critical CSS extraction is always-on with `pagespeed on` and the
-    // worker auto-enables async CSS for the deferred remainder.
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
+    // 2.0: critical CSS and async CSS need browser analysis: until it has
+    // checked a page, the stylesheets still block.
+    workerEnv: BROWSER_ANALYSIS,
   },
   {
     auditId: 'image-delivery-insight',
@@ -274,7 +287,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'pagespeed EnableFilters rewrite_images,convert_jpeg_to_webp,convert_jpeg_to_avif,resize_images;',
     // 2.0: image transcoding (WebP + AVIF + viewport-aware resize +
     // Save-Data variants + 2x density) is always-on under `pagespeed on`.
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'lcp-discovery-insight',
@@ -291,7 +303,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     // 2.0: LCP-image preload is on by default (`--no-lcp-preload` to disable),
     // with the URL also written to the Early Hints cache sentinel so nginx
     // can emit 103 Early Hints.
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'lcp-breakdown-insight',
@@ -322,8 +333,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     // 2.0: content-hashed URL extension is always-on with the master switch.
     // The cache mode controls how aggressively downstream caches treat the
     // optimized output (`pagespeed_cache_mode aggressive` for long TTLs).
-    snippet20:
-      'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;\npagespeed_cache_mode aggressive;  # opt in to long TTLs after validating output',
+    snippet20: 'pagespeed_cache_mode aggressive;  # opt in to long TTLs after validating output',
   },
   {
     auditId: 'font-display-insight',
@@ -408,7 +418,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     // HTML through to the origin.
     availableIn: ['2.0'],
     snippet20:
-      'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;\npagespeed_html_max_age 60;  # cache HTML for 60s when origin sends no Cache-Control',
+      'pagespeed_html_max_age 60;  # cache HTML for 60s when origin sends no Cache-Control',
   },
   {
     auditId: 'dom-size-insight',
@@ -486,7 +496,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     snippet11: 'pagespeed EnableFilters rewrite_css;',
     // 2.0: CSS minification runs unconditionally for every cached CSS asset
     // (turn off only with worker flag `--disable-css`).
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'unminified-javascript',
@@ -499,7 +508,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters rewrite_javascript;',
     // 2.0: JS minification is automatic (`--disable-js` to turn off).
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'unused-css-rules',
@@ -513,7 +521,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'MPS does not delete unused CSS rules. True tree-shaking requires a build step (PurgeCSS, Tailwind JIT, etc.).',
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters prioritize_critical_css;',
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
+    workerEnv: BROWSER_ANALYSIS,
   },
   {
     auditId: 'unused-javascript',
@@ -596,7 +604,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     // Lighthouse 13 still runs this audit; it also reports unsized images inside "Layout shift culprits".
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters insert_image_dimensions;',
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'bf-cache',
@@ -631,6 +638,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     confidence: 'high',
     explanation: 'Legacy audit ID for what is now `render-blocking-insight`. Same MPS coverage.',
     availableIn: ['1.1', '2.0'],
+    workerEnv: BROWSER_ANALYSIS,
   },
   {
     auditId: 'uses-responsive-images',
@@ -647,7 +655,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     snippet11: 'pagespeed EnableFilters resize_images,resize_rendered_image_dimensions;',
     // 2.0: viewport-aware resizing is part of proactive variant generation,
     // controlled by `--mobile-width` / `--tablet-width` / `--desktop-width`.
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'offscreen-images',
@@ -664,7 +671,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     snippet11: 'pagespeed EnableFilters lazyload_images;',
     // 2.0: `loading="lazy"` is injected on below-the-fold images
     // automatically; LCP candidate gets `fetchpriority="high"` instead.
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'modern-image-formats',
@@ -685,7 +691,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'pagespeed EnableFilters convert_jpeg_to_webp,convert_jpeg_to_avif,convert_to_webp_lossless;',
     // 2.0: WebP + AVIF are always-on, plus SVG auto-vectorization in
     // `--svg-mode auto` for eligible images.
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'uses-optimized-images',
@@ -707,7 +712,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     // 2.0: quality is driven by `--jpeg-quality` / `--webp-quality` /
     // `--avif-quality` and (by default) a learned LightGBM model that
     // predicts the optimal quality for a target SSIMULACRA2 score.
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'uses-text-compression',
@@ -731,7 +735,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'DNS-prefetch is weaker than preconnect (DNS only, no TCP/TLS). The optimizer worker\'s preconnect injection closes that gap; with the module alone, authoritative preconnect needs an origin-emitted `<link rel="preconnect">`.',
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters insert_dns_prefetch;',
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'uses-rel-preload',
@@ -745,7 +748,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'Only resources MPS sees during rewriting are hinted. Late-discovered LCP candidates still need origin-emitted preloads.',
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters hint_preload_subresources;',
-    snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
     auditId: 'efficient-animated-content',
@@ -811,7 +813,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'The optimizer worker caches HTML only when the origin allows it (set `Cache-Control: public, max-age=60, must-revalidate` on HTML responses, or use `pagespeed_html_max_age` for origins that send no Cache-Control). The first request for any URL still hits the origin; the speedup is on subsequent requests.',
     availableIn: ['2.0'],
     snippet20:
-      'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;\npagespeed_html_max_age 60;  # cache HTML for 60s when origin sends no Cache-Control',
+      'pagespeed_html_max_age 60;  # cache HTML for 60s when origin sends no Cache-Control',
   },
   {
     auditId: 'network-requests',
