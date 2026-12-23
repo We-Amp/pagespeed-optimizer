@@ -122,7 +122,7 @@ test.describe('Demo page', () => {
   });
 
   test('the closing band links to /download/', async ({ page }) => {
-    await expect(page.locator('[data-demo-cta] a:has-text("Download")')).toHaveAttribute(
+    await expect(page.locator('[data-demo-cta] a:has-text("Install")')).toHaveAttribute(
       'href',
       '/download/',
     );
