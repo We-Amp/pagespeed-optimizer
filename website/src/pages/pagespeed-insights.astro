@@ -330,7 +330,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
               const badge = coverageBadge[m.coverage];
               const ex = auditExamples[m.auditId];
               return (
-                <tr role="row" id={anchorFor(m)} class="border-b border-border align-top">
+                <tr id={anchorFor(m)} role="row" class="border-b border-border align-top">
                   <th
                     scope="row"
                     role="rowheader"
