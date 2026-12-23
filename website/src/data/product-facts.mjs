@@ -55,138 +55,34 @@ export const COMPANY_KVK = '57898138';
 export const LICENSING_TERMS_URL = 'https://we-amp.com/licensing/';
 
 // --- Commercial contact -------------------------------------------------------
-// The ONE address the site gives for anything commercial: support
-// subscriptions, the hosting partner program, consulting,
-// IISpeed transfers. Security disclosure keeps its own address
+// The company address: the hosting partner program, consulting, IISpeed
+// transfers and the legal pages. Security disclosure keeps its own address
 // (security@modpagespeed.com) and is never routed here.
 export const COMMERCIAL_EMAIL = 'info@we-amp.com';
+// Paid support is arranged by email at this address. The site states no price,
+// no plan and no response time for it.
+export const SUPPORT_EMAIL = 'info@modpagespeed.com';
 
-// --- Offerings (converged line) -----------------------------------------------
-// What is for sale is support, in three tiers. The software is free and identical under every tier. These
-// rows are what /support/ and /pricing/ present and what the agent files and
-// /api/product.json describe. Prices are in euro, per year, excl. VAT
-// (prices are listed in EUR; checkout runs on FastSpring); the first-response target
-// of each tier is the last entry of its `includes`.
-//   scope       what the tier covers: people and response, never a count of
-//               servers or installations
-//   prices      annualEur is the yearly price; from marks "from" pricing;
-//               monthlyEur stays null (annual billing only)
-//   includes    what the tier adds, in display order; the first entry of a
-//               higher tier names the tier it builds on
-//   hardened    always false: there are no subscriber-only builds; the
-//               software and its signed packages are the same for everyone
-//   cta         where the tier's button goes: a hosted checkout page for
-//               Standard and Priority, the contact form for Enterprise;
-//               offer is the umami cta_commercial offer value
-// Each tier's first-response target: the `firstResponse` field, also the last
-// entry of its `includes` (what the tier card shows).
-const STANDARD_FIRST_RESPONSE = 'First response within 2 business days';
-const PRIORITY_FIRST_RESPONSE =
-  'First response next business day; severity 1 (production down) within 8 business hours';
-const ENTERPRISE_FIRST_RESPONSE =
-  'Severity 1 (production down) within 4 business hours; other severities per agreement';
-export const SUPPORT_TIERS = [
+// --- Free help ----------------------------------------------------------------
+// Public Google Groups for questions, and the issue tracker for bugs. Never
+// promise that a question is answered, or when.
+export const SUPPORT_GROUPS = [
   {
-    id: 'standard',
-    name: 'Standard support',
-    kind: 'support',
-    hardened: false,
-    scope: 'one organization, 1 person',
-    prices: { annualEur: 490, from: false, monthlyEur: null },
-    cta: {
-      href: 'https://mpspro.onfastspring.com/support-standard-annual',
-      label: 'Buy Standard',
-      offer: 'buy-standard',
-      external: true,
-    },
-    note: 'a direct channel to the engineers who build the product, for one organization and one person at your organization who can open tickets',
-    includes: [
-      'Ticket and email channel to the engineers who build the product',
-      'Configuration, upgrade and incident help',
-      'Advance notice of security releases',
-      'One onboarding configuration review',
-      STANDARD_FIRST_RESPONSE,
-    ],
-    firstResponse: STANDARD_FIRST_RESPONSE,
+    name: 'mod-pagespeed-discuss',
+    url: 'https://groups.google.com/g/mod-pagespeed-discuss',
   },
   {
-    id: 'priority',
-    name: 'Priority support',
-    kind: 'support',
-    hardened: false,
-    scope: 'one organization, up to 3 people',
-    prices: { annualEur: 1900, from: false, monthlyEur: null },
-    cta: {
-      href: 'https://mpspro.onfastspring.com/support-priority-annual',
-      label: 'Buy Priority',
-      offer: 'buy-priority',
-      external: true,
-    },
-    note: 'everything in Standard plus vulnerability notifications timed to the EU Cyber Resilience Act reporting windows, for one organization and up to 3 people at it who can open tickets, with faster first-response targets',
-    includes: [
-      'Everything in Standard',
-      'Vulnerability notifications timed to the EU Cyber Resilience Act reporting windows',
-      'Up to 3 people at your organization who can open tickets',
-      'Upgrade rehearsal on request',
-      'Quarterly review call',
-      PRIORITY_FIRST_RESPONSE,
-    ],
-    firstResponse: PRIORITY_FIRST_RESPONSE,
-  },
-  {
-    id: 'enterprise',
-    name: 'Enterprise',
-    kind: 'support',
-    hardened: false,
-    scope: 'one organization, people as agreed',
-    prices: { annualEur: 7500, from: true, monthlyEur: null },
-    cta: {
-      href: '/contact/?topic=enterprise',
-      label: 'Talk to us about Enterprise',
-      offer: 'enterprise',
-      external: false,
-    },
-    note: 'everything in Priority plus a named engineer, response targets per agreement, custom build targets and backports, for one organization and the people at it agreed in your order',
-    includes: [
-      'Everything in Priority',
-      'A named engineer',
-      'People at your organization who can open tickets, as agreed',
-      'Custom build targets (distributions, nginx versions), published for everyone',
-      'Backports, published for everyone',
-      'Master agreement, purchase order and invoice',
-      'Roadmap input and consulting days',
-      ENTERPRISE_FIRST_RESPONSE,
-    ],
-    firstResponse: ENTERPRISE_FIRST_RESPONSE,
+    name: 'ngx-pagespeed-discuss',
+    url: 'https://groups.google.com/g/ngx-pagespeed-discuss',
   },
 ];
-// The line under the tier cards: what is signed and attested is not a tier
-// feature; security fixes reach everyone at the same time.
-export const SAME_SOFTWARE_LINE =
-  'We sell support; the software and its signed packages are the same for everyone, with or without a subscription, on every server. Security fixes reach every user at the same time. A build or backport made for an Enterprise customer is published for everyone when it is delivered.';
+export const ISSUES_URL = 'https://github.com/We-Amp/mod_pagespeed/issues';
+
 // What the hosting partner program covers, said the same way on /pricing/
 // and /hosting-partners/. The partner rate stays unpublished.
 export const PARTNER_PROGRAM_SCOPE =
-  'Priority-level support for your second- and third-line team, plus cPanel/EA4 and distribution-channel upkeep. Unlimited hosted domains.';
+  'Support for your second- and third-line team, plus cPanel/EA4 and distribution-channel upkeep. Unlimited hosted domains.';
 export const PARTNER_TERMS_LINE = 'Partner terms are agreed per fleet.';
-// The pricing terms, said the same way everywhere they are said.
-export const PRICING_TERMS_LINE = 'Prices are per year, billed annually, excl. VAT.';
-export const PRICE_HOLD_LINE =
-  'The price you sign at holds for one year. Existing customers keep their current rate; nobody is repriced mid-term.';
-export const PRICING_LINE = `${PRICING_TERMS_LINE} ${PRICE_HOLD_LINE}`;
-// How Standard and Priority are paid for, and how Enterprise is ordered. The
-// /pricing/ FAQ ("How do I buy?") says both; the line under the tier cards says
-// the first (the Enterprise card already names the agreement and purchase order).
-export const CHECKOUT_LINE =
-  'Standard and Priority are bought at checkout. FastSpring, our reseller and merchant of record, takes the payment, charges the VAT that applies and issues the invoice.';
-export const ENTERPRISE_ORDER_LINE =
-  'Enterprise runs on a master agreement with purchase order and invoice.';
-export const RESPONSE_TARGETS_LINE =
-  'Response targets are first-response times. Support runs on CET business days, and business hours are CET.';
-// The fixed-price agent-readiness audit (one site, one report, one review call).
-export const AUDIT_PRICE_EUR = 950;
-// Euro amounts as displayed on the site: a symbol and thousands separators.
-export const formatEur = (n) => `\u20ac${String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 // The artifact axis: the standard signed packages are free for everyone.
 // What ships today for everyone:
 // GPG-signed apt/yum repositories, a GPG-signed SHA256SUMS (SHA256SUMS.asc) on
@@ -253,25 +149,11 @@ export const ARTIFACT_ACCESS = {
   hardenedPricing: 'not-offered',
   privateRepository: 'not-offered',
 };
-// The support ladder as markdown bullets and one line, with each tier's yearly
-// price (pure helpers — see the purity rule below).
-const tierPrice = (t) => `${t.prices.from ? 'from ' : ''}${formatEur(t.prices.annualEur)} a year`;
-// A tier's first-response target (its `firstResponse` field, which the tier
-// card shows as its last entry). Pages that state the target outside the cards
-// (the terms of service) read it through this helper.
-export const tierTarget = (t) => t.firstResponse;
-const ladderMd = (rows) =>
-  rows.map((t) => `- ${t.name} — ${t.note}; ${tierPrice(t)}; ${tierTarget(t)}`).join('\n');
-const ladderLine = (rows) =>
-  rows.map((t) => `${t.name} (${t.note}; ${tierPrice(t)}; ${tierTarget(t)})`).join('; ');
-export const SUPPORT_LADDER_MD = /* @__PURE__ */ ladderMd(SUPPORT_TIERS);
-export const SUPPORT_LADDER_LINE = /* @__PURE__ */ ladderLine(SUPPORT_TIERS);
-
 // PURITY RULE FOR THIS FILE
 //   Every top-level derivation below is either a plain literal or a call
 //   annotated /* @__PURE__ */ whose arguments are bare identifiers. Downstream
 //   bundlers (the 1.15 web console imports only names and URLs from this file)
-//   can then drop the whole support-tier / apt-matrix block as dead code
+//   can then drop the whole apt-matrix block as dead code
 //   instead of embedding the literals. Keep it that way: no bare
 //   `X.map(...).join(...)` or `Object.fromEntries(X.map(...))` at top level —
 //   wrap the derivation in a helper and call it through the annotation.
@@ -682,14 +564,12 @@ const llmsTokens = () => ({
   LICENSE_ID: SOURCE_PUBLICATION.licenseId,
   LICENSE_CLAUSE,
   LICENSE_CLAUSE_CAP,
-  SUPPORT_LADDER_MD,
-  SUPPORT_LADDER_LINE,
   SUPPORT_URL,
-  LICENSING_TERMS_URL,
   COMMERCIAL_EMAIL,
-  PRICING_LINE,
-  RESPONSE_TARGETS_LINE,
-  AUDIT_PRICE: formatEur(AUDIT_PRICE_EUR),
+  SUPPORT_EMAIL,
+  MOD_GROUP_URL: SUPPORT_GROUPS[0].url,
+  NGX_GROUP_URL: SUPPORT_GROUPS[1].url,
+  ISSUES_URL,
   MAX_VARIANTS: String(MAX_VARIANTS),
   RASTER_VARIANTS: String(RASTER_VARIANTS),
   SIDECAR_VERSION,

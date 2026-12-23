@@ -250,7 +250,7 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
     links: [
       {
         href: '/support/',
-        label: 'Support plans',
+        label: 'Get help',
         umamiEvent: 'cta_commercial',
         umamiProps: footerCommercial('support', 'support_plans'),
       },

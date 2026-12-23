@@ -19,7 +19,7 @@ import { ORGANIZATION_PUBLISHER, ORGANIZATION_REF } from '../data/organization';
 import { ogCardPath, ogCardUrl } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionHeader from '../components/instrument/SectionHeader.astro';
-import { AUDIT_PRICE_EUR, formatEur } from '../data/product-facts.mjs';
+import { SUPPORT_EMAIL } from '../data/product-facts.mjs';
 import { productRef } from '../data/software-jsonld';
 import own from '../data/own-agent-traffic.json';
 import Button from '../components/Button.astro';
@@ -641,18 +641,18 @@ const curlExample =
           HTML cache operator guide
         </a>
         , turn on report-only mode, and watch the counters for a week. Want a person to look at your
-        site? The{' '}
+        site? An agent-readiness audit is available by email:{' '}
         <a
-          href="/pricing/"
+          href={`mailto:${SUPPORT_EMAIL}`}
           class="text-interactive hover:text-interactive-hover underline"
           data-umami-event="cta_commercial"
           data-umami-event-offer="audit"
           data-umami-event-surface="agent_traffic"
           data-umami-event-position="next_steps"
         >
-          agent-readiness audit
+          {SUPPORT_EMAIL}
         </a>
-        is {formatEur(AUDIT_PRICE_EUR)} per site, excl. VAT: one written report and one review call.
+        .
       </p>
     </section>
 

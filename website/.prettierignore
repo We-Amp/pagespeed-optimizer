@@ -27,5 +27,8 @@ src/components/home/
 
 # Prettier puts the text of a longer link on lines of its own, and the marker
 # under a link would then run past its last word.
+src/components/HelpChannels.astro
 src/pages/demo.astro
 src/pages/features.astro
+src/pages/pricing.astro
+src/pages/support.astro

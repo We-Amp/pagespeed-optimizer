@@ -52,7 +52,7 @@ test.describe('Features page', () => {
         .flatMap((d) => d.mainEntity.map((q: any) => q.acceptedAnswer.text as string)),
     );
     expect(answers.length).toBe(6);
-    const shown = await page.locator('.ft-faq details > p').allTextContents();
+    const shown = await page.locator('.pd-faq details > p').allTextContents();
     expect(shown.map((t) => t.trim())).toEqual(answers);
   });
 

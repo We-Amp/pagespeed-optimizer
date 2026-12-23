@@ -7,6 +7,7 @@ import {
   SOURCE_IS_PUBLISHED,
   LICENSE_CLAUSE,
   PRODUCT_NAME,
+  SUPPORT_EMAIL,
   V2_LINE,
   V1_LINE,
 } from '../data/product-facts.mjs';
@@ -22,17 +23,13 @@ const product = `${PRODUCT_NAME}`;
 <BaseLayout
   breadcrumb
   title={`${product} software license`}
-  description={`${product} is ${LICENSE_CLAUSE}: free to run. We-Amp sells support; the packages are the same for everyone.`}
+  description={`${product} is ${LICENSE_CLAUSE}: free to run. The signed packages are the same for everyone.`}
 >
   <PageHero eyebrow="Legal" title="Software license" size="utility" width="prose">
     <Fragment slot="lede">
       {product} is {LICENSE_CLAUSE} ({SP.licenseId}) &mdash; the same license the original
       mod_pagespeed codebase carried. Every feature is available to everyone, in development and in
-      production. The commercial terms for a support subscription live in the{' '}
-      <a href="/terms/" class="text-interactive hover:text-interactive-hover underline">
-        Terms of Service
-      </a>
-      .
+      production.
     </Fragment>
   </PageHero>
 
@@ -60,27 +57,19 @@ const product = `${PRODUCT_NAME}`;
 
       <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
 
-      <!-- What We-Amp sells -->
+      <!-- Paid support -->
       <div>
         <SectionHeading id="what-we-amp-sells" class="h2-section text-text-body">
-          What We-Amp sells
+          Paid support
         </SectionHeading>
         <p class="mt-4 text-prose">
-          Support. The software and its signed packages are the same for everyone and free;{' '}
-          <a href="/support/" class="text-interactive hover:text-interactive-hover underline">
-            support plans
-          </a>{' '}
-          from the people who build it are what&rsquo;s for sale. Support subscriptions are governed
-          by the{' '}
-          <a href="/terms/" class="text-interactive hover:text-interactive-hover underline">
-            Terms of Service
-          </a>
-          ; the support terms live at{' '}
+          The software and its signed packages are free and the same for everyone. For paid support,
+          write to{' '}
           <a
-            href="https://we-amp.com/licensing/"
+            href={`mailto:${SUPPORT_EMAIL}`}
             class="text-interactive hover:text-interactive-hover underline"
           >
-            we-amp.com/licensing/
+            {SUPPORT_EMAIL}
           </a>
           .
         </p>

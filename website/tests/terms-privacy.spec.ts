@@ -4,13 +4,12 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 
-// The current terms version, read the way test/sync/terms-version-sync.test.ts
-// reads it: TERMS_VERSION_WEB in the pricing page, kept in lockstep with the
-// "Version" line on /terms/. No hand edit here when the terms change.
-const TERMS_VERSION_WEB = (() => {
-  const src = readFileSync(new URL('../src/pages/pricing.astro', import.meta.url), 'utf8');
-  const m = src.match(/TERMS_VERSION_WEB\s*=\s*'([^']+)'/);
-  if (!m) throw new Error('terms-privacy.spec: TERMS_VERSION_WEB not found in pricing.astro');
+// The current terms version, from the "Version" line in the page source. No hand
+// edit here when the terms change.
+const TERMS_VERSION = (() => {
+  const src = readFileSync(new URL('../src/pages/terms.astro', import.meta.url), 'utf8');
+  const m = src.match(/Version (\d{4}-\d{2}-\d{2})\b/);
+  if (!m) throw new Error('terms-privacy.spec: no "Version" line in terms.astro');
   return m[1];
 })();
 
@@ -29,7 +28,7 @@ test.describe('/terms/ page', () => {
 
   test('displays the current terms version identifier', async ({ page }) => {
     await page.goto('/terms/');
-    await expect(page.locator('main').getByText(`Version ${TERMS_VERSION_WEB}`)).toBeVisible();
+    await expect(page.locator('main').getByText(`Version ${TERMS_VERSION}`)).toBeVisible();
   });
 
   test('displays effective date November 2026', async ({ page }) => {
@@ -79,6 +78,8 @@ test.describe('/terms/ page', () => {
     await page.goto('/terms/');
     const main = page.locator('main');
     await expect(main).toContainText('Apache License 2.0');
+    // The terms of the subscriptions already sold stay as they were.
+    await expect(main).toContainText('Standard support: First response within 2 business days.');
     await expect(main).not.toContainText('private package repository');
     await expect(main).not.toContainText('SLA-backed');
     await expect(main).not.toContainText('hardened');

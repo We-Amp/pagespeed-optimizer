@@ -295,8 +295,12 @@ naming an old directive), add an entry with a reason to
 - `sync/source-publication-sync.test.ts` — license and publication facts agree across
   `product-facts.mjs`, `/api/product.json` and `/license/`, and retired commercial
   wording (license keys, trials, per-site pricing) stays out.
-- `sync/terms-version-sync.test.ts` — the terms-of-service version stamp is identical
-  on `/terms/` and the `/pricing/` quote form.
+- `sync/terms-version-sync.test.ts` — the version stamp on `/terms/` names the
+  effective date.
+- `sync/terms-support-targets.test.ts` — `/terms/` keeps the first-response targets of
+  the subscriptions already sold, word for word.
+- `no-support-tiers.test.ts` — no price, tier or checkout link in the sources, the agent
+  files or, after a build, any page.
 - `next-release-markers.test.ts` — every `:::next-release` marker and
   `reference/next-release.json` entry names the released version in `after`; it
   fails once a newer version is released (see "Unreleased behaviour").
@@ -352,12 +356,16 @@ These bind every customer-facing string: pages, docs, blog, templates, metadata.
   the current mod_pagespeed is developed by We-Amp B.V. and is not affiliated with or endorsed
   by Google. Say nothing beyond that about the relationship, and never disparage the
   original authors' work.
-- Support tiers, license and publication claims come from `src/data/product-facts.mjs`
-  (`SUPPORT_TIERS`, `PRICING_LINE`, `COMMERCIAL_EMAIL`, `LICENSE_CLAUSE`,
-  `SOURCE_PUBLICATION`), never from a literal. Support prices (euro, per year, excl. VAT),
-  first-response targets and the checkout links live in `SUPPORT_TIERS`; the hosting-partner
-  rate stays unpublished. No "free trial" and no license keys anywhere on the site. Commercial mail goes to `COMMERCIAL_EMAIL`;
-  `security@modpagespeed.com` is for vulnerability reports only.
+- License, publication and help claims come from `src/data/product-facts.mjs`
+  (`LICENSE_CLAUSE`, `SOURCE_PUBLICATION`, `SUPPORT_GROUPS`, `ISSUES_URL`,
+  `SUPPORT_EMAIL`), never from a literal. The site sells no support plans: no price,
+  tier, checkout link or response target on any page. Free help is the two Google
+  Groups and GitHub issues, without a promise that or when someone answers; paid
+  support is one sentence with `SUPPORT_EMAIL`. The exception is `/terms/`, which keeps
+  the terms of subscriptions already sold as literal text. Running IISpeed
+  subscriptions include help by email (`/docs/migrate-from-iispeed/`), without a response time. No "free trial" and no license
+  keys anywhere on the site. Partner, consulting and transfer mail goes to
+  `COMMERCIAL_EMAIL`; `security@modpagespeed.com` is for vulnerability reports only.
 
 ## CI and deploys
 

@@ -39,7 +39,7 @@ if (!BUILT) {
 const EXPECTED: Record<string, string> = {
   '': 'S S I:BaseLayout I:index',
   'docs/getting-started/': 'S S L:BaseLayout S',
-  'pricing/': 'S S L:BaseLayout',
+  'pricing/': 'S S L:BaseLayout S',
   'alternatives/': 'S S L:BaseLayout',
   'alternatives/shortpixel/': 'S S L:BaseLayout S',
   'ai-readability/': 'S S L:BaseLayout S',

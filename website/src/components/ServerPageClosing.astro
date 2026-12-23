@@ -3,15 +3,13 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
 // The closing panel of the per-server landing pages (/nginx/, /apache/,
-// /iis/). It reuses facts other pages already state: the onboarding
-// configuration review from SUPPORT_TIERS (ConfigReviewPitch), the release
+// /iis/). It reuses facts other pages already state: the release
 // sentence from release-cadence.mjs (the "is it still maintained" page), the
 // demo store's measured image sizes and projected Lighthouse score from
 // demo-metrics.json (the home hero, the demo page), and the public admin
 // console (the home proof section). Then the page's install call to action
-// and the support pricing link.
+// and the link to the support page.
 
-import ConfigReviewPitch from './ConfigReviewPitch.astro';
 import Button from './Button.astro';
 import demoMetrics from '../data/demo-metrics.json';
 import { RELEASE_CADENCE_SENTENCE } from '../data/release-cadence.mjs';
@@ -42,8 +40,7 @@ const textLink =
   data-pagefind-ignore
   data-server-closing
 >
-  <ConfigReviewPitch surface="server-landing" variant="panel" />
-  <p class="mt-3 text-sm text-text-muted">{RELEASE_CADENCE_SENTENCE}</p>
+  <p class="text-sm text-text-muted">{RELEASE_CADENCE_SENTENCE}</p>
   <p class="mt-1 text-sm text-text-muted">
     On our{' '}
     <a href="/demo/" class={textLink}>
@@ -68,13 +65,13 @@ const textLink =
     </Button>
     <Button
       variant="secondary"
-      href="/pricing/"
+      href="/support/"
       data-umami-event="cta_commercial"
-      data-umami-event-offer="pricing"
+      data-umami-event-offer="support"
       data-umami-event-surface="server-landing"
       data-umami-event-position="closing"
     >
-      Support pricing
+      Get help
     </Button>
   </div>
 </aside>

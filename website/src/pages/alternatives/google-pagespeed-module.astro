@@ -2,7 +2,6 @@
 import SectionHeading from '../../components/SectionHeading.astro';
 import { ogCardPath, ogCardUrl } from '../../data/og-image';
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import ConfigReviewPitch from '../../components/ConfigReviewPitch.astro';
 import PageHero from '../../components/PageHero.astro';
 import { FREE_TO_RUN_LINE, LICENSE_CLAUSE, PKG_ASPNETCORE } from '../../data/product-facts.mjs';
 import { stripHtml } from '../../data/faq-shared';
@@ -147,10 +146,10 @@ const jsonLd = [
       <Button
         size="sm"
         variant="secondary"
-        href="/pricing/"
+        href="/support/"
         data-umami-event="cta_alternatives_google_buy"
       >
-        Support pricing
+        Get help
       </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
@@ -485,7 +484,6 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         Either way the lineage is continuous: this is the maintained version of the module you were
         already running, kept self-hosted rather than moved behind a CDN.
       </p>
-      <ConfigReviewPitch surface="alternatives" />
       <p>
         Looking instead for a tool to <em>measure</em> a URL's score, a PageSpeed Insights or
         GTmetrix-style report? That's a different job, and the module isn't it. Head to

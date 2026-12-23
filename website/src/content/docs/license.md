@@ -1,9 +1,9 @@
 ---
 title: 'License'
-description: 'mod_pagespeed is licensed under the Apache License 2.0. We sell support; the software and its signed packages are the same for everyone.'
+description: 'mod_pagespeed is licensed under the Apache License 2.0. The software and its signed packages are free and the same for everyone.'
 order: 70.5
 group: 'Reference'
-lastUpdated: 2026-11-14
+lastUpdated: 2026-12-23
 ---
 
 mod_pagespeed is licensed under the [Apache License 2.0](/license/). Every
@@ -14,11 +14,10 @@ distribution — the Docker images, the .deb and .rpm packages, and the NuGet
 packages. Bundled third-party components are listed in `THIRD-PARTY-NOTICES`
 under their own licenses.
 
-## Support subscriptions
+## Support {#support-subscriptions}
 
-The software is the same for everyone. Paid tiers are support subscriptions:
-the tiers and what each one includes are on the [pricing page](/pricing/), and
-the [Terms of Service](/terms/) govern a subscription.
+The software is the same for everyone. Where to ask questions, report bugs and
+arrange paid support is on the [support page](/support/).
 
 ## Next steps
 

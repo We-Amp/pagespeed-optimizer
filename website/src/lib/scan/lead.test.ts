@@ -212,11 +212,11 @@ describe('chipsFor', () => {
     expect(chipsFor(null, 'poor').map((c) => c.id)).toEqual(['consulting', 'agents']);
   });
 
-  it('never pre-selects the audit chip and labels it with the price from the facts', () => {
+  it('never pre-selects the audit chip and labels it without a price', () => {
     const audit = chipsFor(full, 'poor').find((c) => c.id === 'audit')!;
     expect(audit.selected).toBe(false);
     expect(audit.gated).toBe(false);
-    expect(audit.label).toBe('Agent-readiness audit (\u20ac950 per site, excl. VAT)');
+    expect(audit.label).toBe('Agent-readiness audit');
   });
 
   describe('markdown-origin chip', () => {
@@ -671,7 +671,7 @@ describe('topic labels', () => {
       ['markdown-origin', 'Serving AI agents a Markdown version of the page (experimental)'],
       ['consulting', 'Help applying the speed fixes'],
       ['agents', 'AI agents and crawlers'],
-      ['audit', 'Agent-readiness audit (\u20ac950 per site, excl. VAT)'],
+      ['audit', 'Agent-readiness audit'],
     ]);
     // The wedge of a gated chip is still its id.
     for (const c of chipsFor(full, 'poor')) if (c.gated) expect(c.wedge).toBe(c.id);

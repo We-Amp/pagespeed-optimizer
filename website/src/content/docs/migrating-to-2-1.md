@@ -190,7 +190,5 @@ what changed and what did not; the archived 1.0 docs are at [/1.0/](/1.0/).
 ## Licensing
 
 mod_pagespeed is licensed under the Apache License 2.0, free in
-development and in production. What We-Amp sells is
-[support](/support/) from the people who build
-the product; the software and its signed packages are the same for everyone,
-and free.
+development and in production. The software and its signed packages are the
+same for everyone. For help, see [support](/support/).

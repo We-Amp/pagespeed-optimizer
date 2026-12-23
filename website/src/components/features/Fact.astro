@@ -17,7 +17,8 @@ const at = (from: number, to: number) => Math.round(from + ((to - from) * (step 
 
 <div style={`--w:${at(850, 380)};--s:${at(108, 80)}%`}>
   <dt>
-    {term}{state && <span class="sr-only">:</span>}
+    {term}
+    {state && <span class="sr-only">:</span>}
     {state && <span class="pd-chip">{state}</span>}
   </dt>
   <dd>
