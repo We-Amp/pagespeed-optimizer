@@ -397,7 +397,7 @@ The shared memory metadata cache allows all processes on a server to share small
 
 <div data-platform="nginx" data-platform-label="nginx">
 
-Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects it in a `server` block. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](/docs/installation-module/#native-nginx-module) sets one for all of them.
+Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects it in a `server` block. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed DefaultSharedMemoryCacheKB 100000;
@@ -837,7 +837,7 @@ These directives control how mod_pagespeed fetches resources from your origin an
 
 <div data-platform="nginx" data-platform-label="nginx">
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `FetchWithGzip` in a `server` block; the other lines work there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 4 of the nginx install](/docs/installation-module/#native-nginx-module) sets one for all of them.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `FetchWithGzip` in a `server` block; the other lines work there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed FetcherTimeOutMs 10000;

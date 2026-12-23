@@ -116,7 +116,7 @@ paired, the module records each eligible CSS, JavaScript and image response
 into the worker's cache, the worker builds the optimized variants off the
 request path, and the module serves the variant that fits each client. The
 module's own filters also work without the worker: leave out step 2 and the
-`DaemonSocketPath` and `DaemonVolumePath` lines in step 5 to run it alone. The
+`DaemonSocketPath` and `DaemonVolumePath` lines in step 4 to run it alone. The
 module package only recommends the worker, so also skip the recommended
 package: in step 3, add `--no-install-recommends` after `apt-get install`, or
 `--setopt=install_weak_deps=False` after `dnf install`.
@@ -237,24 +237,7 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    nginx version. In each of these cases the package does not match your nginx:
    go back to the check at the start of this step.
 
-4. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
-   the stock `nginx.conf` of every supported distribution includes
-   `conf.d/*.conf` inside its `http` block:
-
-   ```nginx
-   # Off in every server block that does not turn it on.
-   pagespeed standby;
-   pagespeed FileCachePath /var/cache/ngx_pagespeed;
-   # The admin console; step 5 restricts it.
-   pagespeed GlobalAdminPath /pagespeed_global_admin;
-   ```
-
-   `GlobalAdminPath` can only be set in the `http` block, and a
-   `FileCachePath` there covers every server block. Leave out
-   `pagespeed standby;` and the module is on in every server block, including
-   the default server.
-
-5. **Turn it on for your site.** Create the restriction for the admin pages,
+4. **Turn it on for your site.** Create the restriction for the admin pages,
    `/etc/nginx/snippets/pagespeed_admin_restrict.conf` (localhost only; add,
    for example, `allow 10.0.0.0/8;` before `deny all;` for your operations
    network). Create the directory if it is missing:
@@ -342,6 +325,23 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    `default_server`, and `conf.d/*.conf` is included before it, so a server
    you add in `conf.d` that listens on the same port becomes the default
    server.
+
+5. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
+   the stock `nginx.conf` of every supported distribution includes
+   `conf.d/*.conf` inside its `http` block:
+
+   ```nginx
+   # Off in every server block that does not turn it on.
+   pagespeed standby;
+   pagespeed FileCachePath /var/cache/ngx_pagespeed;
+   # The admin console; step 4 restricts it.
+   pagespeed GlobalAdminPath /pagespeed_global_admin;
+   ```
+
+   `GlobalAdminPath` can only be set in the `http` block, and a
+   `FileCachePath` there covers every server block. Leave out
+   `pagespeed standby;` and the module is on in every server block, including
+   the default server.
 
 6. **Restart nginx.**
 
@@ -458,7 +458,7 @@ RUN apt-get update && apt-get install -y curl ca-certificates gnupg \
  && mkdir -p /var/cache/ngx_pagespeed && chown nginx /var/cache/ngx_pagespeed
 ```
 
-Then set the shared settings as in step 4 above.
+Then set the shared settings as in step 5 above.
 
 **When nginx moves.** A new nginx version needs a matching module package,
 which follows nginx.org's stable releases. Until it is available, `apt upgrade`
@@ -645,7 +645,7 @@ server {
   own `gzip_types`, it must name stylesheets, scripts and SVG images; see
   [Compression](#nginx-compression).
 - `FileCachePath` works in either place: in the `server` block as above, or
-  once in the `http` block as in [step 4](#native-nginx-module), which then
+  once in the `http` block as in [step 5](#native-nginx-module), which then
   covers every server block.
 - Set the two together. With only one of them set, in-place optimization is
   off and the error log says that both are needed.
