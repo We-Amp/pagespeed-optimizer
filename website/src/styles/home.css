@@ -931,6 +931,14 @@
   .hm-code .code-lang {
     font-size: 1rem;
   }
+  /* The whole markup shows, the optimized file name included. */
+  .hm-markup .hm-code > pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .hm-actions .hm-door {
+    margin-inline-start: 0;
+  }
 }
 @media (width >= 40rem) {
   .hm-code .code-lang {
