@@ -137,7 +137,8 @@ http {
         pagespeed on;
         pagespeed_cache_path /var/lib/pagespeed/cache.vol;
 
-        # Critical-CSS injection is an always-on worker transform.
+        # Critical-CSS injection needs browser analysis, off by default:
+        # start the worker with --enable-browser-analysis.
         # The worker has no RewriteLevel or named filters; tune it
         # via the worker config or the web console.
 

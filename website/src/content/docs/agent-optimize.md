@@ -9,7 +9,7 @@ faq:
   - q: 'Does this change what browsers and search engines see?'
     a: 'No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the Markdown variant. The response carries Vary: Accept so shared caches never mix the two.'
   - q: 'Is it on by default?'
-    a: 'No. The capability ships in every build but stays off until you enable it with the `--agent-optimize` worker flag. There is no separate build.'
+    a: 'No. The capability is part of the optimizer worker but stays off until you enable it with the `--agent-optimize` worker flag. There is no separate build.'
   - q: 'Does my content leave my server?'
     a: 'No. Rendering, cleaning, caching, and serving all happen on your own server. Serving a cached response performs zero outbound network I/O.'
   - q: 'Does this work with the module alone, or does it need the optimizer worker?'
@@ -93,7 +93,7 @@ the same headless-Chrome subsystem as [browser analysis](/docs/browser-analysis/
 
 ## Off by default
 
-The capability is present in every build, but it does nothing until you enable
+The capability is part of the optimizer worker, but it does nothing until you enable
 agent optimization on the worker (`--agent-optimize`, or
 `PAGESPEED_AGENT_OPTIMIZE=true` in the Docker images). It also requires browser
 analysis (`--enable-browser-analysis`), since the Markdown copy is produced from

@@ -69,7 +69,7 @@ The contrast with the beacon is the whole point. The beacon measured the real br
 
 If you run **the module**, `prioritize_critical_css` is the beacon model, and it still earns its place: it measures real browsers, and on a site without a misbehaving cache in front of it, it works. Mind the beacon endpoint and the downstream-caching interaction described above.
 
-If you run **the mod_pagespeed optimizer worker**, critical CSS comes from heuristics by default and from cached headless-Chrome measurement when you opt in. Nothing is injected into the page to measure it, and there is nothing to coordinate with your CDN. For the server-layer mechanics on nginx, see [server-side critical CSS for nginx](/blog/server-side-critical-css-nginx/).
+If you run **the mod_pagespeed optimizer worker**, critical CSS comes from heuristics by default and from cached headless-Chrome measurement when you opt in. Without that opt-in the stylesheet stays render-blocking and the critical CSS is usually left out of the HTML. Nothing is injected into the page to measure it, and there is nothing to coordinate with your CDN. For the server-layer mechanics on nginx, see [server-side critical CSS for nginx](/blog/server-side-critical-css-nginx/).
 
 One boundary applies to all three eras. Inlining critical CSS removes a render-blocking request, which helps First Contentful Paint and often [Largest Contentful Paint](/core-web-vitals/lcp/). It does not fix layout shift or input delay, and no critical-CSS tool guarantees a Core Web Vitals score. It removes one specific bottleneck. For the rest of the request budget, see [reducing TTFB at the server layer](/blog/reduce-ttfb-server-layer-2026/).
 

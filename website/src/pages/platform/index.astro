@@ -208,8 +208,9 @@ const jsonLd = {
       For agents
     </SectionHeading>
     <p class="mt-2 max-w-[45rem] text-prose">
-      These ship in every build. They are experimental and off by default: turn each one on with its
-      own setting, in staging first.
+      These are experimental and off by default: turn each one on with its own setting, in staging
+      first. Not every build has all four: Web Bot Auth and RSL token checks are in the nginx module
+      and the optimizer worker.
     </p>
     <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
       {agentFeatures.map((feature) => (
