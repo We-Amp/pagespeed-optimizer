@@ -27,7 +27,7 @@ rather than a move, start at [PageSpeed for nginx](/nginx/).
 
 ## Before you start
 
-Record what you run, and keep what you need to go back: the nginx configuration, the old module file, and the nginx version that module was built for. nginx refuses a module built for another version, so a rollback needs all three. The backup and rollback commands on this page were run on Debian 12 and AlmaLinux 9.
+Record what you run, and keep what you need to go back: the nginx configuration, the old module file, and the nginx version that module was built for. nginx refuses a module built for another version, so a rollback needs all three. Apart from the `systemctl` commands and the reinstall of a third-party package, the backup and rollback commands were checked in clean Debian 12 and AlmaLinux 9 containers with the distribution's nginx package.
 
 Record what runs today (the same on every distribution):
 
@@ -35,12 +35,12 @@ Record what runs today (the same on every distribution):
 # the nginx version; write it down
 sudo nginx -v
 # prints a line when nginx itself was built with ngx_pagespeed
-nginx -V 2>&1 | grep -o 'ngx_pagespeed[^ ]*'
+sudo nginx -V 2>&1 | grep -o 'ngx_pagespeed[^ ]*'
 # the header is present when the module is active
 curl -I http://localhost/ | grep X-Page-Speed
 ```
 
-Back up on Debian and Ubuntu (run on Debian 12):
+Back up on Debian and Ubuntu:
 
 ```bash
 sudo mkdir -p /root/ngx-pagespeed-backup
@@ -49,7 +49,7 @@ sudo cp -a /etc/nginx /root/ngx-pagespeed-backup/etc-nginx
 sudo cp -a /usr/lib/nginx/modules/ngx_pagespeed*.so /root/ngx-pagespeed-backup/
 ```
 
-Back up on Enterprise Linux: AlmaLinux, RHEL and Rocky (run on AlmaLinux 9):
+Back up on Enterprise Linux: AlmaLinux, RHEL and Rocky:
 
 ```bash
 sudo mkdir -p /root/ngx-pagespeed-backup
@@ -58,7 +58,7 @@ sudo cp -a /etc/nginx /root/ngx-pagespeed-backup/etc-nginx
 sudo cp -a /usr/lib64/nginx/modules/ngx_pagespeed*.so /root/ngx-pagespeed-backup/
 ```
 
-If `nginx -V` shows a `--conf-path` outside `/etc/nginx`, back up that directory instead.
+If `sudo nginx -V` shows a `--conf-path` outside `/etc/nginx`, back up that directory instead.
 
 If the module is compiled into nginx, there is no module file. Keep the nginx binary itself:
 
@@ -154,7 +154,7 @@ A rollback puts back the old module and the nginx version it was built for. If y
 
    Remove `pagespeed-optimizer` too if nothing else on the server uses it.
 
-2. **Put the old configuration back.** This also undoes every other change made in `/etc/nginx` since the backup; the current files stay in `/etc/nginx.new`. It removes the `DaemonSocketPath` and `DaemonVolumePath` directives as well, which the old module does not know.
+2. **Put the old configuration back.** This also undoes every other change made in `/etc/nginx` since the backup; the current files stay in `/etc/nginx.new`. It removes the `DaemonSocketPath` and `DaemonVolumePath` directives as well, which the old module does not know. Restore to the directory you backed up from; the commands use `/etc/nginx`.
 
    ```bash
    sudo mv /etc/nginx /etc/nginx.new
@@ -187,4 +187,14 @@ A rollback puts back the old module and the nginx version it was built for. If y
 
 5. **Test and start:** `sudo nginx -t && sudo systemctl start nginx`.
 
-If the old module came from a third-party package, run the steps in the same order: step 1, then step 2 to restore the saved configuration. Before step 3, enable the old repository again if you disabled it, then reinstall the old nginx and module packages from it. Step 4 restores the saved module file and checks the `load_module` line, and step 5 tests the configuration and starts nginx. [Uninstall and rollback](/docs/uninstall/) covers removing the packages for every server; it does not replace the steps above.
+If the old module came from a third-party package, run the steps in the same order: step 1, then step 2 to restore the saved configuration. Before step 3, enable the old repository again if you disabled it, and disable ours: the old package can have the same name, `nginx-module-pagespeed`, and with both repositories enabled the package manager can install our module again. On Debian and Ubuntu, remove our list file; with dnf, leave our repository out of the install command. Then reinstall the old nginx and module packages from the old repository.
+
+```bash
+# Debian / Ubuntu
+sudo rm /etc/apt/sources.list.d/modpagespeed.list
+sudo apt-get update
+# AlmaLinux / RHEL / Rocky
+sudo dnf install --disablerepo=modpagespeed nginx-module-pagespeed
+```
+
+Step 4 restores the saved module file and checks the `load_module` line, and step 5 tests the configuration and starts nginx. [Uninstall and rollback](/docs/uninstall/) covers removing the packages for every server; it does not replace the steps above.
