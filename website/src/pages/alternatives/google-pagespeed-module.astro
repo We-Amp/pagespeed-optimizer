@@ -293,10 +293,9 @@ const jsonLd = [
         module then serves from, plus critical CSS and SVG auto-vectorization in the reverse-proxy
         deployment. Up to 37 variants per asset are generated per client capability. The Apache
         packages install and upgrade the module and worker together, and a version mismatch between
-        them is reported loudly rather than absorbed. The nginx module package does not pull the
-        worker in: install
-        <code>pagespeed-optimizer</code> first, as its own command, then point the native nginx
-        module at it with two directives, as the
+        them is reported loudly rather than absorbed. On nginx, install
+        <code>pagespeed-optimizer</code> beside the module, in either order, and point the native
+        nginx module at it with two directives, as the
         <a href="/docs/installation-module/#native-nginx-module">nginx install steps</a> show.
       </p>
 
