@@ -134,22 +134,32 @@ rpm -q --qf '%{VERSION}-%{RELEASE}  %{VENDOR}\\n' nginx`}
         no package for another nginx.org version (mainline included), another system or arm64 (also
         called aarch64). In those cases install neither package:{' '}
         <a href="/docs/build-from-source/">build the module from source</a> or{' '}
-        <a href="/contact/">contact us</a>. Otherwise install it and add one <code>include</code>{' '}
-        line, once, at the top of <code>/etc/nginx/nginx.conf</code>, which loads the module. Skip
-        the <code>sed</code> command if the line is already there:
+        <a href="/contact/">contact us</a>. Otherwise install it. nginx.org's{' '}
+        <code>nginx.conf</code> needs one <code>include</code> line, once, at the top of{' '}
+        <code>/etc/nginx/nginx.conf</code>, which loads the module. The last command prints that
+        line if it is already there:
       </p>
       <CodeBlock
         lang="bash"
         code={`# Debian 13, Ubuntu 24.04
 sudo apt-get install nginx-module-pagespeed-nginxorg
-sudo sed -i '1i include /etc/nginx/modules-enabled/*.conf;' /etc/nginx/nginx.conf
+grep -n '^ *include /etc/nginx/modules-enabled/' /etc/nginx/nginx.conf
 
 # AlmaLinux / RHEL / Rocky 9
 sudo dnf install nginx-module-pagespeed-nginxorg
+grep -n '^ *include /usr/share/nginx/modules/' /etc/nginx/nginx.conf`}
+      />
+      <p>If it prints nothing, add the line:</p>
+      <CodeBlock
+        lang="bash"
+        code={`# Debian 13, Ubuntu 24.04
+sudo sed -i '1i include /etc/nginx/modules-enabled/*.conf;' /etc/nginx/nginx.conf
+
+# AlmaLinux / RHEL / Rocky 9
 sudo sed -i '1i include /usr/share/nginx/modules/*.conf;' /etc/nginx/nginx.conf`}
       />
       <p>
-        If it names your distribution (<code>Debian Nginx Maintainers</code>,{' '}
+        If the check names your distribution (<code>Debian Nginx Maintainers</code>,{' '}
         <code>Ubuntu Developers</code>, <code>AlmaLinux</code>, <code>Red Hat, Inc.</code> or{' '}
         <code>Rocky Enterprise Software Foundation</code>), you have{' '}
         <strong>the distribution's own nginx</strong>. If it shows no nginx package, run{' '}

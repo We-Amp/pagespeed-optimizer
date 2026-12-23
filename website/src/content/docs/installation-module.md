@@ -189,9 +189,21 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    sudo dnf install nginx-module-pagespeed-nginxorg
    ```
 
-   nginx.org's `nginx.conf` does not load the module by itself. Add one
-   `include` line at the top of `/etc/nginx/nginx.conf`, once. Skip this if the
-   line is already there:
+   nginx.org's `nginx.conf` does not load the module by itself. It needs one
+   `include` line at the top of `/etc/nginx/nginx.conf`, once. This command
+   prints the line if it is already there:
+
+   ```bash
+   # Debian 13, Ubuntu 24.04
+   grep -n '^ *include /etc/nginx/modules-enabled/' /etc/nginx/nginx.conf
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky 9
+   grep -n '^ *include /usr/share/nginx/modules/' /etc/nginx/nginx.conf
+   ```
+
+   If it prints nothing, add the line:
 
    ```bash
    # Debian 13, Ubuntu 24.04
@@ -392,8 +404,8 @@ build for nginx.org's mainline, and none for Enterprise Linux 10.
 nginx.org's `nginx.conf` does not read the module directory, so its include
 must be at the top of `/etc/nginx/nginx.conf`, once:
 `include /etc/nginx/modules-enabled/*.conf;` on Debian and Ubuntu (Enterprise
-Linux below). [Step 3 above](#which-nginx) has the command; skip it if the line
-is already there.
+Linux below). [Step 3 above](#which-nginx) has the commands: one shows whether
+the line is already there, the other adds it.
 The package ships its `load_module` line in that directory and takes it away when removed,
 so removing the package leaves nginx able to start once the `pagespeed` lines
 are gone from your configuration too (otherwise nginx stops with
@@ -408,8 +420,7 @@ build and, when nginx.org carries it, the nginx that build is for.
 the package with dnf:
 `sudo dnf install nginx-module-pagespeed-nginxorg`. The line
 `include /usr/share/nginx/modules/*.conf;` must be at the top of
-`/etc/nginx/nginx.conf`, once: step 3 above has the command; skip it if the line
-is already there. The package installs a dnf plugin that keeps a plain
+`/etc/nginx/nginx.conf`, once: step 3 above has the commands. The package installs a dnf plugin that keeps a plain
 `dnf update` working while nginx.org is ahead of the matching build: it holds
 nginx back until that build is available, and `dnf check-update` still lists
 the pending nginx. To take an nginx security fix first, run
