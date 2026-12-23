@@ -7,7 +7,7 @@
 // unchanged apart from the edition becoming an argument; nothing here touches
 // the DOM, and the mapping table itself stays a lazy chunk.
 
-import { DOCKER_NGINX_BASE, PACKAGE_NGINX_BASE } from '../../data/nginx-base-config';
+import { PACKAGE_NGINX_BASE } from '../../data/nginx-base-config';
 import { psiServerFix } from '../../data/psi-server-fix';
 import type { AuditMapping, Coverage, Edition } from '../../data/psi-mps-mapping';
 
@@ -65,7 +65,7 @@ export const DOCS_HREF: Record<Edition, { href: string; label: string }> = {
 
 export const CONFIG_DESC: Record<Edition, string> = {
   '2.0':
-    'For the Docker image (pagespeed-nginx). The lines go in the server { } block of its nginx.conf. The nginx from a package rejects pagespeed_cache_path: choose Module for a package install.',
+    'For the Docker image (pagespeed-nginx). Shows what to add to the server { } block of its nginx.conf and to the worker container. The nginx from a package rejects these directives: choose Module for a package install.',
   '1.1':
     'For a package install of nginx. Enables every named filter that targets a flagged audit on this page. The lines go in your server { } block; the equivalent Apache and IIS directives are in the configuration reference.',
 };
@@ -432,14 +432,12 @@ export function buildConfigSnippet11(items: AggregatedAudit[]): string {
 }
 
 /**
- * The Docker images' nginx has no `EnableFilters` directive: image
- * transcoding, CSS/JS minification, critical CSS and cache extension run from
- * `pagespeed on;` plus the cache path. An audit adds at most a directive
+ * The Docker images' nginx has no `EnableFilters` directive, and its nginx.conf
+ * already has `pagespeed on;` and the cache path. nginx rejects a second copy
+ * of either, so this emits only what the flagged audits add: a directive
  * (`pagespeed_html_max_age`, `pagespeed_cache_mode`) or a variable for the
  * worker container (`workerEnv`), for a transform that is off by default.
- *
- * Collects what the flagged audits add to DOCKER_NGINX_BASE, deduped. Returns
- * '' when no flagged audit is one the worker addresses.
+ * Returns '' when no flagged audit is one the worker addresses.
  */
 export function buildConfigSnippet20(items: AggregatedAudit[]): string {
   const covered = items.filter(
@@ -447,39 +445,39 @@ export function buildConfigSnippet20(items: AggregatedAudit[]): string {
   );
   if (covered.length === 0) return '';
 
-  const baseline = DOCKER_NGINX_BASE.split('\n');
   const extras = new Set<string>();
-  const workerEnv = new Set<string>();
+  const workerEnv = new Map<string, string>();
   for (const { mapping } of covered) {
-    if (mapping.workerEnv) workerEnv.add(mapping.workerEnv);
-    for (const rawLine of (mapping.snippet20 ?? '').split('\n')) {
-      const line = rawLine.trim();
-      if (line && !line.startsWith('#') && !baseline.includes(line)) extras.add(line);
-    }
+    if (mapping.snippet20) extras.add(mapping.snippet20);
+    if (mapping.workerEnv) workerEnv.set(mapping.workerEnv.setting, mapping.workerEnv.what);
   }
 
-  const lines: string[] = [
-    '# Docker image (pagespeed-nginx).',
-    '# In the server { } block of its nginx.conf. Skip the lines you',
-    '# already have. A package-installed nginx rejects these directives.',
-    ...baseline,
-  ];
+  const lines: string[] = ['# Docker image (pagespeed-nginx).'];
   if (extras.size > 0) {
-    lines.push('', '# Additional directives suggested by this report:', ...extras);
+    lines.push(
+      '# Add to the server { } block of its nginx.conf, which already has',
+      '# "pagespeed on;" and the cache path.',
+      ...extras,
+    );
+  } else {
+    lines.push(
+      '# Nothing to add to its nginx.conf, which already has',
+      '# "pagespeed on;" and the cache path.',
+    );
   }
 
   lines.push(
     '',
-    '# Worker container (pagespeed-worker): nothing to add to nginx.conf.',
+    '# Worker container (pagespeed-worker).',
     '# Its entrypoint starts factory_worker, with image transcoding,',
-    '# CSS/JS minification, critical CSS, lazy-load, LCP preload,',
-    '# preconnect and async CSS on by default.',
+    '# CSS/JS minification, lazy-load, LCP preload and preconnect on',
+    '# by default.',
   );
-  if (workerEnv.size > 0) {
+  for (const [setting, what] of workerEnv) {
     lines.push(
-      '# Off by default from 2.14.0, test first. To switch it on, set in',
-      '# the environment of the worker container:',
-      ...[...workerEnv].map((v) => `#   ${v}`),
+      `# ${what}`,
+      '# is off by default. Test it first. To switch it on, set:',
+      `#   ${setting}`,
     );
   }
   return lines.join('\n');

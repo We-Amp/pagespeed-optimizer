@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { DOCKER_NGINX_BASE, PACKAGE_NGINX_BASE } from '../src/data/nginx-base-config';
+import { PACKAGE_NGINX_BASE } from '../src/data/nginx-base-config';
 import { PSI_MPS_MAPPING, getMappingByAuditId, psiServerFix } from '../src/data/psi-mps-mapping';
 import { buildConfigSnippet, type AggregatedAudit } from '../src/lib/scan/psi';
 
@@ -22,7 +22,9 @@ const directives = (snippet: string) =>
     .filter((l) => l && !l.startsWith('#'));
 
 const PACKAGE_LINE = /^pagespeed [A-Za-z]+( \S+)?;$/;
-const DOCKER_LINE = /^(pagespeed on;|pagespeed_[a-z_]+ \S+;)/;
+const DOCKER_LINE = /^pagespeed_[a-z_]+ \S+;/;
+// nginx rejects a second copy of these in the image's own server block.
+const IN_IMAGE = /^pagespeed(_cache_path)? /;
 
 const item = (auditId: string): AggregatedAudit => ({
   mapping: getMappingByAuditId(auditId)!,
@@ -38,11 +40,13 @@ describe('nginx base configuration', () => {
     expect(doc('getting-started')).toContain('```nginx\n' + PACKAGE_NGINX_BASE + '\n```');
   });
 
-  it('the Docker form is in the nginx.conf of the Docker guide', () => {
+  it('the nginx.conf of the Docker guide has the two lines the pages say it has', () => {
     const lines = directives(doc('installation-docker'));
     const at = lines.indexOf('pagespeed on;');
-    const base = DOCKER_NGINX_BASE.split('\n');
-    expect(lines.slice(at, at + base.length)).toEqual(base);
+    expect(lines.slice(at, at + 2)).toEqual([
+      'pagespeed on;',
+      'pagespeed_cache_path /shared/cache.vol;',
+    ]);
   });
 });
 
@@ -53,12 +57,13 @@ describe('per-audit snippets', () => {
     for (const s of snippets) expect(s).toMatch(/^pagespeed EnableFilters [a-z_,]+;$/);
   });
 
-  it('the Docker form is the base plus directives of that module', () => {
+  it('the Docker form is one added line, never one the image already has', () => {
     const snippets = PSI_MPS_MAPPING.flatMap((m) => m.snippet20 ?? []);
     expect(snippets.length).toBeGreaterThan(0);
     for (const s of snippets) {
-      expect(s.startsWith(DOCKER_NGINX_BASE)).toBe(true);
-      for (const line of directives(s)) expect(line).toMatch(DOCKER_LINE);
+      expect(s.split('\n')).toHaveLength(1);
+      expect(s).toMatch(DOCKER_LINE);
+      expect(s).not.toMatch(IN_IMAGE);
     }
   });
 });
@@ -72,13 +77,28 @@ describe('page test snippets', () => {
     for (const line of lines) expect(line).toMatch(PACKAGE_LINE);
   });
 
-  it('the Docker form starts with its base and has no package directive', () => {
+  it('the Docker form holds only added lines', () => {
     const snippet = buildConfigSnippet(everything, '2.0');
     expect(snippet).toContain('# Docker image (pagespeed-nginx)');
     const lines = directives(snippet);
-    expect(lines.slice(0, 2)).toEqual(DOCKER_NGINX_BASE.split('\n'));
-    for (const line of lines) expect(line).toMatch(DOCKER_LINE);
+    for (const line of lines) {
+      expect(line).toMatch(DOCKER_LINE);
+      expect(line).not.toMatch(IN_IMAGE);
+    }
     expect(lines.some((l) => l.startsWith('pagespeed_html_max_age '))).toBe(true);
+    expect(new Set(lines).size).toBe(lines.length);
+  });
+
+  it('says so when the Docker image needs no added line', () => {
+    const snippet = buildConfigSnippet([item('unminified-css')], '2.0');
+    expect(directives(snippet)).toEqual([]);
+    expect(snippet).toContain('# Nothing to add to its nginx.conf');
+  });
+
+  it('does not call critical CSS a default of the Docker images', () => {
+    const snippet = buildConfigSnippet([item('render-blocking-insight')], '2.0');
+    expect(snippet).toContain('PAGESPEED_ENABLE_BROWSER_ANALYSIS=true');
+    expect(buildConfigSnippet([item('unminified-css')], '2.0')).not.toMatch(/critical|async/);
   });
 
   it('names the worker variable only when an audit needs a transform that is off', () => {

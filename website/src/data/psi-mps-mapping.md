@@ -142,9 +142,8 @@ Each mapping was classified into one of three buckets:
    audits. Both products cover image delivery, render-blocking CSS,
    minification, cache extension, image dimensions, and the various
    metric-level (FCP/LCP/CLS) wins. The `snippet11` uses
-   `pagespeed EnableFilters …;` form; the `snippet20` uses
-   `pagespeed on;` + `pagespeed_cache_path …;` plus any non-default
-   directive the audit specifically motivates. See "Snippets by install type".
+   `pagespeed EnableFilters …;` form; the `snippet20` is
+   any non-default directive the audit specifically motivates. See "Snippets by install type".
 2. **2.0 only (`availableIn: ['2.0']`)** — currently two audits:
    `server-response-time` (TTFB) and `document-latency-insight`. Both rely
    on 2.0's HTML caching in the Cyclone shared-memory cache (1.15 never
@@ -163,13 +162,16 @@ snippet a page shows is labelled with the install type it is for.
   `EnableFilters` line that goes below `PACKAGE_NGINX_BASE`, the configuration
   from the install guide. The line alone fails `nginx -t` on a fresh install,
   because no `FileCachePath` is set.
-- **Docker image (pagespeed-nginx)**: `snippet20`, which starts with
-  `DOCKER_NGINX_BASE`, the lines from the Docker guide. A package-installed
-  nginx stops at `pagespeed_cache_path` with "unknown directive".
+- **Docker image (pagespeed-nginx)**: `snippet20`, only the line to add. The image's
+  `nginx.conf` already has `pagespeed on;` and `pagespeed_cache_path`, and nginx
+  rejects a second copy as a duplicate. Most audits need no line. A
+  package-installed nginx stops at these directives with "unknown directive".
 
-Both base blocks are in `nginx-base-config.ts`. A transform that is off by
+The package base block is in `nginx-base-config.ts`. A transform that is off by
 default in the worker needs `workerEnv`, a variable for the worker container.
-`snippetNote` says what differs when one install type has no equivalent. `test/psi-snippets.test.ts` checks both forms.
+`snippetNote` says what differs when one install type has no equivalent. `test/psi-snippets.test.ts`
+checks both forms. How an audit is rated on every page ("Auto-fix" or "Partly")
+comes from `psiServerFix()` in `psi-server-fix.ts`.
 
 ### 2.0's HTML caching
 
