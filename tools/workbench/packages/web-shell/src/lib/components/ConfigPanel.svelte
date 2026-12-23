@@ -41,6 +41,7 @@
     BROWSER_FIELDS,
     changedFields,
     changedFieldCount,
+    optInWarnings,
     applyPreset,
   } from '#lib/config-presets.ts';
   import type { ConfigPreset } from '#lib/config-presets.ts';
@@ -91,7 +92,7 @@
   let history: ConfigResponse[] = $state([]);
   let historyIndex = $state(-1);
 
-  /** Safety confirmation for aggressive quality changes. */
+  /** Safety confirmation for changes that can harm pages. */
   let safetyConfirmOpen = $state(false);
   let pendingSafetyAction: (() => void) | null = $state(null);
   let safetyWarnings: string[] = $state([]);
@@ -153,13 +154,14 @@
   }
 
   /**
-   * Check for aggressive quality changes and show confirmation if needed.
+   * Check for changes that can harm pages (aggressive quality, the features
+   * that are off by default) and show confirmation if needed.
    * Returns true if the action should proceed immediately, false if a
    * confirmation dialog was shown.
    */
   function checkSafetyGate(action: () => void): boolean {
     if (!config || !serverConfig) return true;
-    const warnings: string[] = [];
+    const warnings = optInWarnings(config, serverConfig);
 
     // Check SSIMULACRA2 target below 50.
     const ssim = (config as Record<string, unknown>)['target_ssimulacra2'];
@@ -1032,7 +1034,7 @@
   <div class="safety-overlay" onclick={handleSafetyCancel} onkeydown={(e) => { if (e.key === 'Escape') handleSafetyCancel(); }} role="presentation">
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="safety-dialog" onclick={(e) => e.stopPropagation()} onkeydown={() => {}} role="dialog" aria-labelledby="safety-title">
-      <h3 id="safety-title" class="safety-title">Confirm aggressive quality change</h3>
+      <h3 id="safety-title" class="safety-title">Confirm this change</h3>
       <ul class="safety-warnings">
         {#each safetyWarnings as warning}
           <li>{warning}</li>

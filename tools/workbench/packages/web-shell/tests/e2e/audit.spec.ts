@@ -133,31 +133,3 @@ test.describe('Audit: Savings', () => {
     expect(hasSavingsContent).toBe(true);
   });
 });
-
-test.describe('Audit: Waterfall', () => {
-  test('renders capture form', async ({ page }) => {
-    await page.goto('/console/waterfall');
-    await expect(
-      page.getByText(/connected/i).first(),
-    ).toBeVisible({ timeout: 10000 });
-
-    await expect(page.locator('#url-input')).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: /capture/i }).first(),
-    ).toBeVisible();
-  });
-});
-
-test.describe('Audit: Visual Diff', () => {
-  test('renders diff capture form', async ({ page }) => {
-    await page.goto('/console/diff');
-    await expect(
-      page.getByText(/connected/i).first(),
-    ).toBeVisible({ timeout: 10000 });
-
-    await expect(page.locator('#diff-url')).toBeVisible();
-    const captureButtons = page.getByRole('button', { name: /capture/i });
-    const count = await captureButtons.count();
-    expect(count).toBeGreaterThanOrEqual(2);
-  });
-});

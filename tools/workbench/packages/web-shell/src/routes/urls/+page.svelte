@@ -17,6 +17,7 @@
     CooldownListEntry,
   } from '@pagespeed/api-client';
   import {
+    ApiError,
     createCacheClient,
     DEVICE_PRESETS,
     ImageFormat,
@@ -74,6 +75,14 @@
   let selectedHostname = $state<string | null>(null);
   let selectedScheme = $state<string | null>(null);
   let selectedSite = $state<string | null>(null);
+  /** The worker hid query values in selectedUrl: it names no cache entry. */
+  let selectedMasked = $state(false);
+  /** The worker hides query values in the list on this page. */
+  let queryValuesHidden = $state(false);
+  /** The worker refused a request because it needs the API token. */
+  let tokenNeeded = $state(false);
+  /** A proxy serves this console to the public; null while not known. */
+  let publicReader = $state<boolean | null>(null);
   let alternates = $state<AlternateInfo[]>([]);
   let loadingAlternates = $state(false);
   let alternatesError = $state<string | null>(null);
@@ -164,7 +173,29 @@
     connected = s === 'connected';
   });
 
+  // With the token the list has the full URLs. A row loaded before it may not.
+  let tokensSeen: number | null = null;
+  const unsubToken = connectionManager.tokenAccepted.subscribe((count) => {
+    const first = tokensSeen === null;
+    if (count === tokensSeen) return;
+    tokensSeen = count;
+    if (first) return;
+    tokenNeeded = false;
+    if (selectedMasked) {
+      backToList();
+    } else if (selectedUrl) {
+      fetchAlternates();
+    }
+    fetchUrls();
+  });
+
+  const unsubPublicReader = connectionManager.publicReader.subscribe((val) => {
+    publicReader = val;
+  });
+
   onDestroy(() => {
+    unsubToken();
+    unsubPublicReader();
     clearTimeout(debounceTimer);
     stopAutoRefresh();
     stopCooldownTimer();
@@ -325,6 +356,7 @@
   function startAutoRefresh() {
     if (autoRefreshTimerId || !autoRefresh) return;
     autoRefreshTimerId = setInterval(() => {
+      if (selectedMasked) return;
       if (selectedUrl && selectedHostname && !loadingAlternates) {
         silentRefreshAlternates();
       } else if (!selectedUrl && !loading) {
@@ -371,6 +403,15 @@
     }
   }
 
+  /** The text to show for a failed request; notes when it needs the token. */
+  function describeError(e: unknown): string {
+    if (e instanceof ApiError && e.status === 401) {
+      tokenNeeded = true;
+      connectionManager.checkPublicReader();
+    }
+    return e instanceof Error ? e.message : String(e);
+  }
+
   // -- Data fetching ---------------------------------------------------------
 
   async function fetchUrls() {
@@ -389,10 +430,14 @@
         fetchCooldowns(),
       ]);
       urls = urlsResp.urls;
+      queryValuesHidden = urlsResp.urls.some((entry) => entry.query_masked);
+      // Whether to offer the token; asks again only while that is not known.
+      if (queryValuesHidden) connectionManager.checkPublicReader();
       totalUrls = urlsResp.total;
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      error = describeError(e);
       urls = [];
+      queryValuesHidden = false;
       totalUrls = 0;
     } finally {
       loading = false;
@@ -400,7 +445,7 @@
   }
 
   async function fetchAlternates() {
-    if (!selectedUrl || !selectedHostname) return;
+    if (!selectedUrl || !selectedHostname || selectedMasked) return;
     loadingAlternates = true;
     alternatesError = null;
     simulationResult = null;
@@ -429,7 +474,7 @@
         }
       }
     } catch (e) {
-      alternatesError = e instanceof Error ? e.message : String(e);
+      alternatesError = describeError(e);
       alternates = [];
     } finally {
       loadingAlternates = false;
@@ -443,6 +488,10 @@
     selectedHostname = entry.hostname;
     selectedScheme = entry.scheme ?? null;
     selectedSite = entry.site || null;
+    selectedMasked = entry.query_masked === true;
+    tokenNeeded = false;
+    alternates = [];
+    alternatesError = null;
     simulationResult = null;
     actionMessage = null;
     actionError = null;
@@ -457,6 +506,8 @@
     selectedHostname = null;
     selectedScheme = null;
     selectedSite = null;
+    selectedMasked = false;
+    tokenNeeded = false;
     alternates = [];
     simulationResult = null;
     actionMessage = null;
@@ -504,7 +555,7 @@
   }
 
   async function simulateSelection() {
-    if (!selectedUrl || !selectedHostname) return;
+    if (!selectedUrl || !selectedHostname || selectedMasked) return;
     simulating = true;
     simulationError = null;
     try {
@@ -516,7 +567,7 @@
         ...(selectedSite ? { site: selectedSite } : {}),
       });
     } catch (e) {
-      simulationError = e instanceof Error ? e.message : String(e);
+      simulationError = describeError(e);
       simulationResult = null;
     } finally {
       simulating = false;
@@ -524,7 +575,7 @@
   }
 
   async function purgeUrl() {
-    if (!selectedUrl || !selectedHostname) return;
+    if (!selectedUrl || !selectedHostname || selectedMasked) return;
     actionMessage = null;
     actionError = null;
     try {
@@ -538,13 +589,13 @@
       purgeConfirm = false;
       fetchAlternates();
     } catch (e) {
-      actionError = e instanceof Error ? e.message : String(e);
+      actionError = describeError(e);
       purgeConfirm = false;
     }
   }
 
   async function reprocessUrl() {
-    if (!selectedUrl || !selectedHostname) return;
+    if (!selectedUrl || !selectedHostname || selectedMasked) return;
     actionMessage = null;
     actionError = null;
     try {
@@ -558,7 +609,7 @@
       reprocessConfirm = false;
       fetchAlternates();
     } catch (e) {
-      actionError = e instanceof Error ? e.message : String(e);
+      actionError = describeError(e);
       reprocessConfirm = false;
     }
   }
@@ -578,12 +629,13 @@
       selectedHostname = null;
       selectedScheme = null;
       selectedSite = null;
+      selectedMasked = false;
       alternates = [];
       urlStatuses = new Map();
       // Refresh.
       fetchUrls();
     } catch (e) {
-      actionError = e instanceof Error ? e.message : String(e);
+      actionError = describeError(e);
       clearCacheConfirm = false;
     } finally {
       clearingCache = false;
@@ -593,7 +645,7 @@
   // -- URL Group actions -----------------------------------------------------
 
   function handleAddToGroup(groupId: string) {
-    if (!selectedUrl || !selectedHostname) return;
+    if (!selectedUrl || !selectedHostname || selectedMasked) return;
     urlGroups = addUrlToGroup(groupId, {
       url: selectedUrl,
       hostname: selectedHostname,
@@ -680,7 +732,7 @@
       if (seq !== detailRequestSeq) return;
       expandedContent = {
         type: 'error',
-        text: e instanceof Error ? e.message : String(e),
+        text: describeError(e),
       };
     }
   }
@@ -748,6 +800,26 @@
   });
 </script>
 
+{#snippet tokenNotice(text: string)}
+  <div class="ps-card token-notice" role="status" data-testid="token-notice">
+    <span>
+      {text}
+      {#if publicReader}
+        This console is served for public reading, and the API token does not
+        change that.
+      {/if}
+    </span>
+    {#if publicReader === false}
+      <button
+        class="ps-btn ps-btn-primary"
+        onclick={() => connectionManager.requestToken()}
+      >
+        Enter the API token
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
 {#if !connected}
   <div class="page-center">
     <div class="ps-card center-card">
@@ -766,10 +838,11 @@
         &larr; Back to URL list
       </button>
       <div class="inspector-url-info">
-        <h1 class="inspector-title" title={selectedUrl}><a href={selectedUrl} target="_blank" rel="noopener noreferrer">{truncateUrl(selectedUrl, 120)}</a></h1>
+        <h1 class="inspector-title" title={selectedUrl}>{#if selectedMasked}{truncateUrl(selectedUrl, 120)}{:else}<a href={selectedUrl} target="_blank" rel="noopener noreferrer">{truncateUrl(selectedUrl, 120)}</a>{/if}</h1>
         <span class="ps-badge">{selectedHostname}</span>
         {#if (selectedScheme ?? 'https') === 'http'}<span class="ps-badge ps-badge-warning" title="Served over plain HTTP">http</span>{/if}
       </div>
+      {#if !selectedMasked}
       <div class="inspector-actions">
         {#if purgeConfirm}
           <span class="confirm-prompt">Purge all variants?</span>
@@ -819,8 +892,15 @@
           <span class="ps-badge ps-badge-success">{addToGroupMessage}</span>
         {/if}
       </div>
+      {/if}
     </div>
 
+    {#if selectedMasked}
+      {@render tokenNotice('The query values of this URL are hidden, and its variants and actions are not available.')}
+    {:else}
+    {#if tokenNeeded}
+      {@render tokenNotice('The request was refused.')}
+    {/if}
     {#if actionMessage}
       <div class="action-feedback ps-badge ps-badge-success">{actionMessage}</div>
     {/if}
@@ -1340,6 +1420,7 @@
         </p>
       </div>
     {/if}
+    {/if}
   </div>
 {:else}
   <!-- ═══════════════════════════════════════════════════════════════
@@ -1371,6 +1452,12 @@
     {/if}
     {#if actionError && !selectedUrl}
       <div class="action-feedback ps-badge ps-badge-error">{actionError}</div>
+    {/if}
+
+    {#if queryValuesHidden}
+      {@render tokenNotice('Query values of URLs are hidden.')}
+    {:else if tokenNeeded}
+      {@render tokenNotice('The request was refused.')}
     {/if}
 
     <div class="search-bar">
@@ -1416,7 +1503,8 @@
               {#each urls as entry}
                 {@const statusKey = `${entry.hostname}|${entry.url}`}
                 {@const status = urlStatuses.get(statusKey)}
-                {@const entryCooldown = activeCooldowns.get(statusKey)}
+                <!-- Several URLs can look the same once their values are hidden. -->
+                {@const entryCooldown = entry.query_masked ? undefined : activeCooldowns.get(statusKey)}
                 <tr class="url-row" onclick={() => selectUrlEntry(entry)}>
                   <td class="url-cell" title={entry.url}>{#if (entry.scheme ?? 'https') === 'http'}<span class="scheme-badge scheme-http" title="HTTP (not HTTPS)">http</span>{/if}{truncateUrl(entry.url)}</td>
                   <td>{entry.hostname}</td>
@@ -1476,6 +1564,14 @@
 {/if}
 
 <style>
+  .token-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ps-space-md);
+    margin-bottom: var(--ps-space-md);
+  }
+
   /* ── Shared layout ──────────────────────────────────────────────── */
 
   .page-center {

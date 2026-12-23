@@ -28,6 +28,35 @@ export interface ConfigExportFile {
 }
 
 // ---------------------------------------------------------------------------
+// Settings renamed when their default changed to off
+// ---------------------------------------------------------------------------
+
+const RENAMED_FEATURES = [
+  ['enable_image_dimensions', 'disable_image_dimensions'],
+  ['enable_script_deferral', 'disable_script_deferral'],
+] as const;
+
+/**
+ * Drop the former `disable_…` names from a saved config, so that applying it
+ * cannot switch a feature on that nobody chose.
+ *
+ * Every export and snapshot lists all settings. One written while these two
+ * features were on by default says `disable_…: false` in each case, so that
+ * value is no choice and the current setting is kept. `true` was a choice and
+ * is carried over to the new name.
+ */
+export function withoutFormerNames(config: ConfigResponse): ConfigResponse {
+  const result: Record<string, unknown> = { ...config };
+  for (const [name, former] of RENAMED_FEATURES) {
+    if (result[name] === undefined && result[former] === true) {
+      result[name] = false;
+    }
+    delete result[former];
+  }
+  return result as unknown as ConfigResponse;
+}
+
+// ---------------------------------------------------------------------------
 // Export functionality
 // ---------------------------------------------------------------------------
 
@@ -58,7 +87,7 @@ export function generateCliFlags(
   defaults: Partial<ConfigResponse>,
 ): string {
   const fullDefaults = defaults as ConfigResponse;
-  const patch = changedFields(config, fullDefaults);
+  const patch = changedFields(withoutFormerNames(config), fullDefaults);
   const flags: string[] = [];
   for (const [key, value] of Object.entries(patch)) {
     if (typeof value === 'boolean') {
@@ -120,8 +149,11 @@ const CONFIG_KEY_TYPES: Record<string, 'number' | 'boolean' | 'string'> = {
   disable_html: 'boolean',
   disable_css: 'boolean',
   disable_js: 'boolean',
+  enable_script_deferral: 'boolean',
+  disable_script_deferral: 'boolean',
   disable_image: 'boolean',
   disable_lazy_load: 'boolean',
+  enable_image_dimensions: 'boolean',
   disable_image_dimensions: 'boolean',
   disable_lcp_preload: 'boolean',
   disable_preconnect_injection: 'boolean',
@@ -212,7 +244,7 @@ export function validateImport(data: unknown): ImportValidationResult {
 
   return {
     valid: true,
-    config: cfg as unknown as ConfigResponse,
+    config: withoutFormerNames(cfg as unknown as ConfigResponse),
     description,
     exported_at,
     errors: [],

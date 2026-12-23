@@ -8,12 +8,15 @@
     checked = $bindable(),
     changed = false,
     disabled = false,
+    onchange,
   }: {
     label: string;
     description?: string;
     checked: boolean;
     changed?: boolean;
     disabled?: boolean;
+    /** Called when the user flips the switch. */
+    onchange?: () => void;
   } = $props();
 </script>
 
@@ -24,6 +27,7 @@
       class="toggle-input"
       bind:checked
       {disabled}
+      {onchange}
       aria-label={label}
     />
     <span class="toggle-thumb" class:toggle-thumb-on={checked}></span>

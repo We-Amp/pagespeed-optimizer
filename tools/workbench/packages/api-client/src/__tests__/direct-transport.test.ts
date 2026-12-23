@@ -8,6 +8,7 @@ import {
   ApiError,
   PROOF_OF_LIFE_MS,
 } from '../direct-transport.js';
+import type { ApiErrorResponse, BlockedPurgeResponse } from '../types.js';
 
 // ---------------------------------------------------------------------------
 // Minimal WebSocket mock
@@ -106,7 +107,7 @@ function mockFetchOk(body: unknown, status = 200): void {
 
 function mockFetchError(
   status: number,
-  body: { error: { code: string; message: string } },
+  body: ApiErrorResponse | BlockedPurgeResponse,
 ): void {
   (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
     ok: false,
@@ -191,6 +192,20 @@ describe('DirectTransport HTTP', () => {
       expect(apiErr.status).toBe(400);
       expect(apiErr.message).toBe('Missing param');
     }
+  });
+
+  it('names the setting when a purge is refused by --block-purges', async () => {
+    mockFetchError(403, {
+      success: false,
+      error: 'purge_blocked',
+      kind: 'api',
+      setting: '--block-purges',
+    });
+    await expect(transport.post('/v1/cache/purge', {})).rejects.toMatchObject({
+      status: 403,
+      code: 'purge_blocked',
+      message: "Refused by the worker's --block-purges setting",
+    });
   });
 
   it('throws ApiError with UNKNOWN code when response body is not JSON', async () => {

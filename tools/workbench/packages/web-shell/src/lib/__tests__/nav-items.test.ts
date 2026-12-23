@@ -5,10 +5,9 @@ import { describe, it, expect } from 'vitest';
 import { navItems } from '../nav-items';
 
 describe('navItems (left-nav config)', () => {
-  it('does not expose nav entries for incomplete console views', () => {
-    // These three console views exist as routes but are intentionally
-    // hidden from the left nav until their UX is finalized. If you are
-    // re-introducing one, remove it from this guard.
+  it('does not expose nav entries for incomplete or removed console views', () => {
+    // Logs exists as a route but is hidden from the left nav until its UX is
+    // finalized. Waterfall and Visual Diff were removed.
     const hiddenLabels = ['Waterfall', 'Visual Diff', 'Logs'];
     const hiddenHrefs = ['/waterfall', '/diff', '/logs'];
 

@@ -4,7 +4,7 @@
 import { writable } from 'svelte/store';
 import type { Readable } from 'svelte/store';
 import type { ApiTransport, Unsubscribe } from './transport.js';
-import type { ApiErrorResponse } from './types.js';
+import type { ApiErrorResponse, BlockedPurgeResponse } from './types.js';
 
 /**
  * How long a WebSocket connection must stay open, with no message at all,
@@ -267,9 +267,9 @@ export class DirectTransport implements ApiTransport {
 
   private async handleResponse<T>(res: Response): Promise<T> {
     if (!res.ok) {
-      let body: ApiErrorResponse;
+      let body: ApiErrorResponse | BlockedPurgeResponse;
       try {
-        body = (await res.json()) as ApiErrorResponse;
+        body = (await res.json()) as ApiErrorResponse | BlockedPurgeResponse;
       } catch {
         throw new ApiError(res.status, {
           error: {
@@ -278,7 +278,13 @@ export class DirectTransport implements ApiTransport {
           },
         });
       }
-      throw new ApiError(res.status, body);
+      if (typeof body.error === 'string') {
+        const { error: code, setting } = body as BlockedPurgeResponse;
+        throw new ApiError(res.status, {
+          error: { code, message: `Refused by the worker's ${setting} setting` },
+        });
+      }
+      throw new ApiError(res.status, body as ApiErrorResponse);
     }
     return (await res.json()) as T;
   }

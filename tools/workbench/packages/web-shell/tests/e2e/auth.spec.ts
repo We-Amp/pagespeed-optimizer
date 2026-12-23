@@ -31,7 +31,7 @@ test.describe('Authentication', () => {
   });
 
   test('login modal absent across multiple console routes', async ({ page }) => {
-    const routes = ['/console/', '/console/urls', '/console/config', '/console/waterfall'];
+    const routes = ['/console/', '/console/urls', '/console/config', '/console/savings'];
     for (const route of routes) {
       await page.goto(route);
       await expect(

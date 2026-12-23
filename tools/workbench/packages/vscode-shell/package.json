@@ -55,14 +55,6 @@
         "title": "PageSpeed: Show Dashboard"
       },
       {
-        "command": "pagespeed.showWaterfall",
-        "title": "PageSpeed: Show Waterfall"
-      },
-      {
-        "command": "pagespeed.showDiff",
-        "title": "PageSpeed: Show Visual Diff"
-      },
-      {
         "command": "pagespeed.showConfig",
         "title": "PageSpeed: Show Configuration"
       },
@@ -112,14 +104,6 @@
         },
         {
           "command": "pagespeed.showDashboard",
-          "when": "pagespeed.connected"
-        },
-        {
-          "command": "pagespeed.showWaterfall",
-          "when": "pagespeed.connected"
-        },
-        {
-          "command": "pagespeed.showDiff",
           "when": "pagespeed.connected"
         },
         {

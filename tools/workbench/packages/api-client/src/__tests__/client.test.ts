@@ -4,7 +4,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   createCacheClient,
-  createCaptureClient,
 } from '../client.js';
 import type { ApiTransport } from '../transport.js';
 import type {
@@ -14,8 +13,6 @@ import type {
   CachePurgeResponse,
   CacheReprocessResponse,
   CooldownsResponse,
-  CaptureWaterfallResponse,
-  CaptureScreenshotResponse,
 } from '../types.js';
 
 // ---------------------------------------------------------------------------
@@ -323,170 +320,6 @@ describe('error propagation', () => {
     await expect(
       cache.purgeUrl({ url: '/x', hostname: 'h' }),
     ).rejects.toThrow('Unauthorized');
-  });
-});
-
-// ===========================================================================
-// createCaptureClient
-// ===========================================================================
-
-describe('createCaptureClient', () => {
-  let captureTransport: ReturnType<typeof createMockTransport>;
-  let capture: ReturnType<typeof createCaptureClient>;
-
-  beforeEach(() => {
-    captureTransport = createMockTransport();
-    capture = createCaptureClient(captureTransport);
-  });
-
-  // -------------------------------------------------------------------------
-  // captureWaterfall
-  // -------------------------------------------------------------------------
-
-  describe('captureWaterfall', () => {
-    it('calls POST /v1/capture/waterfall with url body', async () => {
-      const response: CaptureWaterfallResponse = {
-        url: 'https://example.com/',
-        viewport_width: 1280,
-        entries: [],
-        navigation_timing: {
-          domContentLoaded: 100,
-          loadEvent: 200,
-          firstPaint: 50,
-          firstContentfulPaint: 80,
-          largestContentfulPaint: 150,
-        },
-        total_transfer_size: 0,
-        total_decoded_size: 0,
-      };
-      (
-        captureTransport.post as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce(response);
-
-      const result = await capture.captureWaterfall({
-        url: 'https://example.com/',
-      });
-
-      expect(captureTransport.post).toHaveBeenCalledWith(
-        '/v1/capture/waterfall',
-        { url: 'https://example.com/' },
-      );
-      expect(result).toEqual(response);
-    });
-
-    it('passes optional viewport_width and through_proxy', async () => {
-      const response: CaptureWaterfallResponse = {
-        url: 'https://example.com/',
-        viewport_width: 480,
-        entries: [],
-        navigation_timing: {
-          domContentLoaded: 0,
-          loadEvent: 0,
-          firstPaint: 0,
-          firstContentfulPaint: 0,
-          largestContentfulPaint: 0,
-        },
-        total_transfer_size: 0,
-        total_decoded_size: 0,
-      };
-      (
-        captureTransport.post as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce(response);
-
-      await capture.captureWaterfall({
-        url: 'https://example.com/',
-        viewport_width: 480,
-        through_proxy: true,
-      });
-
-      expect(captureTransport.post).toHaveBeenCalledWith(
-        '/v1/capture/waterfall',
-        {
-          url: 'https://example.com/',
-          viewport_width: 480,
-          through_proxy: true,
-        },
-      );
-    });
-
-    it('propagates transport errors', async () => {
-      const err = new Error('Chrome not available');
-      (
-        captureTransport.post as ReturnType<typeof vi.fn>
-      ).mockRejectedValueOnce(err);
-
-      await expect(
-        capture.captureWaterfall({ url: 'https://example.com/' }),
-      ).rejects.toThrow('Chrome not available');
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // captureScreenshot
-  // -------------------------------------------------------------------------
-
-  describe('captureScreenshot', () => {
-    it('calls POST /v1/capture/screenshot with url body', async () => {
-      const response: CaptureScreenshotResponse = {
-        url: 'https://example.com/',
-        viewport_width: 1280,
-        viewport_height: 720,
-        png_base64: 'iVBORw0KGgo=',
-      };
-      (
-        captureTransport.post as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce(response);
-
-      const result = await capture.captureScreenshot({
-        url: 'https://example.com/',
-      });
-
-      expect(captureTransport.post).toHaveBeenCalledWith(
-        '/v1/capture/screenshot',
-        { url: 'https://example.com/' },
-      );
-      expect(result).toEqual(response);
-    });
-
-    it('passes optional parameters', async () => {
-      const response: CaptureScreenshotResponse = {
-        url: 'https://example.com/',
-        viewport_width: 768,
-        viewport_height: 1024,
-        png_base64: 'abc=',
-      };
-      (
-        captureTransport.post as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce(response);
-
-      await capture.captureScreenshot({
-        url: 'https://example.com/',
-        viewport_width: 768,
-        through_proxy: false,
-        full_page: true,
-      });
-
-      expect(captureTransport.post).toHaveBeenCalledWith(
-        '/v1/capture/screenshot',
-        {
-          url: 'https://example.com/',
-          viewport_width: 768,
-          through_proxy: false,
-          full_page: true,
-        },
-      );
-    });
-
-    it('propagates transport errors', async () => {
-      const err = new Error('Service Unavailable');
-      (
-        captureTransport.post as ReturnType<typeof vi.fn>
-      ).mockRejectedValueOnce(err);
-
-      await expect(
-        capture.captureScreenshot({ url: 'https://example.com/' }),
-      ).rejects.toThrow('Service Unavailable');
-    });
   });
 });
 

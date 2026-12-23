@@ -18,8 +18,13 @@
     generateCliFlags,
     copyToClipboard,
     readConfigFile,
+    withoutFormerNames,
   } from '#lib/config-persistence.ts';
-  import { DEFAULT_VALUES, changedFields } from '#lib/config-presets.ts';
+  import {
+    DEFAULT_VALUES,
+    changedFields,
+    optInWarnings,
+  } from '#lib/config-presets.ts';
 
   // -- Context ---------------------------------------------------------------
 
@@ -110,9 +115,15 @@
       const patch = serverConfig
         ? changedFields(result.config, serverConfig)
         : (result.config as Partial<ConfigResponse>);
+      const warnings = optInWarnings(patch, serverConfig ?? {});
 
       if (Object.keys(patch).length === 0) {
         importSuccess = 'Imported config is identical to the current config.';
+      } else if (
+        warnings.length > 0 &&
+        !window.confirm([...warnings, 'Apply the imported settings?'].join('\n\n'))
+      ) {
+        importError = 'Import cancelled. Nothing was changed.';
       } else {
         const resp = await transport.patch<ConfigPatchResponse>(
           '/v1/config',
@@ -136,7 +147,8 @@
   }
 
   function handleSnapshotRestore(restoredConfig: ConfigResponse) {
-    config = { ...restoredConfig };
+    // A setting the snapshot does not decide keeps its current value.
+    config = { ...(serverConfig ?? {}), ...withoutFormerNames(restoredConfig) };
     // The ConfigPanel will detect the changes and let the user Apply.
   }
 </script>

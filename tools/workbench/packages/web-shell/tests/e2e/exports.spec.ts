@@ -77,22 +77,4 @@ test.describe('Export Buttons', () => {
       description: `Export buttons found: ${count}`,
     });
   });
-
-  test('waterfall page has Export JSON button', async ({ page }) => {
-    await page.goto('/console/waterfall');
-    await page.waitForTimeout(2000);
-
-    const exportBtn = page.getByRole('button', { name: /export/i });
-    if (await exportBtn.isVisible().catch(() => false)) {
-      test.info().annotations.push({
-        type: 'waterfall-export',
-        description: 'Export button found',
-      });
-    } else {
-      test.info().annotations.push({
-        type: 'waterfall-export',
-        description: 'Export button not visible (may require capture data)',
-      });
-    }
-  });
 });

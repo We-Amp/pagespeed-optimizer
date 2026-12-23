@@ -465,7 +465,6 @@
       </p>
       <div class="onboarding-actions">
         <a class="ps-btn ps-btn-primary" href="/console/urls">Test a URL</a>
-        <a class="ps-btn ps-btn-secondary" href="/console/diff">Compare Before/After</a>
         <a class="ps-btn ps-btn-secondary" href="/console/config">Review Settings</a>
       </div>
     </div>

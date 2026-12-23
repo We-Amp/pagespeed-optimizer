@@ -4,7 +4,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { onMount, onDestroy, setContext } from 'svelte';
-  import { get } from 'svelte/store';
   import '@pagespeed/ui/common/theme.css';
   import '@pagespeed/ui/common/base.css';
   import { DirectTransport, ConnectionManager } from '@pagespeed/api-client';
@@ -36,6 +35,7 @@
   // -- Reactive state from stores ------------------------------------------
 
   let authRequired = $state(false);
+  let tokenRequested = $state(false);
   let connectionState = $state<ConnectionState>('disconnected');
   let connectionError = $state<string | null>(null);
   let errorDismissed = $state(false);
@@ -116,6 +116,12 @@
   const unsubAuth = connectionManager.authRequired.subscribe((val) => {
     authRequired = val;
   });
+
+  const unsubTokenRequested = connectionManager.tokenRequested.subscribe(
+    (val) => {
+      tokenRequested = val;
+    },
+  );
 
   const unsubState = connectionManager.state.subscribe((val) => {
     connectionState = val;
@@ -245,6 +251,7 @@
 
   onDestroy(() => {
     unsubAuth();
+    unsubTokenRequested();
     unsubState();
     unsubError();
     unsubReconnectAttempt();
@@ -262,18 +269,27 @@
 
   function handleLoginSubmit(tokenValue: string) {
     loginError = '';
-    // setToken() re-probes auth and resolves (it never rejects), so the check
-    // must run in .then(), not .catch(). Only persist the token after the worker
-    // accepts it — otherwise a bad token is written to sessionStorage and
-    // replayed on the next reload.
-    connectionManager.setToken(tokenValue).then(() => {
-      if (get(connectionManager.authRequired)) {
-        loginError = 'Invalid token. Please try again.';
+    // Only persist the token after the worker accepts it — otherwise a bad
+    // token is written to sessionStorage and replayed on the next reload.
+    connectionManager.setToken(tokenValue).then(
+      (accepted) => {
+        if (accepted) {
+          storeToken(tokenValue);
+        } else {
+          loginError = 'Invalid token. Please try again.';
+          clearToken();
+        }
+      },
+      () => {
+        loginError = 'The token could not be checked. Please try again.';
         clearToken();
-      } else {
-        storeToken(tokenValue);
-      }
-    });
+      },
+    );
+  }
+
+  function handleLoginCancel() {
+    loginError = '';
+    connectionManager.cancelTokenRequest();
   }
 
   function handleMenuToggle() {
@@ -398,9 +414,10 @@
     {/if}
   </div>
 
-  {#if authRequired}
+  {#if authRequired || tokenRequested}
     <LoginForm
       onSubmit={handleLoginSubmit}
+      onCancel={authRequired ? undefined : handleLoginCancel}
       errorMessage={loginError}
     />
   {/if}

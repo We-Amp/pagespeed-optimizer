@@ -8,6 +8,7 @@ import {
   DEFAULT_VALUES,
   changedFields,
   changedFieldCount,
+  optInWarnings,
   applyPreset,
   IMAGE_QUALITY_FIELDS,
   SAVEDATA_QUALITY_FIELDS,
@@ -59,10 +60,12 @@ function makeConfig(
     disable_html: false,
     disable_css: false,
     disable_js: false,
-    disable_script_deferral: false,
+    enable_script_deferral: false,
+    disable_script_deferral: true,
     disable_image: false,
     disable_lazy_load: false,
-    disable_image_dimensions: false,
+    enable_image_dimensions: false,
+    disable_image_dimensions: true,
     disable_lcp_preload: false,
     disable_preconnect_injection: false,
     enable_speculation_rules: false,
@@ -110,6 +113,42 @@ function makeConfig(
     ...overrides,
   };
 }
+
+describe('optInWarnings', () => {
+  const features = [
+    ['enable_image_dimensions', /stretch images/],
+    ['enable_script_deferral', /break pages/],
+  ] as const;
+
+  it.each(features)('names the risk when %s goes on', (key, risk) => {
+    const warnings = optInWarnings(makeConfig({ [key]: true }), makeConfig());
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(risk);
+    expect(warnings[0]).not.toMatch(/purge/i);
+  });
+
+  it.each(features)('advises a purge when %s goes off', (key) => {
+    const warnings = optInWarnings(makeConfig(), makeConfig({ [key]: true }));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/purge the cache/i);
+  });
+
+  it('is silent when neither changes', () => {
+    expect(optInWarnings(makeConfig({ jpeg_quality: 70 }), makeConfig())).toEqual([]);
+    const on = makeConfig({
+      enable_image_dimensions: true,
+      enable_script_deferral: true,
+    });
+    expect(optInWarnings(on, on)).toEqual([]);
+    expect(optInWarnings({ jpeg_quality: 70 }, on)).toEqual([]);
+  });
+
+  it('warns for both, and for an import before the current settings are known', () => {
+    const both = { enable_image_dimensions: true, enable_script_deferral: true };
+    expect(optInWarnings(both, {})).toHaveLength(2);
+    expect(optInWarnings({ enable_image_dimensions: false }, {})).toEqual([]);
+  });
+});
 
 describe('PRESETS', () => {
   it('contains 4 presets', () => {
@@ -197,15 +236,26 @@ describe('PRESETS', () => {
     }
   });
 
-  it('all presets include async CSS and script deferral flags', () => {
+  it('no preset switches on image dimensions or script deferral', () => {
+    for (const preset of PRESETS) {
+      expect(preset.values.enable_image_dimensions, preset.name).not.toBe(true);
+      expect(preset.values.enable_script_deferral, preset.name).not.toBe(true);
+      expect(preset.values, preset.name).not.toHaveProperty(
+        'disable_image_dimensions',
+      );
+      expect(preset.values, preset.name).not.toHaveProperty(
+        'disable_script_deferral',
+      );
+    }
+    expect(DEFAULT_VALUES.enable_image_dimensions).toBe(false);
+    expect(DEFAULT_VALUES.enable_script_deferral).toBe(false);
+  });
+
+  it('all presets include the async CSS flag', () => {
     for (const preset of PRESETS) {
       expect(
         preset.values.disable_async_css,
         `${preset.name} should have disable_async_css`,
-      ).toBeDefined();
-      expect(
-        preset.values.disable_script_deferral,
-        `${preset.name} should have disable_script_deferral`,
       ).toBeDefined();
     }
   });
