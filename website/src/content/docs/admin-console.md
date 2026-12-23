@@ -3,7 +3,7 @@ title: 'mod_pagespeed admin console'
 description: 'mod_pagespeed admin console: alerts, statistics, cache inspection, message history and config, with setup and access control for nginx, Apache and IIS.'
 order: 52
 group: 'Operate'
-lastUpdated: 2026-12-13
+lastUpdated: 2026-12-23
 ---
 
 :::tip[Live console]
@@ -65,6 +65,8 @@ Set the handler paths you want, then restrict each of them with nginx `location`
 
 ```nginx
 http {
+    pagespeed FileCachePath /var/cache/ngx_pagespeed;
+
     # Process-wide pages: set here, served by every server block.
     pagespeed GlobalAdminPath /pagespeed_global_admin;
     pagespeed GlobalStatisticsPath /ngx_pagespeed_global_statistics;
@@ -93,8 +95,10 @@ http {
         location = /pagespeed_console               { allow 127.0.0.1; allow ::1; deny all; }
     }
 
-    # Every other server block, including the default server, serves the
-    # process-wide pages too and needs their blocks.
+    # Every other server block serves the process-wide pages too and needs
+    # their blocks. That includes the stock default server: add them to
+    # /etc/nginx/sites-enabled/default on Debian and Ubuntu, and to a file
+    # in /etc/nginx/default.d/ on Enterprise Linux.
     server {
         listen 80;
         server_name <your-other-domain>;
@@ -106,6 +110,7 @@ http {
 }
 ```
 
+- **The console must not be reachable without the restriction.** Before you reload nginx, check that every `server` block has the blocks for each path it serves, the stock default server included.
 - **An admin path and every page below it are one unit for access control.** Give its `=` and `^~` blocks the same rule, and add no `location` blocks for single pages below an admin path. `StatisticsPath` is a separate, smaller page, but it also answers `?config` (the configuration), `?cache`, `?histograms` and `?graphs`, so restrict it the same way as the admin path.
 - **Set handler paths without a trailing slash.** A path set as `/x/` serves `/x/` and the pages below it, not `/x`, and takes one `location ^~ /x/` block.
 - **Spell each path exactly as in its directive.** Matching is case-sensitive on both sides: nginx never case-folds a path, and the module selects its handlers by exact comparison too.
@@ -299,6 +304,8 @@ Statistics are enabled by default and required for features like image rewrite c
 
 <div data-platform="nginx" data-platform-label="nginx">
 
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `UsePerVHostStatistics` in a `server` block.
+
 ```nginx
 pagespeed Statistics on;
 pagespeed UsePerVHostStatistics on;
@@ -459,6 +466,8 @@ The Logs page shows the recent log messages the module keeps in memory. Set the 
 <!-- platform: nginx -->
 
 <div data-platform="nginx" data-platform-label="nginx">
+
+Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. In a `server` block the module ignores it and nginx logs a warning.
 
 ```nginx
 pagespeed MessageBufferSize 100000;
