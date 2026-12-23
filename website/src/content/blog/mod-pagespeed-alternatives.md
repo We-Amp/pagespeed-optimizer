@@ -2,13 +2,15 @@
 title: 'mod_pagespeed and ngx_pagespeed alternatives in 2026'
 description: 'Google mod_pagespeed and ngx_pagespeed are no longer actively developed. mod_pagespeed 2 is the maintained continuation. Here is how the paths compare.'
 date: 2026-03-16
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-23
 author: 'Otto van der Schaaf'
 tags: ['migration', 'comparison', 'alternatives']
 draft: false
 ---
 
 _Disclosure: I founded We-Amp, which develops mod_pagespeed._
+
+> **Update, 2026-12-23:** Most directives carry over to the current release, but not all. Before you upgrade, read the [settings to check](/docs/upgrade/#settings-to-check-after-upgrading); on Apache, also [check your `.htaccess` files](/docs/migrate-from-google-mod-pagespeed/#htaccess).
 
 If you landed here, you are probably running mod_pagespeed or ngx_pagespeed on a server that is overdue for an OS upgrade, and you just discovered that the module does not compile against your new nginx version. Or you are evaluating web optimization tools for the first time and wondering whether the Google project is still a viable option.
 

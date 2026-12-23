@@ -3,7 +3,7 @@ title: 'Migrate from ModPageSpeed 2.0'
 description: 'Move a ModPageSpeed 2.0 Docker Compose or Helm deployment to mod_pagespeed: unprivileged worker, loopback-bound API, configuration carries over.'
 order: 11
 group: 'Upgrade and migrate'
-lastUpdated: 2026-11-15
+lastUpdated: 2026-12-23
 faq:
   - q: 'Do I have to recreate my cache volume?'
     a: 'No. On its first start, the optimizer worker (2.1.0 and later) migrates a volume created by 2.0 in place: it adopts the cache files into the unprivileged `pagespeed` user and keeps the warm cache, deleting nothing. Native-package installs are different: there the cache lives in a versioned directory and a package upgrade starts it cold by design.'
@@ -174,7 +174,7 @@ is, fully supported on 2.0, and this guide applies when the coverage lands.
 
 The 1.15 upgrade has its own page:
 [Migrate from mod_pagespeed 1.15](/docs/migrate-from-1-15/). It is a package
-upgrade in place: the configuration carries over, the Apache packages wire the
+upgrade in place: most directives carry over, the Apache packages wire the
 module to the worker, and the old cache stays on disk for a rollback.
 
 ## Coming from open-source mod_pagespeed {#coming-from-open-source}
