@@ -66,6 +66,8 @@ Set the handler paths you want, then restrict each of them with nginx `location`
 
 ```nginx
 http {
+    pagespeed FileCachePath /var/cache/ngx_pagespeed;
+
     # Process-wide pages: set here, served by every server block.
     pagespeed GlobalAdminPath /pagespeed_global_admin;
     pagespeed GlobalStatisticsPath /ngx_pagespeed_global_statistics;
@@ -95,8 +97,9 @@ http {
     }
 
     # Every other server block serves the process-wide pages too and needs
-    # their blocks. That includes the default server: on Debian and Ubuntu,
-    # add them to /etc/nginx/sites-enabled/default as well.
+    # their blocks. That includes the stock default server: add them to
+    # /etc/nginx/sites-enabled/default on Debian and Ubuntu, and to a file
+    # in /etc/nginx/default.d/ on Enterprise Linux.
     server {
         listen 80;
         server_name <your-other-domain>;
@@ -108,6 +111,7 @@ http {
 }
 ```
 
+- **The console must not be reachable without the restriction.** Before you reload nginx, check that every `server` block has the blocks for each path it serves, the stock default server included.
 - **An admin path and every page below it are one unit for access control.** Give its `=` and `^~` blocks the same rule, and add no `location` blocks for single pages below an admin path. `StatisticsPath` is a separate, smaller page, but it also answers `?config` (the configuration), `?cache`, `?histograms` and `?graphs`, so restrict it the same way as the admin path.
 - **Set handler paths without a trailing slash.** A path set as `/x/` serves `/x/` and the pages below it, not `/x`, and takes one `location ^~ /x/` block.
 - **Spell each path exactly as in its directive.** Matching is case-sensitive on both sides: nginx never case-folds a path, and the module selects its handlers by exact comparison too.
