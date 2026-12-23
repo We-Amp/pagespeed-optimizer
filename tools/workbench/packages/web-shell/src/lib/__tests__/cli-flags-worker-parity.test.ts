@@ -51,7 +51,9 @@ const takesValue = new Set<string>(
 const configFileCc = read('src/worker/config_file.cc');
 
 /** Every setting GET /v1/config reports. */
-const reportedKeys = [...configFileCc.matchAll(/^\s*j\["(\w+)"\] = /gm)].map((m) => m[1]);
+const reportedKeys = [
+  ...new Set([...configFileCc.matchAll(/\bj\["(\w+)"\]\s*=\s/g)].map((m) => m[1])),
+];
 
 const workerTypes = new Map<string, string>(
   reference
@@ -79,6 +81,23 @@ const TEXT_VALUES: Record<string, string> = {
   svg_mode: 'auto',
   cache_mode: 'aggressive',
 };
+
+/** Where the worker's name for a setting is not the name of the key. */
+const WORKER_NAMES: Record<string, string> = {
+  html_mode: 'cli_html_mode',
+  disable_html: 'cli_disable_html',
+  enable_image_dimensions: 'image_dimensions',
+  disable_image_dimensions: 'image_dimensions',
+  enable_script_deferral: 'script_deferral',
+  disable_script_deferral: 'script_deferral',
+  enable_browser_analysis: 'enabled',
+  chrome_page_timeout: 'chrome_page_timeout_ms',
+  chrome_max_memory: 'chrome_max_memory_mb',
+  browser_profile_ttl: 'browser_profile_ttl_seconds',
+};
+
+/** The settings only the config file can change. */
+const NO_FLAG = ['avif_speed', 'cache_mode', 'enable_font_preload', 'no_quality_cap'];
 
 const keys = [...new Set([...reportedKeys, ...Object.keys(FORMER_KEYS)])];
 
@@ -123,9 +142,11 @@ function parseAsWorker(output: string): Array<[string, string | null]> {
 
 describe('CLI flags the worker accepts', () => {
   it('finds the options and settings in the worker sources', () => {
-    expect(branches.size).toBeGreaterThan(100);
-    expect(takesValue.size).toBeGreaterThan(50);
-    expect(reportedKeys.length).toBeGreaterThan(60);
+    // What the sources hold today. Fewer means the patterns above miss some,
+    // or that the worker dropped one on purpose: then lower the number.
+    expect(branches.size).toBeGreaterThanOrEqual(132);
+    expect(takesValue.size).toBeGreaterThanOrEqual(83);
+    expect(reportedKeys.length).toBeGreaterThanOrEqual(63);
     expect(branches.has('--jpeg-quality')).toBe(true);
     expect(takesValue.has('--jpeg-quality')).toBe(true);
     expect(takesValue.has('--disable-css')).toBe(false);
@@ -136,20 +157,28 @@ describe('CLI flags the worker accepts', () => {
     const former =
       key.startsWith('disable_') &&
       reportedKeys.includes(key.replace('disable_', 'enable_'));
+    let flags = 0;
     for (const value of sampleValues(key)) {
       for (const [flag, arg] of parseAsWorker(flagsFor(key, value))) {
-        // The flag changes this setting, and to this value.
+        flags++;
+        // The worker's branch for the flag sets this very setting...
+        const body = branches.get(flag)!;
         const assigned = [
-          ...branches.get(flag)!.matchAll(/&config\.(\w+)|(\w+) =\s+(true|false)?/g),
-        ]
-          .map((m) => ({ name: m[1] ?? m[2], to: m[3] }))
-          .filter(
-            ({ name }) =>
-              name.includes(key) ||
-              key.endsWith(name) ||
-              (key === 'enable_browser_analysis' && name === 'enabled'),
-          );
-        expect(assigned, `${flag} sets ${key}`).not.toEqual([]);
+          ...body.matchAll(
+            /(?:config\.(?:browser_analysis\.)?|\*|\b(?=cli_))(\w+) =\s+(true|false)?|&config\.(\w+)/g,
+          ),
+        ].map((m) => ({ name: m[1] ?? m[3], to: m[2] }));
+        const names = new Set(assigned.map(({ name }) => name));
+        if (names.has('cli_html_mode')) {
+          // The one branch that serves two options.
+          expect(names).toEqual(new Set(['cli_disable_html', 'cli_html_mode']));
+          expect(flag).toBe(`--${key.replaceAll('_', '-')}`);
+        } else {
+          expect([...names], flag).toEqual([WORKER_NAMES[key] ?? key]);
+          // ...and reads a value only if one was written.
+          expect(body.includes('argv[++'), `${flag} takes a value`).toBe(arg !== null);
+        }
+        // ...to this value.
         if (arg !== null) {
           expect(arg).toBe(String(value));
         } else {
@@ -157,6 +186,8 @@ describe('CLI flags the worker accepts', () => {
         }
       }
     }
+    if (NO_FLAG.includes(key) || IGNORED_SETTINGS.has(key)) expect(flags).toBe(0);
+    else expect(flags, `flags for ${key}`).toBeGreaterThan(0);
   });
 
   it('names exactly the settings no flag can change', () => {
@@ -166,12 +197,7 @@ describe('CLI flags the worker accepts', () => {
       );
     const reported = Object.fromEntries(reportedKeys.map((key) => [key, 7]));
     const left = settingsWithoutCliFlag(reported as unknown as ConfigResponse, {});
-    expect(left.sort()).toEqual([
-      'avif_speed',
-      'cache_mode',
-      'enable_font_preload',
-      'no_quality_cap',
-    ]);
+    expect(left.sort()).toEqual(NO_FLAG);
     expect(left.filter(flagChanges)).toEqual([]);
   });
 
@@ -201,7 +227,7 @@ describe('CLI flags the worker accepts', () => {
       disable_image_dimensions: true,
       disable_script_deferral: true,
     } as unknown as ConfigResponse;
-    expect(Object.keys(config).sort()).toEqual([...new Set(reportedKeys)].sort());
+    expect(Object.keys(config).sort()).toEqual([...reportedKeys].sort());
     expect(generateCliFlags(config, WORKER_DEFAULTS)).toBe('');
     expect(settingsWithoutCliFlag(config, WORKER_DEFAULTS)).toEqual([]);
   });
