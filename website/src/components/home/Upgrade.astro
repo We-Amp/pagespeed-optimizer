@@ -1,0 +1,24 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Home: the upgrade band, one row per place people come from.
+const from = [
+  ['From ngx_pagespeed', '/docs/migrate-from-ngx-pagespeed/'],
+  ['From mod_pagespeed 1.15', '/docs/migrate-from-1-15/'],
+  ['From the archived Google module', '/docs/migrate-from-google-mod-pagespeed/'],
+  ['From IISpeed', '/docs/migrate-from-iispeed/'],
+];
+---
+
+  <section class="hm-upgrade on-brand" aria-labelledby="s-upgrade">
+    <div class="site-frame">
+      <div class="hm-split hm-split-end">
+        <h2 id="s-upgrade">Upgrading from 1.x or ngx_pagespeed</h2>
+        <p class="hm-lede">Most pagespeed directives carry over; read the <a href="/docs/upgrade/" class="link-mark">upgrade guide</a> first.</p>
+      </div>
+      <ul class="hm-from">
+        {from.map(([label, href]) => <li><a href={href}><span>{label}</span><span aria-hidden="true">&rarr;</span></a></li>)}
+      </ul>
+    </div>
+  </section>

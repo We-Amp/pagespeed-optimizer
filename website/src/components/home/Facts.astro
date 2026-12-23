@@ -1,0 +1,29 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Home: the release, the install base, and where to get help.
+import { LATEST_RELEASE, LATEST_RELEASE_DATE } from '../../data/release-cadence.mjs';
+import { BUILTWITH_AS_OF, BUILTWITH_SITES, SOURCE_PUBLICATION } from '../../data/product-facts.mjs';
+import { roundDownDisplay } from '../../lib/instrument';
+
+// BuiltWith's count as a lower bound, rounded down to the nearest ten thousand.
+const liveSites = roundDownDisplay(Number(BUILTWITH_SITES.replace(/,/g, '')), 10000);
+---
+
+  <section class="hm-facts">
+    <div class="site-frame">
+      <div class="hm-maintained">
+        <h2>Maintained and open source</h2>
+        <div class="hm-fact-row">
+          <p>Version <b class="hm-fact"><a href="/docs/release-notes/">{LATEST_RELEASE}</a></b> released {LATEST_RELEASE_DATE}, {SOURCE_PUBLICATION.license}.</p>
+          <p class="hm-fact-second"><b class="hm-fact">{liveSites}</b> live sites still run mod_pagespeed (BuiltWith, {BUILTWITH_AS_OF}).</p>
+        </div>
+      </div>
+      <div class="hm-help">
+        <h2>Help</h2>
+        <p>Ask in the <a href="https://groups.google.com/g/mod-pagespeed-discuss" rel="noopener" class="link-mark">mod-pagespeed-discuss</a> or <a href="https://groups.google.com/g/ngx-pagespeed-discuss" rel="noopener" class="link-mark">ngx-pagespeed-discuss</a> group.</p>
+        <p>Paid support: email <a href="mailto:info@modpagespeed.com" class="link-mark">info@modpagespeed.com</a>.</p>
+      </div>
+    </div>
+  </section>

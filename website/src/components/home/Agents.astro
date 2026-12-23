@@ -1,0 +1,33 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Home: the experimental agent features, and what this site offers coding
+// agents.
+import Command from './Command.astro';
+---
+
+  <section class="hm-section" aria-labelledby="s-agents">
+    <div class="site-frame">
+      <h2 id="s-agents" class="hm-h2 hm-s4">Readable for AI agents</h2>
+      <div class="hm-split">
+        <div class="hm-col">
+          <p class="hm-chip">Experimental, off by default</p>
+          <p>
+            mod_pagespeed can serve agents a Markdown version of each page at the same URL, publish
+            an <code>/llms.txt</code>, and verify signed AI crawlers in observe-only mode.
+          </p>
+          <p class="hm-links">
+            <a href="/ai-readability/" class="link-mark hm-door" data-umami-event="cta_home_ai_readability">Check what an AI crawler reads</a>
+            <a href="/ai-agent-traffic/" class="link-mark hm-door">Agent traffic guide</a>
+          </p>
+        </div>
+        <div class="hm-col">
+          <h3 class="hm-h3">For coding agents</h3>
+          <p>One <a href="/recipes/README.md" class="link-mark">install recipe</a> per server, each with install, verify and roll-back steps:</p>
+          <Command label="Recipe index" code="/recipes/README.md" />
+          <p>Every page on this site is also Markdown: add <code>.md</code>, or send <code class="whitespace-nowrap">Accept: text/markdown</code>.</p>
+        </div>
+      </div>
+    </div>
+  </section>

@@ -901,6 +901,21 @@ export function psiLighthouse13Name(m: AuditMapping): string | undefined {
 }
 
 /**
+ * The audits the home page names: those the module covers in full, each once.
+ * Left out are the two rows that would say the same thing twice: an insight
+ * whose component audits are in the list themselves (their Lighthouse 13 name
+ * is its title), and the legacy row of an audit listed under its current ID.
+ */
+export const PSI_HOME_AUDITS: readonly AuditMapping[] = (() => {
+  const full = PSI_MPS_MAPPING.filter((m) => m.coverage === 'full');
+  return full.filter(
+    (m) =>
+      !full.some((o) => o !== m && o.lighthouse13Title === m.auditTitle) &&
+      !full.some((o) => o.earlierAuditId === m.auditId),
+  );
+})();
+
+/**
  * Convenience helpers consumed by the /analyze page renderer.
  */
 

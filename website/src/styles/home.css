@@ -1,0 +1,823 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2024-2026 We-Amp B.V. */
+
+/* The home page (src/pages/index.astro). Unlayered, so it wins over the
+   component layer of global.css. */
+
+/* ---- First screen ---- */
+.hm-hero {
+  padding-block: 1.25rem 3.25rem;
+  background-color: var(--color-brand);
+}
+.hm-head {
+  position: relative;
+}
+.hm-h1 {
+  font-size: clamp(1.75rem, 7.2vw, 6.5rem);
+  line-height: 0.97;
+  letter-spacing: -0.02em;
+  overflow-wrap: normal;
+}
+.hm-line {
+  display: block;
+  white-space: nowrap;
+}
+.hm-h1 .w {
+  transition:
+    font-weight 300ms ease,
+    font-stretch 300ms ease;
+}
+/* Nine even steps: 900 at 125% to 200 at 62%. */
+.w1 { font-weight: 900; font-stretch: 125%; }
+.w2 { font-weight: 812; font-stretch: 117%; }
+.w3 { font-weight: 725; font-stretch: 109%; }
+.w4 { font-weight: 637; font-stretch: 101%; }
+.w5 { font-weight: 550; font-stretch: 94%; }
+.w6 { font-weight: 462; font-stretch: 86%; }
+.w7 { font-weight: 375; font-stretch: 78%; }
+.w8 { font-weight: 287; font-stretch: 70%; }
+.w9 { font-weight: 200; font-stretch: 62%; }
+.hm-head:has(input[value='sent']:checked) .w {
+  font-weight: 900;
+  font-stretch: 125%;
+}
+.hm-switch {
+  position: absolute;
+  right: 0;
+  bottom: 0.625rem;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+.hm-switch legend {
+  float: left;
+  font-weight: 600;
+}
+
+/* A segmented control over radio inputs. */
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 2px solid var(--color-control-border);
+  border-radius: var(--radius-pill);
+}
+.seg label {
+  position: relative;
+  cursor: pointer;
+}
+.seg input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.seg span {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: 1.25rem;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.seg input:checked + span {
+  background-color: var(--color-interactive);
+  color: var(--color-on-accent);
+}
+.seg input:not(:checked):hover + span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.seg input:focus-visible + span {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 5px;
+}
+@media (forced-colors: active) {
+  .seg input:checked + span {
+    forced-color-adjust: none;
+    background: SelectedItem;
+    color: SelectedItemText;
+  }
+}
+
+.hm-hero-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2.5rem 3rem;
+  margin-top: 2.5rem;
+}
+.hm-hero-text {
+  flex: 1 1 28.75rem;
+  max-width: 37.5rem;
+  align-self: flex-start;
+}
+.hm-lede {
+  max-width: 36.25rem;
+  font-size: 1.375rem;
+  line-height: 2rem;
+}
+.hm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-top: 1.5rem;
+}
+.btn-lg {
+  min-height: 3.25rem;
+  padding-inline: 1.625rem;
+  font-size: 1.125rem;
+}
+.btn-lg.btn-primary {
+  padding-inline: 2.125rem;
+}
+/* A standalone link: a 44px target, the marker still at the text. */
+.hm-door {
+  display: inline-block;
+  margin-block: 0.4375rem;
+  font-size: 1.125rem;
+  line-height: 1.875rem;
+}
+.hm-door::before {
+  content: '';
+  position: absolute;
+  inset: -0.4375rem -0.25rem;
+}
+.hm-door {
+  position: relative;
+}
+.hm-actions .hm-door {
+  margin-inline: 0.5rem;
+  font-weight: 600;
+}
+.hm-note {
+  margin-top: 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.4375rem;
+  color: var(--color-on-brand-muted);
+}
+.hm-note a {
+  color: var(--color-text-body);
+}
+.hm-proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1.25rem;
+}
+.hm-sq {
+  width: 13.5rem;
+  height: 13.5rem;
+}
+/* The two areas are in the ratio of the two byte counts. */
+.hm-sq-small {
+  width: 7.5rem;
+  height: 7.5rem;
+}
+.hm-proof figcaption {
+  margin-top: 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+.hm-proof b {
+  display: block;
+  margin-bottom: 0.125rem;
+  font-size: 2.25rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.hm-fig-heavy { font-weight: 900; font-stretch: 110%; }
+.hm-fig-light { font-weight: 300; font-stretch: 70%; }
+.hm-proof-note {
+  max-width: 11.875rem;
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+.hm-proof-note span {
+  display: block;
+  margin-top: 0.375rem;
+  font-size: 0.875rem;
+  color: var(--color-on-brand-muted);
+}
+
+/* ---- Sections ---- */
+.hm-section {
+  padding-top: 7.5rem;
+  font-size: 1.125rem;
+  line-height: 1.875rem;
+}
+.hm-hero + .hm-section {
+  padding-top: 6.5rem;
+}
+.hm-console {
+  padding-bottom: 5.5rem;
+}
+.hm-h2 {
+  max-width: 56.25rem;
+  margin-bottom: 2.25rem;
+  font-size: clamp(1.875rem, 4.4vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.hm-s1 { font-weight: 800; font-stretch: 112%; }
+.hm-s3 { font-weight: 600; font-stretch: 100%; }
+.hm-s4 { font-weight: 550; font-stretch: 95%; }
+.hm-s5 { font-weight: 500; font-stretch: 90%; }
+.hm-h3 {
+  font-size: 1.75rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 500;
+  font-stretch: 91%;
+}
+.hm-small {
+  font-size: 0.9375rem;
+  line-height: 1.4375rem;
+  color: var(--color-text-muted);
+}
+.hm-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2.5rem 3.5rem;
+}
+.hm-split-end {
+  align-items: flex-end;
+}
+.hm-col {
+  flex: 1 1 27.5rem;
+  min-width: 0;
+  max-width: 36.25rem;
+}
+.hm-col > * + * {
+  margin-top: 1rem;
+}
+.hm-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+}
+.hm-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding-inline: 0.875rem;
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius-chip);
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+
+/* What changes on a page */
+.hm-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.5rem 3.5rem;
+}
+.hm-photos figure {
+  flex: 1 1 26.25rem;
+  min-width: 0;
+}
+.hm-photos figcaption > * {
+  display: block;
+}
+.hm-photos figcaption > :first-child {
+  font-size: 1rem;
+  line-height: 1.375rem;
+}
+.hm-photos figcaption > :last-child {
+  margin-top: 0.25rem;
+  font-size: 1.375rem;
+}
+.hm-num {
+  margin-top: 0.125rem;
+  font-size: clamp(3.5rem, 8vw, 7rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.hm-num-heavy { font-weight: 900; font-stretch: 125%; }
+.hm-num-light { font-weight: 200; font-stretch: 62%; }
+.hm-photos img {
+  margin-top: 1.25rem;
+  width: 16rem;
+  height: 12rem;
+}
+.hm-markup {
+  margin-top: 2.5rem;
+}
+.hm-becomes {
+  margin-block: 0.625rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+}
+.hm-code mark {
+  background-color: var(--color-brand);
+  color: inherit;
+}
+.hm-code .code-lang {
+  color: var(--color-text-body);
+}
+.hm-statement {
+  flex: 1 1 30rem;
+  max-width: 40rem;
+  font-size: 2.5rem;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  font-weight: 400;
+  font-stretch: 76%;
+}
+.hm-statement b {
+  font-weight: 800;
+  font-stretch: 110%;
+}
+.hm-markup + .hm-split {
+  margin-top: 3rem;
+}
+.hm-aside {
+  flex: 1 1 22.5rem;
+  max-width: 30rem;
+}
+.hm-aside a + a {
+  margin-left: 2rem;
+}
+
+/* The audits, on the pale band */
+.hm-band {
+  margin-top: 7.5rem;
+  padding-block: 6rem 6.5rem;
+  background-color: var(--color-bg-secondary);
+  font-size: 1.125rem;
+  line-height: 1.875rem;
+}
+.hm-h2-split {
+  margin-bottom: 2.5rem;
+  font-size: clamp(2.125rem, 5.6vw, 4.75rem);
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+}
+.hm-h2-split span {
+  display: block;
+  max-width: 56.25rem;
+  text-wrap: balance;
+}
+.hm-h2-split span:first-child { font-weight: 850; font-stretch: 112%; }
+.hm-h2-split span:last-child { font-weight: 400; font-stretch: 78%; }
+.hm-audits {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.hm-audits a {
+  display: block;
+  padding-block: 0.1875rem;
+}
+.hm-audits a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+.hm-form {
+  flex: 1 1 27.5rem;
+  max-width: 35rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 2rem;
+  border: 2px solid var(--color-border-strong);
+  background-color: var(--color-bg-primary);
+}
+.hm-form label {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+}
+.hm-form input {
+  width: 100%;
+  height: 4rem;
+  padding-inline: 1.125rem;
+  border: 2px solid var(--color-control-border);
+  background-color: var(--color-bg-primary);
+  font-family: var(--font-mono);
+}
+.hm-form input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+.hm-form .btn-primary {
+  min-height: 3.75rem;
+  padding-inline: 2.5rem;
+  font-size: 1.25rem;
+}
+.hm-form p {
+  margin-top: 0.375rem;
+  line-height: 1.75rem;
+}
+
+/* Install */
+.hm-install .hm-h2 {
+  margin-bottom: 1.75rem;
+}
+.hm-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  font-size: 1rem;
+}
+.hm-install-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2.5rem 3.5rem;
+  margin-top: 2.75rem;
+}
+.hm-panels {
+  flex: 1 1 35rem;
+  min-width: 0;
+  max-width: 56.25rem;
+}
+/* One of the four step lists shows; the pickers decide which. */
+.hm-steps {
+  display: none;
+  flex-direction: column;
+  gap: 2.25rem;
+  counter-reset: step;
+}
+.hm-install:has([value='nginx']:checked):has([value='deb']:checked) [data-server='nginx'][data-distro='deb'],
+.hm-install:has([value='nginx']:checked):has([value='rpm']:checked) [data-server='nginx'][data-distro='rpm'],
+.hm-install:has([value='apache']:checked):has([value='deb']:checked) [data-server='apache'][data-distro='deb'],
+.hm-install:has([value='apache']:checked):has([value='rpm']:checked) [data-server='apache'][data-distro='rpm'] {
+  display: flex;
+}
+.hm-steps li {
+  position: relative;
+  counter-increment: step;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding-left: 6rem;
+}
+.hm-steps li::before {
+  content: counter(step);
+  content: counter(step) / '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 4.5rem;
+  line-height: 4rem;
+  letter-spacing: -0.03em;
+}
+.hm-steps li:nth-child(1)::before { font-weight: 900; font-stretch: 120%; }
+.hm-steps li:nth-child(2)::before { font-weight: 650; font-stretch: 100%; }
+.hm-steps li:nth-child(3)::before { font-weight: 400; font-stretch: 82%; }
+.hm-steps li:nth-child(4)::before { font-weight: 200; font-stretch: 64%; }
+.hm-steps h3 {
+  padding-top: 0.375rem;
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+.hm-guide {
+  margin-top: 1.75rem;
+  padding-left: 6rem;
+}
+.hm-also {
+  flex: 0 1 12.5rem;
+}
+
+/* The console */
+.hm-console-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 2.5rem;
+  margin-bottom: 2rem;
+}
+.hm-console-head .hm-h2 {
+  margin-bottom: 0;
+  max-width: 53.75rem;
+  flex: 0 1 34rem;
+}
+.hm-console img {
+  width: 100%;
+  height: auto;
+  border: 2px solid var(--color-border-strong);
+}
+.hm-console .hm-small {
+  margin-top: 0.75rem;
+}
+
+/* Upgrading */
+.hm-upgrade {
+  padding-block: 4.5rem 5rem;
+  background-color: var(--color-brand);
+}
+.hm-upgrade h2 {
+  flex: 1 1 35rem;
+  max-width: 43.75rem;
+  font-size: clamp(2.125rem, 5.2vw, 4.25rem);
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.hm-upgrade .hm-lede {
+  flex: 1 1 20rem;
+  max-width: 25rem;
+}
+.hm-from {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27.5rem), 1fr));
+  column-gap: 3.5rem;
+  margin-top: 2.5rem;
+  border-bottom: 2px solid var(--color-border-strong);
+}
+.hm-from a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 4.75rem;
+  border-top: 2px solid var(--color-border-strong);
+  font-size: 1.625rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  font-weight: 700;
+}
+.hm-from a:hover {
+  background-color: var(--color-brand-hover);
+}
+.hm-from [aria-hidden] {
+  font-weight: 400;
+}
+
+/* Facts and help */
+.hm-facts {
+  padding-top: 5.5rem;
+  font-size: 1.125rem;
+  line-height: 1.875rem;
+}
+.hm-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.5rem 3.5rem;
+}
+.hm-maintained,
+.hm-help {
+  min-width: 0;
+  padding-top: 1.25rem;
+  border-top: 2px solid var(--color-border-strong);
+}
+.hm-maintained {
+  flex: 1 1 42.5rem;
+}
+.hm-help {
+  flex: 1 1 21.25rem;
+}
+.hm-help p + p {
+  margin-top: 0.625rem;
+}
+.hm-facts h2 {
+  margin-bottom: 1.125rem;
+  font-size: 1.875rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+.hm-fact-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 3.5rem;
+}
+.hm-fact-row p {
+  flex: 1 1 15rem;
+}
+.hm-fact {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-size: 3.75rem;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  font-stretch: 108%;
+  white-space: nowrap;
+}
+
+/* ---- Narrower screens ---- */
+@media (width < 60rem) {
+  .hm-switch {
+    position: static;
+    flex-wrap: wrap;
+    margin-top: 0.875rem;
+  }
+}
+@media (width >= 48rem) {
+  /* The second figure lines up with the first, which has a line above it. */
+  .hm-fact-second {
+    padding-top: 1.875rem;
+  }
+}
+@media (width < 48rem) {
+  .hm-hero {
+    padding-block: 1.125rem 2.5rem;
+  }
+  .hm-h1 {
+    font-size: clamp(1.75rem, 10.77vw, 3.75rem);
+    line-height: 1;
+  }
+  .w1 { font-weight: 900; font-stretch: 87%; }
+  .w2 { font-weight: 825; font-stretch: 84%; }
+  .w3 { font-weight: 750; font-stretch: 81%; }
+  .w4 { font-weight: 675; font-stretch: 78%; }
+  .w5 { font-weight: 600; font-stretch: 75%; }
+  .w6 { font-weight: 525; font-stretch: 72%; }
+  .w7 { font-weight: 450; font-stretch: 68%; }
+  .w8 { font-weight: 375; font-stretch: 65%; }
+  .w9 { font-weight: 300; font-stretch: 62%; }
+  /* No room for the switch, and no room for the heavy headline. */
+  .hm-switch {
+    display: none;
+  }
+  .hm-hero-row {
+    margin-top: 1.5rem;
+    gap: 2.25rem;
+  }
+  .hm-hero-text {
+    flex-basis: 100%;
+  }
+  .hm-lede {
+    font-size: 1.1875rem;
+    line-height: 1.75rem;
+  }
+  .hm-actions {
+    gap: 0.625rem;
+    margin-top: 1.125rem;
+  }
+  .btn-lg {
+    padding-inline: 1.25rem;
+  }
+  .btn-lg.btn-primary {
+    padding-inline: 1.625rem;
+  }
+  .hm-sq {
+    width: 11.25rem;
+    height: 11.25rem;
+  }
+  .hm-sq-small {
+    width: 6.25rem;
+    height: 6.25rem;
+  }
+  .hm-proof b {
+    font-size: 2rem;
+  }
+  .hm-proof-note {
+    max-width: 21.375rem;
+  }
+  .hm-section {
+    padding-top: 5rem;
+  }
+  .hm-hero + .hm-section {
+    padding-top: 4rem;
+  }
+  .hm-h2 {
+    margin-bottom: 1.375rem;
+    font-size: 1.875rem;
+  }
+  .hm-split {
+    gap: 2rem;
+  }
+  .hm-col,
+  .hm-form,
+  .hm-photos figure,
+  .hm-statement,
+  .hm-panels {
+    flex-basis: 100%;
+  }
+  .hm-photos {
+    gap: 2.25rem;
+  }
+  .hm-photos img {
+    margin-top: 0.875rem;
+  }
+  .hm-num {
+    font-size: clamp(3rem, 17.4vw, 4.25rem);
+  }
+  .hm-num-heavy {
+    font-stretch: 112%;
+  }
+  .hm-photos figcaption > :last-child {
+    font-size: 1.1875rem;
+  }
+  .hm-markup {
+    margin-top: 1.75rem;
+  }
+  /* The label beside the Copy tab says it. */
+  .hm-becomes {
+    display: none;
+  }
+  .hm-code + .hm-becomes + .hm-code {
+    margin-top: 0.875rem;
+  }
+  .hm-statement {
+    font-size: 1.75rem;
+  }
+  .hm-band {
+    margin-top: 5rem;
+    padding-block: 3.5rem 3.75rem;
+  }
+  .hm-audits {
+    font-size: 1.375rem;
+  }
+  .hm-form {
+    padding: 1.125rem;
+  }
+  .hm-form input {
+    height: 3.5rem;
+  }
+  .seg span {
+    padding-inline: 0.75rem;
+    font-size: 0.9375rem;
+  }
+  .hm-install-row {
+    margin-top: 1.875rem;
+    gap: 1.5rem;
+  }
+  .hm-steps {
+    gap: 1.75rem;
+  }
+  .hm-steps li,
+  .hm-guide {
+    padding-left: 2.375rem;
+  }
+  .hm-steps li::before {
+    font-size: 2.75rem;
+    line-height: 2.5rem;
+  }
+  .hm-steps h3 {
+    font-size: 1.25rem;
+    line-height: 1.625rem;
+  }
+  .hm-also {
+    flex-basis: 100%;
+  }
+  .hm-also ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.5rem;
+  }
+  .hm-console {
+    padding-bottom: 4rem;
+  }
+  .hm-upgrade {
+    padding-block: 3rem 3.25rem;
+  }
+  .hm-upgrade h2 {
+    flex-basis: 100%;
+    font-stretch: 96%;
+  }
+  .hm-from {
+    margin-top: 1.5rem;
+  }
+  .hm-from a {
+    min-height: 3.625rem;
+    font-size: 1.1875rem;
+  }
+  .hm-facts {
+    padding-top: 4rem;
+  }
+  .hm-maintained,
+  .hm-help {
+    flex-basis: 100%;
+  }
+  .hm-fact {
+    font-size: 3rem;
+  }
+}
+@media (width < 23rem) {
+  .hm-pickers .seg {
+    flex-direction: column;
+    border-radius: 1.625rem;
+  }
+}
+@media (width < 40rem) {
+  .hm-code .code-lang {
+    font-size: 1rem;
+  }
+}
+@media (width >= 40rem) {
+  .hm-code .code-lang {
+    display: none;
+  }
+}
