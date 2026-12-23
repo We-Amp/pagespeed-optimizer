@@ -51,7 +51,10 @@ const CARD_DESIGN = 'yellow-1';
  * its URL: it changes exactly when the rendered card would.
  */
 export function cardVersion(/** @type {{ eyebrow: string, title: string }} */ card) {
-  return createHash('sha256').update(`${CARD_DESIGN}\n${card.eyebrow}\n${card.title}`).digest('hex').slice(0, 8);
+  return createHash('sha256')
+    .update(`${CARD_DESIGN}\n${card.eyebrow}\n${card.title}`)
+    .digest('hex')
+    .slice(0, 8);
 }
 
 /**

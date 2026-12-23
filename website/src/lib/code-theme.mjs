@@ -8,17 +8,24 @@
 const INK = '#17140c';
 const SECONDARY = '#55524a';
 
+/** @type {import('shiki').ThemeRegistrationRaw} */
 export const codeTheme = {
   name: 'mod-pagespeed-ink',
   type: 'light',
   colors: { 'editor.background': '#ffffff', 'editor.foreground': INK },
-  tokenColors: [
+  settings: [
     {
       scope: ['comment', 'punctuation.definition.comment'],
       settings: { foreground: SECONDARY },
     },
     {
-      scope: ['keyword', 'storage', 'entity.name.tag', 'markup.heading', 'support.type.property-name'],
+      scope: [
+        'keyword',
+        'storage',
+        'entity.name.tag',
+        'markup.heading',
+        'support.type.property-name',
+      ],
       settings: { foreground: INK, fontStyle: 'bold' },
     },
   ],

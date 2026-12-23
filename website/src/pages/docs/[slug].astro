@@ -317,18 +317,10 @@ const heading = doc.data.h1 ?? doc.data.title;
               Last updated <time datetime={lastUpdated}>{lastUpdatedLabel}</time>
             </span>
           )}
-          <a
-            href={editUrl}
-            rel="noopener noreferrer"
-            class="link-plain py-1"
-          >
+          <a href={editUrl} rel="noopener noreferrer" class="link-plain py-1">
             Edit this page
           </a>
-          <a
-            href={markdownUrl}
-            type="text/markdown"
-            class="link-plain py-1"
-          >
+          <a href={markdownUrl} type="text/markdown" class="link-plain py-1">
             View as Markdown
           </a>
         </p>

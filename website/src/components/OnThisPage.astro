@@ -79,9 +79,7 @@ const show = items.length >= minItems;
               data-toc-target={h.slug}
               class:list={[
                 'block rounded px-2 py-1.5 transition-colors hover:underline',
-                h.depth === 2
-                  ? 'pl-2 text-text-body'
-                  : 'pl-6 text-text-muted',
+                h.depth === 2 ? 'pl-2 text-text-body' : 'pl-6 text-text-muted',
               ]}
             >
               {h.text}

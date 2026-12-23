@@ -28,15 +28,42 @@
     font-stretch 300ms ease;
 }
 /* Nine even steps: 900 at 125% to 200 at 62%. */
-.w1 { font-weight: 900; font-stretch: 125%; }
-.w2 { font-weight: 812; font-stretch: 117%; }
-.w3 { font-weight: 725; font-stretch: 109%; }
-.w4 { font-weight: 637; font-stretch: 101%; }
-.w5 { font-weight: 550; font-stretch: 94%; }
-.w6 { font-weight: 462; font-stretch: 86%; }
-.w7 { font-weight: 375; font-stretch: 78%; }
-.w8 { font-weight: 287; font-stretch: 70%; }
-.w9 { font-weight: 200; font-stretch: 62%; }
+.w1 {
+  font-weight: 900;
+  font-stretch: 125%;
+}
+.w2 {
+  font-weight: 812;
+  font-stretch: 117%;
+}
+.w3 {
+  font-weight: 725;
+  font-stretch: 109%;
+}
+.w4 {
+  font-weight: 637;
+  font-stretch: 101%;
+}
+.w5 {
+  font-weight: 550;
+  font-stretch: 94%;
+}
+.w6 {
+  font-weight: 462;
+  font-stretch: 86%;
+}
+.w7 {
+  font-weight: 375;
+  font-stretch: 78%;
+}
+.w8 {
+  font-weight: 287;
+  font-stretch: 70%;
+}
+.w9 {
+  font-weight: 200;
+  font-stretch: 62%;
+}
 .hm-head:has(input[value='sent']:checked) .w {
   font-weight: 900;
   font-stretch: 125%;
@@ -190,8 +217,14 @@
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
-.hm-fig-heavy { font-weight: 900; font-stretch: 110%; }
-.hm-fig-light { font-weight: 300; font-stretch: 70%; }
+.hm-fig-heavy {
+  font-weight: 900;
+  font-stretch: 110%;
+}
+.hm-fig-light {
+  font-weight: 300;
+  font-stretch: 70%;
+}
 .hm-proof-note {
   max-width: 11.875rem;
   font-size: 0.9375rem;
@@ -224,10 +257,22 @@
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
-.hm-s1 { font-weight: 800; font-stretch: 112%; }
-.hm-s3 { font-weight: 600; font-stretch: 100%; }
-.hm-s4 { font-weight: 550; font-stretch: 95%; }
-.hm-s5 { font-weight: 500; font-stretch: 90%; }
+.hm-s1 {
+  font-weight: 800;
+  font-stretch: 112%;
+}
+.hm-s3 {
+  font-weight: 600;
+  font-stretch: 100%;
+}
+.hm-s4 {
+  font-weight: 550;
+  font-stretch: 95%;
+}
+.hm-s5 {
+  font-weight: 500;
+  font-stretch: 90%;
+}
 .hm-h3 {
   font-size: 1.75rem;
   line-height: 1.15;
@@ -303,8 +348,14 @@
   letter-spacing: -0.03em;
   white-space: nowrap;
 }
-.hm-num-heavy { font-weight: 900; font-stretch: 125%; }
-.hm-num-light { font-weight: 200; font-stretch: 62%; }
+.hm-num-heavy {
+  font-weight: 900;
+  font-stretch: 125%;
+}
+.hm-num-light {
+  font-weight: 200;
+  font-stretch: 62%;
+}
 .hm-photos img {
   margin-top: 1.25rem;
   width: 16rem;
@@ -369,8 +420,14 @@
   max-width: 56.25rem;
   text-wrap: balance;
 }
-.hm-h2-split span:first-child { font-weight: 850; font-stretch: 112%; }
-.hm-h2-split span:last-child { font-weight: 400; font-stretch: 78%; }
+.hm-h2-split span:first-child {
+  font-weight: 850;
+  font-stretch: 112%;
+}
+.hm-h2-split span:last-child {
+  font-weight: 400;
+  font-stretch: 78%;
+}
 .hm-audits {
   font-size: 1.75rem;
   line-height: 1.2;
@@ -453,10 +510,14 @@
   gap: 2.25rem;
   counter-reset: step;
 }
-.hm-install:has([value='nginx']:checked):has([value='deb']:checked) [data-server='nginx'][data-distro='deb'],
-.hm-install:has([value='nginx']:checked):has([value='rpm']:checked) [data-server='nginx'][data-distro='rpm'],
-.hm-install:has([value='apache']:checked):has([value='deb']:checked) [data-server='apache'][data-distro='deb'],
-.hm-install:has([value='apache']:checked):has([value='rpm']:checked) [data-server='apache'][data-distro='rpm'] {
+.hm-install:has([value='nginx']:checked):has([value='deb']:checked)
+  [data-server='nginx'][data-distro='deb'],
+.hm-install:has([value='nginx']:checked):has([value='rpm']:checked)
+  [data-server='nginx'][data-distro='rpm'],
+.hm-install:has([value='apache']:checked):has([value='deb']:checked)
+  [data-server='apache'][data-distro='deb'],
+.hm-install:has([value='apache']:checked):has([value='rpm']:checked)
+  [data-server='apache'][data-distro='rpm'] {
   display: flex;
 }
 .hm-steps li {
@@ -477,10 +538,22 @@
   line-height: 4rem;
   letter-spacing: -0.03em;
 }
-.hm-steps li:nth-child(1)::before { font-weight: 900; font-stretch: 120%; }
-.hm-steps li:nth-child(2)::before { font-weight: 650; font-stretch: 100%; }
-.hm-steps li:nth-child(3)::before { font-weight: 400; font-stretch: 82%; }
-.hm-steps li:nth-child(4)::before { font-weight: 200; font-stretch: 64%; }
+.hm-steps li:nth-child(1)::before {
+  font-weight: 900;
+  font-stretch: 120%;
+}
+.hm-steps li:nth-child(2)::before {
+  font-weight: 650;
+  font-stretch: 100%;
+}
+.hm-steps li:nth-child(3)::before {
+  font-weight: 400;
+  font-stretch: 82%;
+}
+.hm-steps li:nth-child(4)::before {
+  font-weight: 200;
+  font-stretch: 64%;
+}
 .hm-steps h3 {
   padding-top: 0.375rem;
   font-size: 1.5rem;
@@ -637,15 +710,42 @@
     font-size: clamp(1.75rem, 10.77vw, 3.75rem);
     line-height: 1;
   }
-  .w1 { font-weight: 900; font-stretch: 87%; }
-  .w2 { font-weight: 825; font-stretch: 84%; }
-  .w3 { font-weight: 750; font-stretch: 81%; }
-  .w4 { font-weight: 675; font-stretch: 78%; }
-  .w5 { font-weight: 600; font-stretch: 75%; }
-  .w6 { font-weight: 525; font-stretch: 72%; }
-  .w7 { font-weight: 450; font-stretch: 68%; }
-  .w8 { font-weight: 375; font-stretch: 65%; }
-  .w9 { font-weight: 300; font-stretch: 62%; }
+  .w1 {
+    font-weight: 900;
+    font-stretch: 87%;
+  }
+  .w2 {
+    font-weight: 825;
+    font-stretch: 84%;
+  }
+  .w3 {
+    font-weight: 750;
+    font-stretch: 81%;
+  }
+  .w4 {
+    font-weight: 675;
+    font-stretch: 78%;
+  }
+  .w5 {
+    font-weight: 600;
+    font-stretch: 75%;
+  }
+  .w6 {
+    font-weight: 525;
+    font-stretch: 72%;
+  }
+  .w7 {
+    font-weight: 450;
+    font-stretch: 68%;
+  }
+  .w8 {
+    font-weight: 375;
+    font-stretch: 65%;
+  }
+  .w9 {
+    font-weight: 300;
+    font-stretch: 62%;
+  }
   /* No room for the switch, and no room for the heavy headline. */
   .hm-switch {
     display: none;

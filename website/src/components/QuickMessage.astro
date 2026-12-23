@@ -90,10 +90,9 @@
     aria-labelledby="qm-title"
     hidden
   >
-
     <div class="qm-head">
       <p id="qm-title" class="qm-eyebrow">
-        // Quick message
+        Quick message
       </p>
       <button type="button" data-qm-close class="qm-close" aria-label="Close">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none">
@@ -134,7 +133,7 @@
       {/* Optional email — visible by default, never required. */}
       <div id="qm-email-wrap" data-qm-email-wrap class="qm-email-wrap">
         <label for="qm-email" class="qm-label">
-          your email (optional, for a reply)
+          Your email (optional, for a reply)
         </label>
         <input
           id="qm-email"
@@ -163,7 +162,7 @@
       </div>
 
       <div class="qm-foot">
-        <span class="qm-note">no account needed</span>
+        <span class="qm-note">No account needed</span>
         {/* The one button that sets .btn-primary itself instead of using
             Button.astro: this component sits early in the layout's imports,
             and any import here moves the site stylesheet after page styles

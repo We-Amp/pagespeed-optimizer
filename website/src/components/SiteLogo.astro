@@ -14,17 +14,15 @@ const LIT = [1, 1, 0, 0, 1, 0, 0, 1];
 
 <span class:list={['site-logo', className]}>
   <svg viewBox="0 0 37 17" aria-hidden="true" focusable="false">
-    {
-      LIT.map((on, i) => (
-        <rect
-          x={(i % 4) * 10}
-          y={Math.floor(i / 4) * 10}
-          width="7"
-          height="7"
-          class={on ? 'site-logo-lit' : 'site-logo-clear'}
-        />
-      ))
-    }
+    {LIT.map((on, i) => (
+      <rect
+        x={(i % 4) * 10}
+        y={Math.floor(i / 4) * 10}
+        width="7"
+        height="7"
+        class={on ? 'site-logo-lit' : 'site-logo-clear'}
+      />
+    ))}
   </svg>
   <span>mod_pagespeed{suffix && <span class="sr-only"> ({suffix})</span>}</span>
 </span>

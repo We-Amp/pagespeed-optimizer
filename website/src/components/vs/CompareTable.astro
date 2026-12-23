@@ -137,9 +137,7 @@ const boolLabel = (v: string) => (v === 'yes' ? 'Yes' : v === 'no' ? 'No' : 'Par
               row.highlight ? '' : 'bg-interactive-wash'
             } px-3 py-2`}
           >
-            <dt class="text-xs font-semibold text-interactive">
-              {mpsHeader}
-            </dt>
+            <dt class="text-xs font-semibold text-interactive">{mpsHeader}</dt>
             <dd class="mt-1 text-body text-text-body">
               {isBool(row.mps) ? (
                 <span class={`cmp-glyph cmp-${row.mps}`}>
@@ -154,9 +152,7 @@ const boolLabel = (v: string) => (v === 'yes' ? 'Yes' : v === 'no' ? 'No' : 'Par
             </dd>
           </div>
           <div class="px-3 py-2">
-            <dt class="text-xs font-semibold text-text-annotation">
-              {competitor}
-            </dt>
+            <dt class="text-xs font-semibold text-text-annotation">{competitor}</dt>
             <dd class="mt-1 text-body text-text-body">
               {isBool(row.other) ? (
                 <span class={`cmp-glyph cmp-${row.other}`}>
