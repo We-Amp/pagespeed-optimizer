@@ -275,6 +275,12 @@ const NGX_CONTEXT = [
   ['NGX_HTTP_LIF_CONF', 'if in location'],
 ];
 
+const CLIENT_DIRECTIVE_DEFAULTS = {
+  pagespeed_ignore_client_directives: 'reload-files,no-transform',
+  pagespeed_force_refresh_html: 'on',
+  pagespeed_force_refresh: 'off',
+};
+
 /**
  * Parse the thin module's ngx_command_t table and the defaults its
  * merge_loc_conf() applies.
@@ -337,7 +343,9 @@ export function parseThinModuleDirectives(moduleCc) {
       values = enums.get(enumName)?.map((v) => v.name) ?? null;
     } else if (name === 'pagespeed_disallow') type = 'pattern';
 
-    let def = null;
+    // Resolved together at merge (ResolveIgnoredClientDirectives), so no
+    // ngx_conf_merge_* call carries these.
+    let def = CLIENT_DIRECTIVE_DEFAULTS[name] ?? null;
     let defaultNote = null;
     const d = field ? defaults.get(field) : null;
     if (d) {

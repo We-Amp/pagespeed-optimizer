@@ -58,7 +58,7 @@ mod_pagespeed rewrites the resources a server sends so pages load faster, with n
 - **Images** — transcodes to WebP and AVIF, recompresses, and resizes to the rendered size
 - **Cache lifetimes** — rewrites static asset URLs with a content hash and serves them with a long, immutable cache lifetime
 - **Byte weight** — minifies CSS and JavaScript
-- **The LCP-resource subset** — preloads the detected LCP image and defers non-critical scripts
+- **The LCP-resource subset** — preloads the detected LCP image and, when switched on, defers non-critical scripts
 
 **It does not fix INP.** Interaction to Next Paint is driven by your event-handler JavaScript and framework re-renders. mod_pagespeed cannot rewrite that without risking your application's behavior, so its INP coverage is none.
 

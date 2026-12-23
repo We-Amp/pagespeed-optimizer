@@ -150,8 +150,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters rewrite_javascript,combine_javascript;',
     // 2.0: JS minification is automatic; script deferral runs against
-    // browser-coverage analysis and only defers scripts judged safe to defer
-    // (a safer replacement for the 1.1 defer_javascript flag).
+    // browser-coverage analysis and is switched on with enable_script_deferral.
     snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {
@@ -166,7 +165,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'CLS from injected ads, late-loading web fonts, or dynamic banners is application-level — MPS cannot fix layout shifts caused by JavaScript adding DOM nodes after first paint.',
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters insert_image_dimensions;',
-    // 2.0: image dimensions injection is on by default; flag is the negation.
+    // 2.0: image dimensions are switched on with enable_image_dimensions.
     snippet20: 'pagespeed on;\npagespeed_cache_path /var/lib/pagespeed/cache.vol;',
   },
   {

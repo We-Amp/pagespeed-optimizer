@@ -57,7 +57,7 @@ pagespeed RulePackMode report;
 
 ### IIS
 
-In the site's own `pagespeed.config`, at the top level, not inside a `host:` match block (the path is an example):
+In the site's own `pagespeed.config`, at the top level, not inside a `hostname:` match block (the path is an example):
 
 ```text
 pagespeed EnableFilters rule_packs
@@ -65,7 +65,7 @@ pagespeed RulePackFile "C:\pagespeed\packs\example.com.json"
 pagespeed RulePackMode report
 ```
 
-Keep the pack outside the site's web root; the application pool identity needs read access. See [IIS configuration](/docs/iis-configuration/) for the file format.
+Keep the pack outside the site's web root; the application pool identity needs read access. See [IIS configuration](/docs/iis-configuration/) for the file format and its [match rules](/docs/iis-configuration/#path-based-matching-with-regex).
 
 ### Loading and reloading
 

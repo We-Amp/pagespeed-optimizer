@@ -85,6 +85,11 @@ optimizer configuration, change the live configuration with
 console off or put your own authentication in front of it.
 :::
 
+:::next-release{after="2.13.0"}
+The middleware no longer forwards `/v1/capture`, because page captures were
+removed.
+:::
+
 Recommended for production: `Enabled: false`, for example in
 `appsettings.Production.json`, so the console stays available in development
 only:
@@ -123,7 +128,7 @@ Add a `PageSpeed` section to your appsettings.json. A minimal configuration:
 ```
 
 That's enough to turn on every default rewrite (critical-CSS inlining, LCP
-preload, lazy loading, image dimensions, …). Each
+preload, lazy loading, …). Each
 rewrite is its own boolean toggle under `PageSpeed:Html` — see the
 [configuration reference](/docs/aspnet-configuration/) for the full list.
 

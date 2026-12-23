@@ -203,6 +203,24 @@ content types.
 When conditional revalidation is also enabled (the default), force-refresh uses
 `If-None-Match` / `If-Modified-Since` to avoid re-downloading unchanged content.
 
+:::next-release{after="2.13.0"}
+One directive replaces these two:
+
+```nginx
+pagespeed_ignore_client_directives reload-files,no-transform;   # the default
+```
+
+It lists what the module ignores in a client's own `Cache-Control` or `Pragma`
+header: `reload-html` (a reload of a page), `reload-files` (a reload of anything
+else) and `no-transform` (never acted on by this module), or `none` or `all`. To
+answer every reload from the cache, set `all`; to check every reload at the
+origin, set `none`. The two older directives keep working: each changes its one
+word in the inherited list.
+
+The response to a request with `Cache-Control: no-store` is never stored,
+whatever the directive says.
+:::
+
 ## Cache-extension filters
 
 The filters in this section belong to the in-process module on Apache,

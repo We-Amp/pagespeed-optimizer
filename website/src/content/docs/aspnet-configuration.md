@@ -63,6 +63,12 @@ The middleware binds to a `PageSpeedOptions` instance with four nested sections:
 | `RecordResponses`        | bool     | `true`                                                | On a cache miss whose response would be stored, the middleware requests the same URL once more as an anonymous request to record it. Set to `false` for an app whose GET handlers have side effects. |
 | `AgentContentSignal`     | string   | none                                                  | Value of the `content-signal` header sent with the Markdown copy, for example `search=yes, ai-input=yes, ai-train=no`. Unset: no header. Printable ASCII on one line, at most 512 characters; any other value fails validation at startup. |
 
+:::next-release{after="2.13.0"}
+| Option | Type | Default | Description |
+| ------ | ---- | ------- | ----------- |
+| `IgnoreClientDirectives` | string | `none` | What a client asks for in its `Cache-Control` or `Pragma` request header and the middleware ignores: `none`, `all`, or a comma-separated list of `reload-html` (a reload of a page) and `reload-files` (a reload of a stylesheet, script or image). An ignored reload is answered from the cache. Any other word fails validation at startup. |
+:::
+
 #### Agent responses
 
 With `EnableAgentOptimize` on and the worker running with `--agent-optimize`, a
@@ -82,6 +88,16 @@ exists yet, so a CDN or proxy in front of the application keys the two apart.
 An application that sends `Vary: Accept` itself does not get it twice. With
 either switch off, `Vary` is as before. Stylesheets, scripts and images are not
 affected.
+
+:::next-release{after="2.13.0"}
+The middleware reads the worker's setting from the settings file that the worker
+publishes beside the cache volume, at most once a second. While that file is
+missing, cannot be read or is incomplete, the middleware keeps the last setting
+it read, also over a full purge. If the file exists but was never usable, the
+middleware names `Accept` in `Vary` and serves no Markdown copy. If it was never
+there, the setting is off. The log has one warning for each reason, and one
+message when the file can be used again.
+:::
 
 ### Cache (`PageSpeed:Cache`)
 
@@ -120,6 +136,19 @@ the in-process .NET middleware does not default async-CSS on.
 | `MaxHtmlSizeBytes`       | int  | `5242880` (5 MB) | Max HTML size to process. Larger documents pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `MaxCssSizeBytes`        | int  | `2097152` (2 MB) | Max CSS size to process. Larger stylesheets pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
+:::next-release{after="2.13.0"}
+`EnableImageDimensions` defaults to `false`. Set it to `true` to add missing
+`width` and `height` attributes. First check your stylesheet: an image that it
+sizes in only one direction is stretched. A rule with only a width needs
+`height: auto`, and a rule with only a height needs `width: auto`. Images with
+one of the two attributes, a `style`, a `srcset`, `sizes` or a `<picture>`
+parent, and lazy-loading placeholders are left alone.
+
+**Check your `appsettings.json`.** The `BasicWebApp` sample up to 2.13.0 had
+`"EnableImageDimensions": true`. If you started from a copy of it, the feature
+stays on after the upgrade. Remove the line unless you want the feature.
+:::
+
 ### Worker (`PageSpeed:Worker`)
 
 The middleware optimizes inline; the worker process runs out-of-process for
@@ -134,6 +163,12 @@ diagnostic console.
 | `LogLevel`   | string? | `null`  | Worker log level: `debug`, `info`, `warning`, or `error`. `null` keeps the worker's default (`info`).                                                                                                                                                                                                                                                                  |
 | `ConsoleDir` | string? | `null`  | Filesystem path to the diagnostic-console SPA assets. When `null` and `AutoStart` is true, the middleware auto-discovers a `console` directory next to `factory_worker`. Set to `""` to disable. This only stops the worker's own loopback copy of the console, not the middleware's `/console/`; use [`Console.Enabled`](#console-pagespeedconsole) for that.                                    |
 
+:::next-release{after="2.13.0"}
+| Option | Type | Default | Description |
+| ------ | ---- | ------- | ----------- |
+| `BlockPurges` | string | `none` | Passed to the worker the package starts as [`--block-purges`](/docs/worker-configuration/#--block-purges): `none`, `all`, or a comma-separated list of `method`, `console`, `api` and `whole`. `api` refuses every purge over the worker's API, `whole` only purges of the whole cache; `method` and `console` do nothing here. It has no effect on a worker you run yourself. |
+:::
+
 Whenever the worker runs, its management API runs too, bound to loopback,
 with authentication off. With the top-level `Enabled` set to `false`, no worker
 is launched, so its management API is not running either. You do not need to
@@ -147,6 +182,12 @@ The middleware serves the web console at `MountPath` on your app's own port
 and proxies the console's worker API calls, `/v1/health`, `/v1/ws`,
 `/v1/cache`, `/v1/stats`, `/v1/capture` and `/v1/config`, to the worker.
 The `/v1/*` paths are fixed; `MountPath` does not move them.
+
+:::next-release{after="2.13.0"}
+The middleware no longer forwards `/v1/capture`, because page captures were
+removed. You can take it out of a list of paths you gate; leaving it in is
+harmless.
+:::
 
 | Option         | Type   | Default    | Description                                                                                                                                                         |
 | -------------- | ------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -304,7 +345,7 @@ the console is now off or gated:
 1. Stop the app; the worker stops with it.
 2. In the directory of `Cache.VolumePath`, delete `pagespeed.json` and the
    cache volume files: every file whose name starts with the volume file's base
-   name, for the default `volume.dat` that is `volume-8-<hash>.dat` and, if
+   name, for the default `volume.dat` that is `volume-<format>-<hash>.dat` and, if
    present, `volume.dat.gen` (`volume*`).
 3. Start the app. The worker runs on its startup configuration (environment
    variables and flags still apply) and rebuilds the cache.

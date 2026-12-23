@@ -81,7 +81,7 @@ pagespeed on;
 pagespeed FileCachePath /var/cache/ngx_pagespeed;
 # The optimizer worker: its notification socket and its cache volume.
 pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
-pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
+pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
 
 # Let the module serve its own resources.
 location ~ "\.pagespeed\.([a-z]\.)?[a-z]{2}\.[^.]{10}\.[^.]+" {

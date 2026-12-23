@@ -112,9 +112,13 @@
       "flag": "--no-lazy-load-images",
       "description": "Turn off `loading=\"lazy\"` injection."
     },
+    "enable_image_dimensions": {
+      "flag": "--enable-image-dimensions",
+      "description": "Add missing image width and height. Can stretch images your CSS sizes in one direction (see [Image dimensions](#image-dimensions)). New after 2.13.0; before, on unless `disable_image_dimensions` is `true`."
+    },
     "disable_image_dimensions": {
       "flag": "--no-image-dimensions",
-      "description": "Turn off width and height injection on images."
+      "description": "Former name of `enable_image_dimensions`, with the opposite value: `true` turns width and height injection off."
     },
     "disable_lcp_preload": {
       "flag": "--no-lcp-preload",
@@ -136,9 +140,13 @@
       "flag": "--no-async-css",
       "description": "Keep stylesheets render-blocking and inline no above-the-fold CSS."
     },
+    "enable_script_deferral": {
+      "flag": "--enable-script-deferral",
+      "description": "Add `defer` to scripts browser analysis found idle (see [Script deferral](#script-deferral)). New after 2.13.0; up to 2.13.0 the feature is on with browser analysis unless `disable_script_deferral` is `true`."
+    },
     "disable_script_deferral": {
-      "flag": null,
-      "description": "Turn script deferral off. Config file only; there is no command-line flag."
+      "flag": "--no-script-deferral",
+      "description": "Former name of `enable_script_deferral`, with the opposite value: `true` turns script deferral off."
     },
     "disable_css_import_flattening": {
       "flag": "--no-css-import-flattening",

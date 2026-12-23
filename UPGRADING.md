@@ -3,11 +3,15 @@
 This document covers upgrading to mod_pagespeed:
 
 - **To 2.9 through 2.13:** the one-time steps and settings to check for each
-  release are in the first five sections below; the site's
-  [upgrade guide](https://modpagespeed.com/docs/upgrade/) has the fuller list.
+  release are in the sections "Upgrading to 2.13.0" to "Upgrading to 2.9.0"
+  below; the site's [upgrade guide](https://modpagespeed.com/docs/upgrade/) has
+  the fuller list.
 - **From 2.13 or earlier 2.x:** the cache directory moves to `v4`, the cache
-  starts empty, and the old cache directories are now removed — see "Upgrading
-  from 2.13" below.
+  starts empty, the old cache directories are now removed, and image dimensions
+  and script deferral are off by default — see "Upgrading from 2.13" below.
+  ASP.NET Core: if your `appsettings.json` started as a copy of the
+  `BasicWebApp` sample, it has `"EnableImageDimensions": true` and the feature
+  stays on. Remove the line unless you want it.
 - **From 2.8.x or earlier 2.x:** the cache starts empty, and responses
   fetched for visitors with cookies are shared only when the origin marks
   them shareable — see "Upgrading from 2.8.x" below.
@@ -34,6 +38,8 @@ optimizer's cache directory moves with it: the default is now
 - **The cache starts empty.** The new optimizer opens a new volume in `v4/`. The
   first requests after the upgrade are misses and the cache refills as traffic
   arrives. Pick a quiet hour if your origin is sensitive to that.
+- **The savings counters start from zero once** with this release, also when you
+  keep your own `--cache-dir`. From then on they survive restarts.
 - **Old cache files are now deleted.** Earlier releases left them for you to
   delete. When it starts, the optimizer removes the cache volumes in `v2/` and
   `v3/` that no process has open. It also removes unused volumes from its own
@@ -41,8 +47,11 @@ optimizer's cache directory moves with it: the default is now
   `--cache-size` left behind. After that, the package removes `v1/`, `v2/` and
   `v3/`. A running web server can still hold an old volume; the next upgrade,
   or for `v2/` and `v3/` the next restart of the optimizer, then removes it.
-  Files are removed only on Linux, and only on a local file system; on NFS, SMB
-  or FUSE, and on macOS, delete the old directories yourself.
+  Files are removed only on a local file system; on NFS, SMB or FUSE, delete
+  them yourself. On Windows, and wherever the optimizer's own directory is not
+  named `v4`, only its own directory is cleaned. The directories themselves are
+  removed only by the Linux packages; elsewhere, delete `v1/`, `v2/` and `v3/`
+  yourself if you have them.
 - **The disk needs room for both volumes at the first start.** The optimizer
   opens the new volume before it removes the old one. If there is too little
   room, stop the web server and the optimizer, delete the `cache-*` files in the
@@ -96,6 +105,67 @@ optimizer's cache directory moves with it: the default is now
 - **Give each optimizer its own cache directory.** Two optimizers that share one
   directory, with different `--cache-size` values, now remove each other's
   volume while the other is stopped.
+- **Screenshot and waterfall captures are removed.** They answered 504 for every
+  page in 2.13. `POST /v1/capture/waterfall` and `POST /v1/capture/screenshot`
+  on the optimizer's own API now answer `410 Gone`, and a later release removes
+  the paths. The ASP.NET Core middleware no longer forwards them, so there they
+  reach your application, which normally answers `404`. The console's Waterfall
+  and Visual diff pages are gone. `--allow-private-urls` and
+  `PAGESPEED_ALLOW_PRIVATE_URLS` are accepted and ignored with one warning;
+  remove them from your configuration.
+
+### Image dimensions and script deferral are off by default
+
+Two optimizer features can break pages, so they no longer run unless you switch
+them on:
+
+- **Image dimensions** added `width` and `height` to images without them. An
+  image that the stylesheet sizes in only one direction was stretched: for
+  example `max-width: 100%` without `height: auto`, or `height: 60px` without
+  `width: auto`.
+- **Script deferral** added `defer` to scripts that did nothing before first
+  paint. It ran only with browser analysis on. Pages whose other scripts
+  needed the deferred one earlier could break.
+
+**Who notices.** Most sites need to do nothing. If your pages counted on the
+added `width` and `height`, layout shift (CLS) can go up. If you use browser
+analysis, scripts load as your pages write them again. The mod_pagespeed filters
+`insert_image_dimensions` and `defer_javascript` do not change.
+
+**ASP.NET Core: check your `appsettings.json`.** The `BasicWebApp` sample up to
+2.13.0 had `"EnableImageDimensions": true`. The optimizer cannot tell a copied
+line from a choice, so with that line the feature stays on.
+
+**To switch them on:**
+
+| Where                                   | Image dimensions                           | Script deferral                           |
+| --------------------------------------- | ------------------------------------------ | ----------------------------------------- |
+| Optimizer flag                          | `--enable-image-dimensions`                | `--enable-script-deferral`                |
+| Container variable                      | `PAGESPEED_ENABLE_IMAGE_DIMENSIONS=true`   | `PAGESPEED_ENABLE_SCRIPT_DEFERRAL=true`   |
+| `pagespeed.json` or `PATCH /v1/config`  | `"enable_image_dimensions": true`          | `"enable_script_deferral": true`          |
+| ASP.NET Core, under `PageSpeed:Html`    | `"EnableImageDimensions": true`            | not available                             |
+| C API                                   | `enable_image_dimensions = 1`              | not available                             |
+
+The web console has a switch for each. Before you switch on image dimensions,
+check your stylesheet: a rule that sets only a width needs `height: auto` (one
+`img { height: auto; }` covers those), and a rule that sets only a height needs
+`width: auto`. With script deferral on, test your pages. It defers nothing on a
+page with an `async` script or an inline event handler.
+
+**Existing settings keep loading.** `disable_image_dimensions` and
+`disable_script_deferral` still work: `true` is off, and `false` in a
+`pagespeed.json` you wrote yourself is on. If you ever changed a setting in the
+web console or through the API, an earlier release wrote *all* settings to that
+file, with `false` for these two whether you chose it or not. The optimizer
+recognizes such a file, also when you removed a line or two from it. It ignores
+the `false` and logs a warning. To keep the features on, set the new names. The
+same holds if you go back to an earlier release that uses the same directory and
+change a setting there: after the next upgrade the features are off until you
+switch them on again.
+
+**If you switch one off later**, purge the cache: stored pages keep the added
+attributes until they are optimized again. The upgrade itself needs no purge,
+because the cache starts empty.
 
 ## Upgrading to 2.13.0
 

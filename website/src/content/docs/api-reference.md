@@ -273,6 +273,24 @@ The HTTP API offers the same operation as
 credential is group membership over the API's unix socket, or the bearer token
 over TCP where one is configured.
 
+:::next-release{after="2.13.0"}
+#### `PURGE-ALL`
+
+Empties the whole cache. It takes no argument and needs `AUTH` first on the same
+connection.
+
+**Request:** `AUTH <your-token>\n` followed by `PURGE-ALL\n`
+
+**Response:** `OK\n` to the `AUTH`, then, when the reset is done,
+`OK cache emptied\n`, or `ERR <reason>\n` when it failed. An argument answers
+`ERR usage: PURGE-ALL\n`; without `AUTH` or without a configured token the
+answers are those of `PURGE`. The worker keeps serving other connections while
+the reset runs, and a client that disconnects does not stop it.
+
+`PURGE` and `PURGE-ALL` are not affected by
+[`--block-purges`](/docs/worker-configuration/#--block-purges).
+:::
+
 #### `AUTH <token>`
 
 Authenticates the connection for `PURGE` commands. Every `PURGE` requires it:

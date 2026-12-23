@@ -87,6 +87,14 @@ The compound pays on sites whose images are uploaded as-is: photos exported at f
 
 Each member filter applies its own test: resizing only happens when `width` and `height` are declared, WebP only when the browser advertises support, inlining only below `ImageInlineMaxBytes`. Every recompression or conversion is kept only when the result is smaller than the original, by the margin `ImageLimitOptimizedPercent` sets (default 100: any reduction). A losing rewrite is remembered, so a losing image is not re-encoded on every request. Some members are also part of OptimizeForBandwidth; the compound itself is a CoreFilter.
 
+### Image lists: srcset, data-srcset and picture {#image-lists}
+
+The images in the `srcset` of an `<img>` are recompressed and converted, but never resized. Since 2.14.0 the same goes for the `srcset` of an `<img>` without `src`, for a `data-srcset` without `src` or next to a `srcset`, as lazy loading scripts write it, and for the `<source>` elements of a `<picture>`. A `<source>` with a `type` keeps that type: one that says `image/jpeg` is never given a WebP.
+
+At most 256 image addresses per page are optimized in the lists added in 2.14.0. Every address in these lists counts, also one that is there twice or cannot be optimized. Ordinary images do not count: not the `src` of an `<img>`, and not the `srcset` next to it. A list that no longer fits is skipped as a whole, and a shorter one after it can still fit. Nothing breaks: the skipped images keep their original addresses, except that those of a `srcset` without `src` can still get a longer cache lifetime from `extend_cache`. There is no option to change this number.
+
+To leave one picture alone, put `data-pagespeed-no-transform` on the `<picture>`, its `<img>` or a single `<source>`. `RewritePictureSources off` leaves every `<source>` as written, and `RewriteDataSrcset off` does so for every `data-srcset`. Both are on by default.
+
 ### Sub-filters enabled by default
 
 When `rewrite_images` is active, the following sub-filters are enabled automatically:

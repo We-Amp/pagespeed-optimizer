@@ -123,7 +123,7 @@ const faqEntries = [
   },
   {
     q: 'Can a server-side optimizer fix Core Web Vitals?',
-    a: 'It can fix LCP and CLS directly, because those are driven by how assets and markup are delivered — image transcoding, critical CSS, and injected image dimensions all apply below the CMS. INP is driven by your own JavaScript main-thread work, so a server-layer optimizer helps only indirectly, by reducing competing startup script.',
+    a: 'It can fix LCP and CLS directly, because those are driven by how assets and markup are delivered — image transcoding, critical CSS, and optional image dimensions all apply below the CMS. INP is driven by your own JavaScript main-thread work, so a server-layer optimizer helps only indirectly, by reducing competing startup script.',
   },
 ];
 
@@ -491,7 +491,7 @@ const faqJsonLd = {
             >
               minifying scripts
             </a>{' '}
-            and deferring those it can prove are safe to defer moves parser-blocking work off the
+            and, where your pages allow it, deferring them moves parser-blocking work off the
             critical path, which can lower INP on pages whose responsiveness was being throttled by
             startup script execution. Where INP is structural &mdash; for example a Blazor Server
             interaction that is a network round-trip by design, or a heavy client framework &mdash;

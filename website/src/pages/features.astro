@@ -10,6 +10,7 @@ import { getRelease } from '../lib/release';
 import { productWebPageJsonLd } from '../data/software-jsonld';
 import { FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
+import NextRelease from '../components/release/NextRelease.astro';
 
 // Single source of truth for the NuGet install command — the 2.0 release
 // manifest drives the `--prerelease` flag (display.nuget_install_flags).
@@ -44,7 +45,7 @@ const faqPage = {
       name: 'How does critical CSS extraction work?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'The optimizer worker uses heuristic critical CSS extraction that runs standalone — no headless browser required. The worker scans HTML and matches CSS selectors against the DOM structure, analyzing the first 300 elements inside the body, fixed-position elements, semantic patterns (header, nav, hero), and universal selectors. Critical CSS is injected as a style tag before </head>, so first paint does not wait for external stylesheets. An optional browser analysis pipeline adds CSS coverage validation, waterfall capture, and visual comparison for advanced use cases.',
+        text: 'The optimizer worker uses heuristic critical CSS extraction that runs standalone — no headless browser required. The worker scans HTML and matches CSS selectors against the DOM structure, analyzing the first 300 elements inside the body, fixed-position elements, semantic patterns (header, nav, hero), and universal selectors. Critical CSS is injected as a style tag before </head>, so first paint does not wait for external stylesheets. Optional browser analysis renders the page in headless Chrome to measure CSS coverage, and compares renders before a stylesheet is deferred.',
       },
     },
     {
@@ -76,7 +77,7 @@ const faqPage = {
       name: 'What CSS and JavaScript optimizations are performed?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'CSS optimization includes minification (whitespace, comments, redundant syntax removal, decimal optimization), critical CSS extraction, async CSS loading, and @import flattening. JavaScript minification safely removes comments and whitespace without AST transforms or variable renaming. Browser script analysis identifies scripts safe to defer, reducing parser-blocking JavaScript. Both only write optimized variants when the result is actually smaller than the original.',
+        text: 'CSS optimization includes minification (whitespace, comments, redundant syntax removal, decimal optimization), critical CSS extraction, async CSS loading, and @import flattening. JavaScript minification safely removes comments and whitespace without AST transforms or variable renaming. With browser analysis, scripts that do nothing before first paint can be deferred. Both only write optimized variants when the result is actually smaller than the original.',
       },
     },
   ],
@@ -173,7 +174,7 @@ const jsonLd = [softwareApplication, faqPage];
             </a>
           </p>
           <p class="mt-1 text-body text-text-muted">
-            Whitespace-and-comment minification and script deferral. No AST transforms.
+            Whitespace-and-comment minification and optional script deferral. No AST transforms.
           </p>
         </div>
         <div class="card card-stretch">
@@ -184,8 +185,8 @@ const jsonLd = [softwareApplication, faqPage];
             </a>
           </p>
           <p class="mt-1 text-body text-text-muted">
-            Critical CSS injection, async CSS, script deferral, lazy loading, and Early Hints (103)
-            in the Docker nginx image
+            Critical CSS injection, async CSS, lazy loading, and Early Hints (103) in the Docker
+            nginx image
           </p>
         </div>
         <div class="card card-stretch">
@@ -453,8 +454,8 @@ const jsonLd = [softwareApplication, faqPage];
           <p class="mt-4 text-text-muted">
             Reduce render-blocking CSS to the minimum required for first paint. Heuristic critical
             CSS extraction runs standalone — no headless browser required. Optional browser analysis
-            adds CSS coverage validation, waterfall capture, and visual comparison. This targets the
-            render-blocking resources flagged by{' '}
+            measures CSS coverage in headless Chrome and compares renders before a stylesheet is
+            deferred. This targets the render-blocking resources flagged by{' '}
             <a
               href="/pagespeed-insights/"
               class="text-interactive hover:text-interactive-hover underline"
@@ -497,7 +498,8 @@ const jsonLd = [softwareApplication, faqPage];
                   <code class="text-small bg-bg-elevated px-1 rounded">body</code>,{' '}
                   <code class="text-small bg-bg-elevated px-1 rounded">:root</code>, first 300 body
                   elements, fixed-position elements, and header/nav/hero patterns. Optional browser
-                  pipeline adds Lighthouse validation, waterfall capture, and visual comparison.
+                  analysis measures CSS coverage in headless Chrome and compares renders before a
+                  stylesheet is deferred.
                 </p>
               </div>
             </li>
@@ -617,6 +619,19 @@ const jsonLd = [softwareApplication, faqPage];
                   </code>
                   .
                 </p>
+                <NextRelease after="2.13.0">
+                  <p>
+                    Off by default, because it can break pages that depend on when a script runs.
+                    Switch it on with{' '}
+                    <a
+                      href="/docs/worker-configuration/#script-deferral"
+                      class="text-interactive hover:text-interactive-hover underline"
+                    >
+                      <code>--enable-script-deferral</code>
+                    </a>
+                    .
+                  </p>
+                </NextRelease>
               </div>
             </li>
           </ul>
@@ -662,8 +677,8 @@ const jsonLd = [softwareApplication, faqPage];
                   and injects them as a{' '}
                   <code class="text-small bg-bg-elevated px-1 rounded">&lt;style&gt;</code> tag
                   before <code class="text-small bg-bg-elevated px-1 rounded">&lt;/head&gt;</code>.
-                  Optional browser analysis adds Lighthouse validation, waterfall capture, and
-                  visual comparison.
+                  Optional browser analysis measures CSS coverage in headless Chrome and compares
+                  renders before a stylesheet is deferred.
                 </p>
               </div>
             </li>
@@ -768,6 +783,19 @@ const jsonLd = [softwareApplication, faqPage];
                   Layout Shift (CLS) caused by images loading without reserved space. Enabled by
                   default.
                 </p>
+                <NextRelease after="2.13.0">
+                  <p>
+                    Off by default, because it can stretch images that your stylesheet sizes in only
+                    one direction. Switch it on with{' '}
+                    <a
+                      href="/docs/worker-configuration/#image-dimensions"
+                      class="text-interactive hover:text-interactive-hover underline"
+                    >
+                      <code>--enable-image-dimensions</code>
+                    </a>
+                    .
+                  </p>
+                </NextRelease>
               </div>
             </li>
             <li class="flex items-start gap-3">

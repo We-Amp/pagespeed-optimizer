@@ -6,7 +6,7 @@ description: 'Pick an integration and get mod_pagespeed serving optimized pages:
 order: 1
 group: 'Start here'
 menu: true
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-22
 faq:
   - q: 'Which mod_pagespeed integration should I pick?'
     a: 'The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. All four run the same optimization pipeline.'
@@ -57,7 +57,7 @@ the NuGet package ship the binary as `factory_worker`. The deb and rpm packages
 install it as `/usr/bin/pagespeed-optimizer`, with the
 `pagespeed-optimizer.service` unit, host overrides in
 `/etc/default/pagespeed-optimizer` and its cache under
-`/var/cache/pagespeed-optimizer/v3`. A page that says `factory_worker` and a log
+`/var/cache/pagespeed-optimizer/v4`. A page that says `factory_worker` and a log
 line that says `pagespeed-optimizer` describe the same process.
 :::
 
@@ -92,10 +92,12 @@ worker:
 pagespeed on;
 pagespeed FileCachePath /var/cache/ngx_pagespeed;
 pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
-pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
+pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
 ```
 
-Restart nginx again
+Stylesheets, scripts and SVG images are compressed without further settings,
+unless your configuration has its own `gzip_types` or a similar directive
+([Compression](/docs/installation-module/#nginx-compression)). Restart nginx again
 (`sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx`),
 then
 [verify](#verify-it-works). The worker package adds the nginx user to its

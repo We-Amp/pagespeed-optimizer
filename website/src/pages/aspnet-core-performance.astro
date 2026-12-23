@@ -370,9 +370,9 @@ app.Run();`;
           hydration &mdash; main-thread work the middleware cannot rewrite without changing what
           your app does. Layout shift from content injected after first paint, or from late-loading
           web fonts, is application-level too. The middleware can reduce how much script competes
-          for the main thread before the user interacts (minify, defer what is safe to defer), but
-          it will not make a slow click handler fast. If INP is your problem, the fix lives in your
-          C# and JavaScript, not the server layer.
+          for the main thread before the user interacts (it minifies them), but it will not make a
+          slow click handler fast. If INP is your problem, the fix lives in your C# and JavaScript,
+          not the server layer.
           <a
             href="/blog/fix-inp-aspnet-core-2026/"
             class="text-interactive hover:text-interactive-hover underline"

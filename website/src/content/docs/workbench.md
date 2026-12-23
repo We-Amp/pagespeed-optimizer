@@ -80,6 +80,17 @@ error text of every site the optimizer serves. Mutating operations (config
 changes, cache purge, browser captures) always require the token. The
 console shows a login prompt only when a write operation is attempted.
 
+:::next-release{after="2.13.0"}
+A console without the token shows `***` in place of the query values of URLs,
+and opens the variants and content only of URLs without a query. Paths are shown
+as they are. To see and open the others, choose **Enter the API token** on the
+URL Inspector page. The button is there when values are hidden, and when an
+action on that page was refused for lack of the token.
+A console that a proxy serves to
+[public readers](/docs/http-api/#requests-for-a-public-reader) has no such
+button: the token does not change what it shows.
+:::
+
 Because this is still real operational data about your sites, **only turn
 on `--api-read-open` behind a reverse proxy that does its own
 authentication** (e.g., `allow`/`deny` by IP, or a proxy-level login) rather
@@ -147,6 +158,13 @@ Click a URL to open the inspector detail view:
 - **URL Groups** -- organize URLs into named groups for batch monitoring
 - **Clear Cache** -- reset the entire cache volume (with confirmation)
 
+:::next-release{after="2.13.0"}
+The Waterfall and Visual diff pages described below are removed, together with
+the **Compare Before/After** button on the dashboard and the waterfall and
+visual diff commands of the VS Code extension. For a waterfall or a screenshot,
+use your browser's developer tools.
+:::
+
 ### Waterfall viewer (/waterfall)
 
 Network waterfall visualization powered by headless Chrome (requires
@@ -155,7 +173,7 @@ Network waterfall visualization powered by headless Chrome (requires
 :::caution
 In this release the Waterfall page does not work against the worker: it reads
 capture fields that the worker does not send, and the worker has no
-direct-versus-optimized capture mode. A fix is tracked in
+direct-versus-optimized capture mode. See
 [#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
 [`POST /v1/capture/waterfall`](/docs/http-api/#post-v1capturewaterfall) does
 not produce a waterfall either: the analysis browser's network is
@@ -186,7 +204,7 @@ Screenshot comparison between original and optimized pages (requires
 In this release the Visual diff page does not work against the worker: it reads
 a screenshot field that the worker does not send, the worker cannot capture the
 original and the optimized page separately, and it runs one capture at a time,
-so "Capture Both" fails. A fix is tracked in
+so "Capture Both" fails. See
 [#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
 [`POST /v1/capture/screenshot`](/docs/http-api/#post-v1capturescreenshot) does
 not produce a screenshot either: the analysis browser's network is
@@ -308,8 +326,8 @@ lightweight built-in charting library.
 
 - [HTTP API Reference](/docs/http-api/) — Full reference for the REST and WebSocket
   endpoints the console uses
-- [Browser Analysis](/docs/browser-analysis/) — How headless Chrome powers the
-  waterfall viewer, visual diff, and critical CSS extraction
+- [Browser Analysis](/docs/browser-analysis/) — How headless Chrome measures
+  critical CSS and checks it before a stylesheet is deferred
 - [Worker configuration](/docs/worker-configuration/) — All worker flags and tuning
   options available through the config panel
 - [Production Deployment](/docs/production-deployment/) — Put the worker and

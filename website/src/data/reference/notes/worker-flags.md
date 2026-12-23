@@ -22,11 +22,11 @@ and be writable by the worker's user (the packaged unit uses a systemd
 ## --cache-dir
 
 ```bash
-factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3
+factory_worker --cache-dir /var/cache/pagespeed-optimizer/v4
 ```
 
-The default's last part is the compiled-in cache-directory generation: `v3` up
-to 2.13.0, `v4` from the next release. The
+The `v4` in the default is the compiled-in cache-directory generation; from
+2.5.0 to 2.13.0 it was `v3`. The
 directory must exist, be writable by the worker, and the volume files and
 shared configuration there must be owned by the worker's user and a per-site
 record must be a regular file; otherwise the worker refuses to start and names the
@@ -38,7 +38,7 @@ member cannot remove another's files).
 ## --cache-path
 
 ```bash
-factory_worker --cache-path /var/cache/pagespeed-optimizer/v3/cache
+factory_worker --cache-path /var/cache/pagespeed-optimizer/v4/cache
 ```
 
 Must match the nginx [`pagespeed_cache_path`](#pagespeed_cache_path) directive.
@@ -54,9 +54,25 @@ factory_worker --cache-size 536870912  # 512 MB
 Total size of the Cyclone Cache volume. The volume is written as a ring: when it
 is full, the oldest entries are overwritten first. See [Sizing the cache](#sizing-the-cache).
 
-:::next-release{after="2.13.0"}
 After you change the size, restart the optimizer and then reload nginx: a
 running nginx keeps using the volume of the old size until it is reloaded.
+
+:::next-release{after="2.13.0"}
+**Sizes with a unit.** Every flag that takes `BYTES` also accepts a whole number
+followed by K, M or G, counted in steps of 1024: `--cache-size 2G` is
+2147483648 bytes. `KB`, `KiB` and `Ki` mean the same as `K`, and so on for M and G;
+upper and lower case are the same, and there is no space before the unit. The
+`CACHE_SIZE` environment variable of the packages and the container images takes
+the same values. In the [configuration file](#config-file-keys), write such a
+size as a string: `"max_html_size": "6M"`.
+
+A number that is not quite right does not stop the worker. It ignores other text
+after a number, and it replaces a cache size that no cache fits in by its
+default: 512 MiB in the packages and the container images, 1 GiB otherwise. A
+size just below the smallest possible one, from 512 KiB, becomes 1 MiB. All are
+logged as a warning at startup that names the setting and
+the value in use. A value that does not start with a number stops the worker
+with an error that names the setting.
 :::
 
 ## --ram-cache-size
@@ -91,6 +107,11 @@ back to copying.
 
 `auto` sizes the pool from the CPUs the worker may use, following the CPU limit of its container or cgroup. See
 [Threading and memory](#threading).
+
+:::next-release{after="2.13.0"}
+The limit is also followed when it is set on a systemd service, with
+`CPUQuota=`, or on a slice above it. The worker starts at least two threads.
+:::
 
 ## --max-connections
 
@@ -213,9 +234,24 @@ notifications are ignored.
 See [Lazy load images](#lazy-load-images) for what is skipped (the LCP
 candidate, the first body images, the first iframe, invisible images).
 
+## --enable-image-dimensions
+
+This stretches images that your stylesheet sizes in only one direction, and the
+optimizer cannot detect that. Check your stylesheet before you switch it on: see
+[Image dimensions](#image-dimensions).
+
 ## --no-image-dimensions
 
 See [Image dimensions](#image-dimensions).
+
+## --enable-script-deferral
+
+Needs [`--enable-browser-analysis`](#--enable-browser-analysis). See
+[Script deferral](#script-deferral) for what it cannot check.
+
+## --no-script-deferral
+
+See [Script deferral](#script-deferral).
 
 ## --no-lcp-preload
 
@@ -414,7 +450,21 @@ installs generate a token into `/etc/pagespeed-optimizer/daemon.env`.
 Opens an explicit allow-list of GET endpoints and WebSocket streams (the
 cached-URL inventory, origin hosts, the cooldown table, the live stats and
 events streams) without the token; the log endpoint and stream stay token-only.
+Query values of URLs stay hidden without the token.
 Use it only behind a reverse proxy that does its own authentication.
+
+## --block-purges
+
+The words are those of the module's `BlockPurges` setting, so one value can be
+used in both places. A refused request gets `403` with `Cache-Control: no-store`
+and the body
+`{"success":false,"error":"purge_blocked","kind":"api","setting":"--block-purges"}`
+(`"kind":"whole"` when only purges of the whole cache are refused). This holds
+over TCP and over the unix socket. Use
+[`PURGE` and `PURGE-ALL`](/docs/worker-configuration/#purge-command) on the
+management socket instead; they need `PAGESPEED_PURGE_TOKEN`, and the worker
+warns at startup when purges are blocked and no token is set. The setting is
+read at startup: restart the worker after changing it.
 
 ## --no-security-headers
 
@@ -484,6 +534,12 @@ has to analyze sites on private networks. `--allow-private-urls` allows private
 and loopback URLs past the request check; captures still answer `504` (see
 [Browser capture](/docs/http-api/#browser-capture)).
 
+:::next-release{after="2.13.0"}
+This option is deprecated and ignored: page captures are removed, and nothing
+else read it. The optimizer still starts with it and prints one warning; remove
+it, or `PAGESPEED_ALLOW_PRIVATE_URLS`, from your configuration.
+:::
+
 ## --strip-query-extensions
 
 ```bash
@@ -544,6 +600,16 @@ or `1` turn it on; any other value is read as `false`.
 ## --svg-preset
 
 Reserved for a later release; accepted but not yet applied.
+
+## --svg-color-precision
+
+`0` picks a value from the number of colors in the image.
+
+:::next-release{after="2.13.0"}
+A fixed value applies to every image: higher values keep similar colors apart,
+lower values merge them. `1` acts as `2`, because a real `1` would merge every
+color into one. Up to 2.13.0, a fixed value was ignored for most images.
+:::
 
 ## --svg-fidelity-threshold
 

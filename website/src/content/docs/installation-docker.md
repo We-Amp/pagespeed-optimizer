@@ -378,6 +378,11 @@ unless you set `CACHE_SIZE` yourself); the image's entrypoint passes it to the
 worker. Sizing guidance is under
 [Run in production](/docs/deployment/#cache-sizing-recommendations).
 
+:::next-release{after="2.13.0"}
+`CACHE_SIZE` also accepts a number with a unit, for example `CACHE_SIZE=2G`. See
+[`--cache-size`](/docs/worker-configuration/#--cache-size).
+:::
+
 ## Stopping and restarting
 
 ```bash
