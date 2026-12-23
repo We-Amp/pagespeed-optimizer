@@ -3,7 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PSI_MPS_MAPPING } from '../../data/psi-mps-mapping';
+import { PSI_MPS_MAPPING, psiServerFix } from '../../data/psi-mps-mapping';
 import {
   aggregate,
   buildConfigSnippet,
@@ -29,7 +29,7 @@ describe('aggregate', () => {
     expect(
       items.map((i) => [
         i.mapping.auditId,
-        i.mapping.coverage,
+        psiServerFix(i.mapping),
         i.overallSavingsMs,
         i.overallSavingsBytes,
       ]),
@@ -40,24 +40,6 @@ describe('aggregate', () => {
           "full",
           1540,
           419840,
-        ],
-        [
-          "render-blocking-resources",
-          "full",
-          792,
-          0,
-        ],
-        [
-          "render-blocking-insight",
-          "full",
-          748,
-          0,
-        ],
-        [
-          "offscreen-images",
-          "full",
-          550,
-          153600,
         ],
         [
           "uses-optimized-images",
@@ -82,6 +64,24 @@ describe('aggregate', () => {
           "full",
           0,
           0,
+        ],
+        [
+          "render-blocking-resources",
+          "partial",
+          792,
+          0,
+        ],
+        [
+          "render-blocking-insight",
+          "partial",
+          748,
+          0,
+        ],
+        [
+          "offscreen-images",
+          "partial",
+          550,
+          153600,
         ],
         [
           "unused-css-rules",
@@ -128,9 +128,9 @@ describe('aggregate', () => {
       ]
     `);
   });
-  it('orders full coverage first, then partial, then none', () => {
+  it('orders full fixes first, then partial, then none', () => {
     const rank = { full: 0, partial: 1, none: 2 } as const;
-    const ranks = items.map((i) => rank[i.mapping.coverage]);
+    const ranks = items.map((i) => rank[psiServerFix(i.mapping)]);
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
   });
   it('counts every flagged audit, mapped or not', () => {

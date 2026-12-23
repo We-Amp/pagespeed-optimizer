@@ -8,6 +8,7 @@
 // the DOM, and the mapping table itself stays a lazy chunk.
 
 import { DOCKER_NGINX_BASE, PACKAGE_NGINX_BASE } from '../../data/nginx-base-config';
+import { psiServerFix } from '../../data/psi-server-fix';
 import type { AuditMapping, Coverage, Edition } from '../../data/psi-mps-mapping';
 
 export type { AuditMapping, Coverage, Edition };
@@ -276,7 +277,7 @@ export function aggregate(
   // bytes desc), then alphabetically for stability.
   out.sort((a, b) => {
     const coverageRank: Record<string, number> = { full: 0, partial: 1, none: 2 };
-    const cr = coverageRank[a.mapping.coverage] - coverageRank[b.mapping.coverage];
+    const cr = coverageRank[psiServerFix(a.mapping)] - coverageRank[psiServerFix(b.mapping)];
     if (cr !== 0) return cr;
     if (b.overallSavingsMs !== a.overallSavingsMs) return b.overallSavingsMs - a.overallSavingsMs;
     if (b.overallSavingsBytes !== a.overallSavingsBytes)

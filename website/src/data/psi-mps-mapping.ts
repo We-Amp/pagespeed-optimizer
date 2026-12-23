@@ -33,6 +33,9 @@
  */
 
 import { DOCKER_NGINX_BASE } from './nginx-base-config';
+import { psiServerFix } from './psi-server-fix';
+
+export { psiServerFix };
 
 export type Confidence = 'high' | 'medium' | 'experimental';
 export type Coverage = 'full' | 'partial' | 'none';
@@ -918,28 +921,20 @@ export function psiAuditName(m: AuditMapping): string {
   return m.earlierTitle ?? m.auditTitle.replace(/ \(legacy\)$/, '');
 }
 
-/**
- * How far the server fixes an audit without your help, for the audit tables:
- * `full` is "Auto-fix", `partial` is "Partly". An audit whose filters cover it
- * but have to be switched on and tested counts as partly.
- */
-export function psiServerFix(m: AuditMapping): Coverage {
-  return m.coverage === 'full' && m.conditional ? 'partial' : m.coverage;
-}
-
 /** The Lighthouse 13 name, only where it differs from psiAuditName(). */
 export function psiLighthouse13Name(m: AuditMapping): string | undefined {
   return m.lighthouse13Title ?? (m.earlierTitle ? m.auditTitle : undefined);
 }
 
 /**
- * The audits the home page names: those the module covers in full, each once.
+ * The audits the home page names: those the server fixes without a change to
+ * the markup ("Auto-fix" in the audit tables), each once.
  * Left out are the two rows that would say the same thing twice: an insight
  * whose component audits are in the list themselves (their Lighthouse 13 name
  * is its title), and the legacy row of an audit listed under its current ID.
  */
 export const PSI_HOME_AUDITS: readonly AuditMapping[] = (() => {
-  const full = PSI_MPS_MAPPING.filter((m) => m.coverage === 'full');
+  const full = PSI_MPS_MAPPING.filter((m) => psiServerFix(m) === 'full');
   return full.filter(
     (m) =>
       !full.some((o) => o !== m && o.lighthouse13Title === m.auditTitle) &&
@@ -972,7 +967,7 @@ export function summarizeCoverage(auditIds: readonly string[]): {
       counters.unmapped += 1;
       continue;
     }
-    counters[m.coverage] += 1;
+    counters[psiServerFix(m)] += 1;
   }
   return counters;
 }

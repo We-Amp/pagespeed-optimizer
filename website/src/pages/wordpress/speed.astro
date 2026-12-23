@@ -94,13 +94,13 @@ const fixTable: { problem: string; coverage: Coverage; note: string }[] = [
   },
   {
     problem: 'Images: WebP, AVIF, resizing, dimensions, lazy-loading',
-    coverage: 'yes',
-    note: 'Applied at the server to the images your own site serves, theme and plugin images included; images hosted on other domains are left alone.',
+    coverage: 'partly',
+    note: 'Applied at the server to the images your own site serves, theme and plugin images included; images hosted on other domains are left alone. Dimensions are off by default, and so is lazy-loading in the native module.',
   },
   {
     problem: 'Render-blocking CSS',
-    coverage: 'yes',
-    note: 'Minification, on by default. Critical CSS is on by default with the worker, and opt-in and test first in the native module.',
+    coverage: 'partly',
+    note: 'Minification, on by default. Critical CSS needs browser analysis with the worker, which is off by default, and is opt-in and test first in the native module.',
   },
   {
     problem: 'Plugin JavaScript and INP',

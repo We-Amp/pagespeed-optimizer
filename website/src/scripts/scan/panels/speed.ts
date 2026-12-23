@@ -31,6 +31,7 @@ import {
   type Edition,
   type PsiResult,
 } from '../../../lib/scan/psi';
+import { psiServerFix } from '../../../data/psi-server-fix';
 import { NOT_MEASURED } from '../../../lib/scan/status';
 import type { PanelContext, RequestError } from '../app';
 
@@ -135,7 +136,7 @@ function fixRow(item: AggregatedAudit, edition: Edition): HTMLLIElement {
   const li = el('li', 'flex flex-wrap items-center gap-x-3 gap-y-2 py-3');
   li.dataset.speedFix = item.mapping.auditId;
   li.appendChild(el('span', 'text-sm font-semibold text-text-body', item.mapping.auditTitle));
-  const full = item.mapping.coverage === 'full';
+  const full = psiServerFix(item.mapping) === 'full';
   li.appendChild(
     el('span', full ? 'badge-success' : 'badge-accent', full ? 'Fully addressed' : 'Partial fix'),
   );
