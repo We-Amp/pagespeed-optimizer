@@ -387,8 +387,9 @@ for (const path of ['/analyze/', '/ai-readability/'] as const) {
               });
             }, handle);
             const a = (await toggle.boundingBox())!;
-            const b = (await launcher.boundingBox())!;
-            return { a, b, level: a.y < b.y + b.height && b.y < a.y + a.height };
+            // Null while the button is hidden, as it is on the first screen of the page.
+            const b = await launcher.boundingBox();
+            return { a, b, level: !!b && a.y < b.y + b.height && b.y < a.y + a.height };
           };
           // The first tiles may sit too high on the page to scroll level with it.
           if (id === 'risk') {
@@ -399,6 +400,10 @@ for (const path of ['/analyze/', '/ai-readability/'] as const) {
               .toBe(true);
           }
           const { a, b } = await measure();
+          if (!b) {
+            expect(id, 'the button is shown at the last tile').not.toBe('risk');
+            continue;
+          }
           const apart = a.x + a.width <= b.x || b.x + b.width <= a.x;
           expect(apart, `${id}: the two boxes do not intersect`).toBe(true);
         }
