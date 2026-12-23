@@ -50,7 +50,7 @@ const faqPage = {
       name: 'What image formats does mod_pagespeed support?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'mod_pagespeed serves WebP and AVIF to the browsers that accept them, and also optimizes the original JPEG and PNG. Animated GIFs become animated WebP. The optimizer worker encodes JPEG with Jpegli, predicts the encoder quality per format, and checks the lossy WebP and AVIF copies against the original with SSIMULACRA2 before it stores them. With proactive generation on, one image gets up to 37 variants across formats, viewports, pixel densities and Save-Data. The worker can also turn logos and icons into SVG, which is opt-in.',
+        text: 'mod_pagespeed serves WebP and AVIF to the browsers that accept them, and also optimizes the original JPEG and PNG. Animated GIFs become animated WebP. The optimizer worker encodes JPEG with Jpegli, predicts the encoder quality per format, and checks the lossy WebP and AVIF copies against the original with SSIMULACRA2 before it stores them. With proactive generation on, one image gets up to 36 copies across formats, viewports, pixel densities and Save-Data, plus one SVG for logos and icons when --svg-mode auto is on.',
       },
     },
     {
@@ -58,7 +58,7 @@ const faqPage = {
       name: 'How does critical CSS extraction work?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'The optimizer worker picks the CSS rules that the top of the page needs: rules for html, body and :root, for the first 300 elements inside the body, for fixed-position elements, and for header, nav and hero patterns. That step needs no browser. Putting those rules in the HTML and letting the full stylesheet load without blocking does need browser analysis: a headless browser first checks that the top of the page looks the same. This is for the reverse proxy, where the worker rewrites the HTML. With the module in Apache, nginx or IIS, the prioritize_critical_css filter does this work.',
+        text: 'The optimizer worker picks the CSS rules that the top of the page needs: rules for html, body and :root, for the first 300 elements inside the body, for fixed-position elements, and for header, nav and hero patterns. That step needs no browser. Letting the full stylesheet load without blocking does need browser analysis: a headless browser first checks that the top of the page looks the same. This is for the reverse proxy, where the worker rewrites the HTML. In Apache, nginx and IIS the prioritize_critical_css filter does this work, once you turn it on.',
       },
     },
     {
@@ -66,7 +66,7 @@ const faqPage = {
       name: 'What is zero-copy serving?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'The cache is one memory-mapped file. With zero-copy serving, the response body goes out from that file without a copy in between. The Docker nginx does this where the connection allows it, and copies otherwise, for example for HTTP/2, HTTP/3 and range requests. In the module it is a setting, CycloneZeroCopy, that is off by default.',
+        text: 'The shared cache is a memory-mapped file. With zero-copy serving, the response body goes out from that file without a copy in between. The Docker nginx does this where the connection allows it, and copies otherwise, for example for HTTP/2, HTTP/3 and range requests. In the module it is off by default: CycloneZeroCopy turns it on, and Apache also needs CycloneZeroCopyServe on.',
       },
     },
     {
@@ -74,7 +74,7 @@ const faqPage = {
       name: 'How does the variant-aware caching work?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Every request becomes a 32-bit capability mask: image format (WebP, AVIF, SVG or original), viewport class (mobile, tablet or desktop), pixel density (1x or 2x and up), Save-Data, and transfer encoding. The cache holds several copies per URL, each under its own mask, and a lookup picks the copy that fits best. When the exact copy is not there yet, the closest one that the client can use is served.',
+        text: 'Each lookup in the shared cache uses a 32-bit capability mask made from the request: image format (WebP, AVIF, SVG or original), viewport class (mobile, tablet or desktop), pixel density (1x or 2x and up), Save-Data, and transfer encoding. The cache holds several copies per URL, each under its own mask, and a lookup picks the copy that fits best. When the exact copy is not there yet, the closest one that the client can use is served, often your original file.',
       },
     },
     {
@@ -82,7 +82,7 @@ const faqPage = {
       name: 'Does mod_pagespeed require changes to my application code?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'No. Your source stays as it is, and so does your build. The module rewrites the pages on their way out, inside your web server or as a reverse proxy in front of any HTTP origin, and the optimizer worker does its work beside it.',
+        text: 'No. Your source stays as it is, and so does your build. In Apache, nginx and IIS the module rewrites the pages on their way out. With the reverse proxy, in front of any HTTP origin, the optimizer worker rewrites them and nginx serves the result.',
       },
     },
     {
@@ -215,10 +215,7 @@ const mask = [
         </Fact>
         <Fact term="Quality set per image" step={3} of={8}>
           <a href="/blog/learned-quality-prediction/" class="link-mark">Small models predict the encoder quality</a>
-          per format for a target SSIMULACRA2 score. Each image is first classed as a photo, a
-          screenshot, an illustration or a noisy picture: screenshots with sharp text are compressed
-          less, noisy pictures more. Lossy WebP and AVIF copies are then compared with the original,
-          and a copy is only served when it is smaller.
+          per format for a target SSIMULACRA2 score. The prediction takes the kind of image into account: photo, screenshot, illustration or noisy picture. Lossy WebP and AVIF copies are then compared with the original, and a copy is only served when it is smaller.
         </Fact>
         <Fact term="JPEG that does not grow" step={4} of={8}>
           JPEG is encoded with Jpegli. The worker reads the quality a file was saved at and does not
@@ -236,7 +233,7 @@ const mask = [
         </Fact>
         <Fact term="Logos and icons as SVG" step={8} of={8} state="Opt-in, with the reverse proxy">
           <a href="/blog/svg-auto-vectorization/" class="link-mark">Simple graphics are turned from pixels into SVG</a>
-          with VTracer: one file for every screen, kept only when it is smaller than the original.
+          with VTracer: one file for every screen, kept only when it is smaller than every other copy.
           By default (<code>--svg-mode detect</code>) the worker only scores candidates;
           <code>--svg-mode auto</code> serves them.
         </Fact>
@@ -304,13 +301,11 @@ const mask = [
         <span class="pd-b">that does not wait</span>
       </SectionHeading>
       <p class="pd-lede">
-        With mod_pagespeed as a reverse proxy, as in the Docker images, the optimizer worker
-        rewrites the HTML too: the list below. With the module in Apache, nginx or IIS, the module's
-        own
-        <a href="/docs/html-filters/" class="link-mark">HTML filters</a>{' '}
-        and
-        <a href="/docs/filters/prioritize_critical_css/" class="link-mark">prioritize_critical_css</a>
-        do that work.
+        The labels below are for the reverse proxy, as in the Docker images: there the optimizer
+        worker rewrites the HTML. In Apache, nginx and IIS the module's own filters do this work,
+        and you turn them on: <a href="/docs/filters/lazyload_images/" class="link-mark">lazyload_images</a>,
+        <a href="/docs/filters/insert_image_dimensions/" class="link-mark">insert_image_dimensions</a> and
+        <a href="/docs/filters/prioritize_critical_css/" class="link-mark">prioritize_critical_css</a>.
       </p>
       <dl class="pd-rows">
         <Fact term="Lazy loading" step={1} of={9} state="On by default">
@@ -325,21 +320,20 @@ const mask = [
           while they load.
         </Fact>
         <Fact term="Preconnect" step={4} of={9} state="On by default">
-          <code>Link: rel=preconnect</code> headers for the other hosts a page uses, so those
-          connections start earlier.
+          <code>rel=preconnect</code> hints, in the page and in a <code>Link</code> header, for the other hosts a page uses.
         </Fact>
         <Fact term="103 Early Hints" step={5} of={9} state="In the Docker nginx image">
-          On later requests, nginx names the page's stylesheets before your application has
-          answered, and the browser fetches them while it waits.
+          On later requests, nginx names the page's stylesheets, main image and other hosts before your application has answered, so the browser can start on them.
         </Fact>
         <Fact term="Critical CSS" step={6} of={9} state="Needs browser analysis">
           The rules for the top of the page go into the HTML as a <code>&lt;style&gt;</code> block:
           <code>html</code>, <code>body</code>, <code>:root</code>, the first 300 elements in the
-          body, fixed-position elements, and header, nav and hero patterns. The full stylesheet then
-          loads without blocking. This only happens after a headless browser has seen that the first
-          screen looks the same; until then the page keeps its own stylesheet. That is the fix for the render-blocking files that{' '}
-          <a href="/pagespeed-insights/" class="link-mark">PageSpeed Insights</a>{' '}
-          reports. Turn it on with
+          body, fixed-position elements, and header, nav and hero patterns. The full stylesheet
+          then loads without blocking, the fix for the render-blocking files that
+          <a href="/pagespeed-insights/" class="link-mark">PageSpeed Insights</a> reports. A
+          headless browser first checks that the top of the page looks the same; until then the
+          stylesheet still blocks, and the <code>&lt;style&gt;</code> block is usually left out. Turn
+          it on with
           <code>--enable-browser-analysis</code>.
         </Fact>
         <Fact term="Script deferral" step={7} of={9} state="Needs browser analysis">
@@ -351,11 +345,14 @@ const mask = [
           are asked for often, before the next visitor needs them.
         </Fact>
         <Fact term="Speculation rules" step={9} of={9} state="Experimental, off by default">
-          With <code>--enable-speculation-rules</code>, pages carry
-          <a href="/blog/server-injected-resource-hints-speculation-rules/" class="link-mark">prefetch hints for busy URLs</a>
-          through the Speculation Rules API.
+          With <code>--enable-speculation-rules</code> and <code>--enable-warmup</code>, pages carry
+          <a href="/blog/server-injected-resource-hints-speculation-rules/" class="link-mark">prefetch hints for busy URLs</a> through
+          the Speculation Rules API.
         </Fact>
       </dl>
+      <p class="pd-links">
+        <a href="/docs/html-filters/" class="link-mark">HTML filters in the docs</a>
+      </p>
     </div>
   </section>
 
@@ -408,12 +405,9 @@ const mask = [
           <span>up to</span> 37 <span>variants of one image</span>
         </p>
       </div>
-      <div class="ft-pair ft-mask">
-        <div>
+      <div class="ft-mask">
           <p>
-            Every request becomes a 32-bit capability mask. The cache keeps several copies per URL,
-            each under its own mask, and picks the one that fits. When the exact copy is not there
-            yet, the best one the client can use goes out, usually the original at that screen size.
+            Each lookup in the shared cache uses a 32-bit capability mask, made from the client's headers. The cache keeps several copies per URL, each under its own mask, and picks the one that fits. When the exact copy is not there yet, the closest one the client can use goes out: often your original file, or a copy made for another screen size.
           </p>
           <p>
             With <code>--proactive-image-variants</code>, one request makes the copies for all kinds
@@ -424,8 +418,15 @@ const mask = [
             <a href="/docs/cache-modes/" class="link-mark">Cache modes</a>
             <a href="/docs/cache-control/" class="link-mark">Cache-Control</a>
           </p>
-        </div>
-        <table class="ft-bits">
+      </div>
+      <details class="ft-try group">
+        <summary>
+          The capability mask, bit by bit
+          <Icon name="chevron-down" class="h-6 w-6 shrink-0 group-open:rotate-180" />
+        </summary>
+        <div class="ft-mask-parts">
+          <BitmaskVisualizer />
+          <table class="ft-bits">
           <caption>The bits in use</caption>
           <thead>
             <tr>
@@ -444,10 +445,8 @@ const mask = [
             ))}
           </tbody>
         </table>
-      </div>
-      <div class="mt-10">
-        <BitmaskVisualizer />
-      </div>
+        </div>
+      </details>
     </div>
   </section>
 
@@ -458,8 +457,7 @@ const mask = [
         <span class="pd-b">without the work</span>
       </SectionHeading>
       <p class="pd-lede">
-        On a hit nothing is optimized while the visitor waits: the finished copy comes out of one
-        memory-mapped cache file, Cyclone.
+        On a hit nothing is optimized while the visitor waits: the finished copy comes out of a memory-mapped cache file, Cyclone.
       </p>
       <ol class="ft-steps">
         <li>
@@ -486,8 +484,9 @@ const mask = [
         </li>
       </ol>
       <p class="pd-lede">
-        In the module, zero-copy serving is a setting that is off by default:
-        <a href="/docs/configuration/" class="link-mark"><code>CycloneZeroCopy</code></a>. Serving from the cache is one way to
+        In the module, zero-copy serving is off by default. Turn on
+        <a href="/docs/configuration/#cyclonezerocopy" class="link-mark"><code>CycloneZeroCopy</code></a>, and on
+        Apache also <code>CycloneZeroCopyServe</code>. Serving from the cache is one way to
         <a href="/blog/reduce-ttfb-server-layer-2026/" class="link-mark">reduce TTFB at the server layer</a>.
       </p>
     </div>
@@ -519,14 +518,16 @@ const mask = [
         </div>
         <div>
           <p>
-            Behind the reverse proxy, the worker renders the page in headless Chrome first, which
-            needs <code>--enable-browser-analysis</code>. With the module's HTML cache, it makes the
-            Markdown from the stored page, without a browser. All of it happens on your own server.
+            Turn it on with <code>--agent-optimize</code>, or
+            <code>PAGESPEED_AGENT_OPTIMIZE=true</code> in the Docker images. All of it happens on
+            your own server. Its flags and behavior may still change.
           </p>
           <p>
-            Turn it on with <code>--agent-optimize</code>, or
-            <code>PAGESPEED_AGENT_OPTIMIZE=true</code> in the Docker images. It is in every build;
-            its flags and behavior may still change.
+            Behind the reverse proxy, headless Chrome renders the page first. That needs
+            <code>--enable-browser-analysis</code> and your host name in <code>server_name</code> or
+            <code>pagespeed_vouch_hosts</code>. The module makes the Markdown from its stored page,
+            without a browser. That needs <code>AgentOptimize on</code> and
+            <code>DaemonHtmlCache serve-variants</code>.
           </p>
         </div>
       </div>
@@ -545,7 +546,7 @@ const mask = [
     <div class="site-frame">
       <SectionHeading id="architecture-overview" class="pd-h2">
         <span class="pd-a">Two programs, </span>
-        <span class="pd-b">one cache</span>
+        <span class="pd-b">one shared cache</span>
       </SectionHeading>
       <div class="ft-parts">
         <div>
@@ -565,7 +566,7 @@ const mask = [
             Cyclone Cache
           </SectionHeading>
           <p class="font-semibold">On disk, shared by both</p>
-          <p>One memory-mapped file, keyed by URL and by what the client can use.</p>
+          <p>A memory-mapped file, keyed by URL and by what the client can use. The reverse proxy needs only this one. In Apache, nginx and IIS the module <a href="/docs/cache-configuration/" class="link-mark">keeps its own cache</a> as well.</p>
         </div>
         <div>
           <SectionHeading level={3} id="the-optimizer-worker" class="pd-h3">
@@ -579,9 +580,8 @@ const mask = [
         </div>
       </div>
       <p class="pd-lede">
-        The Apache packages come set up to use the worker. The nginx module uses it once two
-        directives point there: install <code>pagespeed-optimizer</code> first, then follow the
-        <a href="/docs/installation-module/#native-nginx-module" class="link-mark">nginx install steps</a>.
+        The Apache packages come set up to use the worker. On nginx, install <code>pagespeed-optimizer</code> first, then point two directives there: see the
+        <a href="/docs/installation-module/#native-nginx-module" class="link-mark">nginx install steps</a>. On IIS you <a href="/docs/install-iis/#the-optimizer-service" class="link-mark">turn on the optimizer service</a>.
       </p>
       <p class="pd-links">
         <a href="/how-it-works/css-parsing/" class="link-mark">How the CSS parser builds a syntax tree</a>
@@ -589,14 +589,13 @@ const mask = [
         <a href="/how-it-works/async-rewriting/" class="link-mark">How the worker optimizes in its own process</a>
       </p>
 
-      <SectionHeading id="monitoring-operations" class="pd-h2 mt-24">
+      <SectionHeading id="monitoring-operations" class="pd-h2 pd-second">
         <span class="pd-a">Watch it </span>
         <span class="pd-b">and run it</span>
       </SectionHeading>
       <dl class="pd-rows">
         <Fact term="Admin console" step={1} of={6}>
-          The module has admin pages at <code>/pagespeed_admin/</code> for one site and
-          <code>/pagespeed_global_admin/</code> for the whole server. Ours are public:
+          The module has admin pages for one site, <code>/pagespeed_admin/</code>, and for the whole server, <code>/pagespeed_global_admin/</code>. On nginx you set those paths yourself. Ours are public:
           <a
             href="https://we-amp.com/pagespeed_global_admin/"
             rel="noopener"
@@ -696,7 +695,7 @@ const mask = [
       </p>
 
       <!-- The same array as the FAQPage JSON-LD above, so the two cannot drift. -->
-      <SectionHeading id="frequently-asked-questions" class="pd-h2 mt-24">
+      <SectionHeading id="frequently-asked-questions" class="pd-h2 pd-second">
         Frequently asked questions
       </SectionHeading>
       <div class="pd-faq">

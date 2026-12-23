@@ -169,6 +169,8 @@ sudo dnf install ${PKG_NGINX_MODULE}`}
         code={`# http block: off in every server block that does not turn it on
 pagespeed standby;
 pagespeed FileCachePath /var/cache/ngx_pagespeed;
+# The admin console: off until you set its path
+pagespeed GlobalAdminPath /pagespeed_global_admin;
 
 server {
     listen 80;
@@ -202,8 +204,8 @@ server {
       <SectionHeading id="what-it-does">What it does on nginx</SectionHeading>
       <ul>
         <li>
-          Rewrites HTML as nginx serves it: critical CSS, lazy-loaded images, image dimensions,
-          preload and DNS-prefetch hints.
+          Rewrites HTML as nginx serves it, with the filters you turn on: critical CSS, lazy-loaded
+          images, image dimensions, preload and DNS-prefetch hints.
         </li>
         <li>
           Recompresses JPEG, PNG and GIF images, and converts them to WebP, or with the AVIF filters
@@ -215,8 +217,8 @@ server {
           path and serves them from a shared cache.
         </li>
         <li>
-          Ships the <a href="/docs/admin-console/">admin console</a> at{' '}
-          <code>/pagespeed_admin/</code> for statistics, messages and cache purges.
+          Ships the <a href="/docs/admin-console/">admin console</a>, at the path you set, for
+          statistics, messages and cache purges.
         </li>
       </ul>
 

@@ -11,7 +11,7 @@ faq:
   - q: 'Which mod_pagespeed integration should I pick?'
     a: 'The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. All four run the same optimization pipeline.'
   - q: 'How do I verify mod_pagespeed is working?'
-    a: 'Request a page twice with GET (`curl -s -o /dev/null -D -`). The native module adds `X-Mod-Pagespeed` (Apache) or `X-Page-Speed` (nginx and IIS) to the responses it handles, with the generic value `on` by default. The Docker reverse proxy and the ASP.NET Core middleware answer `X-PageSpeed: MISS` first and `X-PageSpeed: HIT` once the worker has written the optimized variant.'
+    a: 'Request a page twice with GET (`curl -s -o /dev/null -D -`). The native module adds `X-Mod-Pagespeed` (Apache) or `X-Page-Speed` (nginx and IIS) to the responses it handles, with the generic value `on` by default. The Docker reverse proxy and the ASP.NET Core middleware answer `X-PageSpeed: MISS` first and `X-PageSpeed: HIT` when the response comes from the cache; the optimized variant follows once the worker has written it.'
   - q: 'Does the native nginx module need the optimizer worker?'
     a: 'It runs without it, on its own filters only; the install path installs the worker too. Install the `pagespeed-optimizer` package first, then `nginx-module-pagespeed`, and set `pagespeed DaemonSocketPath` and `pagespeed DaemonVolumePath` in the server block so the module hands in-place optimization to the worker. The Apache packages install that wiring for you.'
   - q: 'What are the prerequisites?'
@@ -175,8 +175,9 @@ so a HEAD never turns into a HIT there.
   option to send the version instead.
 - **Docker reverse proxy and ASP.NET Core middleware:** `X-PageSpeed: MISS` on
   the first response, `X-PageSpeed: HIT` on the second. Optimization is
-  asynchronous: the first request serves the original bytes and notifies the
-  worker; the second serves what the worker wrote.
+  asynchronous: the first request serves the original bytes and
+  notifies the worker. A `HIT` comes from the cache and can still be the original;
+  the worker's version follows once it is ready.
 
 No header, or `MISS` on every request? [Is it working?](/docs/is-it-working/)
 lists every marker and the first checks to run;

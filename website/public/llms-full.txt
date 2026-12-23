@@ -566,8 +566,9 @@ so a HEAD never turns into a HIT there.
   option to send the version instead.
 - **Docker reverse proxy and ASP.NET Core middleware:** `X-PageSpeed: MISS` on
   the first response, `X-PageSpeed: HIT` on the second. Optimization is
-  asynchronous: the first request serves the original bytes and notifies the
-  worker; the second serves what the worker wrote.
+  asynchronous: the first request serves the original bytes and
+  notifies the worker. A `HIT` comes from the cache and can still be the original;
+  the worker's version follows once it is ready.
 
 No header, or `MISS` on every request? [Is it working?](https://modpagespeed.com/docs/is-it-working/)
 lists every marker and the first checks to run;
@@ -637,7 +638,7 @@ The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise L
 
 ### How do I verify mod_pagespeed is working?
 
-Request a page twice with GET (`curl -s -o /dev/null -D -`). The native module adds `X-Mod-Pagespeed` (Apache) or `X-Page-Speed` (nginx and IIS) to the responses it handles, with the generic value `on` by default. The Docker reverse proxy and the ASP.NET Core middleware answer `X-PageSpeed: MISS` first and `X-PageSpeed: HIT` once the worker has written the optimized variant.
+Request a page twice with GET (`curl -s -o /dev/null -D -`). The native module adds `X-Mod-Pagespeed` (Apache) or `X-Page-Speed` (nginx and IIS) to the responses it handles, with the generic value `on` by default. The Docker reverse proxy and the ASP.NET Core middleware answer `X-PageSpeed: MISS` first and `X-PageSpeed: HIT` when the response comes from the cache; the optimized variant follows once the worker has written it.
 
 ### Does the native nginx module need the optimizer worker?
 

@@ -286,7 +286,7 @@ const most = Math.max(...sites.map((s) => s.saved));
             We fetched <code>style.css</code>, <code>app.js</code> and every image from the origin,
             then again through the PageSpeed nginx proxy, and added up the sizes, {measured}. HTML
             counts at its original size on both sides. The sizes are before transfer compression;
-            the savings in the admin console are transfer bytes, so the two do not compare.
+            the optimizer's savings in the admin console are transfer bytes, so the two do not compare.
           </p>
           <p>
             &ldquo;As served&rdquo; counts the images as AVIF. On the blog and the news site the
@@ -411,12 +411,15 @@ const most = Math.max(...sites.map((s) => s.saved));
             2
           </span>
           <div>
-            <p class="dm-step" id="second-request">Second request: X-PageSpeed: HIT, what the worker wrote</p>
+            <p class="dm-step" id="second-request">Second request: X-PageSpeed: HIT, from the cache</p>
             <CodeBlock
               lang="bash"
               labelledby="second-request"
               code="curl -s -o /dev/null -D - http://localhost/"
             />
+            <p class="mt-3">
+              That can still be the original at first. The worker's version follows once it is ready.
+            </p>
           </div>
         </li>
       </ol>

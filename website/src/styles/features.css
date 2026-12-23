@@ -129,7 +129,18 @@ p + .ft-pair {
   font-stretch: 85%;
 }
 .ft-mask {
+  max-width: 45rem;
   margin-top: 3rem;
+}
+.ft-mask p + p {
+  margin-top: 1rem;
+}
+.ft-mask-parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1.5rem 4rem;
+  padding-top: 0.5rem;
 }
 .ft-bits {
   width: 100%;
@@ -151,6 +162,30 @@ p + .ft-pair {
   width: 4rem;
   font-weight: 700;
   white-space: nowrap;
+}
+
+/* The mask, by hand: closed until asked for */
+.ft-try {
+  margin-top: 2.5rem;
+  border-block: 2px solid var(--color-border-strong);
+}
+.ft-try summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4rem;
+  font-size: 1.375rem;
+  letter-spacing: -0.01em;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+.ft-try summary::-webkit-details-marker {
+  display: none;
+}
+.ft-try[open] {
+  padding-bottom: 1.5rem;
 }
 
 /* A cache hit, step by step */
@@ -229,6 +264,7 @@ p + .ft-pair {
   .ft-top,
   .ft-pair,
   .ft-parts,
+  .ft-mask-parts,
   .ft-net {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -237,6 +273,15 @@ p + .ft-pair {
   }
 }
 @media (width < 40rem) {
+  .ft-steps,
+  .ft-parts {
+    gap: 1rem;
+    margin-top: 2rem;
+  }
+  .ft-mask,
+  .ft-try {
+    margin-top: 2rem;
+  }
   .ft-steps {
     grid-template-columns: minmax(0, 1fr);
   }
