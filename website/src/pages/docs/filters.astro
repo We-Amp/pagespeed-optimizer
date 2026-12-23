@@ -225,8 +225,7 @@ const tone = (f: Filter) =>
             <p class="text-xs font-semibold text-text-annotation">Apache</p>
             <CodeBlock
               lang="apache"
-              code={`ModPagespeedEnableFilters rewrite_images,lazyload_images
-ModPagespeedDisableFilters convert_jpeg_to_webp`}
+              code={`ModPagespeedEnableFilters rewrite_images,lazyload_images`}
               class="mt-2"
             />
           </div>
@@ -243,8 +242,7 @@ pagespeed DisableFilters convert_jpeg_to_webp;`}
             <p class="text-xs font-semibold text-text-annotation">IIS (pagespeed.config)</p>
             <CodeBlock
               lang="text"
-              code={`pagespeed EnableFilters rewrite_images,lazyload_images
-pagespeed DisableFilters convert_jpeg_to_webp`}
+              code={`pagespeed EnableFilters rewrite_images,lazyload_images`}
               class="mt-2"
             />
           </div>

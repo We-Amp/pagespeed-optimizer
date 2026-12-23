@@ -10,7 +10,7 @@
  *     Config form: `pagespeed EnableFilters foo,bar;`. Filter inventory on the
  *     filters index, `/docs/filters/` (`website/src/data/filters.ts`).
  *
- *   - **2.0** — No `EnableFilters` directive. The nginx in the Docker images has a
+ *   - **2.0** — No `EnableFilters` directive. The nginx module exposes a
  *     master switch (`pagespeed on;`) plus a Cyclone Cache directive
  *     (`pagespeed_cache_path …`); the worker exposes per-transform on/off
  *     flags (e.g. `--no-lazy-load-images`). Image transcoding (WebP + AVIF +
@@ -65,10 +65,7 @@ export interface AuditMapping {
   caveats?: string;
   /** Which product editions cover this audit. */
   availableIn: Edition[];
-  /**
-   * Optional: the directive that enables the relevant filters on a package
-   * install (1.1 nginx syntax). It goes below PACKAGE_NGINX_BASE.
-   */
+  /** Optional: pagespeed directive(s) that enable the relevant filters (1.1 nginx syntax). */
   snippet11?: string;
   /**
    * Optional: the line to add to the nginx.conf of the Docker image. That file

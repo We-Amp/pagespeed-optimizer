@@ -83,7 +83,7 @@ Apache starts optimizing from the first requests: the package enables the module
 `pagespeed.conf`, and the configuration that points it at the worker. Now
 [verify](#verify-it-works). The
 [Apache install steps](/docs/installation-module/#native-apache-module) have the
-details, and [the Apache page](/apache/) is a short summary.
+details.
 
 ### nginx {#quickstart-nginx}
 
@@ -120,7 +120,8 @@ another user, run `sudo usermod -a -G pagespeed <user>` and restart nginx. The
 [nginx install steps](/docs/installation-module/#native-nginx-module) are the
 full path: the shared settings for every server block, the admin console (nginx
 serves none until you set its path) and its access restriction, and the check
-that the worker is in use. Short summary: [the nginx page](/nginx/).
+that the worker is in use. Short per-server summaries: [Apache](/apache/),
+[nginx](/nginx/).
 
 ## Quickstart: Docker reverse proxy
 
