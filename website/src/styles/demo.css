@@ -368,3 +368,16 @@
     line-height: 2rem;
   }
 }
+
+/* The smallest phones: the four columns still fit the page margins. */
+@media (width < 22rem) {
+  .dm-table :is(th, td):not(:first-child) {
+    padding-left: 0.25rem;
+  }
+  .dm-table tbody th {
+    font-size: 0.875rem;
+  }
+  .dm-table thead th {
+    font-size: 0.75rem;
+  }
+}
