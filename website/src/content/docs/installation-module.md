@@ -543,8 +543,8 @@ optimization works exactly as before.
 Add the `pagespeed` lines below to each existing `server` block that should
 use the optimizer (on Debian and Ubuntu, `/etc/nginx/sites-available/default`
 or your site's own file), and keep that block's `root` and `location` lines.
-A `server` block without a `root` serves nginx's built-in welcome page, not
-your site:
+A `server` block without a `root` does not serve your site: the distribution's
+own nginx answers with its welcome page, nginx.org's nginx with a 404:
 
 ```nginx
 server {
