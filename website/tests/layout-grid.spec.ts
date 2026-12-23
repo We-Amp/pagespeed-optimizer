@@ -132,7 +132,7 @@ const MEASURE_URLS: { url: string; root: string }[] = [
   { url: '/security/', root: 'main .reading-column' },
   { url: '/ai-agent-traffic/', root: 'main .reading-column' },
   { url: '/ai-crawler-cost/', root: 'main .reading-column' },
-  { url: '/analyze/', root: 'main :is(.reading-column, .max-w-\\[47\\.5rem\\])' },
+  { url: '/analyze/', root: 'main :is(.reading-column, .max-w-\\[45rem\\])' },
   { url: '/about/', root: 'main .reading-column' },
   { url: '/terms/', root: 'main .reading-column' },
   { url: '/core-web-vitals/', root: 'main :is(.reading-column, article > section)' },
@@ -246,9 +246,8 @@ for (const width of WIDTHS) {
   });
 }
 
-// The docs rail lists "On this page" first and the tree under it. On load the
-// tree scrolls itself (never the page) so the current entry and its group
-// label are inside its visible box: a docs page with the longest list, a
+// The docs tree stands to the left of the article. On load it scrolls itself (never the
+// page) so the current entry and its group label are inside its visible box: a docs page with the longest list, a
 // filter page (its category is the current entry) and pages in the last
 // group (a per-line release-notes page marks "Release notes").
 for (const [width, height] of [
@@ -264,9 +263,7 @@ for (const [width, height] of [
       '/docs/release-notes/',
       '/docs/release-notes-2-5/',
     ]) {
-      test(`${url}: "On this page" above the tree, current entry and group in view`, async ({
-        page,
-      }) => {
+      test(`${url}: the tree shows the current entry and its group`, async ({ page }) => {
         await page.goto(url);
         await page.waitForLoadState('load');
         const m = await page.evaluate(() => {
@@ -525,7 +522,11 @@ for (const width of HEAD_WIDTHS) {
             return {
               header: top('body > header'),
               h1: top('main h1'),
-              eyebrow: document.querySelector('main .doc-eyebrow') !== null,
+              eyebrow: [...document.querySelectorAll('main .eyebrow')].some(
+                (e) =>
+                  e.compareDocumentPosition(document.querySelector('main h1')!) &
+                  Node.DOCUMENT_POSITION_FOLLOWING,
+              ),
             };
           });
           expect(m.header, 'header top').toBe(HEADER_TOP);

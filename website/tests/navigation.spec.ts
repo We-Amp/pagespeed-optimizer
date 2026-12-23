@@ -278,7 +278,7 @@ test.describe('Navigation', () => {
     await page.locator('header nav button.nav-dropdown-btn:has-text("Tools")').click();
     const panel = page.locator('.nav-dropdown-panel:visible');
     const labels = (await panel.locator('a > span:first-child').allInnerTexts()).map((t) =>
-      t.trim(),
+      t.replace(/\s*New$/, '').trim(),
     );
     expect(labels).toEqual([
       'AI readability checker',

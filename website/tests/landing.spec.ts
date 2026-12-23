@@ -107,6 +107,7 @@ test.describe('the "As sent / As served" switch', () => {
       expect(served.weights.at(-1)).toBe(287);
 
       await page.getByRole('radio', { name: 'As sent' }).check({ force: true });
+      await expect(page.locator('main h1 .w8')).toHaveCSS('font-weight', '900');
       const sent = await headline(page);
       expect(new Set(sent.weights)).toEqual(new Set([900]));
       expect(sent.height).toBe(served.height);
@@ -153,8 +154,8 @@ test.describe('without JavaScript', () => {
     await expect(lists.filter({ visible: true })).toContainText(
       'sudo apt-get install nginx-module-pagespeed',
     );
-    await install.getByText('Apache', { exact: true }).click();
-    await install.getByText('AlmaLinux and RHEL', { exact: true }).click();
+    await install.getByRole('radio', { name: 'Apache' }).click();
+    await install.getByRole('radio', { name: 'AlmaLinux and RHEL' }).click();
     await expect(lists.filter({ visible: true })).toHaveCount(1);
     await expect(lists.filter({ visible: true })).toContainText('sudo dnf install mod-pagespeed');
   });

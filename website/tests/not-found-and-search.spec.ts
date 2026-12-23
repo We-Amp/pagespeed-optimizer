@@ -128,7 +128,7 @@ test.describe('site search: status, empty state and events', () => {
       .locator('a')
       .evaluateAll((as) => as.map((a) => [a.textContent?.trim(), a.getAttribute('href')]));
     expect(links).toEqual([
-      ['Getting started', '/docs/getting-started/'],
+      ['Install', '/docs/getting-started/'],
       ['Configuration reference', '/docs/configuration/'],
       ['Filter reference', '/docs/filters/'],
       ['Download', '/download/'],

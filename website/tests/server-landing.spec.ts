@@ -35,12 +35,10 @@ test('server landing pages close with the release, the proof and the support pat
   }
 });
 
-test('home stack panel links each server page and the hosting partner program', async ({
-  page,
-}) => {
+test('the home install section links each server page', async ({ page }) => {
   await page.goto('/');
-  const stack = page.locator('#s-product .stack-list');
-  for (const href of ['/apache/', '/nginx/', '/iis/', '/hosting-partners/']) {
+  const stack = page.locator('section[aria-labelledby="install"]');
+  for (const href of ['/apache/', '/nginx/', '/iis/']) {
     await expect(stack.locator(`a[href="${href}"]`), href).toHaveCount(1);
   }
 });
