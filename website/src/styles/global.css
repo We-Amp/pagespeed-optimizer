@@ -335,8 +335,9 @@ h1,
    splits a short name over three lines while other columns have room. From
    tablet width up every cell uses `break-word`, as tables outside .prose do:
    it wraps the same way but keeps the whole word as the column's minimum
-   width. A table whose longest names do not fit side by side scrolls inside
-   its own box, never the page. A phone has no room for a long name as a
+   width. A long value gets places to wrap at its punctuation
+   (src/lib/rehype-table-code-breaks.mjs). A table whose longest names still do
+   not fit side by side scrolls inside its own box, never the page. A phone has no room for a long name as a
    minimum width, so there every column still shrinks, and a two-column table
    (a name and its description) gives the name column a 7rem floor instead: a
    short name such as a state or a field stays whole, a longer one still

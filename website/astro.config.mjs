@@ -14,6 +14,7 @@ import remarkDirective from 'remark-directive';
 import remarkCallouts from './src/lib/remark-callouts.mjs';
 import rehypeDirectiveBlocks from './src/lib/rehype-directive-blocks.mjs';
 import rehypeCodeBlocks from './src/lib/code-block.mjs';
+import rehypeTableCodeBreaks from './src/lib/rehype-table-code-breaks.mjs';
 import rehypeHeadingAnchors from './src/lib/rehype-heading-anchors.mjs';
 import rehypeNextReleaseHeadings from './src/lib/rehype-next-release-headings.mjs';
 import remarkLiteralTextDirectives from './src/lib/remark-literal-text-directives.mjs';
@@ -272,6 +273,8 @@ export default defineConfig({
         // Wraps each highlighted code block in the shared code-block figure
         // (language label + copy-button row); see src/lib/code-block.mjs.
         rehypeCodeBlocks,
+        // Lets a long code value in a table cell wrap at its punctuation.
+        rehypeTableCodeBreaks,
       ],
     }),
     // Code is ink on white (src/lib/code-theme.mjs).
