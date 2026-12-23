@@ -129,30 +129,36 @@ volumes:
 
 ### 3. Configure nginx
 
-Create your nginx configuration with the PageSpeed module. The file replaces the image's whole `nginx.conf`, so add an `events { worker_connections 1024; }` line below `load_module`, and put the `server` block inside `http { include /etc/nginx/mime.types; ... }`:
+Create your nginx configuration with the PageSpeed module. The file replaces the image's whole `nginx.conf`:
 
 ```nginx
 load_module /usr/lib/nginx/modules/ngx_pagespeed_module.so;
 
-server {
-    listen 80;
-    server_name example.com;
+events { worker_connections 1024; }
 
-    pagespeed on;
-    pagespeed_cache_path /shared/cache.vol;
-    # Worker socket and HTML toggle are read
-    # automatically from pagespeed-shared.conf (written by the worker)
+http {
+    include /etc/nginx/mime.types;
 
-    # Migrate your Disallow patterns
-    pagespeed_disallow /api/;
-    pagespeed_disallow /admin/;
-    pagespeed_disallow "*.woff2";
+    server {
+        listen 80;
+        server_name example.com;
 
-    location / {
-        proxy_pass http://your-backend:8080;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        pagespeed on;
+        pagespeed_cache_path /shared/cache.vol;
+        # Worker socket and HTML toggle are read
+        # automatically from pagespeed-shared.conf (written by the worker)
+
+        # Migrate your Disallow patterns
+        pagespeed_disallow /api/;
+        pagespeed_disallow /admin/;
+        pagespeed_disallow "*.woff2";
+
+        location / {
+            proxy_pass http://your-backend:8080;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        }
     }
 }
 ```
