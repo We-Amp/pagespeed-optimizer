@@ -3,13 +3,13 @@ title: 'Migrate from the archived Google module'
 description: 'Move from the archived mod_pagespeed or ngx_pagespeed binaries to the current mod_pagespeed: package swap, what maps to what, cache, rollback.'
 order: 15
 group: 'Upgrade and migrate'
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-23
 datePublished: 2026-10-08
 faq:
   - q: 'Is the current mod_pagespeed a drop-in replacement for the archived module?'
-    a: 'Yes. It continues the same codebase, keeps the `pagespeed` and `ModPagespeed` directive surface and the classic filter names, and loads in process on Apache and nginx. Your configuration, `.htaccess` directives included, carries over; seven removed option names log a warning on nginx and are best deleted (see the next answer).'
+    a: 'For most configurations, yes. It continues the same codebase, keeps the `pagespeed` and `ModPagespeed` directive surface and the classic filter names, and loads in process on Apache and nginx. Most directives carry over; the [upgrade guide](/docs/upgrade/#settings-to-check-after-upgrading) lists the exceptions. Check one of them before you restart Apache: since 2.9.0, an `.htaccess` file with `ModPagespeedMapOriginDomain`, `ModPagespeedMapProxyDomain` or `ModPagespeedCustomFetchHeader` gives a 500 error, and `configtest` does not read `.htaccess` files. Move these directives to the server or virtual-host configuration.'
   - q: 'What do I lose?'
-    a: 'No working feature. A handful of long-inert filters and experimental options are accepted and ignored with a warning, and the old file cache is left in place while the new Cyclone Cache warms up. The same goes for seven removed option names (`FileCacheInodeLimit`, `FileCacheCleanIntervalMs`, `MaxPrefetchJsElements`, `DistributeFetches` and the three `DistributedRewrite*` names): since mod_pagespeed 2.9.0, nginx logs a warning for each and keeps running, as Apache does. Releases before 2.9.0 fail `nginx -t` on them.'
+    a: 'A few retired filters and options: they are accepted and ignored with a warning. Some settings also have a new default or behave differently; the upgrade guide lists them. The old file cache is left in place while the new Cyclone Cache warms up. Seven of the retired names are options that nginx used to reject (`FileCacheInodeLimit`, `FileCacheCleanIntervalMs`, `MaxPrefetchJsElements`, `DistributeFetches` and the three `DistributedRewrite*` names): since mod_pagespeed 2.9.0, nginx logs a warning for each and keeps running, as Apache does. Releases before 2.9.0 fail `nginx -t` on them.'
 ---
 
 mod_pagespeed is an open-source project originally developed at Google. It was
@@ -19,7 +19,10 @@ binaries still install but have had no security fixes since. The current mod_pag
 developed by We-Amp B.V. and not affiliated with or endorsed by Google,
 continues that codebase: same
 directives, same filter names, built against current Apache and nginx, with
-ongoing security fixes. The move is a package swap and a restart. The per-server
+ongoing security fixes. The move is a package swap and a restart. Most
+directives carry over; the upgrade guide lists the
+[settings to check](/docs/upgrade/#settings-to-check-after-upgrading), and on Apache
+you [check your `.htaccess` files](#htaccess) before you start. The per-server
 pages, [Apache](/apache/) and [nginx](/nginx/), have the short install path.
 
 ## If apt or rpm already reports an error {#package-errors}
@@ -52,7 +55,7 @@ On Enterprise Linux, installing the archived rpm directly prints:
 warning: mod-pagespeed-stable_current_x86_64.rpm: Header V4 DSA/SHA1 Signature, key ID 7fac5991: NOKEY
 ```
 
-Do not re-import Google's key and do not mark the repository as trusted: that keeps the archived package installable. Move to the maintained package instead. On Debian and Ubuntu, step 1 of [the block below](#apache-on-debian-and-ubuntu) disables the source file the archived package created, `/etc/apt/sources.list.d/mod-pagespeed.list`, and the `apt-get update` error stops once that file is out of the way. The signed repository that the `install.sh` script from packages.modpagespeed.com adds replaces it, for both Debian-family and Enterprise Linux systems.
+Do not re-import Google's key and do not mark the repository as trusted: that keeps the archived package installable. Move to the maintained package instead. On Debian and Ubuntu, step 2 of [the block below](#apache-on-debian-and-ubuntu) disables the source file the archived package created, `/etc/apt/sources.list.d/mod-pagespeed.list`, and the `apt-get update` error stops once that file is out of the way. The signed repository that the `install.sh` script from packages.modpagespeed.com adds replaces it, for both Debian-family and Enterprise Linux systems.
 
 **Is it still maintained?** The Google and Apache releases are archived. mod_pagespeed continues the codebase; the [release notes](/docs/release-notes/) list each release and its security fixes.
 
@@ -89,44 +92,79 @@ done
 sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx | tee ~/ngx_pagespeed-load_module.txt
 ```
 
+## Check your .htaccess files (Apache) {#htaccess}
+
+Since 2.9.0, directives that change where resources are fetched from belong in
+the server or virtual-host configuration. An `.htaccess` file that contains one
+of these gives a 500 error for the part of the site it covers:
+
+- `ModPagespeedMapOriginDomain`
+- `ModPagespeedMapProxyDomain`
+- `ModPagespeedCustomFetchHeader`
+- `ModPagespeedExperimentSpec` with an `alternate_origin_domain`
+
+`configtest` does not read `.htaccess` files, so it reports `Syntax OK` even
+when one of them will break pages. The first command in both Apache blocks below
+looks for these lines. It only reads files.
+
+- **Set the path first.** Replace `/var/www` with the document roots of your
+  sites, separated by spaces, for example `/var/www /srv/www /home`. The
+  `DocumentRoot` lines in your Apache configuration name them.
+- **It prints nothing:** no file has these directives, and the block continues.
+- **It prints lines:** the block stops there, before it changes anything. Move
+  each directive to the server configuration or the `<VirtualHost>` of that
+  site, delete it from the `.htaccess` file, and paste the block again. In its
+  new place a directive applies to the whole server or virtual host, no longer
+  to one directory.
+- **It prints a `grep` error,** such as `No such file or directory`: the block
+  stops too. Correct the path and paste the block again.
+
 ## Apache on Debian and Ubuntu
 
 ```bash
-# 1. Disable the archived package's apt source
+# 1. Find directives that .htaccess files no longer accept; stop if there are any
+sudo grep -RniE --include=.htaccess \
+  '^[[:space:]]*ModPagespeed(MapOriginDomain|MapProxyDomain|CustomFetchHeader|ExperimentSpec.*alternate_origin_domain)' \
+  /var/www; [ $? -eq 1 ] &&
+# 2. Disable the archived package's apt source
 if [ -f /etc/apt/sources.list.d/mod-pagespeed.list ]; then
   sudo mv /etc/apt/sources.list.d/mod-pagespeed.list /etc/apt/sources.list.d/mod-pagespeed.list.disabled
 fi &&
 sudo truncate -s 0 /etc/default/mod-pagespeed &&
-# 2. Add the signed repository
+# 3. Add the signed repository
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh &&
-# 3. Swap the packages in one run
+# 4. Swap the packages in one run
 sudo apt-get install mod-pagespeed mod-pagespeed-stable- &&
-# 4. Check the configuration, then restart
+# 5. Check the configuration, then restart
 sudo apache2ctl configtest && sudo systemctl restart apache2 &&
-# 5. Remove what the archived package left behind
+# 6. Remove what the archived package left behind
 sudo apt-get purge mod-pagespeed-stable
 ```
 
 Each step runs only if the one before it succeeded, so the block can be pasted
 whole. If a step stops, fix what it reports and run the remaining steps.
 
-- **Step 1, the archived apt source.** The archived package added its own
+- **Step 1, the `.htaccess` check.** Set the path to your document roots before
+  you paste the block. [Check your .htaccess files](#htaccess) says what to do
+  with the lines it prints.
+- **Step 2, the archived apt source.** The archived package added its own
   source, `/etc/apt/sources.list.d/mod-pagespeed.list`. Its signing key no
   longer verifies, so while it is enabled every `apt-get update` fails with
   `NO_PUBKEY 78BD65473CB3BD13` (`Missing key 78BD65473CB3BD13` on Debian 13) and "is not signed", and the install script in
-  step 2 stops there. The archived package's daily cron job puts the source
+  step 3 stops there. The archived package's daily cron job puts the source
   back while `/etc/default/mod-pagespeed` asks it to; an empty file turns that
   off. Newer versions of the install script do both for you.
-- **Step 3, the swap.** The trailing `-` on `mod-pagespeed-stable-` removes
+- **Step 4, the swap.** The trailing `-` on `mod-pagespeed-stable-` removes
   the archived package explicitly, in the same run that installs the new one,
   so Apache never has its module configuration removed without a replacement.
   Do not remove the archived package on its own first. Apache keeps serving
-  on the module it has loaded until the restart in step 4.
-- **If you edited `pagespeed.conf`,** dpkg stops in step 3 and asks:
+  on the module it has loaded until the restart in step 5.
+- **If you edited `pagespeed.conf`,** dpkg stops in step 4 and asks:
   `*** pagespeed.conf (Y/I/N/O/D/Z) [default=N] ?`. Answer `N` to keep your
-  file. Its directives carry over unchanged; kept directives the new module
-  no longer needs, such as `ModPagespeedFileCacheInodeLimit`, log a
-  deprecation warning and still work. The new defaults are saved beside it as
+  file. Most of its directives carry over; the upgrade guide lists the
+  [settings to check](/docs/upgrade/#settings-to-check-after-upgrading).
+  Retired directives, such as `ModPagespeedFileCacheInodeLimit`, log a
+  deprecation warning and do nothing. The new defaults are saved beside it as
   `/etc/apache2/mods-available/pagespeed.conf.dpkg-dist`; compare them with
   `diff /etc/apache2/mods-available/pagespeed.conf /etc/apache2/mods-available/pagespeed.conf.dpkg-dist`.
 - **Unattended runs.** Without a terminal dpkg cannot answer the prompt, so
@@ -139,19 +177,26 @@ whole. If a step stops, fix what it reports and run the remaining steps.
   nightly log rotation does one), then serves without PageSpeed. To recover,
   run the unattended command above again, or
   `sudo dpkg --configure -a --force-confold`, then restart Apache.
-- **Step 5, purge rather than remove,** and only after the install in step 3
+- **Step 6, purge rather than remove,** and only after the install in step 4
   succeeded: while the archived package is still installed, the purge would
   remove it with nothing in its place. After the swap the archived package is
   left in the "config files" state, with its daily cron job. The purge deletes
   the cron job and leaves `pagespeed.conf` alone, which now belongs to the new
-  package. The empty `/etc/default/mod-pagespeed` from step 1 stays, which is
+  package. The empty `/etc/default/mod-pagespeed` from step 2 stays, which is
   harmless.
 
 ## Apache on Enterprise Linux
 
-Do the swap right after the repository is configured:
+Set the path in the first command to your document roots; see
+[Check your .htaccess files](#htaccess). Do the swap right after the repository
+is configured:
 
 ```bash
+# Find directives that .htaccess files no longer accept; stop if there are any
+sudo grep -RniE --include=.htaccess \
+  '^[[:space:]]*ModPagespeed(MapOriginDomain|MapProxyDomain|CustomFetchHeader|ExperimentSpec.*alternate_origin_domain)' \
+  /var/www; [ $? -eq 1 ] &&
+# Add the signed repository, swap the packages, check and restart
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh &&
 sudo dnf swap mod-pagespeed-stable mod-pagespeed &&
 sudo sed -i 's/mod_pagespeed_ap24\.so/mod_pagespeed.so/' /etc/httpd/conf.d/pagespeed.conf &&
@@ -180,9 +225,12 @@ then remove the `.rpmnew` file:
 sudo rm -f /etc/httpd/conf.d/pagespeed.conf.rpmnew
 ```
 
-Kept directives the new module no longer needs log a deprecation warning and
-still work. Because `configtest` runs first, Apache keeps serving on the old
-module until the configuration is valid.
+Most directives carry over; the upgrade guide lists the
+[settings to check](/docs/upgrade/#settings-to-check-after-upgrading). Retired
+directives log a deprecation warning and do nothing. Because `configtest` runs
+first, Apache keeps serving on the old module until the server configuration is
+valid. It does not read `.htaccess` files, which is why the block looks at them
+first.
 
 ## nginx
 
@@ -219,8 +267,9 @@ version pinning that matters there.
 | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mod-pagespeed-stable` or `mod-pagespeed-beta` (Apache)                 | `mod-pagespeed` from packages.modpagespeed.com; it depends on the `pagespeed-optimizer` worker and installs the configuration that points the module at it          |
 | `ngx_pagespeed` compiled into nginx, or a third-party package           | `nginx-module-pagespeed`, a dynamic module pinned to your distribution's stock nginx                                                                                  |
-| `ModPagespeed*` directives, `pagespeed` directives, `.htaccess`          | Unchanged                                                                                                                                                            |
-| The filter names                                                        | Unchanged; the long-inert and experimental ones are accepted and ignored with a warning (see the [compatibility table](/docs/migrate-from-ngx-pagespeed/#configuration-compatibility)) |
+| `ModPagespeed*` directives, `pagespeed` directives                      | Most carry over; the upgrade guide lists the [retired options](/docs/upgrade/#options-that-load-with-a-warning), [changed defaults](/docs/upgrade/#changed-defaults) and [settings to check](/docs/upgrade/#settings-to-check-after-upgrading) |
+| `ModPagespeed*` directives in `.htaccess`                               | Most carry over; `MapOriginDomain`, `MapProxyDomain`, `CustomFetchHeader` and an `ExperimentSpec` with an alternate origin domain give a 500 error (see [Check your .htaccess files](#htaccess)) |
+| The filter names                                                        | The names still load; the retired and experimental ones are accepted and ignored with a warning (see the [compatibility table](/docs/migrate-from-ngx-pagespeed/#configuration-compatibility)) |
 | `ModPagespeedFileCachePath` / `pagespeed FileCachePath`                  | Accepted; the module keeps a Cyclone volume under it, and the old per-resource cache files in that directory are ignored                                             |
 | Memcached or Redis as external cache                                    | Still supported; see [cache modes](/docs/cache-modes/#external-cache-backends-memcached-and-redis)                                                                   |
 | `/pagespeed_admin`, `/pagespeed_global_admin`, statistics and messages  | Same paths, with a reworked console; restrict them as before                                                                                                         |

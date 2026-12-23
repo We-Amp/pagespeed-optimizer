@@ -211,7 +211,7 @@ describe('riskRows edge cases', () => {
     )[0];
     expect(row.link?.event).toBe('airead-cta-response-firewall');
     expect(row.sentence).toContain(
-      'mod_pagespeed 1.13: this line no longer receives fixes. Move to the current release; configuration carries over.',
+      'mod_pagespeed 1.13: this line no longer receives fixes. Move to the current release; most directives carry over.',
     );
     expect(row.sentence).not.toContain('(no longer receives fixes)');
   });

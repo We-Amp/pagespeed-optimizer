@@ -131,7 +131,7 @@ const productData = {
   related_products: [
     {
       product: `mod_pagespeed ${V1_LINE}`,
-      description: `The mod_pagespeed ${V1_LINE} line, continuing the open-source mod_pagespeed project (originally developed at Google; not affiliated with or endorsed by Google): a native in-process module for Apache, nginx, and IIS. The current ${PRODUCT_NAME} is its drop-in upgrade (same directives). Renumbered from ${V1_RENUMBERED_FROM} (forward-semver successor to the last upstream release, ${LAST_UPSTREAM_VERSION}).`,
+      description: `The mod_pagespeed ${V1_LINE} line, continuing the open-source mod_pagespeed project (originally developed at Google; not affiliated with or endorsed by Google): a native in-process module for Apache, nginx, and IIS. The current ${PRODUCT_NAME} upgrades it in place; most directives carry over, and https://modpagespeed.com/docs/upgrade/ lists the exceptions. Renumbered from ${V1_RENUMBERED_FROM} (forward-semver successor to the last upstream release, ${LAST_UPSTREAM_VERSION}).`,
       nuget_sidecar: {
         description: `The current ${PRODUCT_NAME} module, run behind Kestrel.`,
         package: PKG_SIDECAR,

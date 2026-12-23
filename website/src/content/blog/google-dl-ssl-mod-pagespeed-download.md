@@ -5,7 +5,7 @@ date: 2026-05-20
 author: 'Otto van der Schaaf'
 tags: ['deprecation', 'history', 'downloads']
 draft: false
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 ---
 
 If you landed here, you probably ran something like this and got a
@@ -148,7 +148,7 @@ console. The native in-process module for Apache 2.4+, nginx, and IIS.
 CVE patches, a current toolchain, and the Cyclone Cache.
 
 If you have a working 1.13.35.2 install and want a security update
-that doesn't require config changes, this is the path. The
+that keeps most of your configuration as it is, this is the path. The
 [mod_pagespeed download docs](/download/) list every platform package;
 the [mod_pagespeed site](/) has the full reference.
 
@@ -249,7 +249,10 @@ server, the modern equivalents:
 
 ## What to do with the existing install
 
-If you already installed the 2018 build, here's the migration:
+If you already installed the 2018 build, here's the migration. First
+[check your `.htaccess` files](/docs/migrate-from-google-mod-pagespeed/#htaccess):
+a few directives now give a 500 error there, and `configtest` does not
+read those files.
 
 ```bash
 # Add the signed repository
@@ -268,7 +271,8 @@ On RHEL, Rocky and AlmaLinux the swap is
 [migration guide](/docs/migrate-from-google-mod-pagespeed/) has every step,
 including disabling the old repository and rolling back.
 
-Your existing `pagespeed.conf` continues to work. Same filter names,
+Most directives in your `pagespeed.conf` carry over; the upgrade guide
+lists the [settings to check](/docs/upgrade/#settings-to-check-after-upgrading). Same filter names,
 same admin console at `/pagespeed_admin/` (and `/pagespeed_global_admin`
 in the module for the process-wide view). The old per-resource cache
 files are left in place and ignored; the new module keeps a Cyclone
