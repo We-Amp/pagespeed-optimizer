@@ -14,20 +14,20 @@ import { fileURLToPath } from 'node:url';
 const LINK = /<link rel="stylesheet" href="(\/_astro\/[^"]+\.css)">/g;
 
 // A plain <link rel="prefetch"> in the page would compete with the first paint.
-const prefetchAfterLoad = (files) =>
-  `<script>addEventListener('load',()=>{for(const href of ${JSON.stringify(files)})document.head.append(Object.assign(document.createElement('link'),{rel:'prefetch',as:'style',href}))})</script>`;
+// The script reads the file names from the inlined styles.
+const PREFETCH_AFTER_LOAD = `<script>addEventListener('load',()=>{for(const s of document.querySelectorAll('style[data-href]'))document.head.append(Object.assign(document.createElement('link'),{rel:'prefetch',as:'style',href:s.dataset.href}))})</script>`;
 
 /** Replaces every built stylesheet link in `html`; `read` returns a file's text. */
 export function inlineStylesheets(html, read) {
-  const files = [];
+  let count = 0;
   const page = html.replace(LINK, (_, href) => {
     const css = read(href);
     if (/<\/style/i.test(css)) throw new Error(`${href} cannot be inlined: it contains </style`);
-    files.push(href);
+    count += 1;
     return `<style data-href="${href}">${css}</style>`;
   });
-  if (files.length === 0) throw new Error('no stylesheet link found');
-  return page.replace('</body>', () => `${prefetchAfterLoad(files)}</body>`);
+  if (count === 0) throw new Error('no stylesheet link found');
+  return page.replace('</body>', () => `${PREFETCH_AFTER_LOAD}</body>`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

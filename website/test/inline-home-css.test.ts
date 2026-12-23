@@ -18,7 +18,7 @@ describe('inlineStylesheets', () => {
       `<head><style data-href="/_astro/a.css">a::after{content:'$&'}</style><meta>` +
         '<style data-href="/_astro/b.css">b{color:red}</style></head>',
     );
-    expect(out).toContain('of ["/_astro/a.css","/_astro/b.css"])');
+    expect(out).toContain("querySelectorAll('style[data-href]')");
     expect(out.endsWith('</script></body>')).toBe(true);
   });
 
