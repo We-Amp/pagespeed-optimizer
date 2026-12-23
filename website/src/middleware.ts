@@ -13,7 +13,7 @@ const REDIRECTS: Record<string, string> = {
   '/doc/': '/docs/',
   '/doc/index': '/docs/',
   '/doc/configuration': '/docs/configuration/',
-  '/doc/build_ngx_pagespeed_from_source': '/docs/installation-module/',
+  '/doc/build_ngx_pagespeed_from_source': '/docs/build-from-source/',
   '/doc/build_from_source': '/docs/installation-module/',
   '/doc/build_mod_pagespeed_from_source': '/docs/installation-module/',
   '/doc/download': '/docs/installation-docker/',
