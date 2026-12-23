@@ -20,7 +20,7 @@ const faq = [
   },
   {
     q: 'What replaces IISpeed for IIS deployments?',
-    a: 'mod_pagespeed ships a native IIS module with the same web.config surface IISpeed offered — a modernized, secured filter stack with new optimizers, same admin console, plus security patches, current toolchain, and Cyclone Cache. The IIS package ships as a signed installer on the mod_pagespeed GitHub release.',
+    a: 'mod_pagespeed ships a native IIS module that reads the same configuration directives as IISpeed — a modernized, secured filter stack with new optimizers, same admin console, plus security patches, current toolchain, and Cyclone Cache. The IIS package ships as a signed installer on the mod_pagespeed GitHub release.',
   },
   {
     q: 'Does WeAmp.PageSpeed.AspNetCore work with classic ASP.NET?',
@@ -119,10 +119,10 @@ const jsonLd = [
       <SectionHeading id="what-iispeed-was">What IISpeed was</SectionHeading>
       <p>
         IISpeed wrapped the mod_pagespeed optimization libraries in an IIS module (
-        <code>IISpeedModule.dll</code>) that registered against the IIS request pipeline.
-        Configuration sat in <code>web.config</code> under <code>&lt;system.webServer&gt;</code>.
-        Filters, variants, and the admin console all worked the same way as the Apache and nginx
-        ports.
+        <code>IISWebSpeed.dll</code>) that registered against the IIS request pipeline.
+        Configuration sat in plain-text <code>iiswebspeed.config</code> files, one at the server
+        level and one in the root of each optimized site. Filters, variants, and the admin console
+        all worked the same way as the Apache and nginx ports.
       </p>
       <p>
         Customers ran it on Windows Server 2008 R2 through 2019. The IIS module ABI stayed
@@ -153,25 +153,22 @@ const jsonLd = [
       </SectionHeading>
       <p>
         If you have an IIS deployment and want a drop-in replacement, mod_pagespeed for IIS is a
-        native IIS port with the same module surface IISpeed offered. Same <code>web.config</code>
-        syntax, a modernized, secured filter stack with new optimizers, same admin console &mdash;
-        plus security patches, current toolchain, and Cyclone Cache.
+        native IIS port that reads the same configuration directives,{' '}
+        <code>iiswebspeed.config</code>
+        files included: a modernized, secured filter stack with new optimizers, same admin console
+        &mdash; plus security patches, current toolchain, and Cyclone Cache.
       </p>
 
-      <pre><code>{`<!-- web.config -->
-<system.webServer>
-  <modules>
-    <add name="ModPagespeedModule" type="ModPagespeed.IIS.Module, ModPagespeed.IIS" />
-  </modules>
-  <pagespeed enabled="true">
-    <fileCachePath>C:\\inetpub\\modpagespeed\\cache</fileCachePath>
-  </pagespeed>
-</system.webServer>`}</code></pre>
+      <p>
+        A minimal <code>pagespeed.config</code> in the site's root:
+      </p>
+      <pre><code>{`pagespeed on
+pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}</code></pre>
 
       <p>
         The MSI installer from the
-        <a href="/download/#iis">downloads page</a> registers the module, creates the cache
-        directory, and warm-starts the worker.
+        <a href="/download/#iis">downloads page</a> registers the module and creates the cache
+        directory. The optimizer worker is installed disabled.
       </p>
 
       <p>
