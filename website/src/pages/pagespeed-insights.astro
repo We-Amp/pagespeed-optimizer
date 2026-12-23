@@ -136,7 +136,7 @@ const faqEntries = [
   },
   {
     q: 'How do I serve images in next-gen formats?',
-    a: 'Next-gen formats means WebP and AVIF instead of JPEG, PNG, and GIF. mod_pagespeed transcodes images to WebP and AVIF when the requesting browser advertises support via the Accept header, and falls back to the original for browsers that do not. You do not re-author the markup; the server negotiates the format per request. Typical image savings are 40 to 70 percent at visually equivalent quality.',
+    a: 'Next-gen formats means WebP and AVIF instead of JPEG, PNG, and GIF. mod_pagespeed transcodes images to WebP when the requesting browser advertises support via the Accept header, and to AVIF where you turn that on in the module; the Docker reverse proxy does both by default. Browsers that support neither get the original format. You do not re-author the markup; the server negotiates the format per request.',
   },
   {
     q: 'Does mod_pagespeed fix INP and CLS?',
@@ -266,11 +266,12 @@ const autoFixCount = featured.filter((m) => psiServerFix(m) === 'full').length;
       </p>
       <p class="mt-4 text-text-body">
         Two cautions before you measure. A lab score varies from run to run on the same page, so
-        compare several runs, not one. mod_pagespeed optimizes in the background. A page never waits
-        for an optimization, so the first responses for a new image, stylesheet or script can carry
-        the original bytes, and later requests get the optimized variant from cache. Test after the
-        cache has warmed. This map says which audits the server can clear; it does not promise a
-        score.
+        compare several runs, not one. mod_pagespeed optimizes in the background. The module waits
+        up to about 10 milliseconds by default for a result each time it sends a part of the page,
+        and the Docker reverse proxy does not wait, so the first responses for a new image,
+        stylesheet or script can carry the original bytes, and later requests get the optimized
+        variant from cache. Test after the cache has warmed. This map says which audits the server
+        can clear; it does not promise a score.
       </p>
 
       <div class="mt-8 flex flex-wrap gap-3 text-xs">
@@ -527,10 +528,10 @@ const autoFixCount = featured.filter((m) => psiServerFix(m) === 'full').length;
       </div>
 
       <p class="mt-6 text-sm text-text-muted">
-        The optimizer worker generates up to {MAX_VARIANTS} variants per image (format, viewport,
-        pixel density, and a Save-Data path) and serves the right one per request, so the image
-        audits clear for every device class, not just the one Lighthouse tested. The full set of
-        transforms is on the
+        The optimizer worker can make up to {MAX_VARIANTS} variants per image (format, viewport,
+        pixel density, and a Save-Data path), and each request gets the closest one in the cache. By
+        default it makes a variant after a client has asked for it, and it does not resize images
+        for desktop screens. The full set of transforms is on the
         <a href="/features/" class="text-interactive hover:text-interactive-hover underline">
           features
         </a>{' '}
@@ -589,8 +590,9 @@ const autoFixCount = featured.filter((m) => psiServerFix(m) === 'full').length;
         <p class="mt-3 text-text-body">
           Run a URL through our analyzer &mdash; it scores the page via Google's PageSpeed Insights
           API and marks which failing audits mod_pagespeed addresses in full, in part, or not at
-          all. Then install mod_pagespeed and clear the ones it owns. It starts optimizing from the
-          first requests.
+          all. Then install mod_pagespeed and clear the ones it owns. On Apache it starts optimizing
+          from the first requests; nginx needs a few lines of configuration first, and on IIS each
+          site needs a <code>pagespeed.config</code>.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
           <Button variant="primary" href="/analyze/" data-umami-event="cta_psi_analyze">

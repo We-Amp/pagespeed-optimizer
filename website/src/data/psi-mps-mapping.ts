@@ -165,7 +165,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     ],
     confidence: 'high',
     explanation:
-      'LCP is usually a hero image or above-the-fold text. mod_pagespeed transcodes the LCP image to WebP, resizes it to its rendered size, and removes render-blocking CSS via critical-CSS inlining.',
+      'LCP is usually a hero image or above-the-fold text. mod_pagespeed transcodes the LCP image to WebP, resizes it, and removes render-blocking CSS via critical-CSS inlining.',
     caveats:
       'If LCP is a video poster, a background-image set by JavaScript, or a font-rendered headline, image filters cannot help directly.',
     availableIn: ['1.1', '2.0'],
@@ -305,7 +305,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     ],
     confidence: 'high',
     explanation:
-      'mod_pagespeed transcodes JPEG/PNG/GIF to WebP and AVIF, recompresses with quality-aware encoders, resizes to the rendered display size, and strips EXIF/ICC metadata. Typical result: 40–70% smaller images at visually equivalent quality.',
+      'mod_pagespeed transcodes JPEG/PNG/GIF to WebP and AVIF, recompresses with quality-aware encoders, resizes to the size in the markup (module) or for phone and tablet screens (optimizer worker), and strips EXIF/ICC metadata. In the module, the AVIF filters are off until you turn them on.',
     availableIn: ['1.1', '2.0'],
     snippet11:
       'pagespeed EnableFilters rewrite_images,convert_jpeg_to_webp,convert_jpeg_to_avif,resize_images;',
@@ -337,7 +337,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     explanation:
       'The "resource load delay" and "resource load duration" phases shrink when MPS serves a smaller, format-optimized LCP image. The "element render delay" phase shrinks when critical CSS is inlined.',
     caveats:
-      'The "TTFB" phase of LCP is server-side — the module alone cannot reduce origin response time. The optimizer worker caches the HTML response in Cyclone (origin Cache-Control permitting) and serves it from the memory-mapped cache on subsequent requests, masking origin TTFB for repeat visits.',
+      'The "TTFB" phase of LCP is server-side — the module alone cannot reduce origin response time. The Docker and Helm reverse proxy stores anonymous HTML in Cyclone unless the origin forbids it, and serves it from the memory-mapped cache on subsequent requests, masking origin TTFB for repeat visits.',
     availableIn: ['1.1', '2.0'],
   },
   {
@@ -347,7 +347,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     filters: ['extend_cache'],
     confidence: 'high',
     explanation:
-      'mod_pagespeed rewrites static resource URLs to include a content hash and serves them with `Cache-Control: max-age=31536000, immutable`. Repeat visits skip the network entirely.',
+      'The module rewrites static resource URLs to include a content hash and serves them with `Cache-Control: max-age=31536000, immutable`, so repeat visits can use the copy in the browser. The Docker reverse proxy keeps the URL; in aggressive mode it gives images, CSS and JS a lifetime of one day when your origin sends no `Cache-Control`.',
     caveats:
       'Only applies to assets MPS rewrites (images, CSS, JS that flow through filters). Origin HTML and resources behind `Cache-Control: no-store` are untouched.',
     earlierAuditId: 'uses-long-cache-ttl',
@@ -437,7 +437,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     filters: [],
     confidence: 'medium',
     explanation:
-      'Document latency is origin TTFB plus DNS, TLS, and routing. The optimizer worker caches HTML in the Cyclone shared-memory cache when the origin allows it (set `Cache-Control: public, max-age=60, must-revalidate` on HTML, or use `pagespeed_html_max_age`), and serves cache hits from the memory-mapped file — masking origin TTFB for repeat visits.',
+      'Document latency is origin TTFB plus DNS, TLS, and routing. In the Docker and Helm reverse proxy, anonymous HTML is stored in the Cyclone shared-memory cache unless the origin forbids it, for example with `no-store`, `private` or a cookie. Cache hits come from the memory-mapped file, which masks origin TTFB for repeat visits. To set the lifetime, send `Cache-Control: public, max-age=60, must-revalidate` on HTML, or use `pagespeed_html_max_age`.',
     caveats:
       'Only repeat requests benefit; the first request for a URL still hits the origin. Cached HTML with a lifetime is sent with a `max-age`. Without one it is sent with `no-cache`, so downstream browsers and CDNs revalidate, but conditional revalidation makes that cheap (304 from origin, no body transfer).',
     // HTML caching at the module layer is unique to 2.0. 1.1 always passes
@@ -717,7 +717,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     ],
     confidence: 'high',
     explanation:
-      'JPEG/PNG/GIF transcoded to WebP and AVIF when the client advertises support via `Accept`.',
+      'JPEG/PNG/GIF transcoded to WebP and AVIF when the client advertises support via `Accept`. In the module, the AVIF filters are off until you turn them on.',
     lighthouse13Title: 'Improve image delivery',
     availableIn: ['1.1', '2.0'],
     snippet11:
@@ -841,9 +841,9 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     filters: [],
     confidence: 'medium',
     explanation:
-      'TTFB is dominated by origin work — database queries, application logic, framework rendering. The optimizer worker can mask slow TTFB on repeat requests by caching HTML in the Cyclone shared-memory cache when the origin allows it; the cache HIT is served from the memory-mapped file with no origin round-trip. The module alone does not cache HTML, so it cannot help here.',
+      'TTFB is dominated by origin work — database queries, application logic, framework rendering. The Docker and Helm reverse proxy can mask slow TTFB on repeat requests by caching HTML in the Cyclone shared-memory cache; the cache HIT is served from the memory-mapped file with no origin round-trip. By default the module does not cache HTML. On Apache and nginx an opt-in, experimental HTML cache can answer AI agents from stored pages.',
     caveats:
-      'The optimizer worker caches HTML only when the origin allows it (set `Cache-Control: public, max-age=60, must-revalidate` on HTML responses, or use `pagespeed_html_max_age` for origins that send no Cache-Control). The first request for any URL still hits the origin; the speedup is on subsequent requests.',
+      'In the reverse proxy, anonymous HTML is stored unless the origin forbids it, for example with `no-store`, `private` or a cookie. To set the lifetime, send `Cache-Control: public, max-age=60, must-revalidate` on HTML responses, or use `pagespeed_html_max_age` for origins that send no Cache-Control. The first request for any URL still hits the origin; the speedup is on subsequent requests.',
     availableIn: ['2.0'],
     snippet20:
       'pagespeed_html_max_age 60;  # cache HTML for 60s when origin sends no Cache-Control',
