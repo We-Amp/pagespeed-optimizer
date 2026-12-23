@@ -71,9 +71,9 @@ const jsonLd = [
       <p>
         IISpeed is end of life and gets no further fixes, including security fixes. We-Amp
         consolidated two IIS code paths into one (mod_pagespeed 1.15), and existing customers get a
-        free license transfer. IISpeed was We-Amp's native IIS port of mod_pagespeed, first released
-        in 2012 &mdash; image optimization, CSS/JS minification, and critical CSS injection on the
-        IIS pipeline for Windows-hosted sites. Its successor is{' '}
+        free license transfer. IISpeed was We-Amp's native IIS port of mod_pagespeed &mdash; image
+        optimization, CSS/JS minification, and critical CSS injection on the IIS pipeline for
+        Windows-hosted sites. Its successor is{' '}
         <a href="/iis/" class="text-interactive hover:text-interactive-hover underline">
           PageSpeed for IIS
         </a>
@@ -124,23 +124,18 @@ const jsonLd = [
         level and one in the root of each optimized site. Filters, variants, and the admin console
         all worked the same way as the Apache and nginx ports.
       </p>
-      <p>
-        Customers ran it on Windows Server 2008 R2 through 2019. The IIS module ABI stayed
-        compatible across those releases.
-      </p>
 
       <SectionHeading id="why-its-end-of-life">Why it's end of life</SectionHeading>
       <ul>
+        <li>IISpeed targets the IIS 7-era platform, which modern Windows has moved past.</li>
         <li>
-          IISpeed targets the .NET 4 and IIS 7-era platform, which modern Windows has moved past.
+          The current image pipeline, Core Web Vitals signals, and the newer variant fan-out never
+          landed in the IISpeed build.
         </li>
         <li>
-          The current image pipeline (WebP variants), Core Web Vitals signals, and the newer variant
-          fan-out never landed in the IISpeed build.
-        </li>
-        <li>
-          Customer demand consolidated on either drop-in IIS replacements (where 1.15 fits) or on
-          ASP.NET Core (where the WeAmp.PageSpeed.AspNetCore NuGet package fits).
+          Customer demand consolidated on either a replacement that reads your IISpeed configuration
+          files (where 1.15 fits) or on ASP.NET Core (where the WeAmp.PageSpeed.AspNetCore NuGet
+          package fits).
         </li>
         <li>
           One IIS code path is better than two. The IIS port now lives inside
@@ -152,11 +147,10 @@ const jsonLd = [
         Path 1 &mdash; mod_pagespeed for IIS
       </SectionHeading>
       <p>
-        If you have an IIS deployment and want a drop-in replacement, mod_pagespeed for IIS is a
-        native IIS port that reads the same configuration directives,{' '}
-        <code>iiswebspeed.config</code>
-        files included: a modernized, secured filter stack with new optimizers, same admin console
-        &mdash; plus security patches, current toolchain, and Cyclone Cache.
+        If you have an IIS deployment and want a replacement that reads your IISpeed configuration
+        files, mod_pagespeed for IIS is a native IIS port with the same directives: a modernized,
+        secured filter stack with new optimizers, same admin console &mdash; plus security patches,
+        current toolchain, and Cyclone Cache.
       </p>
 
       <p>
@@ -199,8 +193,8 @@ app.Run();`}</code></pre>
       <pre><code><NugetCmd /></code></pre>
 
       <p>
-        No IIS module registration, no <code>web.config</code> editing, no <code>gacutil</code>. It
-        targets .NET 8 and .NET 10 on Linux (x64, arm64), macOS (Apple Silicon) and Windows (x64).
+        No IIS module registration, no <code>web.config</code> editing. It targets .NET 8 and .NET
+        10 on Linux (x64, arm64), macOS (Apple Silicon) and Windows (x64).
       </p>
 
       <p>
