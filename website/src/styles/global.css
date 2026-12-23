@@ -1123,6 +1123,13 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   main a:is([class~='inline-flex'], [class~='flex'], [class~='inline-block'], [class~='block']) {
     background-image: none !important;
   }
+  /* A marked link that is a flex item is a block: when it wraps, the marker
+     falls under the whole box. On a phone it keeps the underline only. */
+  @media (width < 40rem) {
+    main [class~='flex'] > a.link-mark {
+      background-image: none !important;
+    }
+  }
   .link-arrow::after {
     /* The arrow is decoration: the second form gives it empty alternative
        text where supported, so it is not read out. */
@@ -1134,8 +1141,10 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     padding-inline: 0;
     background-color: transparent;
   }
+  /* No marker in small text either, except on a standalone link. */
   .on-brand a,
-  .link-plain {
+  .link-plain,
+  main :is(.text-small, .text-micro) a:not(.link-arrow, .link-mark) {
     background-image: none !important;
   }
   .lede {
