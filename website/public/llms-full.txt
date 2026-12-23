@@ -3181,9 +3181,15 @@ sudo dnf upgrade nginx-module-pagespeed pagespeed-optimizer   # nginx
 ```
 
 Upgrading or reinstalling the `pagespeed-optimizer` package turns the optimizer
-service back on and restarts it, even if you had turned it off. Then restart
-the web server: `sudo systemctl restart apache2` (`httpd` on Enterprise Linux)
-or `sudo systemctl restart nginx`. At boot the packaged unit orders the
+service back on and restarts it, even if you had turned it off.
+
+On Apache, coming from 2.8 or earlier,
+[check your `.htaccess` files](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#htaccess)
+before you restart: a few directives now give a 500 error there. `configtest`
+does not read `.htaccess` files, so it does not find them.
+
+Then restart the web server: `sudo systemctl restart apache2` (`httpd` on
+Enterprise Linux) or `sudo systemctl restart nginx`. At boot the packaged unit orders the
 optimizer ahead of `apache2.service`, `httpd.service` and `nginx.service`;
 during a hand-run upgrade that order is yours to keep: optimizer first, web
 server second.
@@ -3269,8 +3275,10 @@ stay matched by construction.
 ## Options that load with a warning
 
 These options and filters from older configurations still load. The server
-logs a deprecation warning for each and starts normally, so a configuration
-that ran on 1.14 or on ngx_pagespeed keeps working while you clean it up. On
+logs a deprecation warning for each. Apart from the `<Directory>` case below the
+table, none of them stops the server from starting, so you can remove them when
+convenient. For the settings that can fail at load or break pages, see
+[Settings to check after upgrading](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading). On
 Apache the directive names carry the `ModPagespeed` prefix, for example
 `ModPagespeedFileCacheInodeLimit`. A repeated directive is listed once:
 nginx has 33 such lines and Apache 44, which are 43 distinct names because
@@ -3368,7 +3376,9 @@ One default changed in 2.11.0:
   server or virtual-host configuration.
 - **Apache `.htaccess`.** Files with `MapOriginDomain`, `MapProxyDomain` or
   `CustomFetchHeader` now give a 500 error. Move these directives to the
-  server or virtual-host configuration.
+  server or virtual-host configuration. `configtest` does not read `.htaccess`
+  files, so [check them](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#htaccess)
+  before you restart Apache.
 - **`MapProxyDomain`** no longer forwards visitor cookies or credentials to
   the mapped host. If the mapped host relies on receiving them, change that
   setup before upgrading.
