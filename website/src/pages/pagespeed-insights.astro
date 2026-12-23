@@ -130,7 +130,7 @@ const faqEntries = [
   },
   {
     q: 'How do I eliminate render-blocking resources?',
-    a: 'A render-blocking resource is a stylesheet or script in the &lt;head&gt; that the browser must fetch and parse before it paints. mod_pagespeed extracts the above-the-fold CSS rules, inlines them, defers the rest, and inlines small scripts, so the first paint no longer waits on the external stylesheet chain. This is an auto-fix in the audit map: prioritize_critical_css plus inline_css and inline_javascript.',
+    a: 'A render-blocking resource is a stylesheet or script in the &lt;head&gt; that the browser must fetch and parse before it paints. mod_pagespeed extracts the above-the-fold CSS rules, inlines them, defers the rest, and inlines small scripts, so the first paint no longer waits on the external stylesheet chain. This is an auto-fix in the audit map: prioritize_critical_css plus inline_css and inline_javascript. In the Docker images, critical CSS also needs browser analysis, which is off by default.',
   },
   {
     q: 'How do I serve images in next-gen formats?',
