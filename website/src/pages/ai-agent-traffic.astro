@@ -25,7 +25,7 @@ import own from '../data/own-agent-traffic.json';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
 
-const title = 'AI crawler and agent traffic: cost, verification, Markdown';
+const title = 'Make your site readable for AI agents and crawlers';
 const description =
   'What AI crawlers, answer engines and agentic browsers cost your server, what they need, and what mod_pagespeed can do about it in your own web server.';
 const url = 'https://modpagespeed.com/ai-agent-traffic/';
@@ -195,14 +195,14 @@ const curlExample =
         Your server has a second audience. Training crawlers fetch pages in bulk and send few
         visitors back. Answer engines fetch a page when someone asks a question, often without
         running JavaScript. Agentic browsers read, click and fill in forms for a person. Each one
-        costs you bandwidth and CPU, and each one wants something different. Most tools for this sit
-        at a CDN edge. mod_pagespeed does the work in the web server you already run, behind any CDN
-        or none.
+        costs you bandwidth and CPU, and each one wants something different. Preparing a site for
+        them is sometimes called agentic optimization. Most tools for this sit at a CDN edge.
+        mod_pagespeed does the work in the web server you already run, behind any CDN or none.
       </p>
     </SectionHeader>
 
     <section class="mt-10">
-      <div class="rounded-card border border-interactive/40 bg-interactive/10 p-6 md:p-8">
+      <div class="rounded-card border border-interactive/40 bg-interactive-wash p-6 md:p-8">
         <SectionHeading id="start-by-measuring" class="h2-section text-text-body">
           Start by measuring
         </SectionHeading>

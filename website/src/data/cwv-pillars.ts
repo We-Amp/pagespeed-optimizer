@@ -201,7 +201,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         q: 'Should I lazy-load the LCP image?',
-        a: 'No. The LCP image is, by definition, in the viewport at load, so lazy-loading it delays its discovery and download and makes LCP worse. Lazy-loading belongs on off-screen images. mod_pagespeed applies <code>loading=lazy</code> only to off-screen <code>&lt;img&gt;</code> and <code>&lt;iframe&gt;</code> elements and instead preloads the detected LCP candidate &mdash; both enabled by default.',
+        a: 'No. The LCP image is, by definition, in the viewport at load, so lazy-loading it delays its discovery and download and makes LCP worse. Lazy-loading belongs on off-screen images. mod_pagespeed applies <code>loading=lazy</code> only to off-screen <code>&lt;img&gt;</code> and <code>&lt;iframe&gt;</code> elements and instead preloads the detected LCP candidate. In the optimizer worker behind the reverse proxy both are on by default; in Apache, nginx and IIS, turn on <code>lazyload_images</code>.',
       },
     ],
     seeAlso: [
@@ -317,7 +317,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         q: 'How do I fix CLS?',
-        a: 'Diagnose first: find the element that owns the shift in Search Console and the PageSpeed Insights "Avoid large layout shifts" diagnostic. Then reserve space for it. The biggest cause is images without dimensions: <a href="/features/">mod_pagespeed injects <code>width</code> and <code>height</code> automatically</a> at the server layer, enabled by default, so the browser holds the box before the image loads. Fonts, iframes, and JavaScript-injected content need reserved space in your own CSS.',
+        a: 'Diagnose first: find the element that owns the shift in Search Console and the PageSpeed Insights "Avoid large layout shifts" diagnostic. Then reserve space for it. The biggest cause is images without dimensions: <a href="/features/">mod_pagespeed can add <code>width</code> and <code>height</code></a> at the server layer, so the browser holds the box before the image loads. Fonts, iframes, and JavaScript-injected content need reserved space in your own CSS.',
       },
       {
         q: 'Why is my field CLS worse than my Lighthouse CLS?',
@@ -329,7 +329,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         q: 'Can a server-side optimizer fix all of my CLS?',
-        a: "No, and we are precise about that. It fixes the largest cause, unsized images, automatically, and inlined critical CSS stabilizes early layout. It does <strong>not</strong> fix shifts from third-party iframes (the rewriter does not know an embed's intrinsic height), web-font swap reflow (a browser concern), or content injected by JavaScript after the initial response. Those need CSS-level reserved space you write yourself.",
+        a: "No, and we are precise about that. It fixes the largest cause, unsized images (by default behind the reverse proxy, with the <code>insert_image_dimensions</code> filter in Apache, nginx and IIS), and inlined critical CSS stabilizes early layout. It does <strong>not</strong> fix shifts from third-party iframes (the rewriter does not know an embed's intrinsic height), web-font swap reflow (a browser concern), or content injected by JavaScript after the initial response. Those need CSS-level reserved space you write yourself.",
       },
       {
         q: 'Do user-triggered layout changes count against CLS?',
@@ -455,7 +455,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         q: 'Can mod_pagespeed fix my INP?',
-        a: 'Indirectly, and only sometimes. INP measures JavaScript main-thread responsiveness, and a server-layer optimizer does not rewrite your application logic; it will not make a slow click handler fast. What it can do is reduce how much JavaScript competes for the main thread before the user interacts, by minifying (<code>rewrite_javascript</code>), combining (<code>combine_javascript</code>), and, where you switch it on, deferring scripts (<code>defer_javascript</code>). That lowers INP on pages throttled by startup script execution: a lot when the origin serves heavy non-minified JS, little when the stack already ships a lean, code-split bundle. In the module these are the named filters <code>rewrite_javascript</code>, <code>combine_javascript</code>, and <code>defer_javascript</code>. The <a href="/blog/aspnet-core-middleware/">mod_pagespeed ASP.NET Core middleware</a> reaches the same outcome through its always-on pipeline — automatic JS minification and browser-analysis-driven deferral — not a named-filter list.',
+        a: 'Indirectly, and only sometimes. INP measures JavaScript main-thread responsiveness, and a server-layer optimizer does not rewrite your application logic; it will not make a slow click handler fast. What it can do is reduce how much JavaScript competes for the main thread before the user interacts, by minifying (<code>rewrite_javascript</code>), combining (<code>combine_javascript</code>), and, where you switch it on, deferring scripts (<code>defer_javascript</code>). That lowers INP on pages throttled by startup script execution: a lot when the origin serves heavy non-minified JS, little when the stack already ships a lean, code-split bundle. In the module these are the named filters <code>rewrite_javascript</code>, <code>combine_javascript</code>, and <code>defer_javascript</code>. The <a href="/blog/aspnet-core-middleware/">mod_pagespeed ASP.NET Core middleware</a> works through its own pipeline, not a named-filter list: JavaScript minification is automatic, and script deferral, based on browser analysis, is optional.',
       },
       {
         q: "Why can't a server-layer tool fix Blazor Server INP?",

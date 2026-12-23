@@ -29,13 +29,13 @@
 // --allow-same-build lifts the last rule for one purpose only: shooting one
 // build twice to measure render noise.
 //
-// Determinism (shots): dark colour scheme, reduced motion, animations
+// Determinism (shots): reduced motion, animations
 // disabled, device scale factor 1, fixed Date, UTC, a fresh browser context
 // (empty storage) per page, every request to another origin refused, fonts
 // awaited, lazy images forced to load, animations inside SVG images switched
 // off, the page captured unscrolled, each page shot until two consecutive
-// captures are byte-equal. The telemetry strip (live timing values) and the
-// footer copyright year are masked; --mask <selector> adds more. --timeout
+// captures are byte-equal. The footer copyright
+// year is masked; --mask <selector> adds more. --timeout
 // <ms> (default 45000) limits the navigation and each capture of a page;
 // raise it for a very tall page or a busy machine.
 //
@@ -97,7 +97,7 @@ export const DEFAULT_PATHS = [
   '/error/500/',
 ];
 
-export const DEFAULT_MASKS = ['[data-ui="telemetry-strip"]', 'footer p:has-text("©")'];
+export const DEFAULT_MASKS = ['footer p:has-text("©")'];
 
 const FIXED_DATE = '2026-01-15T12:00:00Z';
 const MASK_COLOR = '#ff00ff';
@@ -613,7 +613,6 @@ async function shootOne(browser, origin, path, viewport, masks, file, timeout) {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     deviceScaleFactor: 1,
-    colorScheme: 'dark',
     reducedMotion: 'reduce',
     locale: 'en-US',
     timezoneId: 'UTC',

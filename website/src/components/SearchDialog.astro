@@ -88,14 +88,14 @@ const emptyLinks = [
 
 <style is:global>
   .site-search {
-    /* Pagefind UI tokens → site tokens (dark identity). */
+    /* Pagefind UI tokens → site tokens. */
     --pagefind-ui-scale: 0.85;
     --pagefind-ui-primary: var(--color-interactive);
     --pagefind-ui-text: var(--color-text-body);
     --pagefind-ui-background: var(--color-bg-secondary);
-    --pagefind-ui-border: var(--color-border-strong);
+    --pagefind-ui-border: var(--color-control-border);
     --pagefind-ui-tag: var(--color-bg-secondary);
-    --pagefind-ui-border-width: 1px;
+    --pagefind-ui-border-width: 2px;
     --pagefind-ui-border-radius: var(--radius-control);
     --pagefind-ui-font: var(--font-sans);
 
@@ -103,14 +103,13 @@ const emptyLinks = [
     max-height: min(80vh, 44rem);
     margin: 8vh auto auto;
     padding: 0;
-    border: 1px solid var(--color-border-strong);
+    border: 2px solid var(--color-border-strong);
     border-radius: var(--radius-card);
     background-color: var(--color-bg-elevated);
     color: var(--color-text-body);
-    box-shadow: inset 0 1px 0 var(--color-specular);
   }
   .site-search::backdrop {
-    background-color: rgba(7, 8, 10, 0.72);
+    background-color: color-mix(in srgb, var(--color-text-body) 60%, transparent);
   }
   .site-search__panel {
     display: flex;
@@ -122,26 +121,22 @@ const emptyLinks = [
     align-items: center;
     gap: 0.75rem;
     padding: 0.5rem 0.5rem 0.5rem 1rem;
-    border-bottom: 1px solid var(--color-border);
+    background-color: var(--color-brand);
   }
   .site-search__title {
     margin: 0;
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: var(--color-text-body);
   }
   .site-search__hint {
     margin: 0 0 0 auto;
-    font-size: 0.75rem;
-    color: var(--color-text-annotation);
+    font-size: 0.875rem;
+    color: var(--color-on-brand-muted);
   }
   .site-search__hint kbd {
     font-family: var(--font-mono);
-    border: 1px solid var(--color-border);
-    border-radius: 0.25rem;
+    border: 1px solid currentColor;
     padding: 0 0.3rem;
   }
   .site-search__close {
@@ -153,12 +148,11 @@ const emptyLinks = [
     border: 0;
     border-radius: var(--radius-chip);
     background: transparent;
-    color: var(--color-text-muted);
+    color: var(--color-text-body);
     cursor: pointer;
   }
   .site-search__close:hover {
-    color: var(--color-text-body);
-    background-color: var(--color-bg-secondary);
+    background-color: var(--color-brand-hover);
   }
   .site-search__ui {
     padding: 1rem;
@@ -225,9 +219,8 @@ const emptyLinks = [
     outline-offset: 2px;
   }
   #site-search mark {
-    background-color: color-mix(in srgb, var(--color-interactive) 28%, transparent);
+    background-color: var(--color-brand);
     color: inherit;
-    border-radius: 2px;
   }
   #site-search .pagefind-ui__result-link:hover {
     color: var(--color-interactive);
@@ -246,10 +239,7 @@ const emptyLinks = [
     content: '\2937  ' / '';
   }
   #site-search .pagefind-ui__result-tag {
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-size: 0.8125rem;
     color: var(--color-text-muted);
     border: 1px solid var(--color-border);
   }

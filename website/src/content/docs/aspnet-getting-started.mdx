@@ -4,7 +4,7 @@ description: 'Install the mod_pagespeed ASP.NET Core middleware via NuGet — th
 order: 9
 group: 'Install'
 menu: true
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 ---
 
 import NugetCmd from '../../components/release/NugetCmd.astro';
@@ -190,14 +190,14 @@ outcome:
 X-PageSpeed: MISS
 ```
 
-or, once the worker has built the variant:
+or, when the response comes from the cache:
 
 ```http
 X-PageSpeed: HIT
 ```
 
-`MISS` means the worker is generating the optimized variant in the background;
-you'll see `HIT` on the next request. If the header is present, PageSpeed is
+After a `MISS` the worker makes the optimized variant in the background. A `HIT`
+can still be the original until that variant is ready. If the header is present, PageSpeed is
 active. Check a content route like `/` or one of your assets — the `/console/*`
 routes are short-circuited before the middleware, so they intentionally do not
 carry `X-PageSpeed`.

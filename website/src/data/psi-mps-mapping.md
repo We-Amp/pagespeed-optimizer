@@ -154,7 +154,7 @@ The load-bearing 1.15-vs-2.0 difference for sites with slow origin TTFB is
 that 2.0 caches HTML responses in the shared-memory Cyclone Cache when the
 origin allows it (`Cache-Control: public, max-age=N, must-revalidate` on
 HTML, or set `pagespeed_html_max_age` for origins that send no
-Cache-Control). Cache HITs are served zero-copy from the memory-mapped
+Cache-Control). Cache HITs are served from the memory-mapped
 file with no origin round-trip. HTML output `Cache-Control` is always
 `no-cache` so downstream browsers and CDNs revalidate, but conditional
 revalidation (`pagespeed_conditional_revalidation on`, default) makes that

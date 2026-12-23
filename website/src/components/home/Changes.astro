@@ -1,0 +1,56 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Home: what changes on a page. One photo of the live rewrite_images example,
+// before and after, its byte counts as the event; then the markup it came
+// from and the markup it became. The byte counts are read from the two files.
+import SectionHeading from '../SectionHeading.astro';
+import { statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import Command from './Command.astro';
+
+const bytes = (file: string) =>
+  statSync(resolve(process.cwd(), 'public', file)).size.toLocaleString('en-US');
+const before = bytes('1.0/doc/images/puzzle_original.jpg');
+const after = bytes('images/home/puzzle-served.webp');
+---
+
+  <section class="hm-section">
+    <div class="site-frame">
+      <SectionHeading id="what-changes" class="hm-h2 hm-s1">What changes on a page</SectionHeading>
+      <div class="hm-photos">
+        <figure>
+          <figcaption>
+            <b>One photo, before</b>
+            <span class="hm-num hm-num-heavy">{before}</span>
+            <span>bytes, 1023x766 JPEG</span>
+          </figcaption>
+          <img src="/images/home/puzzle-original-shown.webp" alt="The photo as uploaded: a wooden puzzle box and black puzzle pieces" width="256" height="192" loading="lazy" />
+        </figure>
+        <figure>
+          <figcaption>
+            <b>After</b>
+            <span class="hm-num hm-num-light">{after}</span>
+            <span>bytes, 256x192 WebP</span>
+          </figcaption>
+          <img src="/images/home/puzzle-served.webp" alt="The same photo as served, the same size on the page" width="256" height="192" loading="lazy" />
+        </figure>
+      </div>
+      <div class="hm-markup">
+        <Command label="In your markup" code='<img src="images/Puzzle.jpg" width="256" height="192">' />
+        <p class="hm-becomes">becomes</p>
+        <Command label="becomes"
+          code='<img src="images/256x192xPuzzle.jpg.pagespeed.ic.yLMfjJnvDr.webp" width="256" height="192">'
+          marks={['256x192x', '.pagespeed.ic.yLMfjJnvDr.webp']} />
+      </div>
+      <div class="hm-split hm-split-end">
+        <p class="hm-statement"><b>Four stylesheets</b> become one; <b>five requests</b> become two.</p>
+        <div class="hm-aside">
+          <p class="hm-small">From our live examples. The photo is uploaded far larger than it is shown.</p>
+          <a href="/examples/" class="link-mark hm-door">See the examples</a>
+          <a href="/demo/" class="link-mark hm-door" data-umami-event="cta_home_demo">See the demo</a>
+        </div>
+      </div>
+    </div>
+  </section>

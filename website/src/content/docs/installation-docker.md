@@ -4,7 +4,7 @@ description: 'Run mod_pagespeed with Docker Compose: the nginx module, the worke
 order: 4
 group: 'Install'
 menu: true
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-23
 ---
 
 Deploy mod_pagespeed with Docker Compose. You run three containers — nginx
@@ -329,7 +329,9 @@ You should now see `X-PageSpeed: HIT`.
 
 Optimization is asynchronous. The first request caches and serves the **original**
 bytes with `X-PageSpeed: MISS` and notifies the worker, which optimizes in the
-background. Later requests serve the optimized variant with `X-PageSpeed: HIT`.
+background. Later requests are served from the cache
+with `X-PageSpeed: HIT`: the original at first, the optimized variant once the
+worker has written it.
 
 ### Verify image optimization
 

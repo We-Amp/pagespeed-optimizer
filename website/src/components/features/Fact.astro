@@ -1,0 +1,27 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// One row of facts on /features/: a term, when it works (`state`: a chip,
+// left out when it always does), and what it does. `step` of `of` rows thins
+// the term from heavy to light.
+interface Props {
+  term: string;
+  step: number;
+  of: number;
+  state?: string;
+}
+const { term, step, of, state } = Astro.props;
+const at = (from: number, to: number) => Math.round(from + ((to - from) * (step - 1)) / (of - 1));
+---
+
+<div style={`--w:${at(850, 380)};--s:${at(108, 80)}%`}>
+  <dt>
+    {term}
+    {state && <span class="sr-only">:</span>}
+    {state && <span class="pd-chip">{state}</span>}
+  </dt>
+  <dd>
+    <slot />
+  </dd>
+</div>

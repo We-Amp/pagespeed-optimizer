@@ -111,7 +111,7 @@ const jsonLd = [
   </PageHero>
 
   <article class="reading-column pb-16">
-    <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive dark:prose-invert">
+    <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive">
       <SectionHeading id="install">Install</SectionHeading>
       <p>
         Add the signed repository, install <code>{PKG_APACHE_MODULE}</code>, and restart Apache:
@@ -184,8 +184,8 @@ sudo systemctl restart httpd`}
       <SectionHeading id="what-it-does">What it does on Apache</SectionHeading>
       <ul>
         <li>
-          Rewrites HTML as Apache serves it: critical CSS, lazy-loaded images, image dimensions,
-          preload and DNS-prefetch hints.
+          Rewrites HTML as Apache serves it, with the filters you turn on: critical CSS, lazy-loaded
+          images, image dimensions, preload and DNS-prefetch hints.
         </li>
         <li>
           Recompresses JPEG, PNG and GIF images, and converts them to WebP, or with the AVIF filters

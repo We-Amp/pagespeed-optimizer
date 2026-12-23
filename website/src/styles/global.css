@@ -4,106 +4,95 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/typography';
 
-@custom-variant dark (&:where(.dark, .dark *));
-
-/* Inter (SIL OFL 1.1), variable: wght 400-900 (the weights the site uses) and
-   the full opsz axis, Latin plus the punctuation, arrows and math signs the
-   pages carry. Subset with fonttools pyftsubset; the budget is a vitest guard
-   (test/font-budget.test.ts). License: /fonts/Inter-OFL.txt */
+/* Archivo (SIL OFL 1.1), variable: wght 200-900 and wdth 62-125. Headings use
+   both axes. Two files split by unicode-range: the first holds the characters
+   the pages use; the second (other Latin letters and signs) loads only on a
+   page that has one of them. Subset with fonttools; the budget is a vitest
+   guard (test/font-budget.test.ts). License: /fonts/Archivo-OFL.txt */
 @font-face {
-  font-family: 'Inter';
+  font-family: 'Archivo';
   font-style: normal;
-  font-weight: 400 900;
+  font-weight: 200 900;
+  font-stretch: 62% 125%;
   font-display: swap;
-  src: url('../assets/fonts/inter-variable-subset.woff2') format('woff2');
+  src: url('../assets/fonts/archivo-variable-subset.woff2') format('woff2');
+  unicode-range:
+    U+20-7E, U+A0, U+A9, U+B7, U+D7, U+E4, U+2013-2014, U+2018-2019, U+201C-201D, U+2026, U+20AC,
+    U+2190, U+2192, U+2212, U+2264-2265;
+}
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 200 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('../assets/fonts/archivo-variable-ext.woff2') format('woff2');
+  unicode-range:
+    U+A1-A8, U+AA-AC, U+AE-B6, U+B8-D6, U+D8-E3, U+E5-FF, U+131, U+152-153, U+201A, U+201E, U+2022,
+    U+2032-2033, U+2039-203A, U+2122, U+2191, U+2193, U+221E, U+2248, U+2260;
 }
 
 /* Metric-matched fallbacks: the local font that renders before the web font
-   arrives is scaled to Inter's average glyph width and given Inter's vertical
-   metrics, so the swap does not move text. size-adjust is the ratio of the
-   frequency-weighted average advance width (Inter 400 vs Arial, from the fonts'
-   hmtx tables over the site's own text); the overrides are Inter's typo
-   ascender/descender (1984/-494 at 2048 upm) divided by size-adjust. Arial,
+   arrives is scaled to Archivo's average glyph width and given Archivo's
+   vertical metrics, so the swap does not move text. size-adjust is the ratio
+   of the frequency-weighted average advance width (Archivo 400 at normal width
+   vs Arial, from the fonts' hmtx tables); the overrides are Archivo's typo
+   ascender/descender (878/-210 at 1000 upm) divided by size-adjust. Arial,
    Helvetica and Liberation Sans share the same advance widths. A platform
    without any of them (Android) skips the face and takes the Roboto one. */
 @font-face {
-  font-family: 'Inter Fallback';
+  font-family: 'Archivo Fallback';
   src: local('Arial'), local('Helvetica'), local('Liberation Sans');
-  size-adjust: 104.26%;
-  ascent-override: 92.92%;
-  descent-override: 23.14%;
+  size-adjust: 98.12%;
+  ascent-override: 89.49%;
+  descent-override: 21.4%;
   line-gap-override: 0%;
 }
 /* The same computation against Roboto 2.138 (the Android system face). */
 @font-face {
-  font-family: 'Inter Fallback Roboto';
+  font-family: 'Archivo Fallback Roboto';
   src: local('Roboto');
-  size-adjust: 109.9%;
-  ascent-override: 88.15%;
-  descent-override: 21.95%;
+  size-adjust: 103.42%;
+  ascent-override: 84.9%;
+  descent-override: 20.31%;
   line-gap-override: 0%;
 }
 
-/* IBM Plex Mono fallbacks, against Plex Mono's 0.600 em advance and 1025/-275
-   at 1000 upm. Menlo and DejaVu Sans Mono (the Linux default; Menlo derives
-   from it) advance 0.602 em; Liberation Mono, Droid Sans Mono and Courier New
-   advance 0.600 em. */
+/* JetBrains Mono fallbacks, against its 0.600 em advance and 1020/-300 at 1000
+   upm. Menlo and DejaVu Sans Mono (the Linux default; Menlo derives from it)
+   advance 0.602 em; Liberation Mono, Droid Sans Mono and Courier New advance
+   0.600 em. */
 @font-face {
-  font-family: 'IBM Plex Mono Fallback';
+  font-family: 'JetBrains Mono Fallback';
   src: local('Menlo'), local('DejaVu Sans Mono');
   size-adjust: 99.66%;
-  ascent-override: 102.85%;
-  descent-override: 27.59%;
+  ascent-override: 102.35%;
+  descent-override: 30.1%;
   line-gap-override: 0%;
 }
 @font-face {
-  font-family: 'IBM Plex Mono Fallback Liberation';
+  font-family: 'JetBrains Mono Fallback Liberation';
   src: local('Liberation Mono'), local('Droid Sans Mono'), local('Courier New');
   size-adjust: 99.98%;
-  ascent-override: 102.52%;
-  descent-override: 27.5%;
+  ascent-override: 102.02%;
+  descent-override: 30.01%;
   line-gap-override: 0%;
 }
 
-/* IBM Plex Mono (SIL OFL 1.1) — self-hosted, no Google Fonts call. Carries all
-   numerics, labels, code, status, logo & buttons.
-   Latin subset, weights 400 and 600 (no 500: one font file fewer per page). License: /fonts/IBM-Plex-Mono-OFL.txt */
+/* JetBrains Mono (SIL OFL 1.1), variable: wght 400-600, for code and commands.
+   No ligatures, so a command reads character by character.
+   License: /fonts/JetBrains-Mono-OFL.txt */
 @font-face {
-  font-family: 'IBM Plex Mono';
+  font-family: 'JetBrains Mono';
   font-style: normal;
-  font-weight: 400;
+  font-weight: 400 600;
   font-display: swap;
-  src: url('../assets/fonts/plex-mono-400.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'IBM Plex Mono';
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url('../assets/fonts/plex-mono-600.woff2') format('woff2');
+  src: url('../assets/fonts/jetbrains-mono-variable-subset.woff2') format('woff2');
 }
 
 .prose pre {
   overflow-x: auto;
-  /* Visible affordance that the block scrolls. The fade only renders when the
-     content actually overflows because scrollbar-gutter reserves space and
-     the mask hugs the right edge. */
-  scrollbar-gutter: stable;
-}
-
-/* Soften the right edge of a horizontally-overflowing prose <pre> so users
-   notice there is more content to the right. The gradient is purely visual —
-   no event handlers, no JS. */
-.prose pre.astro-code {
-  mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent 100%);
-  -webkit-mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent 100%);
-}
-.prose pre.astro-code:hover,
-.prose pre.astro-code:focus-within {
-  /* Drop the fade once the user is interacting — full content stays visible
-     while they read or copy. */
-  mask-image: none;
-  -webkit-mask-image: none;
+  scrollbar-width: thin;
 }
 
 .prose ol {
@@ -125,167 +114,135 @@
   display: block;
 }
 
-/* Code blocks in the docs: 13px, so fewer commands scroll sideways in the
-   docs content column. Shell code never soft-wraps: a wrapped command reads
-   as two commands. */
-#doc-content .prose pre code {
-  font-size: 0.8125rem;
-  line-height: 1.7;
-}
-
-/* Dual-theme Shiki: astro.config.mjs sets `defaultColor: false` so Shiki emits
-   CSS variables instead of inline colors. Apply the light theme by default and
-   swap to the dark theme inside `.dark`. Without this, code blocks would
-   render in github-dark in light mode (jarring high-contrast box). */
-.astro-code,
-.astro-code span {
-  color: var(--shiki-light);
-  background-color: var(--shiki-light-bg);
-  font-style: var(--shiki-light-font-style);
-  font-weight: var(--shiki-light-font-weight);
-  text-decoration: var(--shiki-light-text-decoration);
-}
-.dark .astro-code,
-.dark .astro-code span {
-  color: var(--shiki-dark);
-  background-color: var(--shiki-dark-bg);
-  font-style: var(--shiki-dark-font-style);
-  font-weight: var(--shiki-dark-font-weight);
-  text-decoration: var(--shiki-dark-text-decoration);
-}
-/* github-dark paints comments #6A737D, which is 3.05:1 on the block's own
-   #24292e ground — under the 4.5:1 AA floor for body-size text. Re-colour
-   that one token with the annotation grey (4.56:1 on the same ground); every
-   other github-dark token already clears the floor. Shiki emits the colour as
-   a per-span style, so the attribute selector is the hook; the `i` flag covers
-   either hex case. */
-.dark .astro-code span[style*='--shiki-dark:#6a737d' i] {
-  color: var(--color-text-annotation);
-}
-/* github-dark paints keywords #F97583, and the nginx grammar scopes every
-   directive name (`pagespeed`, `location`) as a keyword, so each nginx sample
-   showed its main word in red, which reads as an error on a dark page. In
-   nginx blocks only, those tokens are body text set semibold. */
-.dark .astro-code[data-language='nginx'] span[style*='--shiki-dark:#f97583' i] {
-  color: var(--color-text-body);
-  font-weight: 600;
-}
+/* Code is ink on white, like the rest of the page: the site's own Shiki theme
+   (src/lib/code-theme.mjs) sets comments in the secondary colour and keywords
+   semibold, and no hue carries meaning. */
 /* The code block: one figure for every code sample (Markdown through
-   src/lib/code-block.mjs, hand-written pages through CodeBlock.astro). A head
-   row holds the language label and docks the copy button, so the button never
-   covers code; the <pre> below scrolls sideways. 14px code everywhere, 13px in
-   the docs content column (#doc-content, the filter topics). The figure is
-   the frame, so the global pre bezel and tick strip move to it. Unlayered, so
-   it wins over the typography plugin's pre styles and page utilities. */
+   src/lib/code-block.mjs, hand-written pages through CodeBlock.astro). A 2px
+   ink box: the code on the left, scrolling sideways, and the Copy button over
+   the full height on the right, in its own column, so it never covers code.
+   The language label sits above the code; shell commands go without one. On a
+   phone the button is a tab above the box, so the code gets the full width.
+   Unlayered, so it wins over the typography plugin's pre styles and page
+   utilities. */
 .code-block {
   position: relative;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border: 2px solid var(--color-text-body);
   background-color: var(--color-bg-elevated);
-  overflow: hidden;
 }
 .prose .code-block {
-  margin-block: 1.5em;
-}
-.code-block::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 1px;
-  background:
-    repeating-linear-gradient(90deg, var(--color-tick) 0 1px, transparent 1px 8px),
-    repeating-linear-gradient(90deg, var(--color-border-strong) 0 1px, transparent 1px 64px);
-  pointer-events: none;
+  margin-block: 0 1.25rem;
 }
 .code-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  /* The copy button's 44px target, reserved before the script docks it, so
-     its arrival never shifts the code. */
-  min-block-size: 2.75rem;
-  padding-inline: 1rem 0;
-  border-bottom: 1px solid var(--color-border);
+  display: contents;
 }
 .code-lang {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  color: var(--color-text-annotation);
+  grid-column: 1;
+  grid-row: 1;
+  padding: 0.625rem 1.125rem 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
 }
-.code-head > .code-copy-btn {
-  position: static;
-  margin-inline-start: auto;
-  border: 0;
-  border-left: 1px solid var(--color-border);
-  border-radius: 0;
-  background-color: transparent;
-}
-.code-head > .code-copy-btn[data-copied='true'] {
-  border-left-color: var(--color-success);
+.code-block[data-lang='bash'] .code-lang,
+.code-block[data-lang='sh'] .code-lang,
+.code-block[data-lang='shell'] .code-lang,
+.code-block[data-lang='text'] .code-lang {
+  /* Still in the markup for a screen reader and the Markdown copy. */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .code-block > pre,
 .prose .code-block > pre {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
   margin: 0;
-  padding: 1rem 1.25rem;
+  padding: 0.875rem 1.125rem;
   border-radius: 0;
-  box-shadow: none;
   background-color: transparent;
   font-family: var(--font-mono);
-  font-size: 0.875rem;
-  line-height: 1.7;
+  font-size: 0.9375rem;
+  line-height: 1.6;
   overflow-x: auto;
-}
-.code-block > pre::before {
-  content: none;
 }
 .code-block > pre code,
 .prose .code-block > pre code {
   font-size: inherit;
   line-height: inherit;
 }
-/* A one-line block is one row: label, code, copy button. The head row's
-   box drops out (display: contents) so its label and the docked button sit
-   in the row; the third column is the button's 44px target, reserved before
-   the script docks it. */
-.code-block-line {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 2.75rem;
-  grid-template-rows: minmax(2.75rem, auto);
-  align-items: center;
-}
-.code-block-line > .code-head {
-  display: contents;
-}
 .code-block-line .code-lang {
-  grid-column: 1;
-  grid-row: 1;
-  padding-inline-start: 1rem;
-}
-.code-block-line > pre,
-.prose .code-block-line > pre {
   grid-column: 2;
-  grid-row: 1;
-  padding-block: 0.625rem;
+  grid-row: 2;
+  align-self: center;
+  padding: 0 1rem;
 }
-.code-block-line .code-head > .code-copy-btn {
-  grid-column: 3;
-  grid-row: 1;
-  align-self: stretch;
-}
-#doc-content .code-block > pre,
-[data-filter-topic] .code-block > pre {
-  font-size: 0.8125rem;
+.code-block-line {
+  grid-template-columns: minmax(0, 1fr) auto auto;
 }
 /* The block's own surface replaces Shiki's theme background. */
+.astro-code,
 .code-block .astro-code,
 .code-block .astro-code span {
-  background-color: transparent;
+  background-color: transparent !important;
 }
 .code-block > pre:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: -2px;
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+/* The Copy column is reserved before the script docks the button. */
+@media (width >= 40rem) {
+  .code-block::after {
+    content: '';
+    grid-column: -2;
+    grid-row: 1 / 3;
+    width: 4.75rem;
+    border-left: 2px solid var(--color-text-body);
+  }
+  .code-block:has(.code-copy-btn)::after {
+    content: none;
+  }
+  .code-head > .code-copy-btn {
+    grid-column: -2;
+    grid-row: 1 / 3;
+    width: 4.75rem;
+    border-width: 0 0 0 2px;
+  }
+}
+@media (width < 40rem) {
+  .code-block,
+  .code-block-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(2.75rem, auto) auto;
+    border: 0;
+  }
+  .code-block > pre,
+  .prose .code-block > pre {
+    grid-column: 1 / -1;
+    border: 2px solid var(--color-text-body);
+    font-size: 0.875rem;
+    padding: 0.75rem 0.875rem;
+  }
+  .code-lang,
+  .code-block-line .code-lang {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+    padding: 0 0 0.5rem;
+  }
+  .code-head > .code-copy-btn {
+    grid-column: 2;
+    grid-row: 1;
+    border-width: 2px 2px 0;
+  }
 }
 
 /* Long unbreakable tokens — filter and directive names, flags, URLs, env
@@ -382,6 +339,9 @@ h1,
   }
 }
 @media (width < 48rem) {
+  .prose table :is(td, th):has(code) {
+    min-width: 7.5rem;
+  }
   .prose table:not(:has(:is(td, th):nth-child(3))) :is(td, th):first-child {
     min-width: 7rem;
   }
@@ -405,12 +365,14 @@ h1,
   border-collapse: collapse;
 }
 
-/* Subtle row dividers for prose tables — markdown tables on the blog otherwise
-   read as a wall of text. Header gets a slightly stronger underline; body rows
-   get a quiet hairline so vertical scanning works. Token-driven, so the same
-   rule serves light and dark. */
+/* Tables: a 2px ink rule under the header, hairlines between the rows. */
+.prose table {
+  font-size: 0.9375rem;
+  line-height: 1.4667;
+}
 .prose table thead th {
-  border-bottom: 1px solid var(--color-border-strong);
+  border-bottom: 2px solid var(--color-border-strong);
+  font-weight: 700;
   padding-bottom: 0.5rem;
 }
 .prose table tbody tr + tr td {
@@ -438,111 +400,151 @@ h1,
 }
 
 /* ============================================================================
-   Site visual identity (dark-primary).
-   Dark is the designed-for "home" canvas; light is a subordinate theme on the
-   SAME rulebook. The codebase uses Tailwind's `dark:` variant pervasively
-   (keyed on the `.dark` class), so light lives in @theme and dark overrides in
-   `.dark` — this keeps every existing `dark:` utility working untouched.
-   ONE accent: calibrated cyan-teal (#0E6F89 light / #5EB1C9 dark) =
-   interactive == live == optimized. All ratios WCAG 2.2 AA verified per surface.
+   Site visual identity: one light theme. Yellow and white grounds, warm ink
+   text, no other hue except the two state colours. Yellow is a ground or a
+   highlight behind ink, never a text colour and never the only sign of
+   anything (1.4:1 on white). Ratios are WCAG 2.2 AA on every ground a colour
+   is used on.
    ========================================================================== */
 @theme {
-  --font-sans: 'Inter', 'Inter Fallback', 'Inter Fallback Roboto', system-ui, sans-serif;
-  /* IBM Plex Mono (OFL) carries ALL numerics, labels, code, status & logo.
-     Falls back to platform mono until the self-hosted subset ships. */
+  --font-sans: 'Archivo', 'Archivo Fallback', 'Archivo Fallback Roboto', system-ui, sans-serif;
+  /* Code, commands and file names only. */
   --font-mono:
-    'IBM Plex Mono', 'IBM Plex Mono Fallback', 'IBM Plex Mono Fallback Liberation', ui-monospace,
+    'JetBrains Mono', 'JetBrains Mono Fallback', 'JetBrains Mono Fallback Liberation', ui-monospace,
     SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* ===== LIGHT (subordinate — dark is home; see .dark) ===== */
-  --color-bg-primary: #fbfaf8; /* paper */
-  --color-bg-secondary: #f4f2ee; /* recessed band */
-  --color-bg-elevated: #ffffff; /* raised surface */
-  --color-bg-recessed: #efede8; /* engraved plate under display numerals */
+  --color-brand: #ffd91a; /* yellow ground: header, home hero, upgrade band */
+  --color-brand-hover: #ffe869; /* hovered row on yellow */
+  --color-on-brand-muted: #4a3f00; /* secondary text on yellow. 7.4:1 */
 
-  --color-text-body: #15171a; /* 16.6:1 on paper */
-  --color-text-muted: #55606b; /* AA small on every light ground */
-  --color-text-prose: #353b42; /* long-form running text, between body and muted */
-  --color-text-annotation: #5e6770; /* AA normal on every light ground */
+  --color-bg-primary: #ffffff;
+  --color-bg-secondary: #fff5c2; /* pale yellow: bands, panels */
+  --color-bg-elevated: #ffffff; /* cards and code, framed by a rule */
+  --color-bg-recessed: #f6f3e6; /* quiet neutral ground */
 
-  --color-interactive: #0e6f89; /* the ONE accent. 4.9:1 paper / 5.3:1 card */
-  --color-interactive-hover: #0a5972;
-  --color-on-accent: #ffffff; /* white legend on the darkened cyan fill */
+  --color-text-body: #17140c; /* warm ink. 18.4:1 on white, 13.2:1 on yellow */
+  --color-text-muted: #55524a; /* 7.9:1 on white, 7.1:1 on pale yellow */
+  --color-text-prose: #17140c; /* long-form running text */
+  --color-text-annotation: #625e54; /* 6.5:1 on white */
 
-  --color-success: #1f7a4d; /* improvement / HIT only */
-  --color-accent: #9a5c0f; /* true caution only */
-  --color-promo: #0e6f89; /* launch badge = the cyan signal */
+  --color-interactive: #17140c; /* ink; a link is told by its underline */
+  --color-interactive-hover: #3a3320;
+  --color-on-accent: #ffffff; /* legend on an ink fill */
 
-  --color-border: #e2ded7; /* decorative hairline / tick base */
-  --color-border-strong: #cfcabf; /* emphasized rule */
-  --color-control-border: #8a8478; /* sole boundary of a hairline control (3:1) */
-  --color-tick: rgba(0, 0, 0, 0.1); /* chemin-de-fer ticks */
-  --color-specular: rgba(255, 255, 255, 0.6); /* polished top-edge highlight */
-  --color-grid-line: rgba(0, 0, 0, 0.04); /* exposed column grid */
+  --color-success: #1f6b42; /* improvement / HIT only. 6.4:1 on white */
+  --color-accent: #8a4b00; /* true caution only. 6.6:1 on white */
+  --color-promo: #17140c;
 
-  /* Wash fills for state chips — the state hue at ~8% over an elevated
-     ground. Chips with these fills may sit on bg-primary, bg-secondary or
-     bg-elevated only; on bg-recessed a chip keeps a transparent fill. */
-  --color-success-wash: #edf4f1;
-  --color-accent-wash: #f7f2ec;
-  --color-interactive-wash: #ecf3f6;
+  --color-border: #dad5c4; /* decorative hairline */
+  --color-border-strong: #17140c; /* emphasized rule */
+  --color-control-border: #17140c; /* sole boundary of a control */
 
-  --color-bit-clear: #e6e3dc; /* unlit capability cell */
-  --color-bit-lit: #0e6f89; /* lit cell = set bit = the accent */
+  /* Wash fills for state chips and notes. */
+  --color-success-wash: #e9f4ed;
+  --color-accent-wash: #fbeedd;
+  --color-interactive-wash: #fff5c2;
 
-  --color-disabled-bg: #f0eee9;
-  --color-disabled-text: #8a8579;
-  --color-disabled-border: #ddd8ce;
+  --color-bit-clear: #dad5c4; /* unlit capability cell */
+  --color-bit-lit: #17140c; /* lit cell = set bit */
 
-  --color-focus-ring: #0e6f89;
+  --color-disabled-bg: #f0ede2;
+  --color-disabled-text: #7a7567;
+  --color-disabled-border: #dad5c4;
 
-  /* Radius — tightened to an instrument-control feel. */
-  --radius-control: 0.5rem; /* buttons */
-  --radius-card: 0.625rem; /* surfaces (tightened from 0.75rem) */
-  --radius-chip: 0.375rem; /* squared status chips, NOT pills */
-  --radius-pill: calc(infinity * 1px); /* legacy fully-rounded (kept for compat) */
+  --color-focus-ring: #17140c;
+
+  /* Square surfaces, round controls. */
+  --radius-control: 0px; /* fields */
+  --radius-card: 0px; /* surfaces */
+  --radius-chip: 999px; /* chips and buttons */
+  --radius-pill: 999px;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
 }
 
-.dark {
-  /* ===== DARK = HOME. Warm instrument-black; depth by luminance + finish. ===== */
-  --color-bg-primary: #0b0c0e; /* ground.  body 16.2:1 */
-  --color-bg-secondary: #121417; /* recessed panel */
-  --color-bg-elevated: #191c20; /* raised bezel (cards/code) */
-  --color-bg-recessed: #070809; /* engraved plate under display numerals */
+/* The page frame: header, breadcrumb and footer share it, and the containers of
+   the templates (max-w-6xl) line up with it. Three shells: the home page and
+   the docs have their own widths and header heights. */
+:root {
+  --container-6xl: 79rem;
+  --frame: 75rem;
+  --frame-l: 1rem;
+  --frame-r: 1rem;
+  --header-h: 3.75rem;
+}
+@media (width >= 40rem) {
+  :root {
+    --frame-l: 1.5rem;
+    --frame-r: 1.5rem;
+  }
+}
+@media (width >= 64rem) {
+  :root {
+    --frame-l: 2rem;
+    --frame-r: 2rem;
+    --header-h: 3.5rem;
+  }
+}
+[data-shell='docs'] {
+  --frame: 80rem;
+  --frame-l: clamp(1.25rem, 5.5vw, 5rem);
+  --frame-r: clamp(1.25rem, 5.5vw, 5rem);
+}
+[data-shell='home'] {
+  --frame-l: 1.75rem;
+  --frame-r: 1.25rem;
+}
+@media (width >= 40rem) {
+  [data-shell='home'] {
+    --frame-l: clamp(1.75rem, 8.33vw, 7.5rem);
+    --frame-r: clamp(1.25rem, 8.33vw, 7.5rem);
+  }
+}
+@media (width >= 64rem) {
+  [data-shell='home'] {
+    --header-h: 4.75rem;
+  }
+}
+.site-frame {
+  width: 100%;
+  max-width: calc(var(--frame) + var(--frame-l) + var(--frame-r));
+  margin-inline: auto;
+  padding-left: var(--frame-l);
+  padding-right: var(--frame-r);
+}
+.site-footer {
+  margin-top: 4.5rem;
+}
 
-  --color-text-body: #e8eaed; /* readout off-white. 16.2:1 */
-  --color-text-muted: #a7aeb6; /* labels/eyebrows. AA small all surfaces */
-  --color-text-prose: #c9ced4; /* long-form running text. 11:1 on elevated */
-  --color-text-annotation: #8a9099; /* AA normal all surfaces */
-
-  --color-interactive: #5eb1c9; /* the ONE accent. 8.0:1 ground */
-  --color-interactive-hover: #84c7db;
-  --color-on-accent: #07080a; /* DARK ink on cyan fill (8.2:1). never white. */
-
-  --color-success: #6fbf8f; /* improvement / HIT. 8.9:1, hue-distinct from cyan */
-  --color-accent: #e0a24a; /* true caution only. 8.8:1 */
-  --color-promo: #5eb1c9;
-
-  --color-border: #2a2e34; /* decorative hairline / tick base */
-  --color-border-strong: #3a3f47;
-  --color-control-border: #646b73; /* hairline control boundary — clears 3:1 on bg-elevated (worst adjacent ground) */
-  --color-tick: rgba(255, 255, 255, 0.12);
-  --color-specular: rgba(255, 255, 255, 0.05);
-  --color-grid-line: rgba(255, 255, 255, 0.045);
-
-  /* Wash fills for state chips — see @theme for the surface rule. */
-  --color-success-wash: #202929;
-  --color-accent-wash: #292723;
-  --color-interactive-wash: #1f282e;
-
-  --color-bit-clear: #20242a;
-  --color-bit-lit: #5eb1c9;
-
-  --color-disabled-bg: #1a1d21;
-  --color-disabled-text: #6a7077;
-  --color-disabled-border: #2f343a;
-
-  --color-focus-ring: #5eb1c9;
+/* The ink bar down the left edge: the page loses weight on its way down. It
+   tapers to a hairline where the margin has room for it; in the docs, and
+   where the margin is narrow, it is a plain 6px edge. Decoration only. */
+.weight-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 51;
+  width: 6px;
+  background-color: var(--color-text-body);
+  pointer-events: none;
+}
+[data-shell='home'] .weight-bar {
+  width: 10px;
+  clip-path: polygon(0 0, 100% 0, 1px 100%, 0 100%);
+}
+@media (width >= 60rem) {
+  [data-shell='home'] .weight-bar {
+    width: 28px;
+  }
+}
+@media (width >= 80rem) {
+  [data-shell='page'] .weight-bar {
+    width: 28px;
+    clip-path: polygon(0 0, 100% 0, 1px 100%, 0 100%);
+  }
 }
 
 /* Page rhythm: the vertical space of a page hero and of a content section.
@@ -554,7 +556,7 @@ h1,
 }
 @media (width >= 48rem) {
   :root {
-    --space-section: 4.5rem;
+    --space-section: 5rem;
     --space-hero: 5rem;
   }
 }
@@ -583,11 +585,13 @@ h1,
   /* WCAG 2.4.11 — focus indicator at least 2px with visible offset. Applies
      site-wide unless a component overrides :focus-visible explicitly. */
   :focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: 3px solid var(--color-focus-ring);
+    outline-offset: 3px;
+    /* White inside the ring, so it also reads around an ink button. */
+    box-shadow: 0 0 0 3px var(--color-bg-primary);
   }
 
-  /* The header is sticky (h-16 = 64px). Scroll padding on the page scroller
+  /* The header is sticky (60px, 56px from lg, 76px on the home page). Scroll padding on the page scroller
      keeps everything that scrolls into view clear of it: in-page anchors
      (#faq, section ids, ToC links, the skip link's #main-content) and keyboard
      focus moving back up the page (WCAG 2.4.11 Focus Not Obscured). This is
@@ -597,8 +601,8 @@ h1,
     scroll-padding-top: 5rem;
   }
   /* Docs pages with the platform selector pin it right under the header
-     (top: 4rem; 3.75rem tall: a 2.75rem tab plus 0.5rem padding each side),
-     so the clear area starts lower there: 4rem + 3.75rem + 0.75rem of air. */
+     (top: 3.5rem; 3.75rem tall: a 2.75rem tab plus 0.5rem padding each side),
+     so the clear area starts lower there. */
   html:has(#platform-selector) {
     scroll-padding-top: 8.5rem;
   }
@@ -619,39 +623,22 @@ h1,
   /* Inline code should read at full body contrast even when its parent uses
      text-text-muted. .prose overrides below handle typography-plugin content. */
   :not(pre) > code {
+    padding: 0.1em 0.35em;
+    background-color: var(--color-bg-secondary);
     color: var(--color-text-body);
     /* A code chip that wraps keeps its padding and corners on each line. */
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
   }
 
-  /* Terminal chrome — applies to any <pre> containing a <code> child.
-     `pre:has(code)` scopes to actual code blocks so prose/quote <pre> isn't
-     touched, and inline `<code>` (not inside <pre>) is excluded by selector.
-     The chrome is additive: it only adds an inner ring, rounding, position
-     relative (for the copy button overlay) and a subtle top-edge highlight.
-     It deliberately does NOT set background or text color, so per-page
-     bg utilities on existing markup still win. */
+  /* Any <pre> that holds code: a 2px ink frame. Inside a code-block figure or
+     a term panel the figure carries the frame. */
   pre:has(code) {
     position: relative;
-    border-radius: var(--radius-card);
-    /* Instrument bezel: hairline frame + specular top edge (finish, not shadow). */
-    box-shadow:
-      inset 0 0 0 1px var(--color-border),
-      inset 0 1px 0 0 var(--color-specular);
+    border: 2px solid var(--color-text-body);
   }
-  /* Chemin-de-fer tick rule along the top edge — oscilloscope-capture read. */
-  pre:has(code)::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 1px;
-    border-top-left-radius: var(--radius-card);
-    border-top-right-radius: var(--radius-card);
-    background:
-      repeating-linear-gradient(90deg, var(--color-tick) 0 1px, transparent 1px 8px),
-      repeating-linear-gradient(90deg, var(--color-border-strong) 0 1px, transparent 1px 64px);
-    pointer-events: none;
+  :is(.code-block, .term-panel) > pre:has(code) {
+    border: 0;
   }
 }
 
@@ -678,8 +665,6 @@ html[data-active-platform='iis'] [data-platform='iis'] {
   display: block;
   font-size: 0.75rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--color-text-muted);
   margin-bottom: 0.5rem;
 }
@@ -692,20 +677,19 @@ html[data-active-platform='nginx'] .platform-table tr[data-platform-row='nginx']
 html[data-active-platform='apache'] .platform-table tr[data-platform-row='apache'],
 html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   opacity: 1;
-  background-color: color-mix(in srgb, var(--color-interactive) 12%, transparent);
+  background-color: var(--color-bg-secondary);
 }
 
 .platform-table td:first-child,
 .platform-table th:first-child {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
-/* Prose on tokens — the typography plugin's stone palette replaced by the
-   site's own tokens, which switch per theme, so light and dark share one
-   mapping (body reads muted, headings/bold/code read body, rules read
-   border/border-strong, code plates read elevated). Un-layered, these win
-   over the `prose-stone` utility. */
+/* Prose on tokens: the typography plugin's stone palette replaced by the
+   site's own. Un-layered, these win over the `prose-stone` utility. */
 .prose {
+  font-size: 1.125rem;
+  line-height: 1.6667;
   --tw-prose-body: var(--color-text-prose);
   --tw-prose-headings: var(--color-text-body);
   --tw-prose-links: var(--color-interactive);
@@ -723,45 +707,60 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   --tw-prose-td-borders: var(--color-border);
 }
 
-/* Prose h2 carries a tick-rule-style top hairline, so long documents read as
-   labelled channels divided by rules rather than one undivided column. */
-.prose h2 {
-  border-top: 1px solid var(--color-border);
-  padding-top: 1.5rem;
-}
-/* The page head. Every page but home opens the same way: the 32px strip
-   (or the empty bar in its place), the header, the breadcrumb row, then the
-   page's first block, whose top padding is 40px on every page (its own top
-   padding was set for a page without a trail), then a one-line eyebrow
-   (`<p class="eyebrow">`) and, 12px under it, the H1 (`mt-3`). So the title
-   starts at the same height on every page at a given width, and clicking
+/* The page head. Every page but home opens the same way: the header, the
+   breadcrumb row, then the page's first block, whose top padding is the same
+   on every page (its own top padding was set for a page without a trail). So
+   the title starts at the same height on every page of a family, and clicking
    from page to page moves nothing above it; tests/layout-grid.spec.ts checks
-   it per page family. Un-layered, so it wins over the page's own pt-/py-
-   utility. */
+   it. Un-layered, so it wins over the page's own pt-/py- utility. */
 .site-breadcrumb + * {
-  padding-top: 2.5rem;
+  padding-top: 1.75rem;
 }
-/* The empty bar a page without the telemetry strip shows in its place: the
-   strip's 32px and its colours, so the header starts at the same height on
-   every page. */
-.telemetry-placeholder {
-  block-size: 32px;
-  background-color: var(--color-bg-recessed);
-  border-bottom: 1px solid var(--color-border);
+[data-shell='docs'] .site-breadcrumb + * {
+  padding-top: 0.75rem;
 }
-/* Long-form section headings are 28px (see .h1-article); un-layered, like
-   the rest of this block, so it wins over the typography plugin's size. */
+@media (min-width: 80rem) {
+  [data-shell='docs'] .site-breadcrumb {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 45rem) 12.5rem;
+    justify-content: space-between;
+    column-gap: 2.5rem;
+    /* The row lies over the top of the navigation column, whose first group
+       must stay clickable. */
+    pointer-events: none;
+  }
+  [data-shell='docs'] .site-breadcrumb > nav {
+    grid-column: 2;
+    pointer-events: auto;
+  }
+}
+/* Long-form headings: 32px and 22px, one step lighter than the title. In
+   running documents the weights stay put from section to section: an order
+   would mislead. Un-layered, so it wins over the typography plugin. */
 .prose h2 {
-  font-size: 1.75rem;
-  line-height: 1.25;
-  font-weight: 700;
+  margin-top: 3.25rem;
+  margin-bottom: 1rem;
+  font-size: 2rem;
+  line-height: 1.1875;
+  letter-spacing: -0.02em;
+  font-weight: 650;
 }
-/* An <hr> right before an h2 already draws the rule; do not draw two. */
-.prose hr + h2 {
-  border-top: 0;
-  padding-top: 0;
+.prose h3 {
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  font-size: 1.375rem;
+  line-height: 1.3636;
+  letter-spacing: -0.01em;
+  font-weight: 500;
 }
-
+@media (width < 40rem) {
+  .prose h2 {
+    font-size: 1.625rem;
+  }
+  .prose h3 {
+    font-size: 1.25rem;
+  }
+}
 .product-tab[aria-pressed='true'] {
   background-color: var(--color-interactive);
   color: var(--color-on-accent);
@@ -771,7 +770,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   color: var(--color-text-muted);
 }
 .product-tab[aria-pressed='false']:hover {
-  background-color: var(--color-border-strong);
+  background-color: var(--color-brand);
   color: var(--color-text-body);
 }
 .product-tab:focus-visible {
@@ -825,14 +824,13 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
 }
 
 @layer components {
-  /* Card hierarchy — depth by HAIRLINE + FINISH, never drop-shadow.
-     .card          — repeating feature cards (hairline; hover = stronger rule + cyan top tick)
-     .card-product  — product-comparison card (ticked top rule; product distinction
-                      by rule weight + label, never hue alone — survives a cyan-blind view)
-     .card-resource — blog/docs/resource card (hover = cyan rule + top tick)
-     .card-featured — anchored/promoted card (polished finish; see below)
-     Hover never transforms (brand §4.8); the inset cyan top line is a SECOND
-     channel beyond border-color so the hover state isn't color-only. */
+  /* Cards: a hairline frame on white, square, no shadow.
+     .card          repeating feature cards
+     .card-product  product-comparison card (heavier top rule)
+     .card-resource blog/docs/resource card, clickable as a whole
+     .card-featured the one promoted card (2px ink frame)
+     On hover the frame turns to ink and the top rule doubles: two channels,
+     and nothing moves. */
   .card {
     border-radius: var(--radius-card);
     border: 1px solid var(--color-border);
@@ -842,7 +840,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   }
   .card:hover {
     border-color: var(--color-border-strong);
-    box-shadow: inset 0 1px 0 0 var(--color-interactive);
+    box-shadow: inset 0 2px 0 0 var(--color-interactive);
   }
   /* Stretched link: a card that is clickable as a whole while only its title
      is the link, so the link's accessible name is the title and not every
@@ -861,8 +859,8 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
       outline: none;
     }
     .card-stretch:has(.card-stretch-link:focus-visible) {
-      outline: 2px solid var(--color-focus-ring);
-      outline-offset: 2px;
+      outline: 3px solid var(--color-focus-ring);
+      outline-offset: 3px;
     }
   }
 
@@ -878,7 +876,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   .card-product:hover {
     border-color: var(--color-border-strong);
   }
-  /* 1.15 card: muted top rule (the 2.0 card keeps the cyan signal). */
+  /* The other product: muted top rule. */
   .card-product-stone {
     border-top-color: var(--color-control-border);
   }
@@ -893,76 +891,73 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   }
   .card-resource:hover {
     border-color: var(--color-interactive);
-    box-shadow: inset 0 1px 0 0 var(--color-interactive);
+    box-shadow: inset 0 2px 0 0 var(--color-interactive);
   }
 
-  /* Typography tokens */
-  /* Display headings: weight 700 and -0.02em on every page (Inter's optical
-     size axis already tightens at these sizes, so tighter tracking makes
-     glyphs touch), and balanced lines so a heading never ends on a lone word. */
-  /* Three title sizes, one per page family (at 1440px):
-       .h1-hero     56px  display, the home page only;
-       .h1-page     48px  product, buying, guide, comparison and tool pages
+  /* Typography. Titles are heavy and wide (Archivo's two axes); headings below
+     them step down in both. Balanced lines, so a heading never ends on a lone
+     word. Two title sizes:
+       .h1-page     60px  product, buying, guide, comparison and tool pages
                           (PageHero's default "marketing" size is the same);
-       .h1-article  40px  docs, filter docs, blog posts, how-it-works,
-                          examples, articles and legal pages (PageHero
-                          size="utility" is the same).
-     Long-form bodies then use a 28px H2 (below), so a section heading never
-     competes with the title. */
-  .h1-hero {
-    @apply text-4xl sm:text-5xl lg:text-[3.5rem] font-bold leading-[1.1];
-    letter-spacing: -0.02em;
-    text-wrap: balance;
-  }
+       .h1-article  52px  docs, blog posts, examples, articles and legal pages
+                          (PageHero size="utility" is the same).
+     The home page draws its own headline (components/home/Hero.astro). */
   .h2-section {
-    @apply text-3xl sm:text-4xl font-bold;
+    font-size: clamp(1.75rem, 3.4vw, 2.5rem);
+    line-height: 1.1;
+    font-weight: 700;
+    font-stretch: 104%;
     letter-spacing: -0.02em;
     text-wrap: balance;
   }
   /* Page hero (components/PageHero.astro): left-aligned, on the same left
-     edge as the header logo. Two title sizes: `marketing` (32px phone, 36px
-     from small screens, 48px from tablet) for the product and buying pages, `utility` (30px phone,
-     36px from small screens) for listings and tools. The home page keeps its
-     own, larger hero. */
+     edge as the header logo. */
   .page-hero {
     padding-top: var(--space-hero);
     padding-bottom: calc(var(--space-hero) / 2);
   }
-  .page-hero-title {
-    @apply font-bold leading-[1.1];
+  .page-hero-title,
+  .h1-page,
+  .h1-article {
+    font-weight: 800;
+    font-stretch: 112%;
     letter-spacing: -0.02em;
     text-wrap: balance;
   }
-  .page-hero--marketing .page-hero-title {
-    @apply text-[2rem] sm:text-4xl md:text-5xl;
+  .page-hero--marketing .page-hero-title,
+  .h1-page {
+    font-size: clamp(2.125rem, 5vw, 3.75rem);
+    line-height: 1.04;
   }
-  .page-hero--utility .page-hero-title {
-    @apply text-3xl sm:text-[2.5rem];
+  .page-hero--utility .page-hero-title,
+  .h1-article {
+    font-size: clamp(2rem, 4.4vw, 3.25rem);
+    line-height: 1.06;
+  }
+  /* Long unbroken names (filters, directives) on a phone. */
+  @media (width < 40rem) {
+    .page-hero-title,
+    .h1-page,
+    .h1-article {
+      font-stretch: 100%;
+    }
   }
   /* The one reading role for long-form running text (articles, guides,
-     docs, filter pages, the about, legal and recipe pages): 16/1.75 in the
+     docs, filter pages, the about, legal and recipe pages): 18/30 in the
      prose colour, the same size, leading and colour as a .prose body (blog
      posts, docs). Muted stays for ledes, captions and secondary lines. */
   .text-prose {
-    font-size: 1rem;
-    line-height: 1.75;
+    font-size: 1.125rem;
+    line-height: 1.6667;
     color: var(--color-text-prose);
   }
-  .h1-page {
-    @apply text-[2rem] sm:text-4xl md:text-5xl font-bold leading-[1.1];
-    letter-spacing: -0.02em;
-    text-wrap: balance;
-  }
-  .h1-article {
-    @apply text-3xl sm:text-[2.5rem] font-bold leading-[1.15];
-    letter-spacing: -0.02em;
-    text-wrap: balance;
-  }
-  /* Section headings inside long-form bodies: 28px, so the H1 (40 or 48)
-     stays the one big line. Marketing sections keep .h2-section at 36. */
+  /* Section headings inside long-form bodies: 32px, the size of a .prose h2,
+     so the title stays the one big line. */
   .h2-article,
   :is(.reading-column, #doc-content, .long-form) .h2-section {
-    @apply text-[1.75rem] font-bold leading-[1.25];
+    @apply text-[1.625rem] sm:text-[2rem] leading-[1.1875];
+    font-weight: 650;
+    font-stretch: 100%;
   }
   .page-hero-lede {
     @apply mt-6 max-w-2xl;
@@ -977,73 +972,110 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   /* The reading column: articles, guides, blog posts, legal pages and the
      tool pages (PageHero width="prose" uses it too). It starts on the 72rem
      page container's left edge (the header logo's), like every other page
-     title, and its content is at most 47.5rem wide, the same measure as
+     title, and its content is at most 45rem wide, the same measure as
      running text in the docs, so every reading page shares one right edge.
      The rest of the container's width stays free on the right.
      box-sizing is content-box on purpose, unlike the other containers: the
-     padding is the page gutter and the 47.5rem is the text, at every
+     padding is the page gutter and the 45rem is the text, at every
      breakpoint. Do not switch it to border-box; the measure would then
      shrink by the gutter.
      The rule for a reading page that also holds a card grid or a wide table
      (the Core Web Vitals hub): grids and tables use the full page container,
-     prose stays on the 47.5rem measure. Such a page puts its article in the
+     prose stays on the 45rem measure. Such a page puts its article in the
      container and caps the running text instead of using this column. */
   .reading-column {
     @apply px-4 sm:px-6 lg:px-8;
     box-sizing: content-box;
-    max-width: 47.5rem;
-    margin-left: max(0px, calc((100% - 72rem) / 2));
+    max-width: 45rem;
+    margin-left: max(0px, calc((100% - 79rem) / 2));
     margin-right: auto;
   }
-  /* The docs page box: the same 72rem page container as the header, so the
-     docs body starts on the logo's left edge and ends on the header's
-     right edge. */
+  /* The docs page box and grid: docs, filter pages and the docs hub. 80rem
+     wide: the docs navigation on the left (15rem), the article in the middle
+     (45rem of text at most) and "On this page" on the right (12.5rem). Below
+     xl the navigation is the "Docs menu" in the breadcrumb row; below lg
+     "On this page" is the inline disclosure. */
   .docs-frame {
-    @apply mx-auto px-4 sm:px-6 lg:px-8;
-    max-width: 72rem;
+    width: 100%;
+    max-width: calc(var(--frame) + var(--frame-l) + var(--frame-r));
+    margin-inline: auto;
+    padding-inline: var(--frame-l) var(--frame-r);
   }
-  /* The page grid: docs, filter pages, the docs hub, how-it-works guides
-     and long blog posts. The body starts on the logo's left edge, like the
-     title of every other page, and is at most 47.5rem wide, the reading
-     measure of every reading page. From xl (80rem) a rail sits 3rem to its
-     right, up to the header's right edge: "On this page" first and, in the
-     docs, the docs navigation under it. Below xl the rail is not shown; the
-     inline "On this page" disclosure and the "Docs menu" in the breadcrumb
-     row carry the same links. Tables and code that need more room scroll
-     inside the body. */
-  .page-body {
-    min-width: 0;
-    max-width: 47.5rem;
-  }
+  .docs-side,
   .page-rail {
     display: none;
   }
+  .page-body {
+    min-width: 0;
+    max-width: 45rem;
+    /* A long name in running text or a link (a filter, a directive) wraps on a
+       phone instead of widening the page. */
+    overflow-wrap: break-word;
+  }
+  @media (min-width: 64rem) {
+    .docs-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 45rem) 12.5rem;
+      justify-content: space-between;
+      column-gap: 2.5rem;
+    }
+    .docs-grid > .page-rail {
+      display: block;
+    }
+  }
+  @media (min-width: 80rem) {
+    .docs-grid {
+      grid-template-columns: 15rem minmax(0, 45rem) 12.5rem;
+    }
+    .docs-side {
+      display: block;
+      min-width: 0;
+      grid-column: 1;
+    }
+    .docs-grid > .page-body {
+      grid-column: 2;
+    }
+    .docs-grid > .page-rail {
+      grid-column: 3;
+    }
+    .docs-grid > * {
+      grid-row: 1;
+    }
+    /* The breadcrumb row sits over the article; the navigation column starts
+       at the top of the page beside it. */
+    .docs-grid > .docs-side {
+      margin-top: -4.5rem;
+    }
+  }
+  /* The article grid: how-it-works guides and long blog posts. The body starts
+     on the logo's left edge; from xl "On this page" sits to its right. */
   @media (min-width: 80rem) {
     .page-grid {
       display: grid;
-      grid-template-columns: minmax(0, 47.5rem) minmax(0, 1fr);
-      column-gap: 3rem;
+      grid-template-columns: minmax(0, 45rem) minmax(0, 1fr);
+      column-gap: 4rem;
     }
-    .page-rail {
+    .page-grid > .page-rail {
       display: block;
       min-width: 0;
     }
-    /* A rail with only "On this page": pinned under the sticky header and
-       its own scroller when the list is taller than the window. The docs
-       rail has its own box (DocsSidebar.astro). */
-    .page-rail-inner {
-      position: sticky;
-      top: 5rem;
-      max-height: calc(100vh - 7rem);
-      overflow-y: auto;
-      padding-bottom: 2rem;
-    }
+  }
+  /* Pinned under the sticky header, and its own scroller when it is taller
+     than the window. */
+  .page-rail-inner,
+  .docs-side-inner {
+    position: sticky;
+    top: 5rem;
+    max-height: calc(100vh - 6rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding-bottom: 2rem;
   }
   /* Text roles for marketing copy: size and leading only, colour comes from
      the usual text utilities.
      .text-body   card descriptions, answers, list items
      .text-small  captions, requirement lines, table cells
-     .text-micro  mono only: eyebrows, chips, code captions; nothing smaller */
+     .text-micro  chips and code captions; nothing smaller */
   .text-body {
     font-size: 1rem;
     line-height: 1.6;
@@ -1053,20 +1085,40 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     line-height: 1.5;
   }
   .text-micro {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     line-height: 1.5;
   }
-  /* Standalone "go here" link (a card's destination, a link under a hero):
-     cyan, medium weight, a trailing arrow that stays with the last word, and
-     an underline on hover and keyboard focus. Links inside running text stay
-     underlined prose links and do not use this class. */
-  .link-arrow {
-    color: var(--color-interactive);
+  /* Links are ink with a 1px ink underline over a yellow marker line. The
+     underline is the sign; the yellow only decorates it. On a yellow ground
+     (.on-brand) the marker is left out. .link-arrow is the standalone "go here"
+     link, with a trailing arrow that stays with the last word. */
+  .prose a:not(.heading-link):not([class*='btn-']):not(.no-underline),
+  main a[class~='text-interactive']:not([class*='btn-']):not(.no-underline),
+  main a[class~='underline'],
+  main [class*='[&_a]:text-interactive'] a,
+  .link-arrow,
+  .link-mark {
+    color: inherit;
     font-weight: 500;
-    text-decoration: none;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
     text-underline-offset: 4px;
-    transition: color 150ms ease;
+    background-image: linear-gradient(var(--color-brand), var(--color-brand));
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    background-size: 100% 0.42em;
+  }
+  .prose a:not(.heading-link):not([class*='btn-']):hover,
+  main a[class~='text-interactive']:not([class*='btn-']):hover,
+  main a[class~='underline']:hover,
+  .link-arrow:hover,
+  .link-mark:hover {
+    text-decoration-thickness: 3px;
+  }
+  /* A link that is a box (a tap area, a chip) keeps the underline; the marker
+     would fall at the bottom of the box, away from the text. */
+  main a:is([class~='inline-flex'], [class~='flex'], [class~='inline-block'], [class~='block']) {
+    background-image: none !important;
   }
   .link-arrow::after {
     /* The arrow is decoration: the second form gives it empty alternative
@@ -1074,75 +1126,47 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     content: '\00a0\2192';
     content: '\00a0\2192' / '';
   }
-  .link-arrow:hover,
-  .link-arrow:focus-visible,
-  a:hover .link-arrow,
-  a:focus-visible .link-arrow {
-    color: var(--color-interactive-hover);
-    text-decoration: underline;
+  /* A code name inside a link carries the link's marker, not its own fill. */
+  a:not(.btn-primary, .btn-secondary) > code {
+    padding-inline: 0;
+    background-color: transparent;
+  }
+  .on-brand a,
+  .link-plain {
+    background-image: none !important;
   }
   .lede {
-    /* font-weight 400 (not 300) — light weight loses contrast on the dark ground. */
-    @apply text-lg sm:text-xl leading-relaxed;
-    color: var(--color-text-muted);
+    font-size: clamp(1.1875rem, 1.6vw, 1.375rem);
+    line-height: 1.4545;
+    color: var(--color-text-body);
     /* Same unbreakable-token rule as .prose above: ledes carry filter and
        flag names that must wrap on narrow screens, not push the page wide. */
     overflow-wrap: anywhere;
   }
-  /* Field-label eyebrow: mono, prefixed by a small cyan field-tick (RECTO graft). */
+  /* The small label above a title or a group. */
   .eyebrow {
-    @apply inline-flex items-center gap-2 text-xs font-semibold uppercase;
-    font-family: var(--font-mono);
-    letter-spacing: 0.16em;
+    @apply inline-flex items-center gap-2;
+    font-size: 1rem;
+    line-height: 1.375rem;
+    font-weight: 700;
     color: var(--color-text-muted);
-  }
-  .eyebrow::before {
-    content: '';
-    flex: none;
-    width: 0.5rem;
-    height: 2px;
-    background-color: var(--color-interactive);
-  }
-  /* Numbered section channel: a two-digit index replaces the field-tick. */
-  .eyebrow:has(.eyebrow-index)::before {
-    display: none;
   }
   .eyebrow-index {
     color: var(--color-interactive);
   }
-  /* Readout numerals — tabular figures + slashed zero. */
+  /* Large figures: heavy and wide. */
   .display-num {
-    font-family: var(--font-mono);
-    font-feature-settings:
-      'tnum' 1,
-      'zero' 1;
-    letter-spacing: -0.01em;
+    font-weight: 800;
+    font-stretch: 108%;
+    letter-spacing: -0.03em;
   }
 
-  /* ---- Structural motifs (CSS/SVG only — 0 raster, 0 JS) ---- */
-  /* Chemin-de-fer tick scale — section dividers, header/footer bezels, frames.
-     Replaces drop-shadows and alternating-background section rhythm. */
-  .rule-ticked {
-    height: 1px;
-    border: 0;
-    background:
-      repeating-linear-gradient(90deg, var(--color-tick) 0 1px, transparent 1px 8px),
-      repeating-linear-gradient(90deg, var(--color-border-strong) 0 1px, transparent 1px 64px);
-  }
-  /* 10px-tall tick scale: minor ticks every 8px at 5px high, major ticks every
-     64px at 10px high. Section rhythm between major sections; mark the element
-     aria-hidden. */
+  /* Section rule: 2px ink. */
+  .rule-ticked,
   .rule-ticked-scale {
-    height: 10px;
+    height: 2px;
     border: 0;
-    background:
-      repeating-linear-gradient(90deg, var(--color-tick) 0 1px, transparent 1px 8px),
-      repeating-linear-gradient(90deg, var(--color-border-strong) 0 1px, transparent 1px 64px);
-    background-size:
-      auto 5px,
-      auto 10px;
-    background-repeat: repeat-x;
-    background-position: 0 100%;
+    background: var(--color-border-strong);
   }
   /* Non-interactive surface: the .card frame without the hover state. */
   .panel {
@@ -1151,14 +1175,10 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     background-color: var(--color-bg-elevated);
     padding: 1.5rem;
   }
-  /* Recessed, engraved calibrated readout plate — sits under display numerals. */
+  /* A framed figure. */
   .readout-plate {
     position: relative;
-    background-color: var(--color-bg-recessed);
-    border-radius: var(--radius-card);
-    box-shadow:
-      inset 0 1px 0 var(--color-specular),
-      inset 0 0 0 1px var(--color-border);
+    background-color: var(--color-bg-secondary);
   }
   /* Capability bit-strip register (secondary signature motif). Decorative only —
      never the sole carrier of information. Lit cells map to a real mask value. */
@@ -1186,11 +1206,9 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     height: 9px;
     border-radius: 2px;
   }
-  /* Muted variant — lit cells in the hairline-control grey instead of the cyan
-     accent, so a register can sit on a non-accent surface (e.g. the 1.15 card)
-     without spending the one cyan signal reserved for the 2.0 / live product. */
+  /* Muted variant, for the product a page does not lead with. */
   .bitstrip-muted > i.lit {
-    background-color: var(--color-control-border);
+    background-color: var(--color-text-annotation);
   }
 
   /* Semantic accent utilities — single source of truth for improvement metrics
@@ -1201,14 +1219,13 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   .text-accent {
     color: var(--color-accent);
   }
-  /* Status chips — squared (radius-chip, NOT pill), transparent fill, tinted
-     hairline + a leading filled disc so state never rides on color alone. */
+  /* Status chips: a pill with a leading mark, so state never rides on colour
+     alone. */
   .badge-accent,
   .badge-success,
   .badge-interactive,
   .badge-neutral {
-    @apply inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold;
-    font-family: var(--font-mono);
+    @apply inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[0.8125rem] font-semibold;
     border-radius: var(--radius-chip);
     border: 1px solid;
     background-color: transparent;
@@ -1226,28 +1243,24 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   }
   .badge-accent {
     color: var(--color-accent);
-    border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+    border-color: var(--color-accent);
   }
   .badge-success {
     color: var(--color-success);
-    border-color: color-mix(in srgb, var(--color-success) 45%, transparent);
+    border-color: var(--color-success);
   }
-  /* Recommended/flagship marker — the ONE cyan interactive hue, reusing the
-     squared-chip vocabulary. Distinct from badge-accent (amber, caution-only). */
+  /* "New", "recommended": ink. */
   .badge-interactive {
     color: var(--color-interactive);
-    border-color: color-mix(in srgb, var(--color-interactive) 45%, transparent);
+    border-color: var(--color-interactive);
   }
   /* Neutral state (STALE / REVALIDATED, informational tags): muted legend on
      a strong hairline, no hue signal. */
   .badge-neutral {
     color: var(--color-text-muted);
-    border-color: var(--color-border-strong);
+    border-color: var(--color-text-muted);
   }
-  /* Wash fill: the state hue at ~8% over an elevated ground. Surface rule —
-     washed chips sit on bg-primary, bg-secondary or bg-elevated only; on
-     bg-recessed (plates, strips, term panels) a chip keeps a transparent fill
-     or contrast drops below AA. */
+  /* Wash fill: the state hue, very light. */
   .badge-success.badge-wash {
     background-color: var(--color-success-wash);
   }
@@ -1259,80 +1272,70 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   }
   /* No neutral wash token exists: badge-wash on badge-neutral is a no-op. */
 
-  /* Buttons — the primary is the ONLY full-saturation cyan FILL per viewport
-     (CTA-salience discipline). Plex Mono labels read as instrument controls;
-     depth from finish, not shadow. Every md button is 44px tall: 11px
-     padding, a 20px line and a 1px border (transparent on the fills). */
+  /* Buttons are pills. Primary: ink with a white label. Secondary: a 2px ink
+     outline. Every md button is 44px tall: 10px padding, a 20px line and a 2px
+     border (transparent on the fills). */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
-    font-family: var(--font-mono);
-    letter-spacing: 0.04em;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-2.5 text-base/5 font-bold transition-colors;
+    font-stretch: 105%;
     min-height: 2.75rem;
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-pill);
     /* A transparent border, so a fill is as tall as a bordered button. */
-    border: 1px solid transparent;
+    border: 2px solid transparent;
     background-color: var(--color-interactive);
     color: var(--color-on-accent);
   }
   .btn-primary:hover {
     background-color: var(--color-interactive-hover);
   }
-  /* Secondary/ghost use cyan as outline/text — never a competing fill. */
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
-    font-family: var(--font-mono);
-    letter-spacing: 0.04em;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-2.5 text-base/5 font-bold transition-colors;
+    font-stretch: 105%;
     min-height: 2.75rem;
-    border-radius: var(--radius-control);
-    border: 1px solid var(--color-control-border);
+    border-radius: var(--radius-pill);
+    border: 2px solid var(--color-control-border);
     background-color: transparent;
     color: var(--color-text-body);
   }
   .btn-secondary:hover {
-    border-color: var(--color-interactive);
-    color: var(--color-interactive);
+    background-color: var(--color-interactive);
+    color: var(--color-on-accent);
   }
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 px-2 py-1 text-sm font-semibold transition-colors;
-    font-family: var(--font-mono);
+    @apply inline-flex items-center justify-center gap-2 px-2 py-1 text-base font-semibold transition-colors;
     color: var(--color-interactive);
-  }
-  .btn-ghost:hover {
-    color: var(--color-interactive-hover);
     text-decoration: underline;
     text-underline-offset: 4px;
   }
-  /* Inverse: the one button that sits ON a cyan band (closing sections), so
-     the fill is the dark elevated surface and the label is cyan. The focus
-     ring uses the on-accent ink, which is the colour that contrasts with the
-     band around it. */
+  .btn-ghost:hover {
+    text-decoration-thickness: 3px;
+  }
+  /* The two buttons that sit on an ink band: white, and white outline. */
   .btn-inverse {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
-    font-family: var(--font-mono);
-    letter-spacing: 0.04em;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-2.5 text-base/5 font-bold transition-colors;
+    font-stretch: 105%;
     min-height: 2.75rem;
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-pill);
     /* A transparent border, so a fill is as tall as a bordered button. */
-    border: 1px solid transparent;
+    border: 2px solid transparent;
     background-color: var(--color-bg-elevated);
     color: var(--color-interactive);
   }
   .btn-inverse:hover {
-    background-color: var(--color-bg-primary);
+    background-color: var(--color-brand);
   }
   .btn-inverse:focus-visible,
   .btn-inverse-outline:focus-visible {
-    outline: 2px solid var(--color-on-accent);
-    outline-offset: 2px;
+    outline: 3px solid var(--color-on-accent);
+    outline-offset: 3px;
+    box-shadow: none;
   }
-  /* Inverse outline: the second button on a cyan band, beside .btn-inverse. */
   .btn-inverse-outline {
-    @apply inline-flex items-center justify-center gap-2 px-6 py-[11px] text-sm font-semibold transition-colors;
-    font-family: var(--font-mono);
-    letter-spacing: 0.04em;
+    @apply inline-flex items-center justify-center gap-2 px-6 py-2.5 text-base/5 font-bold transition-colors;
+    font-stretch: 105%;
     min-height: 2.75rem;
-    border-radius: var(--radius-control);
-    border: 1px solid color-mix(in srgb, var(--color-on-accent) 40%, transparent);
+    border-radius: var(--radius-pill);
+    border: 2px solid var(--color-on-accent);
     background-color: transparent;
     color: var(--color-on-accent);
   }
@@ -1345,8 +1348,8 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
      vertical padding leaves room for the secondary button's 1px border. */
   .btn-sm {
     min-height: 2.25rem;
-    padding: 0.4375rem 1rem;
-    font-size: 0.8125rem;
+    padding: 0.375rem 1.125rem;
+    font-size: 0.9375rem;
     line-height: 1.25rem;
   }
   /* Touch input (a tablet in landscape shows the desktop header): the compact
@@ -1379,112 +1382,52 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     cursor: not-allowed;
   }
 
-  /* Featured card variant (complements existing .card). Like all card variants
-     it stays anchored on hover — no transform, just a deeper shadow (brand
-     §4.8). This was already the case here; the other variants now match it. */
-  /* Featured card — elevation by polished FINISH (specular top + ticked rule +
-     strong frame), not border-2 + drop-shadow. */
   .card-featured {
     position: relative;
-    border-radius: var(--radius-card);
     border: 1px solid var(--color-border-strong);
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
     background-color: var(--color-bg-elevated);
     padding: 2rem;
-    box-shadow:
-      inset 0 1px 0 var(--color-specular),
-      inset 0 0 0 1px var(--color-border);
-  }
-  .card-featured::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 1px;
-    border-top-left-radius: var(--radius-card);
-    border-top-right-radius: var(--radius-card);
-    background:
-      repeating-linear-gradient(90deg, var(--color-tick) 0 1px, transparent 1px 8px),
-      repeating-linear-gradient(90deg, var(--color-border-strong) 0 1px, transparent 1px 64px);
-    pointer-events: none;
   }
 
-  /* Copy-to-clipboard button injected by the global script into every
-     <pre> containing a <code>. Initial state is opacity:0 + invisible so the
-     button never flashes before the script has confirmed clipboard support
-     (the script flips `data-clip-ready` on <html> only when
-     navigator.clipboard exists). Once ready, the button sits at a low resting
-     opacity (visible affordance) and brightens on hover/focus. */
+  /* The Copy button the layout script adds to every code block, term panel and
+     bare <pre> with code. It is only added when the clipboard API is there. */
   .code-copy-btn {
     position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
+    top: 0;
+    right: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    /* Touch-friendly hit target (>=44px, WCAG 2.5.8) even when the icon stays small. */
-    min-width: 2.75rem;
+    min-width: 4.75rem;
     min-height: 2.75rem;
-    padding: 0.5rem;
-    border: 1px solid var(--color-control-border);
-    border-radius: var(--radius-chip);
+    border: 2px solid var(--color-control-border);
     background-color: var(--color-bg-elevated);
-    color: var(--color-text-muted);
-    cursor: pointer;
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 150ms ease,
-      background-color 150ms ease,
-      color 150ms ease;
-    font-size: 0.75rem;
-    line-height: 1;
-    z-index: 1;
-  }
-  .code-copy-btn svg {
-    width: 1rem;
-    height: 1rem;
-  }
-  /* Once clipboard support is confirmed, show the button at a quiet resting
-     opacity so users discover it without hovering. */
-  html[data-clip-ready] .code-copy-btn {
-    opacity: 0.6;
-    visibility: visible;
-  }
-  html[data-clip-ready] pre:hover > .code-copy-btn,
-  html[data-clip-ready] pre:focus-within > .code-copy-btn,
-  html[data-clip-ready] .code-copy-btn:hover,
-  html[data-clip-ready] .code-copy-btn:focus-visible {
-    opacity: 1;
-  }
-  .code-copy-btn:hover {
-    background-color: var(--color-bg-secondary);
     color: var(--color-text-body);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
   }
-  .code-copy-btn:active {
-    background-color: var(--color-bg-recessed);
-  }
-  .code-copy-btn[data-copied='true'] {
-    background-color: var(--color-success-wash);
-    color: var(--color-success);
-    border-color: var(--color-success);
-  }
-
-  /* Inside a term panel the button docks in the head row (it is appended
-     there by the layout script), in flow and right-aligned. The [data-copied]
-     carve-outs keep the shared success state winning over these. */
-  .term-head > .code-copy-btn {
+  :is(.code-head, .term-head) > .code-copy-btn {
     position: static;
+  }
+  pre > .code-copy-btn {
+    border-width: 0 0 2px 2px;
+  }
+  .code-copy-btn:hover,
+  .code-copy-btn[data-copied='true'] {
+    background-color: var(--color-brand);
+  }
+  .code-copy-btn:focus-visible {
+    outline-offset: -5px;
+    box-shadow: none;
+  }
+  .term-head > .code-copy-btn {
     flex: none;
     margin-inline-start: auto;
-  }
-  .term-head > .code-copy-btn:not([data-copied='true']) {
-    background-color: var(--color-bg-elevated);
-    color: var(--color-text-muted);
-    border: 1px solid var(--color-control-border);
-  }
-  .term-head > .code-copy-btn:not([data-copied='true']):hover {
-    background-color: var(--color-bg-secondary);
-    color: var(--color-text-body);
-    border-color: var(--color-border-strong);
+    border-width: 0 0 0 2px;
   }
 
   /* Small text links on phones (breadcrumbs, "back to" links, the inline
@@ -1559,7 +1502,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     margin-bottom: 0;
   }
   .callout-title {
-    @apply flex items-center gap-2 text-xs font-semibold uppercase tracking-wider;
+    @apply flex items-center gap-2 text-base font-bold;
     margin-bottom: 0.5rem;
   }
   .callout-title::before {
@@ -1572,13 +1515,10 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     mask: var(--callout-icon) center / contain no-repeat;
   }
 
-  /* Callout tones are token-driven (accent/success/interactive on their wash
-     fills), so one rule set per tone serves light and dark; the icon glyph is
-     masked with the title color, so color is never the only signal. */
   /* caution / warning — the caution accent on its wash */
   .callout-caution,
   .callout-warning {
-    border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+    border-color: var(--color-accent);
     background-color: var(--color-accent-wash);
     --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
   }
@@ -1587,10 +1527,10 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     color: var(--color-accent);
   }
 
-  /* note / important — the cyan interactive accent on its wash */
+  /* note / important: ink on pale yellow */
   .callout-note,
   .callout-important {
-    border-color: color-mix(in srgb, var(--color-interactive) 45%, transparent);
+    border-color: var(--color-interactive);
     background-color: var(--color-interactive-wash);
     --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E");
   }
@@ -1601,7 +1541,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
 
   /* tip — the success accent on its wash */
   .callout-tip {
-    border-color: color-mix(in srgb, var(--color-success) 45%, transparent);
+    border-color: var(--color-success);
     background-color: var(--color-success-wash);
     --callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5'/%3E%3Cpath d='M9 18h6'/%3E%3Cpath d='M10 22h4'/%3E%3C/svg%3E");
   }
@@ -1660,15 +1600,15 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     color: var(--color-text-muted);
   }
   .rn-badge-opt {
-    border-color: color-mix(in srgb, var(--color-interactive) 40%, transparent);
+    border-color: var(--color-interactive);
     color: var(--color-interactive);
   }
   .rn-badge-mod {
-    border-color: color-mix(in srgb, var(--color-success) 40%, transparent);
+    border-color: var(--color-success);
     color: var(--color-success);
   }
   .rn-badge-pair {
-    border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+    border-color: var(--color-accent);
     color: var(--color-accent);
   }
   .rn-entry-current {
@@ -1693,77 +1633,17 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
 }
 
 /* ---- Print --------------------------------------------------------------
-   Paper is light: map the always-on dark token set to the light values, so
-   the print rendering is black on white with no dark chrome. Interactive
-   overlays and navigation chrome carry no information on paper and are
-   hidden; prose gains the destination of external links; figures, code
+   Interactive overlays and navigation chrome carry no information on paper
+   and are hidden; prose gains the destination of external links; figures, code
    blocks and cards are kept on one page. Unlayered so it wins over the
-   component layer; `html.dark:root` out-specifies the inline first-paint
-   token guard (html.dark) that ships after the stylesheet in <head>. */
+   component layer. */
 @media print {
-  /* The inline first-paint guard also paints every <header> dark; on paper
-     content headers (sections, post titles) must sit on the light ground. */
-  html.dark:root header {
-    background-color: transparent !important;
-    color: inherit !important;
-    border-color: var(--color-border) !important;
-  }
-  html.dark:root {
-    --color-bg-primary: #fbfaf8;
-    --color-bg-secondary: #f4f2ee;
-    --color-bg-elevated: #ffffff;
-    --color-bg-recessed: #efede8;
-    --color-text-body: #15171a;
-    --color-text-muted: #55606b;
-    --color-text-annotation: #5e6770;
-    --color-interactive: #0e6f89;
-    --color-interactive-hover: #0a5972;
-    --color-on-accent: #ffffff;
-    --color-success: #1f7a4d;
-    --color-accent: #9a5c0f;
-    --color-promo: #0e6f89;
-    --color-border: #e2ded7;
-    --color-border-strong: #cfcabf;
-    --color-control-border: #8a8478;
-    --color-tick: rgba(0, 0, 0, 0.1);
-    --color-specular: rgba(255, 255, 255, 0.6);
-    --color-grid-line: rgba(0, 0, 0, 0.04);
-    --color-success-wash: #edf4f1;
-    --color-accent-wash: #f7f2ec;
-    --color-interactive-wash: #ecf3f6;
-    --color-bit-clear: #e6e3dc;
-    --color-bit-lit: #0e6f89;
-    --color-disabled-bg: #f0eee9;
-    --color-disabled-text: #8a8579;
-    --color-disabled-border: #ddd8ce;
-    --color-focus-ring: #0e6f89;
-  }
-
-  /* The inline first-paint guard pins html/body to the dark ground with
-     !important; only an !important rule of higher specificity can undo it. */
-  html.dark:root,
-  html.dark:root body {
-    background-color: var(--color-bg-primary) !important;
-    color: var(--color-text-body) !important;
-  }
-
-  /* Code blocks print in the light Shiki theme, not as dark boxes. */
-  html.dark:root .astro-code,
-  html.dark:root .astro-code span {
-    color: var(--shiki-light);
-    background-color: var(--shiki-light-bg);
-    font-style: var(--shiki-light-font-style);
-    font-weight: var(--shiki-light-font-weight);
-    text-decoration: var(--shiki-light-text-decoration);
-  }
-
   /* Chrome that does not belong on paper. Only the site header (the one
      wrapping the main nav) goes; section and page headers carry content and
-     must print. The strip, the message launcher, the search
+     must print. The message launcher, the search
      dialog, the docs menu disclosure and the inline "On this page" details
      are interactive-only; so is the code copy button. */
-  [data-ui='telemetry-strip'],
-  .telemetry-placeholder,
+  .weight-bar,
   header:has(> nav[aria-label='Main navigation']),
   .qm-root,
   #site-search,

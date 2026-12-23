@@ -11,8 +11,8 @@ What it does:
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to 37 variants per image (36 raster plus one SVG)
 - CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
 - JavaScript optimization: safe minification, no AST transforms; optional script deferral based on browser analysis
-- HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions
-- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone Cache
+- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
+- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served from the shared, memory-mapped Cyclone Cache; zero-copy serving is opt-in in the module
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
 

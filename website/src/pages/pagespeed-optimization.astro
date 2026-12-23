@@ -450,7 +450,7 @@ const faqJsonLd = {
 
 const link = 'text-interactive hover:text-interactive-hover underline';
 const badgeBase =
-  'inline-flex items-center justify-self-start rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide';
+  'inline-flex items-center justify-self-start rounded-md px-2 py-0.5 text-micro font-semibold';
 ---
 
 <BaseLayout
@@ -483,7 +483,7 @@ const badgeBase =
   <article class="reading-column pb-16">
     <!-- Jump list -->
     <nav aria-label="Sections on this page" class="print:hidden" data-pagefind-ignore>
-      <p class="text-xs font-semibold uppercase tracking-wide text-text-annotation">On this page</p>
+      <p class="text-xs font-semibold text-text-annotation">On this page</p>
       <ul class="mt-3 flex flex-wrap gap-2">
         {sections.map((s) => (
           <li>
@@ -530,7 +530,7 @@ const badgeBase =
               )}
             </span>
             <span
-              class={`h-fit shrink-0 rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${
+              class={`h-fit shrink-0 rounded-md px-2 py-0.5 text-micro font-semibold ${
                 s.who === 'Server' ? coverageBadge.yes.cls : coverageBadge.no.cls
               }`}
             >
@@ -737,7 +737,7 @@ const badgeBase =
               <td
                 role="cell"
                 colspan="4"
-                class="pt-8 pb-2 text-left font-mono text-xs font-semibold uppercase tracking-wide text-interactive"
+                class="pt-8 pb-2 text-left font-mono text-xs font-semibold text-interactive"
               >
                 {g.name}
               </td>
@@ -1278,8 +1278,6 @@ ModPagespeedEnableFilters lazyload_images,insert_image_dimensions`}
       display: block;
       font-family: var(--font-mono);
       font-size: 0.75rem;
-      text-transform: uppercase;
-      letter-spacing: 0.025em;
       color: var(--color-text-annotation);
     }
   }

@@ -4,13 +4,13 @@ description: 'Fix common mod_pagespeed issues: cache misses, images not converti
 order: 58
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-22
+lastUpdated: 2026-12-23
 ---
 
 Most mod_pagespeed problems surface in one place: the `X-PageSpeed`
-response header. `HIT` means the worker served a cached response (normally an
-optimized variant); `MISS` means it served the original. Read that header first,
-then jump to the symptom
+response header. `HIT` means the response came from the cache: the optimized
+variant, or still the original while the worker has not written one. `MISS`
+means it came from your origin. Read that header first, then jump to the symptom
 below that matches what you see. Flags referenced throughout are documented in
 the [configuration reference](/docs/configuration/).
 
@@ -111,11 +111,12 @@ image on every reload, and you are not sure optimization is working.
 browser send `Cache-Control: no-cache` on every request. mod_pagespeed honors
 that by revalidating and serving the unmodified origin response
 (`X-PageSpeed: MISS`) instead of a cached optimized variant. Real visitors do
-not send `no-cache`, so they always get the optimized response.
+not send `no-cache`, so they get the
+optimized variant once the worker has written it.
 
 **Fix:** Untick **Disable cache** (or do a normal reload) and the same image URL
-returns the optimized variant with `X-PageSpeed: HIT` and a smaller
-`image/webp` or `image/avif` body. From the command line, request without the
+is served from the cache with `X-PageSpeed: HIT`. Once the worker has written
+the variant, the body is a smaller `image/webp` or `image/avif`. From the command line, request without the
 no-cache header to see the variant directly:
 
 ```bash

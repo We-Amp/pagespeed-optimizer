@@ -12,7 +12,7 @@ VISUAL=1 npx playwright test --project=visual
 ```
 
 Without `VISUAL=1` the `visual` project does not exist. Viewports: desktop
-1280x800 and mobile 390x844, dark colour scheme, reduced motion, animations
+1280x800 and mobile 390x844, reduced motion, animations
 disabled, `Date` fixed, fonts awaited, every request to a host other than the
 local server refused. The scan API, both PageSpeed Insights strategies and the
 contact endpoint are answered from `tests/fixtures/scan/` by `mocks.ts`, with a

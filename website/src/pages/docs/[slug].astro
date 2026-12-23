@@ -21,6 +21,7 @@ import { brandedTitle } from '../../lib/page-title';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { productRef } from '../../data/software-jsonld';
 import { ORGANIZATION_PUBLISHER } from '../../data/organization';
+import { docsNavGroups, docsNavLocation } from '../../lib/docs-nav';
 import { basename } from 'node:path';
 import { tocHeadings as pageTocHeadings } from '../../lib/toc-headings';
 
@@ -89,6 +90,8 @@ const showToc = tocHeadings.length >= 3;
 const navSection = doc.data.group === 'Release notes by line' ? 'release-notes' : undefined;
 
 const allDocs = (await getCollection('docs')).sort((a, b) => a.data.order - b.data.order);
+// The group the sidebar opens for this page, for the small label above the title.
+const navGroup = docsNavLocation(docsNavGroups(allDocs), allDocs, navSection ?? doc.id).group;
 
 const sidebarGroups: { label: string; docs: typeof allDocs }[] = [];
 {
@@ -302,15 +305,17 @@ const heading = doc.data.h1 ?? doc.data.title;
   alternateMarkdown={markdownUrl}
 >
   <DocsMenu slot="breadcrumb-end" current={doc.id} section={navSection} />
-  <div class="docs-frame py-20">
-    <div class="page-grid">
+  <div class="docs-frame pb-20">
+    <div class="docs-grid">
       <!-- Content -->
       <article id="doc-content" tabindex="-1" class="page-body focus:outline-none">
         <ReferralOrientation />
-        <p class="eyebrow">Docs{doc.data.group && ` · ${doc.data.group}`}</p>
+        <p class="eyebrow" data-pagefind-ignore>
+          Docs{navGroup && ` · ${navGroup}`}
+        </p>
         <h1 class="mt-3 h1-article text-text-body">{heading}</h1>
         <p
-          class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-text-annotation"
+          class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.9375rem] text-text-muted"
           data-pagefind-ignore
         >
           {lastUpdated && (
@@ -318,25 +323,17 @@ const heading = doc.data.h1 ?? doc.data.title;
               Last updated <time datetime={lastUpdated}>{lastUpdatedLabel}</time>
             </span>
           )}
-          <a
-            href={editUrl}
-            rel="noopener noreferrer"
-            class="py-1 underline underline-offset-2 hover:text-interactive transition-colors"
-          >
+          <a href={editUrl} rel="noopener noreferrer" class="link-plain py-1">
             Edit this page
           </a>
-          <a
-            href={markdownUrl}
-            type="text/markdown"
-            class="py-1 underline underline-offset-2 hover:text-interactive transition-colors"
-          >
+          <a href={markdownUrl} type="text/markdown" class="link-plain py-1">
             View as Markdown
           </a>
         </p>
         <p class="mt-4 lede">{doc.data.description}</p>
 
         {showToc && (
-          <div class="mt-8 xl:hidden" data-pagefind-ignore>
+          <div class="mt-8 lg:hidden" data-pagefind-ignore>
             <OnThisPage variant="inline" headings={tocHeadings} />
           </div>
         )}
@@ -345,7 +342,7 @@ const heading = doc.data.h1 ?? doc.data.title;
         {hasPlatformContent && (
           <div
             id="platform-selector"
-            class="mt-6 flex gap-1 overflow-x-auto sticky top-16 z-40 bg-bg-primary py-2"
+            class="mt-6 flex gap-1 overflow-x-auto sticky top-14 z-40 bg-bg-primary py-2"
             role="group"
             aria-label="Select platform"
             data-pagefind-ignore
@@ -502,18 +499,22 @@ const heading = doc.data.h1 ?? doc.data.title;
   </script>
   <style>
     /* Platform selector tabs: the same look as the install tabs on the home
-       and download pages (InstallTabs.astro). Dark-only tokens. */
+       and download pages (InstallTabs.astro). */
     .platform-tab {
       border-radius: var(--radius-chip);
     }
-    .platform-tab[aria-pressed='true'],
-    .platform-tab[aria-pressed='false']:hover {
-      background-color: var(--color-interactive-wash);
-      color: var(--color-interactive);
+    .platform-tab[aria-pressed='true'] {
+      background-color: var(--color-interactive);
+      color: var(--color-on-accent);
     }
-    .platform-tab[aria-pressed='false'] {
+    .platform-tab[aria-pressed='false'],
+    .platform-tab[aria-pressed='false']:hover {
       background-color: transparent;
-      color: var(--color-text-muted);
+      color: var(--color-text-body);
+    }
+    .platform-tab[aria-pressed='false']:hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
     }
     .platform-tab:focus-visible {
       outline: 2px solid var(--color-interactive);

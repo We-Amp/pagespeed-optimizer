@@ -1,0 +1,45 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Home: the named Lighthouse audits the module fixes, from
+// src/data/psi-mps-mapping.ts, as a list that thins line by line, beside the
+// field that sends a page address to /analyze/.
+import SectionHeading from '../SectionHeading.astro';
+import Button from '../Button.astro';
+import { PSI_HOME_AUDITS, psiAuditName, psiHubHref } from '../../data/psi-mps-mapping';
+
+const count = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][PSI_HOME_AUDITS.length];
+// Weight 800 to 400 and width 108% to 78%, in even steps.
+const step = (i: number, from: number, to: number) =>
+  Math.round(from + ((to - from) * i) / Math.max(1, PSI_HOME_AUDITS.length - 1));
+---
+
+  <section class="hm-band" aria-labelledby="lighthouse-audits">
+    <div class="site-frame">
+      <SectionHeading id="lighthouse-audits" class="hm-h2-split"><span>Lighthouse and PageSpeed audits, </span><span>fixed on the server</span></SectionHeading>
+      <div class="hm-split">
+        <div class="hm-col">
+          <p class="hm-lede">
+            PageSpeed Insights runs the Lighthouse audits. mod_pagespeed handles {count} common ones
+            without a change to your markup:
+          </p>
+          <ul class="hm-audits">
+            {PSI_HOME_AUDITS.map((m, i) => (
+              <li style={`font-weight:${step(i, 800, 400)};font-stretch:${step(i, 108, 78)}%`}><a href={psiHubHref(m.auditId)}>{psiAuditName(m)}</a></li>
+            ))}
+          </ul>
+          <p class="hm-links">
+            <a href="/pagespeed-insights/" class="link-mark hm-door">Lighthouse audit map</a>
+            <a href="/pagespeed-optimization/" class="link-mark hm-door">PageSpeed optimization guide</a>
+          </p>
+        </div>
+        <form class="hm-form" action="/analyze/" method="get">
+          <label for="home-url">Page address</label>
+          <input id="home-url" name="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="https://" required />
+          <Button type="submit" class="btn-lg" data-umami-event="cta_home_test_page">Test a page</Button>
+          <p>Each failing audit is matched to the filter that fixes it.</p>
+        </form>
+      </div>
+    </div>
+  </section>

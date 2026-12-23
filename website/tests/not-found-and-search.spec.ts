@@ -255,7 +255,7 @@ test.describe('404 page', () => {
         as.map((a) => [a.textContent?.trim(), a.getAttribute('href')]),
       ),
     ).toEqual([
-      ['Install', '/docs/getting-started/'],
+      ['Getting started', '/docs/getting-started/'],
       ['Configuration reference', '/docs/configuration/'],
       ['Filter reference', '/docs/filters/'],
       ['Download', '/download/'],
@@ -326,7 +326,7 @@ test.describe('404 page', () => {
   test('the header search opens empty on a 404', async ({ page }) => {
     await stubPagefind(page);
     await page.goto('/no-such-page/');
-    await page.locator('header button[data-search-open]:has-text("Search")').click();
+    await page.locator('header button[data-search-open]:has-text("Search"):visible').click();
     await expect(input(page)).toHaveValue('');
   });
 
