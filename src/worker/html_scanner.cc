@@ -722,12 +722,44 @@ void AppendImportMap(std::string_view text, std::string* map) {
   map->append(text.substr(0, kMaxImportMapBytes + 1 - map->size()));
 }
 
+// Whether an import map is small enough for the JSON reader, which needs much
+// more memory than text for each level and each value. A map with a real hash
+// for each name is far below both limits.
+bool FitsJsonReader(std::string_view json) {
+  constexpr int kMaxDepth = 100;
+  constexpr int kMaxValues = 65536;
+  int depth = 0;
+  int values = 1;  // At most: one more after each bracket and comma.
+  bool quoted = false;
+  for (size_t i = 0; i < json.size(); ++i) {
+    const char c = json[i];
+    if (quoted) {
+      if (c == '\\') {
+        ++i;
+      } else if (c == '"') {
+        quoted = false;
+      }
+    } else if (c == '"') {
+      quoted = true;
+    } else if (c == '{' || c == '[') {
+      ++depth;
+      ++values;
+    } else if (c == '}' || c == ']') {
+      --depth;
+    } else if (c == ',') {
+      ++values;
+    }
+    if (depth > kMaxDepth || values > kMaxValues) return false;
+  }
+  return true;
+}
+
 // Adds the URLs that the "integrity" member of an import map names. Browsers
 // check the modules they load from these URLs against its hashes, as with an
 // integrity attribute. A map that is no valid JSON has no effect in browsers
-// and none here. Returns false when the map is too long to be read.
+// and none here. Returns false when the map is too large to be read.
 bool AddImportMapPins(std::string_view text, HtmlScanResult* result) {
-  if (text.size() > kMaxImportMapBytes) {
+  if (text.size() > kMaxImportMapBytes || !FitsJsonReader(text)) {
     result->import_map_too_long = true;
     return false;
   }
@@ -3105,7 +3137,7 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html,
 
   if (result.import_map_too_long) {
     result.success = false;
-    result.error_message = "an import map is too long to be read";
+    result.error_message = "an import map is too large to be read";
     return result;
   }
 
