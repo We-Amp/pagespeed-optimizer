@@ -7,7 +7,6 @@
 // Answers may contain HTML; JSON-LD callers pipe them through stripHtml().
 
 import type { FaqEntry } from './faq-shared';
-import { SOURCE_PUBLICATION } from './product-facts.mjs';
 
 const link = (href: string, text: string) =>
   `<a href="${href}" class="text-interactive hover:text-interactive-hover underline">${text}</a>`;
@@ -15,11 +14,11 @@ const link = (href: string, text: string) =>
 export const faqSupport: FaqEntry[] = [
   {
     q: 'How do security updates reach me?',
-    a: `Everyone gets security fixes at the same time, as regular releases through the channel they installed from, listed under Security in the ${link('/docs/release-notes/', 'release notes')}. Every release from 2.6.0 on carries its SPDX SBOM and VEX document, and both are also in the source tree.`,
+    a: `Security fixes ship as regular releases through the channel you installed from, and the ${link('/docs/release-notes/', 'release notes')} list them under Security. Every release from 2.6.0 on carries its SPDX SBOM and VEX document, and both are also in the source tree.`,
   },
   {
     q: 'What is signed today?',
-    a: `The apt and yum repositories are GPG-signed with the repository signing key. From 2.5.0 on, each mod_pagespeed GitHub release carries one signature, SHA256SUMS.asc, made with a separate release signing key over the SHA256SUMS file that lists every release file; the release files carry no per-file .asc signatures. The Windows installer is Authenticode-signed by We-Amp B.V. The optimizer worker's release assets on GitHub carry no signature; every one is listed in SHA256SUMS. The container images are cosign-signed and carry an SBOM attestation and build provenance. Every release from 2.6.0 on carries its SPDX SBOM and VEX document, and both are also in the source tree. Everything is the same software under the ${SOURCE_PUBLICATION.license}. See ${link('#hardened-builds', 'signed packages and images')}.`,
+    a: `The apt and yum repositories are GPG-signed with the repository signing key. From 2.5.0 on, each mod_pagespeed GitHub release carries one signature, SHA256SUMS.asc, made with a separate release signing key over the SHA256SUMS file that lists every release file; the release files carry no per-file .asc signatures. The Windows installer is Authenticode-signed by We-Amp B.V. The optimizer worker's release assets on GitHub carry no signature; every one is listed in SHA256SUMS. The container images are cosign-signed and carry an SBOM attestation and build provenance. Every release from 2.6.0 on carries its SPDX SBOM and VEX document, and both are also in the source tree. See ${link('#hardened-builds', 'signed packages and images')}.`,
   },
   {
     q: 'Can I verify the packages myself?',
