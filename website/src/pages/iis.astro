@@ -124,6 +124,16 @@ const jsonLd = [
         <li>
           Run <code>iisreset</code>.
         </li>
+        <li>
+          Put a <code>pagespeed.config</code> in the root of each site you want optimized, as shown{' '}
+          <a href="#configure">below</a>. The installer puts one in the Default Web Site root,
+          unless it finds IISpeed configuration.
+        </li>
+        <li>
+          Only after a fresh install of a release before 2.14.0: open a page on each optimized site
+          and run <code>iisreset</code> once more, so that the disk cache is used. From 2.14.0 on, a
+          new site uses its disk cache right away and this step is not needed.
+        </li>
       </ol>
       <p>
         The installer stops IIS and every site on the server while it runs, so plan a maintenance
