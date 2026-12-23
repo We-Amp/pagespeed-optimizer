@@ -1103,7 +1103,7 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    so you can include that file instead of creating the one above. The file
    is not included anywhere on its own: add
    `include /etc/nginx/snippets/pagespeed_admin_localhost.conf;` to each
-   `server {}` block that serves the admin pages. It is a conffile on Debian
+   `server {}` block where the module is on or in standby. It is a conffile on Debian
    and Ubuntu and `%config(noreplace)` on Enterprise Linux, so your edits
    survive upgrades. A copy you made earlier at
    `/etc/nginx/snippets/pagespeed_admin_restrict.conf` is left alone. Include
@@ -1133,10 +1133,11 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
        # The optimizer worker: its notification socket and its cache volume.
        pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
        pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
+       # The admin console restriction.
        include /etc/nginx/snippets/pagespeed_admin_restrict.conf;
    }
 
-   # Another site on the same host, in standby.
+   # Another site on the same host, not optimized.
    server {
        listen 80;
        server_name <your-other-domain>;
@@ -1301,7 +1302,10 @@ RUN apt-get update && apt-get install -y curl ca-certificates gnupg \
  && mkdir -p /var/cache/ngx_pagespeed && chown nginx /var/cache/ngx_pagespeed
 ```
 
-Then set the shared settings as in step 5 above.
+Then follow steps 4 and 5 above: turn the module on for your site with the
+restriction file, and set the shared settings. Without the optimizer worker
+running in the container, leave out the `DaemonSocketPath` and
+`DaemonVolumePath` lines.
 
 **When nginx moves.** A new nginx version needs a matching module package,
 which follows nginx.org's stable releases. Until it is available, `apt upgrade`
