@@ -87,12 +87,12 @@
   }
 
   /**
-   * One-time informational notice about the Apache-2.0 license and support
-   * subscriptions. Shown until dismissed; the dismissal persists per browser
+   * One-time informational notice about the Apache-2.0 license and where
+   * to find help. Shown until dismissed; the dismissal persists per browser
    * in localStorage so it is seen once, not on every load.
    */
   const SUPPORT_NOTICE_KEY = 'ps.support-notice.dismissed';
-  const SUPPORT_URL = 'https://we-amp.com/licensing/';
+  const SUPPORT_URL = 'https://modpagespeed.com/support/';
   let supportNoticeVisible = $state(false);
 
   function readSupportNoticeDismissed(): boolean {
@@ -352,7 +352,7 @@
         <div class="support-notice" role="status" data-testid="support-notice">
           <span class="support-notice-text">
             mod_pagespeed is licensed under the Apache License 2.0.
-            Support subscriptions:
+            Questions, bugs and paid support:
             <a href={SUPPORT_URL} target="_blank" rel="noopener" class="support-notice-link">{SUPPORT_URL}</a>
           </span>
           <button

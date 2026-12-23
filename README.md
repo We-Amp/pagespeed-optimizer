@@ -278,8 +278,8 @@ deploy/        Production deployment configs
 
 ## Support
 
-See [SUPPORT.md](SUPPORT.md) — GitHub Issues for bugs, [SECURITY.md](SECURITY.md)
-for vulnerabilities, commercial support from We-Amp.
+See [SUPPORT.md](SUPPORT.md) — Google Groups for questions, GitHub Issues for
+bugs, [SECURITY.md](SECURITY.md) for vulnerabilities, email for paid support.
 Release history: [CHANGELOG.md](CHANGELOG.md) and the
 [release notes](https://modpagespeed.com/docs/release-notes/).
 

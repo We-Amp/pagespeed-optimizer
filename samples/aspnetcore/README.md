@@ -423,7 +423,7 @@ Apache License 2.0, see the LICENSE file in the package.
 
 ## Links
 
-- [modpagespeed.com/pricing/](https://modpagespeed.com/pricing/) — plans, pricing, and purchase
+- [modpagespeed.com/support/](https://modpagespeed.com/support/) — questions, bugs, and paid support
 - [modpagespeed.com/features/#aspnet-core](https://modpagespeed.com/features/#aspnet-core) — ASP.NET Core overview
 - [WeAmp.PageSpeed.Sidecar](https://www.nuget.org/packages/WeAmp.PageSpeed.Sidecar) — mod_pagespeed 1.15 as a bundled-nginx sidecar (Linux)
 - [modpagespeed.com](https://www.modpagespeed.com) — product documentation and filter reference
