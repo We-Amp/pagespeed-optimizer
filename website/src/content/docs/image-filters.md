@@ -26,13 +26,13 @@ See [IIS configuration](/docs/iis-configuration/) for the full file format refer
 
 | Filter                                                                    | Core                 | OFB | Description                                                   | Safe          |
 | ------------------------------------------------------------------------- | -------------------- | --- | ------------------------------------------------------------- | ------------- |
-| [`rewrite_images`](#rewrite_images)                                       | Yes                  | -   | Master filter; enables recompress, resize, inline sub-filters | Yes           |
-| [`recompress_images`](#recompress_images)                                 | via `rewrite_images` | Yes | Recompress and convert images (lossy re-encode)               | Yes           |
-| [`recompress_jpeg`](#recompress_images)                                   | via `rewrite_images` | Yes | Recompress JPEG images                                        | Yes           |
+| [`rewrite_images`](#rewrite_images)                                       | Yes                  | -   | Master filter; enables recompress, resize, inline sub-filters | Yes, known issue: [turned photos](/docs/troubleshooting/#turned-photos) |
+| [`recompress_images`](#recompress_images)                                 | via `rewrite_images` | Yes | Recompress and convert images (lossy re-encode)               | Yes, known issue: [turned photos](/docs/troubleshooting/#turned-photos) |
+| [`recompress_jpeg`](#recompress_images)                                   | via `rewrite_images` | Yes | Recompress JPEG images                                        | Yes, known issue: [turned photos](/docs/troubleshooting/#turned-photos) |
 | [`recompress_png`](#recompress_images)                                    | via `rewrite_images` | Yes | Recompress PNG images                                         | Yes           |
 | [`recompress_webp`](#recompress_images)                                   | via `rewrite_images` | Yes | Recompress WebP images                                        | Yes           |
 | [`convert_jpeg_to_progressive`](#recompress_images)                       | via `rewrite_images` | Yes | Convert large JPEGs to progressive encoding                   | Yes           |
-| [`convert_jpeg_to_webp`](#convert_formats)                                | via `rewrite_images` | Yes | Serve WebP to capable browsers                                | Yes           |
+| [`convert_jpeg_to_webp`](#convert_formats)                                | via `rewrite_images` | Yes | Serve WebP to capable browsers                                | Yes, known issue: [turned photos](/docs/troubleshooting/#turned-photos) |
 | [`convert_png_to_jpeg`](#convert_formats)                                 | via `rewrite_images` | Yes | Convert opaque PNGs to JPEG                                   | Yes           |
 | [`convert_gif_to_png`](#convert_formats)                                  | via `rewrite_images` | Yes | Convert GIF to PNG                                            | Yes           |
 | [`convert_to_webp_animated`](#convert_formats)                            | No                   | No  | Convert animated GIF to animated WebP                         | Test first    |
@@ -42,9 +42,9 @@ See [IIS configuration](/docs/iis-configuration/) for the full file format refer
 | [`convert_to_avif_animated`](#avif)                                       | No                   | No  | Serve AVIF for animated sources                               | Test first    |
 | [`recompress_avif`](#avif)                                                | No                   | No  | Re-encode AVIF images you already serve                       | Test first    |
 | [`strip_image_color_profile`](#strip_metadata)                            | via `rewrite_images` | Yes | Remove ICC color profiles                                     | Yes           |
-| [`strip_image_meta_data`](#strip_metadata)                                | via `rewrite_images` | Yes | Remove EXIF and other metadata                                | Yes           |
+| [`strip_image_meta_data`](#strip_metadata)                                | via `rewrite_images` | Yes | Remove EXIF and other metadata                                | Yes, known issue: [turned photos](/docs/troubleshooting/#turned-photos) |
 | [`jpeg_subsampling`](#recompress_images)                                  | via `rewrite_images` | Yes | Downsample JPEG color channels                                | Yes           |
-| [`resize_images`](#resize_images)                                         | via `rewrite_images` | -   | Resize images to declared `width`/`height`                    | Yes           |
+| [`resize_images`](#resize_images)                                         | via `rewrite_images` | -   | Resize images to declared `width`/`height`                    | Yes, known issue: [turned photos](/docs/troubleshooting/#turned-photos) |
 | [`resize_rendered_image_dimensions`](#resize_images)                      | No                   | -   | Resize images to rendered dimensions via JS                   | Test first    |
 | [`inline_images`](#inline_images)                                         | via `rewrite_images` | -   | Inline small images as data: URIs                             | Yes           |
 | [`responsive_images`](#responsive_images)                                 | No                   | No  | Generate `srcset` attributes                                  | Test first    |

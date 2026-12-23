@@ -551,7 +551,7 @@ A view refused with 401, 403 or 410 stays off until you reload the console, or u
 
 A WAF, CDN rule or other filter in front of the web server that blocks the admin pages by matching the text of the URL can be bypassed: the filter and the web server do not always read a request as the same path. Restrict access where the web server itself decides which page a request reaches:
 
-- **nginx:** `location =` and `location ^~` blocks for each handler path, in every `server` block that serves it (see [Setup](#setup)).
+- **nginx:** `location =` and `location ^~` blocks for each handler path, in every `server` block where the module is on or in standby (see [Setup](#setup)).
 - **Apache:** a `<Location>` block that carries both the restriction and the `SetHandler`.
 - **IIS:** the module's own `InfoUrlsLocalOnly` check (on by default).
 
