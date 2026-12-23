@@ -226,16 +226,17 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    ```
 
    Every `server` block where the module is on or in standby includes the
-   restriction file; a block with `pagespeed off;` needs none. That includes
-   the stock default server: add
-   `include /etc/nginx/snippets/pagespeed_admin_restrict.conf;` to
-   `/etc/nginx/sites-enabled/default` on Debian and Ubuntu, and to a file in
-   `/etc/nginx/default.d/` on Enterprise Linux, once per `server` block.
+   restriction file; a block with `pagespeed off;` needs none. This
+   applies to the stock default server too: on Debian and Ubuntu, add
+   `include /etc/nginx/snippets/pagespeed_admin_restrict.conf;` inside the
+   `server { }` block of `/etc/nginx/sites-enabled/default`, unless it is
+   already there; on Enterprise Linux, create
+   `/etc/nginx/default.d/pagespeed.conf` containing that one line.
 
    On Enterprise Linux the stock server in `/etc/nginx/nginx.conf` includes
    `/etc/nginx/default.d/*.conf`; to turn the module on there, put
    `pagespeed on;`, the `DaemonSocketPath` and `DaemonVolumePath` lines and the
-   `include` line in a file in that directory. That stock server has no
+   `include` line in `/etc/nginx/default.d/pagespeed.conf`. That stock server has no
    `default_server`, and `conf.d/*.conf` is included before it, so a server
    you add in `conf.d` that listens on the same port becomes the default
    server.
