@@ -1,0 +1,171 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2024-2026 We-Amp B.V. */
+
+/* The two pages that show what the product does: /features/ and /demo/. The
+   home page's language (heavy to light, full-width bands, large figures) at
+   the size of an inner page. Unlayered, so it wins over the component layer
+   of global.css. */
+
+/* ---- Heavy to light ---- */
+/* A title or section heading in two parts: the first heavy and wide, the
+   second light and narrow. */
+.pd-a {
+  font-weight: 850;
+  font-stretch: 115%;
+}
+.pd-b {
+  font-weight: 350;
+  font-stretch: 76%;
+}
+.pd-h1 span {
+  display: block;
+}
+/* The light part moves to the next line whole, not from its first word. */
+.pd-h2 .pd-b {
+  display: inline-block;
+}
+.pd-h2 {
+  max-width: 62rem;
+  font-size: clamp(2rem, 5vw, 4rem);
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.pd-h3 {
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+/* The link's own # mark sits beside the last line, not on a line of its own. */
+.pd-h2 .heading-link {
+  position: relative;
+}
+.pd-h2 .heading-link::after {
+  position: absolute;
+}
+
+/* ---- Bands ---- */
+.pd-band {
+  /* The # mark of a heading may stand past the edge of a phone. */
+  overflow-x: clip;
+  padding-block: 5.5rem;
+  font-size: 1.125rem;
+  line-height: 1.875rem;
+}
+.pd-band :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+.pd-yellow {
+  background-color: var(--color-brand);
+}
+.pd-pale {
+  background-color: var(--color-bg-secondary);
+}
+.pd-lede {
+  max-width: 45rem;
+  margin-top: 1.25rem;
+}
+.pd-small {
+  font-size: 0.9375rem;
+  line-height: 1.4375rem;
+  color: var(--color-text-muted);
+}
+.on-brand .pd-small {
+  color: var(--color-on-brand-muted);
+}
+.pd-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding-inline: 0.875rem;
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius-chip);
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+.pd-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+  margin-top: 1.25rem;
+}
+/* A 44px target, the marker still at the text. */
+.pd-links a {
+  position: relative;
+  margin-block: 0.4375rem;
+}
+.pd-links a::before {
+  content: '';
+  position: absolute;
+  inset: -0.4375rem -0.25rem;
+}
+
+/* ---- Figures ---- */
+.pd-num {
+  display: block;
+  font-size: clamp(3rem, 8.4vw, 7.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.pd-num-heavy {
+  font-weight: 900;
+  font-stretch: 120%;
+}
+.pd-num-light {
+  font-weight: 200;
+  font-stretch: 62%;
+}
+
+/* ---- Rows of facts ---- */
+/* A term and what it does, between ink rules. The terms thin from the first
+   row to the last (--w and --s are set on the row). */
+.pd-rows > div {
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+  gap: 0.5rem 3rem;
+  padding-block: 1.375rem;
+  border-top: 2px solid var(--color-border-strong);
+}
+.pd-rows > div:last-child {
+  border-bottom: 2px solid var(--color-border-strong);
+}
+.pd-rows dt {
+  font-size: 1.625rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: var(--w, 700);
+  font-stretch: var(--s, 100%);
+}
+.pd-rows dt .pd-chip {
+  display: flex;
+  width: fit-content;
+  margin-top: 0.625rem;
+  letter-spacing: 0;
+  font-stretch: 100%;
+}
+.pd-rows dd {
+  max-width: 45rem;
+}
+.pd-rows a {
+  overflow-wrap: anywhere;
+}
+@media (width < 60rem) {
+  .pd-rows > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (width < 48rem) {
+  .pd-band {
+    padding-block: 3.75rem;
+  }
+  .pd-num {
+    font-size: clamp(2.75rem, 15vw, 5rem);
+  }
+  .pd-num-heavy {
+    font-stretch: 100%;
+  }
+}

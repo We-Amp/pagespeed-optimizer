@@ -305,8 +305,8 @@ test.describe('Accessibility', () => {
       page,
     }) => {
       await page.goto('/demo/');
-      const selected = page.locator('.product-tab[aria-pressed="true"]').first();
-      const other = page.locator('.product-tab[aria-pressed="false"]').first();
+      const selected = page.locator('#demo-tabs [role="tab"][aria-selected="true"]').first();
+      const other = page.locator('#demo-tabs [role="tab"][aria-selected="false"]').first();
       await selected.scrollIntoViewIfNeeded();
       const read = (el: Element) => {
         const cs = getComputedStyle(el);
@@ -418,10 +418,10 @@ test.describe('Accessibility', () => {
           'wcag22aa',
         ]);
 
-        // Demo page embeds third-party demo sites in iframes with intentionally
-        // non-optimized assets. Exclude iframe content and scrollable demo panels.
+        // The demo page shows our demo sites in iframes; those pages are not
+        // part of the site.
         if (pagePath === '/demo/') {
-          builder.exclude('iframe').exclude('[role="tabpanel"]').exclude('pre');
+          builder.exclude('iframe');
         }
 
         return builder.analyze();

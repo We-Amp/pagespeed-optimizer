@@ -24,3 +24,8 @@ src/data/*.md
 # indentation its markup has inside the page layout, which is the whitespace
 # of the built home page.
 src/components/home/
+
+# Prettier puts the text of a longer link on lines of its own, and the marker
+# under a link would then run past its last word.
+src/pages/demo.astro
+src/pages/features.astro

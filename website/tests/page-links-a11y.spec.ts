@@ -21,7 +21,6 @@ const ARROW = /[←-⇿⤀-⥿]/;
 const CARD_GRIDS: Array<{ path: string; root: string; count: number }> = [
   { path: '/alternatives/', root: 'main', count: 4 },
   { path: '/how-it-works/', root: 'main', count: 3 },
-  { path: '/features/', root: 'main section.section', count: 7 },
   { path: '/blog/agentic-web-at-the-origin/', root: 'main', count: 1 },
 ];
 
