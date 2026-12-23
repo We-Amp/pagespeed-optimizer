@@ -63,7 +63,7 @@ const articleJsonLd = {
 const faqEntries = [
   {
     q: 'Is any of this on by default?',
-    a: 'No, except for counting agent traffic, which is on by default. Markdown for agents, the HTML cache, Web Bot Auth and RSL token checks ship in every build, and each one is experimental and off until you turn it on. Start with report or observe mode in staging, read the counters, and only then serve anything.',
+    a: 'No, except for counting agent traffic, which is on by default. Markdown for agents, the HTML cache, Web Bot Auth and RSL token checks are experimental, and each one is off until you turn it on. Not every build has all four: Web Bot Auth and RSL token checks are in the nginx module and the optimizer worker. Start with report or observe mode in staging, read the counters, and only then serve anything.',
   },
   {
     q: 'Does serving agents a Markdown variant change what Google sees?',
@@ -71,7 +71,7 @@ const faqEntries = [
   },
   {
     q: 'Do I need the optimizer worker?',
-    a: 'For the Markdown variant, yes: the worker produces it. The module recognizes agent requests, and the module HTML cache stores and serves pages on Apache, nginx and IIS, but the Markdown itself comes from the worker. Web Bot Auth verification and RSL token checks have their own requirements, listed in their docs.',
+    a: 'For the Markdown variant, yes: the worker produces it. The module recognizes agent requests, and the module HTML cache stores and serves pages on Apache and nginx (on IIS it serves only the Markdown copies), but the Markdown itself comes from the worker. Web Bot Auth verification and RSL token checks have their own requirements, listed in their docs.',
   },
   {
     q: 'Does my content leave my server?',
@@ -120,7 +120,7 @@ const features = [
   {
     need: 'Cheap serving',
     feature: 'HTML cache for agent requests (report-only first)',
-    status: 'Experimental, off by default; Apache, nginx and IIS',
+    status: 'Experimental, off by default; Apache and nginx, on IIS only the Markdown copies',
     href: '/docs/html-cache/',
   },
   {
@@ -497,8 +497,8 @@ const curlExample =
       <p class="mt-4 text-text-body">
         mod_pagespeed sits inside your web server and sees every request. It can tell what kind of
         reader is asking and change what goes back, the same way it already serves a smaller image
-        to a phone. Each need above maps to a feature. All of them ship in every build, and all of
-        them are experimental and off by default.
+        to a phone. Each need above maps to a feature. All of them are experimental and off by
+        default, and the table says where each one works.
       </p>
       <div class="mt-6 overflow-x-auto">
         <table class="w-full text-left text-sm">
