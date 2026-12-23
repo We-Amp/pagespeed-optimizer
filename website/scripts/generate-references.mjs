@@ -90,9 +90,12 @@ export const OUTPUTS = [
 // FillInApacheCommand, NgxRewriteOptions::GetOptionScope)
 // ---------------------------------------------------------------------------
 
-const SCOPE_BY_TOKEN = {
+export const SCOPE_BY_TOKEN = {
   kQueryScope: 'query',
   kDirectoryScope: 'directory',
+  // Directory scope from a configuration file only: the same places, but never
+  // from a remote configuration or a URL (mod_pagespeed 2.14.0 and later).
+  kConfigFileScope: 'directory',
   kServerScope: 'server',
   kLegacyProcessScope: 'legacy-process',
   kProcessScopeStrict: 'process',
@@ -157,6 +160,14 @@ const ENUM_DEFAULTS = new Map([
   ['kDaemonHtmlCacheServeScopeAll', 'all'],
   ['kDaemonHtmlCacheCredentialedAnonymousOnly', 'anonymous-only'],
   ['kDaemonHtmlCacheCredentialedExplicitPublic', 'explicit-public'],
+]);
+
+// Options that take none, all or a list of words, stored as a bit mask, with
+// the default as it is written in a configuration (null: not set, which is
+// not the same as any of the values). The words are in the help text.
+export const KEYWORD_LIST_DEFAULTS = new Map([
+  ['BlockPurges', null],
+  ['IgnoreClientDirectives', 'reload-files'],
 ]);
 
 // Options whose accepted values are parsed by a dedicated function; the
@@ -477,7 +488,7 @@ function normalizeHelp(help) {
   return text === '' ? null : text;
 }
 
-function argsFor(type, enumValues) {
+export function argsFor(type, enumValues) {
   switch (type) {
     case 'bool':
       return 'on|off';
@@ -486,6 +497,8 @@ function argsFor(type, enumValues) {
       return 'number';
     case 'enum':
       return enumValues ? enumValues.join('|') : 'value';
+    case 'keywords':
+      return 'none|all|word[,word ...]';
     default:
       return 'value';
   }
@@ -623,8 +636,13 @@ export function buildModuleDirectives(moduleSrc, warnings) {
     if (!name) continue;
     const scope = SCOPE_BY_TOKEN[r.scopeTok?.trim().replace(/^(?:\w+::)+/, '')] ?? null;
     if (!scope) warnings.push(`unresolved scope ${r.scopeTok} for ${name}`);
-    const { value: def, type } = resolveDefaultTok(r.defaultTok, r.src);
-    if (def === null) warnings.push(`unresolved default for ${name}: ${r.defaultTok}`);
+    const keywords = KEYWORD_LIST_DEFAULTS.has(name);
+    const { value: def, type } = keywords
+      ? { value: KEYWORD_LIST_DEFAULTS.get(name), type: 'keywords' }
+      : resolveDefaultTok(r.defaultTok, r.src);
+    if (def === null && !keywords) {
+      warnings.push(`unresolved default for ${name}: ${r.defaultTok}`);
+    }
     const help = normalizeHelp(r.help);
     // mod_instaweb.cc registers an Apache directive only for options that
     // carry help text; nginx accepts every registered option by name.

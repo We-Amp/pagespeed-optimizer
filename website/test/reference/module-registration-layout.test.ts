@@ -19,6 +19,10 @@ import {
   parseProcessOptionNames,
 } from '../../scripts/lib/reference-parsers.mjs';
 import {
+  CONTEXT_BY_SCOPE,
+  KEYWORD_LIST_DEFAULTS,
+  SCOPE_BY_TOKEN,
+  argsFor,
   checkDirectiveCount,
   requireEntries,
   requireNoProblems,
@@ -69,6 +73,23 @@ inline constexpr char
   X(kFetch23, kModPagespeedMapOriginDomain, "to from [host]")                  \\
   X(kDir3, kModPagespeedLoadFromFileRule, "Allow|Disallow prefix")
 `;
+
+describe('options of mod_pagespeed 2.14.0', () => {
+  it('knows the scope of an option that only a configuration file may set', () => {
+    expect(CONTEXT_BY_SCOPE[SCOPE_BY_TOKEN.kConfigFileScope]).toMatchObject({
+      apache: ['server config', 'virtual host', 'directory', '.htaccess'],
+      nginx: ['http', 'server', 'location'],
+      query: false,
+    });
+  });
+
+  it('shows a list of words as words, not as the number that stores it', () => {
+    expect(argsFor('keywords', null)).toBe('none|all|word[,word ...]');
+    expect(KEYWORD_LIST_DEFAULTS.get('IgnoreClientDirectives')).toBe('reload-files');
+    // Not set is not `none`: they differ on a console with PublicAdminAccess.
+    expect(KEYWORD_LIST_DEFAULTS.get('BlockPurges')).toBeNull();
+  });
+});
 
 describe('parseApacheCommandTable', () => {
   it('reads the 2.9.2 command table in mod_instaweb.cc', () => {
