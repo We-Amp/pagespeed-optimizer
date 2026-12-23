@@ -20,7 +20,7 @@ const docDir = join(import.meta.dirname, '..', 'public', '1.0', 'doc');
 // Old doc slug → new 2.0 canonical path (without trailing slash the tag adds it)
 const NEW_EQUIVALENTS = {
   configuration: '/docs/configuration/',
-  build_ngx_pagespeed_from_source: '/docs/installation-module/',
+  build_ngx_pagespeed_from_source: '/docs/build-from-source/',
   build_from_source: '/docs/installation-module/',
   build_mod_pagespeed_from_source: '/docs/installation-module/',
   download: '/docs/getting-started/',
