@@ -318,7 +318,7 @@ test.describe('Navigation', () => {
     await page.locator('header nav button.nav-dropdown-btn:has-text("Support")').click();
     const panel = page.locator('.nav-dropdown-panel:visible');
     const expected = [
-      { href: '/support/', label: 'Support plans', offer: 'support' },
+      { href: '/support/', label: 'Get help', offer: 'support' },
       { href: '/pricing/', label: 'Pricing', offer: 'pricing' },
       { href: '/support/#hardened-builds', label: 'Signed artifacts', offer: 'hardened' },
       { href: '/hosting-partners/', label: 'Hosting partners', offer: 'hosting' },
@@ -332,10 +332,10 @@ test.describe('Navigation', () => {
       await expect(a).toHaveAttribute('data-umami-event-offer', item.offer);
       await expect(a).toHaveAttribute('data-umami-event-surface', 'nav');
     }
-    // Pricing sits directly under the plans and reports its own position.
+    // Pricing sits directly under the help page and reports its own position.
     const pricing = panel.locator('a').nth(1);
     await expect(pricing).toHaveAttribute('href', '/pricing/');
-    await expect(pricing).toContainText('Prices for the three support tiers');
+    await expect(pricing).toContainText('The software is free');
     await expect(pricing).toHaveAttribute('data-umami-event-position', 'nav_support_pricing');
     await panel.locator('a[href="/support/"]').click();
     await expect(page).toHaveURL('/support/');

@@ -1,0 +1,73 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Where to get help, as one list: the Google Groups, the issue tracker, the
+// security address and the address for paid support. Used on /support/ and
+// /pricing/. It never says that or when a question is answered.
+
+import { ISSUES_URL, SUPPORT_EMAIL, SUPPORT_GROUPS } from '../data/product-facts.mjs';
+
+interface Props {
+  /** Page slug for the umami `surface` property ("pricing", "support"). */
+  surface: string;
+}
+
+const { surface } = Astro.props;
+const link = 'text-interactive hover:text-interactive-hover underline';
+const term = 'font-semibold text-text-body';
+---
+
+<dl class="mt-8 readout-plate divide-y divide-border" data-help-channels>
+  <div class="grid grid-cols-1 gap-1 px-5 py-4 sm:grid-cols-[12rem_1fr] sm:gap-6">
+    <dt class={term}>Questions</dt>
+    <dd class="text-body text-text-muted">
+      Two public Google Groups:{' '}
+      <a href={SUPPORT_GROUPS[0].url} rel="noopener" class={link}>
+        {SUPPORT_GROUPS[0].name}
+      </a>{' '}
+      and, for nginx,{' '}
+      <a href={SUPPORT_GROUPS[1].url} rel="noopener" class={link}>
+        {SUPPORT_GROUPS[1].name}
+      </a>
+      . They are free to use, and an answer is not guaranteed.
+    </dd>
+  </div>
+  <div class="grid grid-cols-1 gap-1 px-5 py-4 sm:grid-cols-[12rem_1fr] sm:gap-6">
+    <dt class={term}>Bugs</dt>
+    <dd class="text-body text-text-muted">
+      Open an issue on{' '}
+      <a href={ISSUES_URL} rel="noopener" class={link}>
+        GitHub
+      </a>
+      . Include the version, the web server and the operating system.
+    </dd>
+  </div>
+  <div class="grid grid-cols-1 gap-1 px-5 py-4 sm:grid-cols-[12rem_1fr] sm:gap-6">
+    <dt class={term}>Security reports</dt>
+    <dd class="text-body text-text-muted">
+      Report a vulnerability in private. The{' '}
+      <a href="/security/" class={link}>
+        security policy
+      </a>{' '}
+      says how.
+    </dd>
+  </div>
+  <div id="paid-support" class="grid grid-cols-1 gap-1 px-5 py-4 sm:grid-cols-[12rem_1fr] sm:gap-6">
+    <dt class={term}>Paid support</dt>
+    <dd class="text-body text-text-muted">
+      For paid support, write to{' '}
+      <a
+        href={`mailto:${SUPPORT_EMAIL}`}
+        class={link}
+        data-umami-event="cta_commercial"
+        data-umami-event-offer="support"
+        data-umami-event-surface={surface}
+        data-umami-event-position="paid_support"
+      >
+        {SUPPORT_EMAIL}
+      </a>
+      .
+    </dd>
+  </div>
+</dl>

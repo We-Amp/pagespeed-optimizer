@@ -75,9 +75,9 @@ import {
 } from '../../src/pages/docs/filters/[name].md.ts';
 import { GET as hubMarkdownGet } from '../../src/pages/docs/filters.md.ts';
 import {
-  SUPPORT_TIERS,
-  SUPPORT_LADDER_MD,
-  SUPPORT_LADDER_LINE,
+  SUPPORT_EMAIL,
+  SUPPORT_GROUPS,
+  ISSUES_URL,
   SUPPORT_URL,
   SOURCE_PUBLICATION,
   LICENSE_CLAUSE,
@@ -246,10 +246,11 @@ describe('llms*.txt drift guard', () => {
   describe('2. tokenized facts substituted into the prose', () => {
     it('llms.txt carries the license + support + version facts', () => {
       const t = index;
-      // The support ladder must appear byte-equivalently as derived from
-      // SUPPORT_TIERS — a literalized {{SUPPORT_LADDER_MD}} token or a
-      // hand-edited tier row fails here.
-      expect(t).toContain(SUPPORT_LADDER_MD);
+      // Where to get help, and no support plan or price.
+      for (const group of SUPPORT_GROUPS) expect(t).toContain(group.url);
+      expect(t).toContain(ISSUES_URL);
+      expect(t).toContain(`Paid support: write to ${SUPPORT_EMAIL}.`);
+      expect(t).not.toMatch(/\u20ac|onfastspring|Standard support|Priority support/);
       expect(t).toContain(LICENSE_CLAUSE);
       expect(t).toContain(SOURCE_PUBLICATION.license);
       expect(t).toContain(LICENSING_TERMS_URL);
@@ -667,9 +668,10 @@ describe('ai-plugin.json manifest drift guard', () => {
     expect(m).toContain(`mod_pagespeed ${V1_LINE}`);
     expect(m).toContain(`renumbered from ${V1_RENUMBERED_FROM}`);
     expect(m).toContain(LICENSE_CLAUSE);
-    // One-line support ladder, byte-equivalent to the derivation from SUPPORT_TIERS.
-    expect(m).toContain(SUPPORT_LADDER_LINE);
-    expect(m).toContain(LICENSING_TERMS_URL);
+    for (const group of SUPPORT_GROUPS) expect(m).toContain(group.url);
+    expect(m).toContain(ISSUES_URL);
+    expect(m).toContain(SUPPORT_EMAIL);
+    expect(m).not.toMatch(/\u20ac|onfastspring|Standard support|Priority support|Enterprise/);
     expect(m).toContain(`up to ${MAX_VARIANTS} variants per image`);
   });
 
@@ -682,15 +684,6 @@ describe('ai-plugin.json manifest drift guard', () => {
 });
 
 describe('product-facts consumers reflect the single source', () => {
-  it('support tiers carry euro prices, annual billing only, and no dollar amounts', () => {
-    expect(SUPPORT_TIERS.map((t) => t.prices.annualEur)).toEqual([490, 1900, 7500]);
-    for (const t of SUPPORT_TIERS) expect(t.prices.monthlyEur).toBeNull();
-    expect(SUPPORT_LADDER_MD).toContain('\u20ac490 a year');
-    expect(SUPPORT_LADDER_LINE).toContain('from \u20ac7,500 a year');
-    expect(SUPPORT_LADDER_MD).not.toMatch(/\$\d/);
-    expect(SUPPORT_LADDER_LINE).not.toMatch(/\$\d/);
-  });
-
   it('offer-jsonld emits the free (0 EUR) Offer', () => {
     const offer = offerJsonLd();
     expect(offer['@type']).toBe('Offer');
@@ -704,7 +697,7 @@ describe('product-facts consumers reflect the single source', () => {
     expect(offer.description).not.toMatch(/server\/month/i);
   });
 
-  it('/api/product.json reflects the converged identity, support tiers and predecessors', async () => {
+  it('/api/product.json reflects the converged identity, where to get help and predecessors', async () => {
     const res = (productJsonGet as (ctx?: unknown) => Response)({});
     const data = JSON.parse(await res.text());
     expect(data.product).toBe(PRODUCT_NAME);
@@ -712,23 +705,14 @@ describe('product-facts consumers reflect the single source', () => {
     // The license/publication record is pinned in full by
     // source-publication-sync.test.ts; no evaluation story exists.
     expect(data).not.toHaveProperty('evaluation');
-    // Support block mirrors SUPPORT_TIERS (euro prices, annual billing only).
-    expect(data.support.terms).toBe(LICENSING_TERMS_URL);
-    expect(data.support.tiers).toHaveLength(SUPPORT_TIERS.length);
-    expect(data.support.tiers.map((t: { id: string }) => t.id)).toEqual(
-      SUPPORT_TIERS.map((t) => t.id),
-    );
-    for (const t of data.support.tiers) {
-      expect(t).not.toHaveProperty('annual_usd');
-    }
-    expect(data.support.tiers.map((t: { annual_eur: number }) => t.annual_eur)).toEqual([
-      490, 1900, 7500,
-    ]);
-    expect(data.support.tiers.map((t: { annual_from: boolean }) => t.annual_from)).toEqual([
-      false,
-      false,
-      true,
-    ]);
+    // The support block says where to get help; it sells nothing.
+    expect(data.support).toEqual({
+      url: SUPPORT_URL,
+      terms: LICENSING_TERMS_URL,
+      groups: SUPPORT_GROUPS.map((g) => g.url),
+      issues: ISSUES_URL,
+      contact: SUPPORT_EMAIL,
+    });
     // No retired commercial blocks.
     expect(data.pricing).toBeUndefined();
     expect(data.promotion).toBeUndefined();

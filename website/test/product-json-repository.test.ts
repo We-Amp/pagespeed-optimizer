@@ -25,14 +25,8 @@ describe('/api/product.json private repository status', () => {
     expect(data.artifacts.hardened_builds).toBe('not-offered');
     expect(data.artifacts.hardened_pricing).toBe('not-offered');
     expect(data.artifacts.private_repository).toBe('not-offered');
-    for (const tier of data.support.tiers) {
-      expect(tier.kind).toBe('support');
-      expect(tier.hardened_builds).toBe(false);
-    }
-    const priority = data.support.tiers.find((t: { id: string }) => t.id === 'priority');
-    expect(priority.note).not.toMatch(/private package repository|being set up/);
-    const ent = data.support.tiers.find((t: { id: string }) => t.id === 'enterprise');
-    expect(ent.includes.join(' ')).toContain('Custom build targets');
+    // No support plans are sold.
+    expect(data.support).not.toHaveProperty('tiers');
   });
 
   it('carries a release block with the line, version and module package version', async () => {

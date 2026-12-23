@@ -3152,15 +3152,13 @@ describe('canary fixtures: the scan path (walker, filter, splitter) still works'
 });
 
 // ---------------------------------------------------------------------------
-// Commercial copy rules (owner rulings, support-as-the-product).
+// Commercial copy rules (owner rulings: no support plans, paid support by email).
 //
-// (1) Price amounts on /pricing/ and /support/ (and everything those pages
-//     render from) are exactly the published euro amounts: 490, 1,900, 7,500
-//     and 950. Any other currency amount, any dollar amount, any per-month
-//     rate and any hour target other than the published 8 and 4 business
-//     hours would publish a number nobody approved. Scanned RAW, as the
-//     denylist is: a price in a comment drifts into copy next.
-// (2) One commercial address (COMMERCIAL_EMAIL) everywhere commercial,
+// (1) /pricing/ and /support/ (and everything those pages render from) state
+//     no price and no response target at all: the software is free and paid
+//     support is arranged by email. Scanned RAW, as the denylist is: a price in
+//     a comment drifts into copy next.
+// (2) SUPPORT_EMAIL for paid support, COMMERCIAL_EMAIL for the company,
 //     security@modpagespeed.com for disclosure only; the retired sales
 //     address and the support alias stay off the site. Both literals are
 //     assembled from parts so this file does not carry them either.
@@ -3170,7 +3168,7 @@ const NOT_A_CONTACT = ['support', 'we-amp.com'].join('@');
 const COMMERCIAL_PAGE_SOURCES = [
   'src/pages/pricing.astro',
   'src/pages/support.astro',
-  'src/components/SupportTiers.astro',
+  'src/components/HelpChannels.astro',
   'src/data/faq-pricing.ts',
   'src/data/faq-support.ts',
 ].map((rel) => path.join(WEBSITE_ROOT, rel));
@@ -3181,11 +3179,6 @@ const COMMERCIAL_PAGE_SOURCES = [
 // state ("up to 3 people", "within 3 business days").
 const PRICE_AMOUNT =
   /[€$£]\s?\d|\b\d[\d.,]*\s?(?:EUR|USD|GBP|euros?|dollars?)\b|\d[\d.,]*\s*\/\s*(?:yr|year|mo|month)\b|\bper (?:year|month)\b|\b\d+\s*(?:business\s+)?hours?\b/i;
-// The published amounts and targets, as they appear in the sources: euro
-// amounts (490, 1,900, 7,500, 950) and the 8 and 4 business-hour targets.
-const APPROVED_AMOUNT = /(?:€\s?(?:490|1,900|7,500|950)\b)|\b(?:8|4) business hours\b/;
-const DISALLOWED_AMOUNT =
-  /\$\s?\d|£\s?\d|\b\d[\d.,]*\s?(?:USD|GBP|dollars?)\b|\d[\d.,]*\s*\/\s*(?:mo|month)\b|\bper month\b/i;
 
 function priceAmountHits(files: string[]): string[] {
   const hits: string[] = [];
@@ -3193,17 +3186,14 @@ function priceAmountHits(files: string[]): string[] {
     readFileSync(file, 'utf8')
       .split('\n')
       .forEach((line, i) => {
-        const bad = line.match(DISALLOWED_AMOUNT);
-        if (bad) hits.push(`${path.relative(WEBSITE_ROOT, file)}:${i + 1}: ${bad[0]}`);
-        // Any other amount or hour target must be one of the published ones.
-        const m = line.replace(new RegExp(APPROVED_AMOUNT, 'g'), '').match(PRICE_AMOUNT);
+        const m = line.match(PRICE_AMOUNT);
         if (m) hits.push(`${path.relative(WEBSITE_ROOT, file)}:${i + 1}: ${m[0]}`);
       });
   }
   return hits;
 }
 
-describe('commercial copy: only published amounts, one commercial address', () => {
+describe('commercial copy: no amounts, the right address', () => {
   it('the price matcher flags amounts, rates and hour targets', () => {
     for (const bad of [
       'Standard support €123/yr',
@@ -3231,17 +3221,9 @@ describe('commercial copy: only published amounts, one commercial address', () =
     for (const file of COMMERCIAL_PAGE_SOURCES) expect(existsSync(file), file).toBe(true);
   });
 
-  it('only the published amounts and hour targets on /pricing/ and /support/ sources', () => {
+  it('no price and no hour target in the /pricing/ and /support/ sources', () => {
     const hits = priceAmountHits(COMMERCIAL_PAGE_SOURCES);
     expect(hits, hits.length ? `\n${hits.join('\n')}\n` : undefined).toEqual([]);
-  });
-
-  it('the support tier rows carry only the published euro prices and targets', () => {
-    const rows = JSON.stringify(facts.SUPPORT_TIERS) + facts.PRICING_LINE;
-    expect(rows).not.toMatch(DISALLOWED_AMOUNT);
-    expect(facts.SUPPORT_TIERS.map((t) => t.prices.annualEur)).toEqual([490, 1900, 7500]);
-    for (const tier of facts.SUPPORT_TIERS) expect(tier.prices.monthlyEur).toBeNull();
-    expect(facts.AUDIT_PRICE_EUR).toBe(950);
   });
 
   it('no retired sales address anywhere on the scan surface', () => {
@@ -3262,16 +3244,16 @@ describe('commercial copy: only published amounts, one commercial address', () =
     ).toEqual([]);
   });
 
-  it('the commercial address is the single-sourced one', () => {
+  it('the addresses are the single-sourced ones', () => {
     expect(facts.COMMERCIAL_EMAIL).toBe('info@we-amp.com');
+    expect(facts.SUPPORT_EMAIL).toBe('info@modpagespeed.com');
   });
 });
 
 // ---------------------------------------------------------------------------
 // Single-sourced facts in page sources.
 //
-// The live-site count, its as-of month, the current release version and the
-// support and audit prices live in product-facts.mjs. A page or component
+// The live-site count, its as-of month and the current release version live in product-facts.mjs. A page or component
 // that types one of them out goes stale the next time the fact moves, while
 // the pages that import it move with it. Scanned RAW, comments included, for
 // the same reason as the denylist: a number in a comment drifts into copy.
@@ -3301,10 +3283,6 @@ function roundedLiveSites(): string {
 
 function hardCodedFacts(): Array<{ label: string; literal: RegExp }> {
   const rounded = roundedLiveSites();
-  const priceLiterals = [
-    ...facts.SUPPORT_TIERS.map((t) => t.prices.annualEur),
-    facts.AUDIT_PRICE_EUR,
-  ].map((n) => facts.formatEur(n));
   return [
     { label: 'BUILTWITH_SITES', literal: new RegExp(escapeForRegExp(facts.BUILTWITH_SITES)) },
     { label: 'the rounded live-site count', literal: new RegExp(escapeForRegExp(rounded)) },
@@ -3316,10 +3294,6 @@ function hardCodedFacts(): Array<{ label: string; literal: RegExp }> {
       label: 'MODULE_PACKAGE_VERSION',
       literal: new RegExp(`(?<![\\d.])${escapeForRegExp(facts.MODULE_PACKAGE_VERSION)}(?![\\d])`),
     },
-    ...priceLiterals.map((p) => ({
-      label: `the published price ${p}`,
-      literal: new RegExp(`${escapeForRegExp(p)}(?!\\d|[.,]\\d)`),
-    })),
   ];
 }
 
@@ -3357,8 +3331,6 @@ describe('single-sourced facts: page sources import them, never type them out', 
       `the core behind ${roundedLiveSites()} live sites`,
       `BuiltWith, ${facts.BUILTWITH_AS_OF}`,
       `Install ${facts.MODULE_PACKAGE_VERSION} today`,
-      `Support costs ${facts.formatEur(facts.SUPPORT_TIERS[0].prices.annualEur)} a year`,
-      `Support costs ${facts.formatEur(facts.SUPPORT_TIERS[0].prices.annualEur)}, or more`,
     ]) {
       expect(flagged(bad), bad).toBe(true);
     }

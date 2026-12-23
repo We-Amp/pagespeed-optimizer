@@ -205,7 +205,8 @@ test.describe('QuickMessage widget', () => {
       { width: 390, height: 844 },
     ]) {
       await page.setViewportSize(vp);
-      await page.goto('/pricing/');
+      // A long page: over the footer the launcher hides.
+      await page.goto('/features/');
       // Past the first viewport: at handset width the launcher waits for that.
       await page.evaluate(() => window.scrollTo(0, window.innerHeight));
       const launcher = page.locator('[data-qm-launcher]');

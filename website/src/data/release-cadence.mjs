@@ -2,7 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
 // release-cadence.mjs: the release-cadence facts the "is it still maintained"
-// page, the home proof strip and the support tiers state, computed from the
+// page and the home proof strip state, computed from the
 // version map so they move with every release.
 // The newest row of VERSION_MAP is the current release; the oldest is 2.1.0,
 // the first release of the converged product. test/release-cadence.test.ts

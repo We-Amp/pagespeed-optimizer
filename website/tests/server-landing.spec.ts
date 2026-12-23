@@ -30,8 +30,8 @@ test('server landing pages close with the release, the proof and the support pat
     await expect(panel, url).toHaveCount(1);
     await expect(panel, url).toContainText('The latest release is mod_pagespeed');
     await expect(panel.locator('a[href="/demo/"]'), url).toHaveCount(1);
-    await expect(panel.locator('[data-config-review]'), url).toHaveCount(1);
-    await expect(panel.locator('a[href="/pricing/"]'), url).toHaveText('Support pricing');
+    await expect(panel.locator('[data-config-review]'), url).toHaveCount(0);
+    await expect(panel.locator('a[href="/support/"]'), url).toHaveText('Get help');
   }
 });
 

@@ -48,7 +48,7 @@ test.describe('Landing page', () => {
   });
 
   test('bottom CTA section is visible', async ({ page }) => {
-    // Bottom CTA: "Download & run" plus the analyzer, and a link to support pricing.
+    // Bottom CTA: "Download & run" plus the analyzer, and a link to the support page.
     // The band's full-cyan background is retired (one cyan fill per viewport);
     // the CTA now lives in a card-featured panel labelled by #s-cta.
     const ctaSection = page.locator('section[aria-labelledby="s-cta"]');
@@ -61,10 +61,7 @@ test.describe('Landing page', () => {
       'href',
       '/analyze/',
     );
-    await expect(ctaSection.locator('a:has-text("Support pricing")')).toHaveAttribute(
-      'href',
-      '/pricing/',
-    );
+    await expect(ctaSection.locator('a:has-text("Get help")')).toHaveAttribute('href', '/support/');
   });
 
   test('all CTA links have valid hrefs', async ({ page }) => {
