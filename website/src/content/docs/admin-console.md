@@ -61,10 +61,11 @@ The console opens on the Overview page by default; the other pages are reached f
 
 On nginx the console is off until you set a handler path: the module sets none by default, so `/pagespeed_global_admin` answers like any other URL after a fresh install. The [nginx install steps](/docs/installation-module/#native-nginx-module) turn the global console on with its restriction; this section covers every handler path.
 
-Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block, and a path set in the `http` block is served by **every** `server` block in which the module is on. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, that is every `server` block, including the default server. Each `server` block that serves a path needs its restriction; a path set inside one `server` block needs it in that block only.
+Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block, and a path set in the `http` block is served by **every** `server` block in which the module is on. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, that is every `server` block, including the default server. Each `server` block that serves a path needs its restriction; a path set inside one `server` block needs it in that block only. The example below sets `FileCachePath` in the `http` block, so it turns the module on for every site on the host; to keep it off elsewhere, add `pagespeed standby;` there and `pagespeed on;` in the `server` blocks you want optimized.
 
 ```nginx
 http {
+    # This turns the module on in every server block of the host.
     pagespeed FileCachePath /var/cache/ngx_pagespeed;
 
     # Process-wide pages: set here, served by every server block.
@@ -110,7 +111,6 @@ http {
 }
 ```
 
-- **The console must not be reachable without the restriction.** Before you reload nginx, check that every `server` block has the blocks for each path it serves, the stock default server included.
 - **An admin path and every page below it are one unit for access control.** Give its `=` and `^~` blocks the same rule, and add no `location` blocks for single pages below an admin path. `StatisticsPath` is a separate, smaller page, but it also answers `?config` (the configuration), `?cache`, `?histograms` and `?graphs`, so restrict it the same way as the admin path.
 - **Set handler paths without a trailing slash.** A path set as `/x/` serves `/x/` and the pages below it, not `/x`, and takes one `location ^~ /x/` block.
 - **Spell each path exactly as in its directive.** Matching is case-sensitive on both sides: nginx never case-folds a path, and the module selects its handlers by exact comparison too.
