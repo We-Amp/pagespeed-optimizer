@@ -2,7 +2,7 @@
 
 > Self-hosted web performance optimization for Apache, nginx and IIS: a native web-server module with a separate optimizer worker. Open source under the Apache License 2.0. It also ships experimental features for AI crawlers and agents, off by default: a Markdown variant of each page at the same URL, Web Bot Auth crawler verification and RSL license capability tokens, all on your own server.
 
-We-Amp B.V. develops mod_pagespeed, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx serves and rewrites pages, and a separate optimizer worker does its work in a separate process. Both optimize images, CSS and JavaScript in the background and serve the original until the optimized variant is cached. Drop-in compatible with the classic module: the same configuration directives and filters carry over, and no application code changes are required. The current mod_pagespeed converges the 1.15 module line (renumbered from 1.1, the forward-semver successor to the last upstream release, 1.14.36.1) with the ModPageSpeed 2.0 line, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
+We-Amp B.V. develops mod_pagespeed, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx serves and rewrites pages, and a separate optimizer worker does its work in a separate process. Both optimize images, CSS and JavaScript in the background and serve the original until the optimized variant is cached. It keeps the configuration directives and filter names of the classic module: most directives carry over, https://modpagespeed.com/docs/upgrade/ lists the exceptions, and no application code changes are required. The current mod_pagespeed converges the 1.15 module line (renumbered from 1.1, the forward-semver successor to the last upstream release, 1.14.36.1) with the ModPageSpeed 2.0 line, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
 
 Heritage: mod_pagespeed, the open-source optimization core this product continues, powers 231,341 live sites (per BuiltWith, May 2026; 1.9 million+ across its history). Those sites run the open-source module.
 
@@ -54,10 +54,10 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 
 - [Upgrade and migrate](https://modpagespeed.com/docs/upgrade/): Upgrade mod_pagespeed per shape: apt or dnf, Docker tag, Helm, the Windows installer and NuGet; what to read first, security updates, rollback.
 - [Migrate from ModPageSpeed 2.0](https://modpagespeed.com/docs/migrating-to-2-1/): Move a ModPageSpeed 2.0 Docker Compose or Helm deployment to mod_pagespeed: unprivileged worker, loopback-bound API, configuration carries over.
-- [Migrate from mod_pagespeed 1.15](https://modpagespeed.com/docs/migrate-from-1-15/): Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, configuration carries over, the old cache stays.
+- [Migrate from mod_pagespeed 1.15](https://modpagespeed.com/docs/migrate-from-1-15/): Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, most directives carry over, the old cache stays.
 - [Migrate from ngx_pagespeed](https://modpagespeed.com/docs/migrate-from-ngx-pagespeed/): Replace an open-source ngx_pagespeed build, compiled in or from a third-party package, with the signed mod_pagespeed nginx module: what carries over.
 - [nginx: unknown directive pagespeed after Plesk 18.0.79](https://modpagespeed.com/docs/nginx-unknown-directive-pagespeed/): Why nginx reports unknown directive "pagespeed": a Plesk update removed ngx_pagespeed, or the module is not loaded. How to get nginx starting again.
-- [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/): Move an IISpeed install to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, run the MSI, keep the cache, verify, roll back.
+- [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/): Move from IISpeed to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, put the server file back, run the MSI, verify, roll back.
 - [Migrate from the archived Google module](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/): Move from the archived mod_pagespeed or ngx_pagespeed binaries to the current mod_pagespeed: package swap, what maps to what, cache, rollback.
 - [Long-standing upstream issues resolved](https://modpagespeed.com/docs/upstream-issues-resolved/): Open issues in the archived mod_pagespeed and ngx_pagespeed trackers that current mod_pagespeed resolves, with each fix and the release that shipped it.
 - [End-of-life releases: 1.14.36.1 and earlier](https://modpagespeed.com/docs/end-of-life-releases/): Advisory for the archived mod_pagespeed and ngx_pagespeed releases, 1.14.36.1 and earlier: what is known, how to check a server, what to do.
@@ -523,8 +523,10 @@ the server down for the duration; plan a maintenance window (details on
 [Install on IIS](https://modpagespeed.com/docs/install-iis/#install-the-module)). The installer
 registers the module as a native HTTP module and creates the default cache
 directory. Then
-[verify](https://modpagespeed.com/docs/getting-started/#verify-it-works). Running IISpeed on that host? Uninstall it first;
-the two register the same handler. The [IIS install guide](https://modpagespeed.com/docs/install-iis/)
+[verify](https://modpagespeed.com/docs/getting-started/#verify-it-works). Running IISpeed on that host? Save its
+configuration files, then uninstall it first: the two register the same handler.
+The uninstall deletes IISpeed's server-level file, so put that one back before
+you run the MSI. The [IIS install guide](https://modpagespeed.com/docs/install-iis/)
 has the requirements, IIS Express and the optional optimizer service. The IIS
 package ships as a signed installer on the mod_pagespeed GitHub release.
 Summary: [the IIS page](https://modpagespeed.com/iis/).
@@ -848,10 +850,13 @@ sudo systemctl restart apache2       # Debian/Ubuntu
 sudo systemctl restart httpd         # RHEL family
 ```
 
-The module keeps the same directive surface and filter names, so an existing
-mod_pagespeed configuration carries over unchanged — see the
-[configuration reference](https://modpagespeed.com/docs/configuration/) for the full directive
-set. The package also drops a default `pagespeed.conf` (in
+The module keeps the same directive surface and filter names, and most
+directives of an existing mod_pagespeed configuration carry over. Replacing an
+older module? The upgrade guide lists the
+[settings to check](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading), and
+[your .htaccess files](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#htaccess) need a
+check before you restart Apache. The
+[configuration reference](https://modpagespeed.com/docs/configuration/) has the full directive set. The package also drops a default `pagespeed.conf` (in
 `/etc/apache2/mods-available/` on Debian/Ubuntu, `/etc/httpd/conf.d/` on
 RHEL) — edit that file to turn filters on. The admin console
 (`/pagespeed_admin/` and `/pagespeed_global_admin/`) is on after install and
@@ -2343,6 +2348,8 @@ Machine-readable recipe for coding agents: [modpagespeed.com/recipes/iis.md](htt
    IIS as a native HTTP module and creates the default cache directory at
    `%ProgramData%\We-Amp\PageSpeed\Cache`.
 4. Run `iisreset`.
+5. After a fresh install of 2.13.0: open a page on each optimized site and run
+   `iisreset` once more, so that the disk cache is used.
 
 The module reads `pagespeed.config`. A site is optimized only when its own
 physical root holds one; the server-level file at
@@ -2361,11 +2368,12 @@ lookup order and path matching.
 ### Coming from IISpeed
 
 If IISpeed is installed on this host, **uninstall it before running the MSI**.
-The two modules register the same handler in IIS and cannot coexist. Open
-_Apps & features_ (or _Programs and Features_), remove "IISpeed", run
-`iisreset`, then run the installer.
-[Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/) walks through the whole
-move, configuration and cache included.
+The two modules register the same handler in IIS and cannot coexist.
+
+**Save your IISpeed configuration files before you uninstall it.** The uninstall
+deletes the server-level file; the files in the sites' own folders stay.
+[Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/) has the steps in order,
+rollback included.
 
 ### The optimizer service
 
@@ -2450,7 +2458,7 @@ Then open `/pagespeed_global_admin` on the server itself.
 
 ### Can the IIS module and IISpeed run on the same host?
 
-No. Both register the same handler in IIS and one or both fail at site startup. Uninstall IISpeed, run `iisreset`, then run the MSI. Your IISpeed configuration files keep working.
+No. Both register the same handler in IIS and one or both fail at site startup. Save your IISpeed configuration files first: uninstalling IISpeed deletes the server-level one. Then follow the steps in [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/).
 
 ### Does the IIS installer include the optimizer worker?
 
@@ -3170,9 +3178,15 @@ sudo dnf upgrade nginx-module-pagespeed pagespeed-optimizer   # nginx
 ```
 
 Upgrading or reinstalling the `pagespeed-optimizer` package turns the optimizer
-service back on and restarts it, even if you had turned it off. Then restart
-the web server: `sudo systemctl restart apache2` (`httpd` on Enterprise Linux)
-or `sudo systemctl restart nginx`. At boot the packaged unit orders the
+service back on and restarts it, even if you had turned it off.
+
+On Apache, coming from 2.8 or earlier,
+[check your `.htaccess` files](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#htaccess)
+before you restart: a few directives now give a 500 error there. `configtest`
+does not read `.htaccess` files, so it does not find them.
+
+Then restart the web server: `sudo systemctl restart apache2` (`httpd` on
+Enterprise Linux) or `sudo systemctl restart nginx`. At boot the packaged unit orders the
 optimizer ahead of `apache2.service`, `httpd.service` and `nginx.service`;
 during a hand-run upgrade that order is yours to keep: optimizer first, web
 server second.
@@ -3258,8 +3272,10 @@ stay matched by construction.
 ## Options that load with a warning
 
 These options and filters from older configurations still load. The server
-logs a deprecation warning for each and starts normally, so a configuration
-that ran on 1.14 or on ngx_pagespeed keeps working while you clean it up. On
+logs a deprecation warning for each. Apart from the `<Directory>` case below the
+table, none of them stops the server from starting, so you can remove them when
+convenient. For the settings that can fail at load or break pages, see
+[Settings to check after upgrading](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading). On
 Apache the directive names carry the `ModPagespeed` prefix, for example
 `ModPagespeedFileCacheInodeLimit`. A repeated directive is listed once:
 nginx has 33 such lines and Apache 44, which are 43 distinct names because
@@ -3357,7 +3373,9 @@ One default changed in 2.11.0:
   server or virtual-host configuration.
 - **Apache `.htaccess`.** Files with `MapOriginDomain`, `MapProxyDomain` or
   `CustomFetchHeader` now give a 500 error. Move these directives to the
-  server or virtual-host configuration.
+  server or virtual-host configuration. `configtest` does not read `.htaccess`
+  files, so [check them](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#htaccess)
+  before you restart Apache.
 - **`MapProxyDomain`** no longer forwards visitor cookies or credentials to
   the mapped host. If the mapped host relies on receiving them, change that
   setup before upgrading.
@@ -3898,7 +3916,7 @@ is, fully supported on 2.0, and this guide applies when the coverage lands.
 
 The 1.15 upgrade has its own page:
 [Migrate from mod_pagespeed 1.15](https://modpagespeed.com/docs/migrate-from-1-15/). It is a package
-upgrade in place: the configuration carries over, the Apache packages wire the
+upgrade in place: most directives carry over, the Apache packages wire the
 module to the worker, and the old cache stays on disk for a rollback.
 
 ## Coming from open-source mod_pagespeed
@@ -3931,15 +3949,17 @@ No — migrate on your own schedule. Migrating earlier moves you onto the curren
 
 # Migrate from mod_pagespeed 1.15
 
-Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, configuration carries over, the old cache stays.
+Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, most directives carry over, the old cache stays.
 
 Canonical URL: https://modpagespeed.com/docs/migrate-from-1-15/
 
 The move from a 1.15 install is a package upgrade in place. The current mod_pagespeed
 continues the 1.15 module lineage on top of a separate optimizer worker, keeps
 the same directives and the same filter names, and installs from the same
-signed repository your 1.15 packages came from. Your configuration carries
-over; what you gain is the worker.
+signed repository your 1.15 packages came from. Most directives carry over; the
+upgrade guide lists the
+[settings to check](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading). What you
+gain is the worker.
 
 ## What changes
 
@@ -3952,6 +3972,21 @@ over; what you gain is the worker.
 | Admin console at `/pagespeed_admin`               | Unchanged, plus an Overview page and panels for the worker                                                                                                     |
 
 ## Upgrade
+
+On Apache, first look for directives that `.htaccess` files no longer accept.
+Replace `/var/www` with the document roots of your sites:
+
+```bash
+sudo grep -RniE --include=.htaccess \
+  '^[[:space:]]*ModPagespeed(MapOriginDomain|MapProxyDomain|CustomFetchHeader|ExperimentSpec.*alternate_origin_domain)' \
+  /var/www
+```
+
+If it prints lines, move those directives to the server or virtual-host
+configuration before you upgrade: since 2.9.0 they give a 500 error in
+`.htaccess`, and `configtest` does not read those files.
+[Check your .htaccess files](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#htaccess)
+has the details. Then upgrade:
 
 ```bash
 # Debian / Ubuntu
@@ -4041,7 +4076,7 @@ has the commands.
 
 ### Does my 1.15 configuration carry over?
 
-Yes. The current mod_pagespeed keeps the same directives and the same filter names; 1.14 and 1.15 configurations load unchanged. The Apache packages add one file, `pagespeed_daemon.conf`, which points the module at the optimizer worker.
+Most of it. The current mod_pagespeed keeps the same directives and the same filter names, and most 1.14 and 1.15 directives carry over; the [upgrade guide](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading) lists the exceptions. On Apache, check your `.htaccess` files before you upgrade: since 2.9.0, `ModPagespeedMapOriginDomain`, `ModPagespeedMapProxyDomain` and `ModPagespeedCustomFetchHeader` give a 500 error there. The Apache packages add one file, `pagespeed_daemon.conf`, which points the module at the optimizer worker.
 
 ### Is the cache purged?
 
@@ -4059,9 +4094,10 @@ The current mod_pagespeed continues the nginx port. If you run the open-source
 `ngx_pagespeed` today, whether you compiled it into nginx yourself or
 installed a third-party package build of it such as the GetPageSpeed packages,
 the move is a package swap: remove the old module, install the signed
-`nginx-module-pagespeed`, keep your `pagespeed` directives. The package loads
-the module itself, so after a restart the same configuration runs on a module
-built against current nginx and kept security-patched. For a fresh install
+`nginx-module-pagespeed`, keep your `pagespeed` directives. Most of them carry
+over; [Configuration compatibility](https://modpagespeed.com/docs/migrate-from-ngx-pagespeed/#configuration-compatibility) lists the
+exceptions. The package loads the module itself, so after a restart your site
+runs on a module built against current nginx and kept security-patched. For a fresh install
 rather than a move, start at [PageSpeed for nginx](https://modpagespeed.com/nginx/).
 
 ## Before you start
@@ -4121,7 +4157,9 @@ repository and set two directives; see
 
 | Directives and filters                                                                                                                                                                                                                             | Status in the current mod_pagespeed                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `pagespeed on/off`, `RewriteLevel`, `EnableFilters`, `DisableFilters`, `ForbidFilters`, `Domain`, `MapOriginDomain`, `MapRewriteDomain`, `MapProxyDomain`, `LoadFromFile`, the admin and statistics paths, `FetchHttps`, `UseNativeFetcher` and the rest of the [configuration reference](https://modpagespeed.com/docs/configuration/) | Carry over unchanged                                                                                                          |
+| `pagespeed on/off`, `RewriteLevel`, `EnableFilters`, `DisableFilters`, `ForbidFilters`, `Domain`, `MapOriginDomain`, `MapRewriteDomain`, `LoadFromFile`, the admin and statistics paths, `FetchHttps`, `UseNativeFetcher` and the rest of the [configuration reference](https://modpagespeed.com/docs/configuration/), except the rows below | Carry over; check the [changed defaults](https://modpagespeed.com/docs/upgrade/#changed-defaults) for options you leave unset |
+| `MapProxyDomain` | Carries over, but no longer forwards visitor cookies, credentials or client-address headers to the mapped host. If that host relies on them, change that setup before you move |
+| `ExperimentSpec` | Accepts only options that can be set per directory. A spec that sets any other option now fails at load; set such options outside the `ExperimentSpec` |
 | `DistributeFetches`, `DistributedRewriteKey`, `DistributedRewriteServers`, `DistributedRewriteTimeoutMs`, `FileCacheCleanIntervalMs`, `FileCacheInodeLimit` and `MaxPrefetchJsElements` | Deprecated. From 2.9.0 on, nginx accepts these names and logs `pagespeed <Name> is deprecated and has no effect`, as Apache does. Earlier releases fail `nginx -t` with `not recognized`. Delete the lines; none has a replacement. The disk cache stays within `FileCacheSizeKb`. |
 | `FileCachePath`                                                                                                                                                                                                                                    | Accepted; the module keeps its Cyclone volume under it                                                                        |
 | `ShardDomain`                                                                                                                                                                                                                                      | Works, logs a deprecation warning: sharding hurts with HTTP/2 and HTTP/3. Remove it                                           |
@@ -4132,7 +4170,7 @@ repository and set two directives; see
 | `insert_ga`, `AnalyticsID`                                                                                                                                                                                                                         | Deprecated with a warning: Universal Analytics stopped processing hits in 2023                                                |
 | `DaemonSocketPath`, `DaemonVolumePath`, `DaemonApiSocketPath`, `DaemonServeStoredEncodings`                                                                                                                                                        | New: hand in-place optimization to the optimizer worker                                                                       |
 
-Two behaviours differ from ngx_pagespeed even where the directives carry over: a request's PageSpeed query parameters, headers and cookies enable core filters only unless you configure a `RequestOptionOverride` token or `AllowAllRequestOptions on` (so `?PageSpeedFilters=+debug` needs one of them; see [Request options](https://modpagespeed.com/docs/configuration/#request-options)), and the module answers its own URLs only for the request as the client sent it, not after an internal redirect (see [Module URLs, internal redirects and off](https://modpagespeed.com/docs/installation-module/#nginx-internal-redirects)). Apart from the seven deprecated names above, no directive was renamed. Run `sudo nginx -t` before you restart: it prints every deprecation warning and stops at the first directive it rejects. The `.pagespeed.` resource URLs, the `X-Page-Speed`
+These behaviours differ from ngx_pagespeed even where the directives carry over: a request's PageSpeed query parameters, headers and cookies enable core filters only unless you configure a `RequestOptionOverride` token or `AllowAllRequestOptions on` (so `?PageSpeedFilters=+debug` needs one of them; see [Request options](https://modpagespeed.com/docs/configuration/#request-options)), a request's `PageSpeed=on` no longer turns the module on where the configuration turns it off, and the module answers its own URLs only for the request as the client sent it, not after an internal redirect (see [Module URLs, internal redirects and off](https://modpagespeed.com/docs/installation-module/#nginx-internal-redirects)). The upgrade guide has the full list of [settings to check](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading) and of [options that load with a warning](https://modpagespeed.com/docs/upgrade/#options-that-load-with-a-warning). Apart from the seven deprecated names above, no directive was renamed. Run `sudo nginx -t` before you restart: it prints every deprecation warning and stops at the first directive it rejects. The `.pagespeed.` resource URLs, the `X-Page-Speed`
 header and the beacon paths are unchanged, so existing CDN rules keep working.
 
 ## The cache
@@ -4162,7 +4200,7 @@ path.
 
 ### Do my pagespeed directives carry over from ngx_pagespeed?
 
-Yes. The native nginx module keeps the `pagespeed` directive surface and the classic filter names. Every directive loads; a handful of long-inert filters and experimental options are accepted and ignored with a warning, and four directives are new. Seven removed names (listed under Configuration compatibility) are accepted with a deprecation warning since 2.9.0 and do nothing; earlier releases refuse to start with them. Delete them.
+Most of them. The native nginx module keeps the `pagespeed` directive surface and the classic filter names. A few retired filters and experimental options are accepted and ignored with a warning, and four directives are new. An `ExperimentSpec` that sets options above directory scope now fails at load, and `MapProxyDomain` no longer forwards visitor cookies or credentials to the mapped host; the [upgrade guide](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading) lists the other settings to check. Seven removed names (listed under Configuration compatibility) are accepted with a deprecation warning since 2.9.0 and do nothing; earlier releases refuse to start with them. Delete them.
 
 ### Why does nginx refuse to load the new module?
 
@@ -4291,9 +4329,9 @@ builds yourself, outside the panel's nginx, and you own that setup and its
 upgrades.
 
 If you are replacing another ngx_pagespeed build, see
-[Migrate from ngx_pagespeed](https://modpagespeed.com/docs/migrate-from-ngx-pagespeed/): your
-`pagespeed` directives carry over to the maintained module, except seven
-deprecated names. From 2.9.0 on, nginx accepts these names and logs
+[Migrate from ngx_pagespeed](https://modpagespeed.com/docs/migrate-from-ngx-pagespeed/): most
+`pagespeed` directives carry over to the maintained module, and that page lists
+the exceptions. Seven names are deprecated. From 2.9.0 on, nginx accepts them and logs
 `pagespeed <Name> is deprecated and has no effect`, as Apache does. Earlier
 releases fail `nginx -t` with `not recognized`.
 
@@ -4314,15 +4352,15 @@ No. We have not documented or tested our module for Plesk's own nginx package, a
 
 # Migrate from IISpeed
 
-Move an IISpeed install to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, run the MSI, keep the cache, verify, roll back.
+Move from IISpeed to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, put the server file back, run the MSI, verify, roll back.
 
 Canonical URL: https://modpagespeed.com/docs/migrate-from-iispeed/
 
 IISpeed is end of life and gets no further fixes, including security fixes. Its successor is the native IIS module that
 mod_pagespeed ships, from the same code lineage, and the license transfer is free. The move is an uninstall,
-an install and a check: your configuration files and your cache directory stay
-in place, and the installer adds `pagespeed.config` files that you need to
-reconcile with them (step 3). The IIS package ships as a signed installer on the
+an install and a check. Uninstalling IISpeed deletes its server-level
+`iiswebspeed.config`. Save that file first and put it back before you run the
+MSI (step 2). The per-site files stay in place. The IIS package ships as a signed installer on the
 mod_pagespeed GitHub release. [The IIS module page](https://modpagespeed.com/iis/) has the requirements
 and the first-run check.
 
@@ -4330,12 +4368,15 @@ and the first-run check.
 
 1. **Save your configuration.** Copy the `iiswebspeed.config` files (the
    server-level one under `%ProgramData%\We-Amp\IISWebSpeed\` and any
-   per-site file in a site's physical root) somewhere safe. You want the copy to
-   move your settings across in step 3, and if you roll back.
+   per-site file in a site's physical root) somewhere safe. If your
+   server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`, save
+   that one too. Do not skip this:
+   uninstalling IISpeed deletes the server-level file. You put the copy back in
+   step 2, and again if you roll back.
 2. **Keep the IISpeed installer** you installed from. It is your rollback.
-3. **Leave the cache.** The module reads the cache directory IISpeed used, as
-   long as you carry the IISpeed `FileCachePath` setting over too (step 3 of
-   the steps below); there is nothing to drain.
+3. **Plan for an empty cache.** Uninstalling IISpeed deletes its cache and log
+   directories. The module optimizes your resources again on the first requests
+   after the move.
 
 ## Steps
 
@@ -4354,27 +4395,29 @@ and the first-run check.
    remove "IISpeed", then run `iisreset` so no worker process still holds the
    old module. The two modules register the same handler in IIS and cannot
    coexist; this step is not optional.
-2. **Install the module.** Download the signed MSI from the
+2. **Put the server-level file back** at
+   `%ProgramData%\We-Amp\IISWebSpeed\iiswebspeed.config`; create the folder if
+   it is gone. Do this before you run the MSI: the installer (2.13.0 and later) then leaves out its own default
+   files, which would hide your settings.
+3. **Install the module.** Download the signed MSI from the
    [download page](https://modpagespeed.com/download/) and run it, then `iisreset`. The installer
    registers the module as a native HTTP module and creates the default cache
    directory at `%ProgramData%\We-Amp\PageSpeed\Cache`.
-   [Install on IIS](https://modpagespeed.com/docs/install-iis/) has the requirements.
-3. **Check that the configuration is read.** In each place it looks, the module
-   prefers `pagespeed.config` over `iiswebspeed.config`, and the installer
-   adds `pagespeed.config` files: one at
-   `%ProgramData%\We-Amp\PageSpeed\` (the server level) and one in the
-   IIS default web root, normally `C:\inetpub\wwwroot`. At the server level the
-   module uses the first of the `PageSpeed\` and `IISWebSpeed\` directories that
-   has a config file, so once the new file exists your `IISWebSpeed\` file is
-   not read. In the default web root, the new `pagespeed.config` takes
-   precedence over an `iiswebspeed.config` there. Sites whose root is another
-   directory keep their own `iiswebspeed.config`. Move your IISpeed
-   settings, `FileCachePath` included, into the new files. Directives with the `iispeed` prefix are
-   accepted alongside `pagespeed` and `ModPagespeed`. A cache path inherited from IISpeed under the `IISWebSpeed`
-   tree keeps working, and each site's cache subdirectory is created on first
-   request. [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) has the lookup
+   [Install on IIS](https://modpagespeed.com/docs/install-iis/) has the requirements. After a fresh
+   install of 2.13.0, open a page on each optimized site and run `iisreset`
+   once more, so that the disk cache is used.
+4. **Check that the configuration is read.** The module reads the server-level
+   file you put back and the per-site IISpeed files. In each place it looks, it
+   prefers `pagespeed.config` over `iiswebspeed.config`. At the server level it
+   uses the first of the `PageSpeed\` and `IISWebSpeed\` directories under
+   `%ProgramData%\We-Amp\` that has a config file.
+   Directives with the `iispeed` prefix are accepted alongside `pagespeed` and `ModPagespeed`. A
+   `FileCachePath` under `%ProgramData%\We-Amp\IISWebSpeed\cache\` keeps
+   working: the module makes the directory again on the first request. If the
+   path is anywhere else outside the module's own default cache directory and
+   the directory is missing, create it by hand. [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) has the lookup
    order.
-4. **Verify.** On IIS the module emits `X-Page-Speed`:
+5. **Verify.** On IIS the module emits `X-Page-Speed`:
 
    ```powershell
    (Invoke-WebRequest http://localhost/ -Method Head).Headers["X-Page-Speed"]
@@ -4383,17 +4426,35 @@ and the first-run check.
    Then open `/pagespeed_global_admin` on the server itself: the Configuration
    page lists the active filters, so you can confirm your directives loaded.
    [Is it working?](https://modpagespeed.com/docs/is-it-working/) has the other checks.
-5. **Rename the rest when convenient.** `pagespeed.config` takes priority when
+6. **Rename the rest when convenient.** `pagespeed.config` takes priority when
    both files exist in a directory. For a site whose own `iiswebspeed.config`
    is still in use, rename it to `pagespeed.config` at your own pace; no
    content changes are needed.
+
+If your server-level file is
+`%ProgramData%\We-Amp\PageSpeed\pagespeed.config`, check that it is still there.
+The installer then adds a `pagespeed.config` to the IIS default web root, which
+turns optimization on for the Default Web Site. Remove it if that site had no
+such file before.
+
+## Already installed the module without putting the file back?
+
+Put your saved file back at
+`%ProgramData%\We-Amp\IISWebSpeed\iiswebspeed.config`. Remove
+`%ProgramData%\We-Amp\PageSpeed\pagespeed.config` and the `pagespeed.config` in
+the IIS default web root, normally `C:\inetpub\wwwroot`, but only if the
+installer made them and you have not changed them. If you put your settings in
+them, keep them: the module reads them. Run `iisreset`. With 2.13.0, open a page
+on each optimized site and run `iisreset` once more, so that the disk cache is
+used. If you later use Repair on the module, remove both files again. No saved
+copy? Restore the file from a backup of the server.
 
 ## Common stumbles
 
 - **"Module DLL could not be registered"** is almost always an IISpeed
   remnant: the old native module is still registered in
   `applicationHost.config` although its files are gone. Remove the
-  `IISpeedModule` entry, run `iisreset`, and run the MSI again.
+  `IISWebSpeed` entry, run `iisreset`, and run the MSI again.
 - **Pages load but nothing is optimized.** Check the rewrite level in your
   configuration (`PassThrough` optimizes nothing), a `Disallow` that excludes
   the site root, or an application pool identity that cannot write to the
@@ -4407,8 +4468,9 @@ and the first-run check.
 ## Roll back
 
 Uninstall the module from _Apps & features_, run `iisreset`, reinstall the
-IISpeed installer you kept, and restore your saved configuration files if you
-renamed them. Nothing on our side needs undoing. Uninstalling the module takes
+IISpeed installer you kept, put your saved server-level file back, rename
+any per-site files you renamed back to `iiswebspeed.config`, and run `iisreset`
+again. Nothing on our side needs undoing. Uninstalling the module takes
 every IIS site on the server down for the duration, as installing it did.
 
 ## Frequently asked questions
@@ -4419,7 +4481,7 @@ Request the license transfer through the form at https://modpagespeed.com/contac
 
 ### Do I have to rewrite my IISpeed configuration?
 
-No, the directives stay the same: the module accepts the `iispeed` directive prefix and reads `iiswebspeed.config` files where no `pagespeed.config` exists. The installer does add `pagespeed.config` files, and those take precedence over your IISpeed files. Move your IISpeed settings into the new files; step 3 has the details.
+No, the directives stay the same: the module accepts the `iispeed` directive prefix and reads `iiswebspeed.config` files where no `pagespeed.config` exists. Uninstalling IISpeed deletes its server-level `iiswebspeed.config`. Save that file first and put it back before you run the MSI. The per-site files stay in place.
 
 ---
 
@@ -4436,7 +4498,10 @@ binaries still install but have had no security fixes since. The current mod_pag
 developed by We-Amp B.V. and not affiliated with or endorsed by Google,
 continues that codebase: same
 directives, same filter names, built against current Apache and nginx, with
-ongoing security fixes. The move is a package swap and a restart. The per-server
+ongoing security fixes. The move is a package swap and a restart. Most
+directives carry over; the upgrade guide lists the
+[settings to check](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading), and on Apache
+you [check your `.htaccess` files](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#htaccess) before you start. The per-server
 pages, [Apache](https://modpagespeed.com/apache/) and [nginx](https://modpagespeed.com/nginx/), have the short install path.
 
 ## If apt or rpm already reports an error
@@ -4469,7 +4534,7 @@ On Enterprise Linux, installing the archived rpm directly prints:
 warning: mod-pagespeed-stable_current_x86_64.rpm: Header V4 DSA/SHA1 Signature, key ID 7fac5991: NOKEY
 ```
 
-Do not re-import Google's key and do not mark the repository as trusted: that keeps the archived package installable. Move to the maintained package instead. On Debian and Ubuntu, step 1 of [the block below](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#apache-on-debian-and-ubuntu) disables the source file the archived package created, `/etc/apt/sources.list.d/mod-pagespeed.list`, and the `apt-get update` error stops once that file is out of the way. The signed repository that the `install.sh` script from packages.modpagespeed.com adds replaces it, for both Debian-family and Enterprise Linux systems.
+Do not re-import Google's key and do not mark the repository as trusted: that keeps the archived package installable. Move to the maintained package instead. On Debian and Ubuntu, step 2 of [the block below](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#apache-on-debian-and-ubuntu) disables the source file the archived package created, `/etc/apt/sources.list.d/mod-pagespeed.list`, and the `apt-get update` error stops once that file is out of the way. The signed repository that the `install.sh` script from packages.modpagespeed.com adds replaces it, for both Debian-family and Enterprise Linux systems.
 
 **Is it still maintained?** The Google and Apache releases are archived. mod_pagespeed continues the codebase; the [release notes](https://modpagespeed.com/docs/release-notes/) list each release and its security fixes.
 
@@ -4506,44 +4571,79 @@ done
 sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx | tee ~/ngx_pagespeed-load_module.txt
 ```
 
+## Check your .htaccess files (Apache)
+
+Since 2.9.0, directives that change where resources are fetched from belong in
+the server or virtual-host configuration. An `.htaccess` file that contains one
+of these gives a 500 error for the part of the site it covers:
+
+- `ModPagespeedMapOriginDomain`
+- `ModPagespeedMapProxyDomain`
+- `ModPagespeedCustomFetchHeader`
+- `ModPagespeedExperimentSpec` with an `alternate_origin_domain`
+
+`configtest` does not read `.htaccess` files, so it reports `Syntax OK` even
+when one of them will break pages. The first command in both Apache blocks below
+looks for these lines. It only reads files.
+
+- **Set the path first.** Replace `/var/www` with the document roots of your
+  sites, separated by spaces, for example `/var/www /srv/www /home`. The
+  `DocumentRoot` lines in your Apache configuration name them.
+- **It prints nothing:** no file has these directives, and the block continues.
+- **It prints lines:** the block stops there, before it changes anything. Move
+  each directive to the server configuration or the `<VirtualHost>` of that
+  site, delete it from the `.htaccess` file, and paste the block again. In its
+  new place a directive applies to the whole server or virtual host, no longer
+  to one directory.
+- **It prints a `grep` error,** such as `No such file or directory`: the block
+  stops too. Correct the path and paste the block again.
+
 ## Apache on Debian and Ubuntu
 
 ```bash
-# 1. Disable the archived package's apt source
+# 1. Find directives that .htaccess files no longer accept; stop if there are any
+sudo grep -RniE --include=.htaccess \
+  '^[[:space:]]*ModPagespeed(MapOriginDomain|MapProxyDomain|CustomFetchHeader|ExperimentSpec.*alternate_origin_domain)' \
+  /var/www; [ $? -eq 1 ] &&
+# 2. Disable the archived package's apt source
 if [ -f /etc/apt/sources.list.d/mod-pagespeed.list ]; then
   sudo mv /etc/apt/sources.list.d/mod-pagespeed.list /etc/apt/sources.list.d/mod-pagespeed.list.disabled
 fi &&
 sudo truncate -s 0 /etc/default/mod-pagespeed &&
-# 2. Add the signed repository
+# 3. Add the signed repository
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh &&
-# 3. Swap the packages in one run
+# 4. Swap the packages in one run
 sudo apt-get install mod-pagespeed mod-pagespeed-stable- &&
-# 4. Check the configuration, then restart
+# 5. Check the configuration, then restart
 sudo apache2ctl configtest && sudo systemctl restart apache2 &&
-# 5. Remove what the archived package left behind
+# 6. Remove what the archived package left behind
 sudo apt-get purge mod-pagespeed-stable
 ```
 
 Each step runs only if the one before it succeeded, so the block can be pasted
 whole. If a step stops, fix what it reports and run the remaining steps.
 
-- **Step 1, the archived apt source.** The archived package added its own
+- **Step 1, the `.htaccess` check.** Set the path to your document roots before
+  you paste the block. [Check your .htaccess files](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#htaccess) says what to do
+  with the lines it prints.
+- **Step 2, the archived apt source.** The archived package added its own
   source, `/etc/apt/sources.list.d/mod-pagespeed.list`. Its signing key no
   longer verifies, so while it is enabled every `apt-get update` fails with
   `NO_PUBKEY 78BD65473CB3BD13` (`Missing key 78BD65473CB3BD13` on Debian 13) and "is not signed", and the install script in
-  step 2 stops there. The archived package's daily cron job puts the source
+  step 3 stops there. The archived package's daily cron job puts the source
   back while `/etc/default/mod-pagespeed` asks it to; an empty file turns that
   off. Newer versions of the install script do both for you.
-- **Step 3, the swap.** The trailing `-` on `mod-pagespeed-stable-` removes
+- **Step 4, the swap.** The trailing `-` on `mod-pagespeed-stable-` removes
   the archived package explicitly, in the same run that installs the new one,
   so Apache never has its module configuration removed without a replacement.
   Do not remove the archived package on its own first. Apache keeps serving
-  on the module it has loaded until the restart in step 4.
-- **If you edited `pagespeed.conf`,** dpkg stops in step 3 and asks:
+  on the module it has loaded until the restart in step 5.
+- **If you edited `pagespeed.conf`,** dpkg stops in step 4 and asks:
   `*** pagespeed.conf (Y/I/N/O/D/Z) [default=N] ?`. Answer `N` to keep your
-  file. Its directives carry over unchanged; kept directives the new module
-  no longer needs, such as `ModPagespeedFileCacheInodeLimit`, log a
-  deprecation warning and still work. The new defaults are saved beside it as
+  file. Most of its directives carry over; the upgrade guide lists the
+  [settings to check](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading).
+  Retired directives, such as `ModPagespeedFileCacheInodeLimit`, log a
+  deprecation warning and do nothing. The new defaults are saved beside it as
   `/etc/apache2/mods-available/pagespeed.conf.dpkg-dist`; compare them with
   `diff /etc/apache2/mods-available/pagespeed.conf /etc/apache2/mods-available/pagespeed.conf.dpkg-dist`.
 - **Unattended runs.** Without a terminal dpkg cannot answer the prompt, so
@@ -4556,19 +4656,26 @@ whole. If a step stops, fix what it reports and run the remaining steps.
   nightly log rotation does one), then serves without PageSpeed. To recover,
   run the unattended command above again, or
   `sudo dpkg --configure -a --force-confold`, then restart Apache.
-- **Step 5, purge rather than remove,** and only after the install in step 3
+- **Step 6, purge rather than remove,** and only after the install in step 4
   succeeded: while the archived package is still installed, the purge would
   remove it with nothing in its place. After the swap the archived package is
   left in the "config files" state, with its daily cron job. The purge deletes
   the cron job and leaves `pagespeed.conf` alone, which now belongs to the new
-  package. The empty `/etc/default/mod-pagespeed` from step 1 stays, which is
+  package. The empty `/etc/default/mod-pagespeed` from step 2 stays, which is
   harmless.
 
 ## Apache on Enterprise Linux
 
-Do the swap right after the repository is configured:
+Set the path in the first command to your document roots; see
+[Check your .htaccess files](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#htaccess). Do the swap right after the repository
+is configured:
 
 ```bash
+# Find directives that .htaccess files no longer accept; stop if there are any
+sudo grep -RniE --include=.htaccess \
+  '^[[:space:]]*ModPagespeed(MapOriginDomain|MapProxyDomain|CustomFetchHeader|ExperimentSpec.*alternate_origin_domain)' \
+  /var/www; [ $? -eq 1 ] &&
+# Add the signed repository, swap the packages, check and restart
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh &&
 sudo dnf swap mod-pagespeed-stable mod-pagespeed &&
 sudo sed -i 's/mod_pagespeed_ap24\.so/mod_pagespeed.so/' /etc/httpd/conf.d/pagespeed.conf &&
@@ -4597,9 +4704,12 @@ then remove the `.rpmnew` file:
 sudo rm -f /etc/httpd/conf.d/pagespeed.conf.rpmnew
 ```
 
-Kept directives the new module no longer needs log a deprecation warning and
-still work. Because `configtest` runs first, Apache keeps serving on the old
-module until the configuration is valid.
+Most directives carry over; the upgrade guide lists the
+[settings to check](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading). Retired
+directives log a deprecation warning and do nothing. Because `configtest` runs
+first, Apache keeps serving on the old module until the server configuration is
+valid. It does not read `.htaccess` files, which is why the block looks at them
+first.
 
 ## nginx
 
@@ -4636,8 +4746,9 @@ version pinning that matters there.
 | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mod-pagespeed-stable` or `mod-pagespeed-beta` (Apache)                 | `mod-pagespeed` from packages.modpagespeed.com; it depends on the `pagespeed-optimizer` worker and installs the configuration that points the module at it          |
 | `ngx_pagespeed` compiled into nginx, or a third-party package           | `nginx-module-pagespeed`, a dynamic module pinned to your distribution's stock nginx                                                                                  |
-| `ModPagespeed*` directives, `pagespeed` directives, `.htaccess`          | Unchanged                                                                                                                                                            |
-| The filter names                                                        | Unchanged; the long-inert and experimental ones are accepted and ignored with a warning (see the [compatibility table](https://modpagespeed.com/docs/migrate-from-ngx-pagespeed/#configuration-compatibility)) |
+| `ModPagespeed*` directives, `pagespeed` directives                      | Most carry over; the upgrade guide lists the [retired options](https://modpagespeed.com/docs/upgrade/#options-that-load-with-a-warning), [changed defaults](https://modpagespeed.com/docs/upgrade/#changed-defaults) and [settings to check](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading) |
+| `ModPagespeed*` directives in `.htaccess`                               | Most carry over; `MapOriginDomain`, `MapProxyDomain`, `CustomFetchHeader` and an `ExperimentSpec` with an alternate origin domain give a 500 error (see [Check your .htaccess files](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#htaccess)) |
+| The filter names                                                        | The names still load; the retired and experimental ones are accepted and ignored with a warning (see the [compatibility table](https://modpagespeed.com/docs/migrate-from-ngx-pagespeed/#configuration-compatibility)) |
 | `ModPagespeedFileCachePath` / `pagespeed FileCachePath`                  | Accepted; the module keeps a Cyclone volume under it, and the old per-resource cache files in that directory are ignored                                             |
 | Memcached or Redis as external cache                                    | Still supported; see [cache modes](https://modpagespeed.com/docs/cache-modes/#external-cache-backends-memcached-and-redis)                                                                   |
 | `/pagespeed_admin`, `/pagespeed_global_admin`, statistics and messages  | Same paths, with a reworked console; restrict them as before                                                                                                         |
@@ -4751,11 +4862,11 @@ what changed and what did not.
 
 ### Is the current mod_pagespeed a drop-in replacement for the archived module?
 
-Yes. It continues the same codebase, keeps the `pagespeed` and `ModPagespeed` directive surface and the classic filter names, and loads in process on Apache and nginx. Your configuration, `.htaccess` directives included, carries over; seven removed option names log a warning on nginx and are best deleted (see the next answer).
+For most configurations, yes. It continues the same codebase, keeps the `pagespeed` and `ModPagespeed` directive surface and the classic filter names, and loads in process on Apache and nginx. Most directives carry over; the [upgrade guide](https://modpagespeed.com/docs/upgrade/#settings-to-check-after-upgrading) lists the exceptions. Check one of them before you restart Apache: since 2.9.0, an `.htaccess` file with `ModPagespeedMapOriginDomain`, `ModPagespeedMapProxyDomain` or `ModPagespeedCustomFetchHeader` gives a 500 error, and `configtest` does not read `.htaccess` files. Move these directives to the server or virtual-host configuration.
 
 ### What do I lose?
 
-No working feature. A handful of long-inert filters and experimental options are accepted and ignored with a warning, and the old file cache is left in place while the new Cyclone Cache warms up. The same goes for seven removed option names (`FileCacheInodeLimit`, `FileCacheCleanIntervalMs`, `MaxPrefetchJsElements`, `DistributeFetches` and the three `DistributedRewrite*` names): since mod_pagespeed 2.9.0, nginx logs a warning for each and keeps running, as Apache does. Releases before 2.9.0 fail `nginx -t` on them.
+A few retired filters and options: they are accepted and ignored with a warning. Some settings also have a new default or behave differently; the upgrade guide lists them. The old file cache is left in place while the new Cyclone Cache warms up. Seven of the retired names are options that nginx used to reject (`FileCacheInodeLimit`, `FileCacheCleanIntervalMs`, `MaxPrefetchJsElements`, `DistributeFetches` and the three `DistributedRewrite*` names): since mod_pagespeed 2.9.0, nginx logs a warning for each and keeps running, as Apache does. Releases before 2.9.0 fail `nginx -t` on them.
 
 ---
 
@@ -4959,8 +5070,9 @@ Back up the module's configuration and test each step in staging first.
    directives and any `load_module` line for `ngx_pagespeed_module.so`, then run
    `sudo nginx -t` and restart. If `nginx -V` lists ngx_pagespeed, install an nginx
    build without it. On IIS, uninstall IISpeed under _Apps & features_, then run
-   `iisreset`. An expired license does not switch IISpeed fully off, so uninstall it in
-   that case too.
+   `iisreset`. Save its configuration files first if you may move to the IIS module
+   later; the uninstall deletes the server-level one. An expired license does not switch
+   IISpeed fully off, so uninstall it in that case too.
 2. **Or move to a build that still receives security fixes.** The current mod_pagespeed
    keeps the directives and the filter names, with a few exceptions listed in the
    guides: [Migrate from the archived Google module](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/)
@@ -5228,6 +5340,9 @@ pagespeed standby;
 
 On nginx, `pagespeed off;` is an alias for `unplugged`.
 
+In 2.13.0 with `DaemonHtmlCache on`, use `pagespeed standby;` instead of
+`pagespeed unplugged;` or `pagespeed off;`.
+
 <!-- platform: apache -->
 
 **Apache**
@@ -5235,6 +5350,9 @@ On nginx, `pagespeed off;` is an alias for `unplugged`.
 ```apache
 ModPagespeed standby
 ```
+
+In 2.13.0 with `DaemonHtmlCache on`, use `ModPagespeed off` instead of
+`ModPagespeed unplugged`.
 
 <!-- platform: iis -->
 
@@ -5246,6 +5364,10 @@ pagespeed EnableRewriting standby
 
 IIS reads only `on`, `off` and `unplugged` as one-word switches; set standby
 with `EnableRewriting`.
+
+On IIS, use `pagespeed off` instead of `pagespeed unplugged` in 2.13.0 and
+earlier. With `unplugged`, IIS can't serve the site. This is fixed in the next
+release.
 
 On Envoy, set standby in a virtual host's options:
 
@@ -14365,7 +14487,7 @@ The module searches for configuration files in two locations:
 %ProgramData%\We-Amp\PageSpeed\pagespeed.config
 ```
 
-The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. The installer creates the file under `PageSpeed\`, so after an install the `IISWebSpeed` directory is not read. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
+The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. A new installation creates the file under `PageSpeed\`. If the installer (2.13.0 and later) finds a server-level IISpeed file, it leaves its own out, and the module reads the `IISWebSpeed` directory. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
 
 ### Site-level config
 
@@ -14384,7 +14506,7 @@ Place a `pagespeed.config` file in the website's physical root directory (e.g., 
 
 ### Migration note
 
-If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. The directives need no changes, but the installer adds its own `pagespeed.config` files (at the server level and in the IIS default web root), and these take precedence over your IISpeed files. Move your IISpeed settings into the new files. [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/) has the steps.
+If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. The directives need no changes. Uninstalling IISpeed deletes its server-level file, so save it first and put it back before you run the MSI; otherwise the installer adds its own `pagespeed.config` files, and these take precedence over your IISpeed files. [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/) has the steps.
 
 ## Cache directory
 

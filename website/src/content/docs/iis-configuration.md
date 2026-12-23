@@ -66,7 +66,7 @@ The module searches for configuration files in two locations:
 %ProgramData%\We-Amp\PageSpeed\pagespeed.config
 ```
 
-The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. The installer creates the file under `PageSpeed\`, so after an install the `IISWebSpeed` directory is not read. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
+The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. A new installation creates the file under `PageSpeed\`. If the installer (2.13.0 and later) finds a server-level IISpeed file, it leaves its own out, and the module reads the `IISWebSpeed` directory. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
 
 ### Site-level config
 
@@ -85,7 +85,7 @@ Place a `pagespeed.config` file in the website's physical root directory (e.g., 
 
 ### Migration note
 
-If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. The directives need no changes, but the installer adds its own `pagespeed.config` files (at the server level and in the IIS default web root), and these take precedence over your IISpeed files. Move your IISpeed settings into the new files. [Migrate from IISpeed](/docs/migrate-from-iispeed/) has the steps.
+If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. The directives need no changes. Uninstalling IISpeed deletes its server-level file, so save it first and put it back before you run the MSI; otherwise the installer adds its own `pagespeed.config` files, and these take precedence over your IISpeed files. [Migrate from IISpeed](/docs/migrate-from-iispeed/) has the steps.
 
 ## Cache directory
 
