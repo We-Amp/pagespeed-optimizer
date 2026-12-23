@@ -18,7 +18,6 @@ import {
   thirdPartyFreezeCtaApplies,
   tollboothCtaApplies,
 } from './demand.mjs';
-import { AUDIT_PRICE_EUR, formatEur } from '../../data/product-facts.mjs';
 import { serverOffersApply } from './fit';
 import type { TileState } from './status';
 
@@ -130,7 +129,7 @@ export const AGENTS = { id: 'agents', label: 'AI agents and crawlers' };
 export const GENERAL_TOPIC = 'general';
 export const AUDIT = {
   id: 'audit',
-  label: `Agent-readiness audit (${formatEur(AUDIT_PRICE_EUR)} per site, excl. VAT)`,
+  label: 'Agent-readiness audit',
 };
 
 /** Shown under the chips when a label says a topic is planned, not offered yet or experimental. */

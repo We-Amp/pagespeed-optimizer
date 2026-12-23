@@ -24,7 +24,7 @@ const faq = [
   },
   {
     q: 'Can I keep my existing pagespeed directives?',
-    a: 'Yes. mod_pagespeed keeps the pagespeed directive surface and the classic filter names, so the directives and filter selectors you already wrote keep working. Install the signed package (it loads the module itself), keep your config.',
+    a: 'Most of them. mod_pagespeed keeps the pagespeed directive surface and the classic filter names, and most directives carry over; the upgrade guide lists the exceptions. Install the signed package (it loads the module itself), and run nginx -t before you restart.',
   },
   {
     q: 'What happened to the old ngx_pagespeed repository?',
@@ -124,10 +124,10 @@ const jsonLd = [
       <Button
         size="sm"
         variant="secondary"
-        href="/pricing/"
+        href="/support/"
         data-umami-event="cta_alternatives_ngxpagespeed_buy"
       >
-        Support pricing
+        Get help
       </Button>
     </div>
     <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
@@ -154,7 +154,8 @@ dnf install nginx-module-pagespeed`}
         The module loads into your nginx binary the way ngx_pagespeed did. The module file is{' '}
         <code>ngx_pagespeed_module.so</code>, the nginx port you came here for. Install the signed
         package, which loads the module for you, and keep the <code>pagespeed</code> directives,
-        filter selectors, and URL-based variant fan-out you already wrote.
+        filter selectors, and URL-based variant fan-out you already wrote. Most directives carry
+        over; the <a href="/docs/upgrade/">upgrade guide</a> lists the exceptions.
       </p>
 
       <CodeBlock
@@ -200,8 +201,8 @@ pagespeed RewriteLevel CoreFilters;`}
           Package repositories (packages.modpagespeed.com)
         </a>{' '}
         &middot;{' '}
-        <a href="/pricing/" data-umami-event="cta_alternatives_ngxpagespeed_buy_115">
-          Support pricing
+        <a href="/support/" data-umami-event="cta_alternatives_ngxpagespeed_buy_115">
+          Get help
         </a>
       </p>
 
@@ -361,7 +362,7 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
           <tr>
             <td>Configuration</td>
             <td>
-              Your existing <code>pagespeed</code> directives, unchanged
+              Most of your existing <code>pagespeed</code> directives
             </td>
             <td>Compose or Helm values; the directive surface is smaller</td>
           </tr>
@@ -407,7 +408,11 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         <a href="https://packages.modpagespeed.com/" rel="noopener noreferrer external">
           packages.modpagespeed.com
         </a>{' '}
-        and keep your directives unchanged.
+        and keep your directives. Most carry over;{' '}
+        <a href="/docs/migrate-from-ngx-pagespeed/#configuration-compatibility">
+          configuration compatibility
+        </a>{' '}
+        lists the exceptions.
       </p>
       <p>
         Choosing the reverse proxy instead is a deployment change rather than a config port: the
@@ -443,7 +448,7 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
           <a href="/docs/installation-docker/">Docker guide</a> &middot;
           <a href="/docs/helm-deployment/">Helm chart</a> &middot;
           <a href="/download/">Download &amp; run</a> &middot;
-          <a href="/pricing/">Support pricing</a>
+          <a href="/support/">Get help</a>
         </li>
         <li>
           <strong>ASP.NET Core</strong> &mdash;

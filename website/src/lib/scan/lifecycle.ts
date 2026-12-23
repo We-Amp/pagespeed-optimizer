@@ -65,5 +65,5 @@ export function lifecycleSentence(
   if (renumbered || (v.major === 1 && v.minor >= 15) || v.major >= 2) {
     return `mod_pagespeed ${label}: a newer release is available. Update recommended.`;
   }
-  return `mod_pagespeed ${label}: this line no longer receives fixes. Move to the current release; configuration carries over.`;
+  return `mod_pagespeed ${label}: this line no longer receives fixes. Move to the current release; most directives carry over.`;
 }

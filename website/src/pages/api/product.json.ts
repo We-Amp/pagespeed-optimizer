@@ -2,7 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
 // /api/product.json — machine-readable product summary. All drift-prone facts
-// (support tiers, variant count, versions, package names, bundled nginx) are
+// (variant count, versions, package names, bundled nginx) are
 // imported from src/data/product-facts.mjs, the single source of truth shared
 // with offer-jsonld.ts and the generated public/llms*.txt files. Edit facts
 // there, not here.
@@ -14,10 +14,9 @@ import {
   WEBSITE,
   PRODUCT_NAME,
   CURRENT_LINE,
-  SUPPORT_TIERS,
-  PRICING_LINE,
-  RESPONSE_TARGETS_LINE,
-  COMMERCIAL_EMAIL,
+  SUPPORT_EMAIL,
+  SUPPORT_GROUPS,
+  ISSUES_URL,
   ARTIFACT_ACCESS,
   SUPPORT_URL,
   LICENSING_TERMS_URL,
@@ -63,28 +62,15 @@ const productData = {
     status: SOURCE_PUBLICATION.status,
     license: SOURCE_PUBLICATION.licenseId,
   },
-  // What is for sale is support; the software and its signed packages are the
-  // same for everyone. Prices are in euro, per year, excl. VAT; Enterprise is a
-  // "from" price (annual_from).
-
+  // Free help is in public groups and the issue tracker; paid support is
+  // arranged by email. The software and its signed packages are the same for
+  // everyone.
   support: {
     url: SUPPORT_URL,
     terms: LICENSING_TERMS_URL,
-    tiers: SUPPORT_TIERS.map((t) => ({
-      id: t.id,
-      name: t.name,
-      kind: t.kind,
-      scope: t.scope,
-      hardened_builds: t.hardened,
-      includes: t.includes,
-      annual_eur: t.prices.annualEur,
-      annual_from: t.prices.from,
-      buy_url: t.cta.href.startsWith('/') ? `${WEBSITE}${t.cta.href}` : t.cta.href,
-      note: t.note,
-    })),
-    pricing_status: PRICING_LINE,
-    response_targets: RESPONSE_TARGETS_LINE,
-    contact: COMMERCIAL_EMAIL,
+    groups: SUPPORT_GROUPS.map((g) => g.url),
+    issues: ISSUES_URL,
+    contact: SUPPORT_EMAIL,
   },
   // Artifact access, expressed additively (new key, existing keys unchanged):
   // the standard signed packages are free for everyone, and there is no private
@@ -131,7 +117,7 @@ const productData = {
   related_products: [
     {
       product: `mod_pagespeed ${V1_LINE}`,
-      description: `The mod_pagespeed ${V1_LINE} line, continuing the open-source mod_pagespeed project (originally developed at Google; not affiliated with or endorsed by Google): a native in-process module for Apache, nginx, and IIS. The current ${PRODUCT_NAME} is its drop-in upgrade (same directives). Renumbered from ${V1_RENUMBERED_FROM} (forward-semver successor to the last upstream release, ${LAST_UPSTREAM_VERSION}).`,
+      description: `The mod_pagespeed ${V1_LINE} line, continuing the open-source mod_pagespeed project (originally developed at Google; not affiliated with or endorsed by Google): a native in-process module for Apache, nginx, and IIS. The current ${PRODUCT_NAME} upgrades it in place; most directives carry over, and https://modpagespeed.com/docs/upgrade/ lists the exceptions. Renumbered from ${V1_RENUMBERED_FROM} (forward-semver successor to the last upstream release, ${LAST_UPSTREAM_VERSION}).`,
       nuget_sidecar: {
         description: `The current ${PRODUCT_NAME} module, run behind Kestrel.`,
         package: PKG_SIDECAR,

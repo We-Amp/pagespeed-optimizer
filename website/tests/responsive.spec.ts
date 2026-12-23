@@ -46,12 +46,10 @@ test.describe('Responsive layout', () => {
     await expect(menu.locator('a[href="/pricing/"]')).toBeVisible();
   });
 
-  test('pricing cards are visible on mobile', async ({ page }) => {
+  test('the help list on the pricing page is visible on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/pricing/');
-    // Three tier cards; Priority is the featured one.
-    await expect(page.locator('[data-tier]').first()).toBeVisible();
-    await expect(page.locator('[data-tier="priority"].card-featured')).toBeVisible();
+    await expect(page.locator('[data-help-channels]')).toBeVisible();
   });
 
   test('footer is visible on mobile', async ({ page }) => {

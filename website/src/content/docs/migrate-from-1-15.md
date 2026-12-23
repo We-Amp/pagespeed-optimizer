@@ -1,14 +1,14 @@
 ---
 title: 'Migrate from mod_pagespeed 1.15'
-description: 'Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, configuration carries over; the cache starts new.'
+description: 'Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, most directives carry over; the cache starts new.'
 order: 12
 group: 'Upgrade and migrate'
 menu: true
-lastUpdated: 2026-12-22
+lastUpdated: 2026-12-23
 datePublished: 2026-10-08
 faq:
   - q: 'Does my 1.15 configuration carry over?'
-    a: 'Yes. The current mod_pagespeed keeps the same directives and the same filter names; 1.14 and 1.15 configurations load unchanged. The Apache packages add one file, `pagespeed_daemon.conf`, which points the module at the optimizer worker.'
+    a: 'Most of it. The current mod_pagespeed keeps the same directives and the same filter names, and most 1.14 and 1.15 directives carry over; the [upgrade guide](/docs/upgrade/#settings-to-check-after-upgrading) lists the exceptions. On Apache, check your `.htaccess` files before you upgrade: since 2.9.0, `ModPagespeedMapOriginDomain`, `ModPagespeedMapProxyDomain` and `ModPagespeedCustomFetchHeader` give a 500 error there. The Apache packages add one file, `pagespeed_daemon.conf`, which points the module at the optimizer worker.'
   - q: 'Does the cache carry over?'
     a: 'No. The current release uses a newer cache format, so the cache starts empty and refills as traffic arrives. From 2.14.0 on, the module normally deletes the cache files 1.15 left under its file-cache path, so plan for an empty cache after a rollback too.'
 ---
@@ -16,8 +16,10 @@ faq:
 The move from a 1.15 install is a package upgrade in place. The current mod_pagespeed
 continues the 1.15 module lineage on top of a separate optimizer worker, keeps
 the same directives and the same filter names, and installs from the same
-signed repository your 1.15 packages came from. Your configuration carries
-over; what you gain is the worker.
+signed repository your 1.15 packages came from. Most directives carry over; the
+upgrade guide lists the
+[settings to check](/docs/upgrade/#settings-to-check-after-upgrading). What you
+gain is the worker.
 
 ## What changes
 
@@ -30,6 +32,21 @@ over; what you gain is the worker.
 | Admin console at `/pagespeed_admin`               | Unchanged, plus an Overview page and panels for the worker                                                                                                     |
 
 ## Upgrade
+
+On Apache, first look for directives that `.htaccess` files no longer accept.
+Replace `/var/www` with the document roots of your sites:
+
+```bash
+sudo grep -RniE --include=.htaccess \
+  '^[[:space:]]*ModPagespeed(MapOriginDomain|MapProxyDomain|CustomFetchHeader|ExperimentSpec.*alternate_origin_domain)' \
+  /var/www
+```
+
+If it prints lines, move those directives to the server or virtual-host
+configuration before you upgrade: since 2.9.0 they give a 500 error in
+`.htaccess`, and `configtest` does not read those files.
+[Check your .htaccess files](/docs/migrate-from-google-mod-pagespeed/#htaccess)
+has the details. Then upgrade:
 
 ```bash
 # Debian / Ubuntu

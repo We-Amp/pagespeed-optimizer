@@ -7,7 +7,6 @@ import { stubUmami, trackedEvents } from './helpers/umami';
 const TOPICS = [
   'setup',
   'support',
-  'enterprise',
   'hosting',
   'consulting',
   'audit',
@@ -38,7 +37,7 @@ test.describe('Contact page', () => {
   // ?topic= keeps working for every link already in the wild.
   const prefill: Array<[string, string]> = [
     ['support', 'support'],
-    ['enterprise', 'enterprise'],
+    ['enterprise', 'support'],
     ['audit', 'audit'],
     ['hosting', 'hosting'],
     ['hardened', 'support'],
@@ -82,7 +81,6 @@ test.describe('Contact page', () => {
     for (const topic of [
       'envoy',
       'support',
-      'enterprise',
       'hosting',
       'consulting',
       'audit',
@@ -111,10 +109,15 @@ test.describe('Contact page', () => {
     expect(message).toContain('Distributions: AlmaLinux 9');
   });
 
-  test('shows what happens next and one commercial address', async ({ page }) => {
+  test('shows what happens next and the addresses', async ({ page }) => {
     await page.goto('/contact/');
     const steps = page.locator('ol[aria-label="What happens next"] li');
-    await expect(steps).toHaveCount(3);
+    await expect(steps).toHaveCount(2);
+    await expect(page.locator('main a[href="mailto:info@modpagespeed.com"]')).toBeVisible();
+    // Existing customers keep their way to the invoices.
+    await expect(
+      page.locator('main a[href="https://mpspro.onfastspring.com/account"]'),
+    ).toBeVisible();
     await expect(page.locator('a[href="mailto:info@we-amp.com"]').first()).toBeVisible();
     await expect(page.locator('a[href="mailto:security@modpagespeed.com"]')).toBeVisible();
     // Without JavaScript the form posts natively to the capture endpoint.

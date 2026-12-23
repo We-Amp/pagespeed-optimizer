@@ -288,7 +288,7 @@ System information, support, and legal links.
 
 - **Version and uptime**
 - **Support** -- states that the software is licensed under the Apache License
-  2.0 and links to where support subscriptions are described
+  2.0 and links to the support terms
 - **Legal links** -- Privacy Policy and Terms of Service (inline overlay
   or external link)
 

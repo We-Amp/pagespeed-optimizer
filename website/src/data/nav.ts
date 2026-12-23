@@ -98,15 +98,15 @@ export const navLinks: Array<{
     children: [
       {
         href: '/support/',
-        label: 'Support plans',
-        subtitle: 'Three tiers, from the engineers who build it',
+        label: 'Get help',
+        subtitle: 'Google Groups, bug reports, paid support',
         umamiEvent: 'cta_commercial',
         umamiProps: commercial('support', 'support_plans'),
       },
       {
         href: '/pricing/',
         label: 'Pricing',
-        subtitle: 'Prices for the three support tiers',
+        subtitle: 'The software is free',
         umamiEvent: 'cta_commercial',
         umamiProps: commercial('pricing', 'nav_support_pricing'),
       },
@@ -299,7 +299,7 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
     links: [
       {
         href: '/support/',
-        label: 'Support plans',
+        label: 'Get help',
         umamiEvent: 'cta_commercial',
         umamiProps: footerCommercial('support', 'support_plans'),
       },

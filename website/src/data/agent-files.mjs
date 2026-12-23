@@ -23,7 +23,7 @@ export const SUMMARY =
  * The paragraphs between the summary and the first link section. Plain
  * Markdown, no headings (the llms.txt convention reserves H2 for link lists).
  */
-export const ABOUT = `We-Amp B.V. develops {{PRODUCT_NAME}}, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx serves and rewrites pages, and a separate optimizer worker does its work in a separate process. Both optimize images, CSS and JavaScript in the background and serve the original until the optimized variant is cached. Drop-in compatible with the classic module: the same configuration directives and filters carry over, and no application code changes are required. The current {{PRODUCT_NAME}} converges the {{V1_LINE}} module line (renumbered from {{V1_RENUMBERED_FROM}}, the forward-semver successor to the last upstream release, {{LAST_UPSTREAM_VERSION}}) with the ModPageSpeed {{V2_LINE}} line, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
+export const ABOUT = `We-Amp B.V. develops {{PRODUCT_NAME}}, the converged continuation of the open-source mod_pagespeed project, originally developed at Google. It automatically optimizes web content (images, CSS, JavaScript, HTML): a native in-process module for Apache and nginx serves and rewrites pages, and a separate optimizer worker does its work in a separate process. Both optimize images, CSS and JavaScript in the background and serve the original until the optimized variant is cached. It keeps the configuration directives and filter names of the classic module: most directives carry over, https://modpagespeed.com/docs/upgrade/ lists the exceptions, and no application code changes are required. The current {{PRODUCT_NAME}} converges the {{V1_LINE}} module line (renumbered from {{V1_RENUMBERED_FROM}}, the forward-semver successor to the last upstream release, {{LAST_UPSTREAM_VERSION}}) with the ModPageSpeed {{V2_LINE}} line, which continues as the optimizer worker; both predecessor lines upgrade to it in place.
 
 Heritage: mod_pagespeed, the open-source optimization core this product continues, powers {{BUILTWITH_SITES}} live sites (per BuiltWith, {{BUILTWITH_AS_OF}}; {{BUILTWITH_HISTORICAL}} across its history). Those sites run the open-source module.
 
@@ -45,16 +45,15 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 - RSL license capability tokens: validates \`Authorization: License\` tokens and answers 401, 402 or pass; on nginx, a \`content-signal\` header can be sent with the Markdown variant
 - modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers \`text/markdown\` gets Markdown at the same URL. Every page answers from the first request, and is also served at its URL with a \`.md\` suffix (\`/pricing/\` at \`/pricing.md\`, the home page at \`/index.md\`). Its robots.txt states a Content Signals policy
 
-{{PRODUCT_NAME}} is {{LICENSE_CLAUSE}}: free to install and run, in development and in production, with free signed packages. What We-Amp sells is support, in three tiers; the software and its signed packages are the same for everyone, and security fixes reach every user at the same time:
+{{PRODUCT_NAME}} is {{LICENSE_CLAUSE}}: free to install and run, in development and in production, with free signed packages. The software and its signed packages are the same for everyone, and security fixes reach every user at the same time.
 
-{{SUPPORT_LADDER_MD}}
-- {{PRICING_LINE}} {{RESPONSE_TARGETS_LINE}}
-- Standard and Priority are bought at checkout; Enterprise runs on a master agreement. A fixed-price agent-readiness audit is also available: one site, one written report, one review call, {{AUDIT_PRICE}} per site excl. VAT.
-- No bandwidth fees, no per-request charges, no feature gates; the software itself costs nothing. Support terms: {{LICENSING_TERMS_URL}}
+- Questions: the public Google Groups {{MOD_GROUP_URL}} and {{NGX_GROUP_URL}}. Bugs: {{ISSUES_URL}}
+- Paid support: write to {{SUPPORT_EMAIL}}. An agent-readiness audit of a site is available at the same address.
+- No bandwidth fees, no per-request charges, no feature gates; the software itself costs nothing.
 
 Every documentation page and every filter reference page below is also served as Markdown at its URL with a \`.md\` suffix (for example https://modpagespeed.com/docs/getting-started.md and https://modpagespeed.com/docs/filters/rewrite_images.md; the filters table is https://modpagespeed.com/docs/filters.md), and https://modpagespeed.com/llms-full.txt carries this index followed by the full text of every one of those pages. Every blog post is served as Markdown the same way (https://modpagespeed.com/blog/<slug>.md) and is listed in the Blog section below, but its text is not in llms-full.txt: the posts are dated commentary, so fetch one when you need it.
 
-We-Amp B.V., The Netherlands (founded {{COMPANY_FOUNDED_YEAR}}, KvK {{COMPANY_KVK}}); {{COMMERCIAL_EMAIL}} for support, partnerships and consulting; security@modpagespeed.com for vulnerability reports only. License: {{LICENSE_NAME}}; the LICENSE, NOTICE and THIRD-PARTY-NOTICES files ship with every distribution. mod_pagespeed is an open-source project originally developed at Google. {{PRODUCT_NAME}} is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.`;
+We-Amp B.V., The Netherlands (founded {{COMPANY_FOUNDED_YEAR}}, KvK {{COMPANY_KVK}}); {{SUPPORT_EMAIL}} for paid support; {{COMMERCIAL_EMAIL}} for partnerships and consulting; security@modpagespeed.com for vulnerability reports only. License: {{LICENSE_NAME}}; the LICENSE, NOTICE and THIRD-PARTY-NOTICES files ship with every distribution. mod_pagespeed is an open-source project originally developed at Google. {{PRODUCT_NAME}} is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.`;
 
 /**
  * The filters table is a page of its own (src/pages/docs/filters.astro), not a
@@ -396,13 +395,13 @@ export const SURFACES = [
         path: '/support/',
         title: 'Support',
         description:
-          'What a support subscription buys, the three tiers, signed packages and images and how to verify what ships today, the hosting partner program and consulting.',
+          'Where to get help: the Google Groups, GitHub issues, security reports and paid support by email. Also what is signed today and how to verify it.',
       },
       {
         path: '/pricing/',
         title: 'Pricing',
         description:
-          'What We-Amp sells: {{SUPPORT_LADDER_LINE}}. The software is free to run. Yearly prices per tier, Buy buttons for Standard and Priority, and a fixed-price agent-readiness audit.',
+          'The software is free, on any number of servers. Where to get help, and the address for paid support.',
       },
       {
         path: '/license/',
@@ -426,7 +425,7 @@ export const SURFACES = [
         path: '/contact/',
         title: 'Contact',
         description:
-          'Setup help, support subscriptions, the hosting partner program, consulting and IISpeed license transfers; usually replies within one business day (CET). Security disclosure has its own channel.',
+          'Setup help, paid support, the hosting partner program, consulting and IISpeed license transfers; usually replies within one business day (CET). Security disclosure has its own channel.',
       },
       {
         path: '/mod-pagespeed-still-maintained/',
@@ -455,7 +454,7 @@ export const SURFACES = [
         path: '/api/product.json',
         title: 'Product summary (JSON)',
         description:
-          'Product, license, support tiers, image-format support per line and the related packages, as data.',
+          'Product, license, where to get help, image-format support per line and the related packages, as data.',
       },
       {
         path: '/llms-full.txt',

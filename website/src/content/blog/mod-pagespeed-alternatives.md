@@ -2,13 +2,15 @@
 title: 'mod_pagespeed and ngx_pagespeed alternatives in 2026'
 description: 'Google mod_pagespeed and ngx_pagespeed are no longer actively developed. mod_pagespeed 2 is the maintained continuation. Here is how the paths compare.'
 date: 2026-03-16
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-23
 author: 'Otto van der Schaaf'
 tags: ['migration', 'comparison', 'alternatives']
 draft: false
 ---
 
 _Disclosure: I founded We-Amp, which develops mod_pagespeed._
+
+> **Update, 2026-12-23:** Most directives carry over to the current release, but not all. Before you upgrade, read the [settings to check](/docs/upgrade/#settings-to-check-after-upgrading); on Apache, also [check your `.htaccess` files](/docs/migrate-from-google-mod-pagespeed/#htaccess).
 
 If you landed here, you are probably running mod_pagespeed or ngx_pagespeed on a server that is overdue for an OS upgrade, and you just discovered that the module does not compile against your new nginx version. Or you are evaluating web optimization tools for the first time and wondering whether the Google project is still a viable option.
 
@@ -83,7 +85,7 @@ The practical effect: the first request gets the original content (`X-PageSpeed:
 | **Windows / IIS**                         | [The IIS module](/iis/) ships as a signed MSI on the mod_pagespeed GitHub release.     | In front of IIS as a reverse proxy                                    |
 | **ASP.NET Core**                          | Separately available NuGet packages                                 | Separately available NuGet packages                                   |
 | **Migration from the archived mod_pagespeed** | Drop-in (same directives)                                           | Config mapping required ([migration guide](/blog/migrating-from-1x/)) |
-| **Pricing**                               | Free (Apache-2.0); paid support optional ([see pricing](/pricing/)) | Free (Apache-2.0); paid support optional ([see pricing](/pricing/))   |
+| **Pricing**                               | Free (Apache-2.0) | Free (Apache-2.0)   |
 
 **If you are already running mod_pagespeed on Apache** and it works, the native in-process module is the direct path. It integrates directly into Apache's output filter chain, reads your exact `ModPagespeed*` directives, and is maintained and tested on current distributions. [PageSpeed for Apache](/apache/) has the install and configuration steps.
 
@@ -118,4 +120,4 @@ See the [getting started guide](/docs/getting-started/) for full setup instructi
 
 **The native module** ships prebuilt packages for Apache (`.deb`/`.rpm`) and a prebuilt, signed `nginx-module-pagespeed` for Debian 12/13 and Ubuntu 22.04/24.04 (amd64 + arm64), plus AlmaLinux/RHEL/Rocky 9 (x86_64 + aarch64) and 10 (x86_64) — see [Downloads](https://modpagespeed.com/download/) or [packages.modpagespeed.com](https://packages.modpagespeed.com/) for the signed apt/yum repo.
 
-Licensing is the same either way: mod_pagespeed is open source under the Apache License 2.0, free to install and run on any number of servers whichever integration you use. See the [pricing page](/pricing/) for what's sold alongside it: support. The software and its signed packages are the same for everyone.
+Licensing is the same either way: mod_pagespeed is open source under the Apache License 2.0, free to install and run on any number of servers whichever integration you use. The software and its signed packages are the same for everyone.

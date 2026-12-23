@@ -6,7 +6,7 @@ order: 3
 group: 'Install'
 menu: true
 navLabel: 'Install on Apache and nginx'
-lastUpdated: 2026-12-22
+lastUpdated: 2026-12-23
 faq:
   - q: 'Is there a native nginx module for mod_pagespeed?'
     a: 'Yes. The native Apache and nginx module ships from the signed packages.modpagespeed.com repository — the same channel mod_pagespeed 1.15 uses.'
@@ -42,10 +42,13 @@ sudo systemctl restart apache2       # Debian/Ubuntu
 sudo systemctl restart httpd         # RHEL family
 ```
 
-The module keeps the same directive surface and filter names, so an existing
-mod_pagespeed configuration carries over unchanged — see the
-[configuration reference](/docs/configuration/) for the full directive
-set. The package also drops a default `pagespeed.conf` (in
+The module keeps the same directive surface and filter names, and most
+directives of an existing mod_pagespeed configuration carry over. Replacing an
+older module? The upgrade guide lists the
+[settings to check](/docs/upgrade/#settings-to-check-after-upgrading), and
+[your .htaccess files](/docs/migrate-from-google-mod-pagespeed/#htaccess) need a
+check before you restart Apache. The
+[configuration reference](/docs/configuration/) has the full directive set. The package also drops a default `pagespeed.conf` (in
 `/etc/apache2/mods-available/` on Debian/Ubuntu, `/etc/httpd/conf.d/` on
 RHEL) — edit that file to turn filters on. The admin console
 (`/pagespeed_admin/` and `/pagespeed_global_admin/`) is on after install and

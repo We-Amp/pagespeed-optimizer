@@ -9,21 +9,14 @@
 // dropping offers would invalidate the Product markup on every importing page,
 // and a €0 Offer is accurate (the standard packages cost nothing) and
 // rich-result-valid. (The pre-GA AggregateOffer spanned the paid per-site
-// license rungs; the license ladder is retired.) The three support tiers are
-// separate priced Offer nodes (supportTierOffersJsonLd) — never emit a
+// license rungs; the license ladder is retired.) Never emit a
 // price-less Offer.
 //
 // Centralizes `priceValidUntil` (recommended by Google for offer eligibility)
 // so it doesn't drift across pages, and keeps the description derived from
 // product-facts.mjs — no price, license or support literals in this file.
 
-import {
-  LICENSE_CLAUSE_CAP,
-  SUPPORT_URL,
-  PRICE_VALID_UNTIL,
-  SUPPORT_TIERS,
-  formatEur,
-} from './product-facts.mjs';
+import { LICENSE_CLAUSE_CAP, SUPPORT_URL, PRICE_VALID_UNTIL } from './product-facts.mjs';
 
 // Re-exported from product-facts.mjs. Google treats a stale priceValidUntil as
 // expired, so the canonical value is bumped ~yearly in product-facts.mjs.
@@ -31,12 +24,10 @@ export { PRICE_VALID_UNTIL };
 
 // The one sentence every offer node carries. The license clause comes from
 // product-facts.mjs (publication-derived: "licensed under" today, "open source
-// under" once the source is published); support plans are
-// sold separately and are deliberately not part of this offer (the standard
-// packages cost €0).
+// under" once the source is published).
 export const DEFAULT_OFFER_DESCRIPTION =
   `${LICENSE_CLAUSE_CAP} — the signed packages are free ` +
-  `to install and run. Support plans are sold separately; the software and its signed packages are the same for everyone: ${SUPPORT_URL}`;
+  `to install and run. The software and its signed packages are the same for everyone: ${SUPPORT_URL}`;
 
 // Return policy intentionally omitted from structured data — /terms/ grants no
 // unconditional money-back guarantee; the EU 14-day withdrawal right for a
@@ -69,37 +60,4 @@ export function offerJsonLd(opts: OfferOptions = {}) {
     url: opts.url ?? 'https://modpagespeed.com/pricing/',
     description: opts.description ?? DEFAULT_OFFER_DESCRIPTION,
   };
-}
-
-/**
- * One priced Offer per support tier (euro, per year, excl. VAT), built from
- * SUPPORT_TIERS so the markup never states a price the page does not.
- * Enterprise is a "from" price, said in its description.
- */
-export function supportTierOffersJsonLd(opts: { url?: string } = {}) {
-  const pageUrl = opts.url ?? 'https://modpagespeed.com/pricing/';
-  return SUPPORT_TIERS.map((t) => ({
-    '@type': 'Offer',
-    name: t.name,
-    availability: 'https://schema.org/InStock',
-    // Every Offer carries `price` (Google's Product checks require it). A
-    // "from" price is a minimum: it says so in priceSpecification.minPrice
-    // and in the description, never as a flat price on its own.
-    price: t.prices.annualEur,
-    priceCurrency: 'EUR',
-    ...(t.prices.from
-      ? {
-          priceSpecification: {
-            '@type': 'PriceSpecification',
-            minPrice: t.prices.annualEur,
-            priceCurrency: 'EUR',
-          },
-        }
-      : {}),
-    priceValidUntil: PRICE_VALID_UNTIL,
-    url: t.cta.external ? t.cta.href : `${pageUrl}#tiers`,
-    description:
-      `${t.name}, ${t.scope}: ${t.prices.from ? 'from ' : ''}${formatEur(t.prices.annualEur)} ` +
-      'per year, billed annually, excl. VAT.',
-  }));
 }

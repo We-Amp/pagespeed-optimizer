@@ -75,7 +75,7 @@ The admin pages answer only requests from the server itself (`Require local` in 
 
 Open `/pagespeed_global_admin` on any vhost — the admin route is global to the server, not scoped to one vhost (`/pagespeed_admin/` is the per-vhost statistics endpoint). The module installs and fully optimizes out of the box: mod_pagespeed is licensed under the Apache License 2.0, free in development and in production. See [Downloads & Licensing](/download/).
 
-There is nothing to license per site or per server. cPanel hosts running many sites can join the [Hoster partner program](/hosting-partners/) for backing across the fleet, set up through the [contact form](/contact/). Plans: [pricing](/pricing/). Support terms: [we-amp.com/licensing](https://we-amp.com/licensing/).
+There is nothing to license per site or per server. cPanel hosts running many sites can join the [Hoster partner program](/hosting-partners/) for backing across the fleet, set up through the [contact form](/contact/). For help, see [support](/support/).
 
 ## Uninstall
 

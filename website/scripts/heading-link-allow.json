@@ -15,9 +15,6 @@
   "/demos/ecommerce/": {
     "*": "demo fixture site served as static HTML from public/demos/ (noindex): its h2s are the product and post card titles of the captured fixture markup that the optimizer demo measures, so the markup stays unchanged"
   },
-  "/pricing/": {
-    "support-tiers-heading": "visually hidden label of the support tier cards (sr-only): a link there would be an invisible keyboard stop"
-  },
   "/ai-readability/robots-txt/": {
     "scan-summary-heading": "scan results panel (src/components/scan/ResultsView.astro): hidden until a scan finishes in the browser, and the scan script moves focus to this heading, so a link to it would land on an empty page on reload",
     "scan-steps-heading": "scan results panel (src/components/scan/ResultsView.astro): hidden until a scan finishes in the browser, so a link to it would land on an empty page on reload",

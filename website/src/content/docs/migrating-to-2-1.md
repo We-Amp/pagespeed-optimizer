@@ -3,7 +3,7 @@ title: 'Migrate from ModPageSpeed 2.0'
 description: 'Move a ModPageSpeed 2.0 Docker Compose or Helm deployment to mod_pagespeed: unprivileged worker, loopback-bound API, configuration carries over.'
 order: 11
 group: 'Upgrade and migrate'
-lastUpdated: 2026-12-22
+lastUpdated: 2026-12-23
 faq:
   - q: 'Do I have to recreate my cache volume?'
     a: 'No. On its first start, the optimizer worker (2.1.0 and later) takes over a volume created by 2.0: it adopts the files into the unprivileged `pagespeed` user. The cache itself starts empty, because the current release uses a newer cache format, and from 2.14.0 on the old cache files are deleted. On native-package installs the cache lives in a versioned directory and also starts empty.'
@@ -177,7 +177,7 @@ is, fully supported on 2.0, and this guide applies when the coverage lands.
 
 The 1.15 upgrade has its own page:
 [Migrate from mod_pagespeed 1.15](/docs/migrate-from-1-15/). It is a package
-upgrade in place: the configuration carries over, the Apache packages wire the
+upgrade in place: most directives carry over, the Apache packages wire the
 module to the worker, and the cache starts empty.
 
 ## Coming from open-source mod_pagespeed {#coming-from-open-source}
@@ -193,7 +193,5 @@ what changed and what did not; the archived 1.0 docs are at [/1.0/](/1.0/).
 ## Licensing
 
 mod_pagespeed is licensed under the Apache License 2.0, free in
-development and in production. What We-Amp sells is
-[support](/support/) from the people who build
-the product; the software and its signed packages are the same for everyone,
-and free.
+development and in production. The software and its signed packages are the
+same for everyone. For help, see [support](/support/).

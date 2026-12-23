@@ -5,10 +5,10 @@ date: 2026-09-17
 author: 'Otto van der Schaaf'
 tags: ['announcement', 'release']
 draft: false
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-23
 ---
 
-> Editor's note (22 October 2026): this post is kept as written for the 2.1.0 launch. The product is now called mod_pagespeed, with no version in its name; "2.1" below refers to the 2.1.0 release. For the current release, start with [getting started](/docs/getting-started/).
+> Editor's note (22 October 2026): this post is kept as written for the 2.1.0 launch. The product is now called mod_pagespeed, with no version in its name; "2.1" below refers to the 2.1.0 release. For the current release, start with [getting started](/docs/getting-started/). If you upgrade to it, most directives carry over, but not all: read the [settings to check](/docs/upgrade/#settings-to-check-after-upgrading) first; on Apache, also [check your `.htaccess` files](/docs/migrate-from-google-mod-pagespeed/#htaccess).
 
 For the past year we shipped two products: mod_pagespeed 1.15, the maintained
 continuation of the classic module, and ModPageSpeed 2.0, a ground-up rewrite
@@ -61,9 +61,7 @@ original codebase — and the relicensing is retroactive, covering the
 predecessor lines as well. The source lives at
 [github.com/We-Amp/mod_pagespeed](https://github.com/We-Amp/mod_pagespeed).
 There are no editions and no usage registration, and the standard signed
-packages are free. What's for sale is support: [plans with first-response targets and a
-hoster partner program](/pricing/) from the people who build it; the software
-and its signed packages are the same for everyone.
+packages are free. The software and its signed packages are the same for everyone.
 
 ## What this means for you
 
