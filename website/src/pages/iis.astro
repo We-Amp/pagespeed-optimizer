@@ -10,7 +10,7 @@ import PageHero from '../components/PageHero.astro';
 import { techArticleJsonLd } from '../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import { getRelease } from '../lib/release';
-import { FREE_TO_RUN_LINE, PKG_ASPNETCORE } from '../data/product-facts.mjs';
+import { FREE_TO_RUN_LINE, IIS_SECOND_RESET_VERSION, PKG_ASPNETCORE } from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
 import ServerPageClosing from '../components/ServerPageClosing.astro';
@@ -130,8 +130,8 @@ const jsonLd = [
           unless it finds IISpeed configuration.
         </li>
         <li>
-          After a fresh install, open a page on each optimized site and run <code>iisreset</code>{' '}
-          once more, so that the disk cache is used.
+          After a fresh install of {IIS_SECOND_RESET_VERSION}: open a page on each optimized site and
+          run <code>iisreset</code> once more, so that the disk cache is used.
         </li>
       </ol>
       <p>

@@ -159,8 +159,8 @@ pagespeed on
 pagespeed FileCachePath %ProgramData%\We-Amp\PageSpeed\Cache
 ```
 
-After a fresh install, open a page on each optimized site and run `iisreset`
-once more, so that the disk cache is used. Then [verify](#verify-it-works).
+After a fresh install of 2.13.0: open a page on each optimized site and run
+`iisreset` once more, so that the disk cache is used. Then [verify](#verify-it-works).
 
 Running IISpeed on that host? Save its
 configuration files, then uninstall it first: the two register the same handler.
