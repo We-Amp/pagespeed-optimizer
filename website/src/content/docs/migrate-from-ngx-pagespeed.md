@@ -152,7 +152,7 @@ A rollback puts back the old module and the nginx version it was built for. If y
 
    Remove `pagespeed-optimizer` too if nothing else on the server uses it.
 
-2. **Put the old configuration back.** This also undoes every other change made in `/etc/nginx` since the backup; the current files stay in `/etc/nginx.new`. It removes the `Daemon*` directives as well, which the old module does not know.
+2. **Put the old configuration back.** This also undoes every other change made in `/etc/nginx` since the backup; the current files stay in `/etc/nginx.new`. It removes the `DaemonSocketPath` and `DaemonVolumePath` directives as well, which the old module does not know.
 
    ```bash
    sudo mv /etc/nginx /etc/nginx.new
