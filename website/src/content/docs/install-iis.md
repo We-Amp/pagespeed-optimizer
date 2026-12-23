@@ -4,11 +4,11 @@ description: 'Install the mod_pagespeed IIS module on Windows Server: requiremen
 order: 7
 group: 'Install'
 menu: true
-lastUpdated: 2026-10-20
+lastUpdated: 2026-12-23
 datePublished: 2026-10-08
 faq:
   - q: 'Can the IIS module and IISpeed run on the same host?'
-    a: 'No. Both register the same handler in IIS and one or both fail at site startup. Uninstall IISpeed, run `iisreset`, then run the MSI. Your IISpeed configuration files keep working.'
+    a: 'No. Both register the same handler in IIS and one or both fail at site startup. Save your IISpeed configuration files first: uninstalling IISpeed deletes the server-level one. Then follow the steps in [Migrate from IISpeed](/docs/migrate-from-iispeed/).'
   - q: 'Does the IIS installer include the optimizer worker?'
     a: 'Yes, from the 2.5.0 installer on, as the Windows service `WeAmpPageSpeedOptimizer`, installed disabled. Until you turn it on and point the module at it with `DaemonSocketPath` and `DaemonVolumePath`, the module optimizes on its own exactly as before.'
 ---
@@ -76,11 +76,12 @@ lookup order and path matching.
 ### Coming from IISpeed {#migrating-from-iispeed}
 
 If IISpeed is installed on this host, **uninstall it before running the MSI**.
-The two modules register the same handler in IIS and cannot coexist. Open
-_Apps & features_ (or _Programs and Features_), remove "IISpeed", run
-`iisreset`, then run the installer.
-[Migrate from IISpeed](/docs/migrate-from-iispeed/) walks through the whole
-move, configuration and cache included.
+The two modules register the same handler in IIS and cannot coexist.
+
+**Save your IISpeed configuration files before you uninstall it.** The uninstall
+deletes the server-level file; the files in the sites' own folders stay.
+[Migrate from IISpeed](/docs/migrate-from-iispeed/) has the steps in order,
+rollback included.
 
 ### The optimizer service {#the-optimizer-service}
 

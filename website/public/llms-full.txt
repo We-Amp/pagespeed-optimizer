@@ -60,7 +60,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@we-amp.com for s
 - [Migrate from mod_pagespeed 1.15](https://modpagespeed.com/docs/migrate-from-1-15/): Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, configuration carries over, the old cache stays.
 - [Migrate from ngx_pagespeed](https://modpagespeed.com/docs/migrate-from-ngx-pagespeed/): Replace an open-source ngx_pagespeed build, compiled in or from a third-party package, with the signed mod_pagespeed nginx module: what carries over.
 - [nginx: unknown directive pagespeed after Plesk 18.0.79](https://modpagespeed.com/docs/nginx-unknown-directive-pagespeed/): Why nginx reports unknown directive "pagespeed": a Plesk update removed ngx_pagespeed, or the module is not loaded. How to get nginx starting again.
-- [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/): Move an IISpeed install to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, run the MSI, keep the cache, verify, roll back.
+- [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/): Move from IISpeed to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, put the server file back, run the MSI, verify, roll back.
 - [Migrate from the archived Google module](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/): Move from the archived mod_pagespeed or ngx_pagespeed binaries to the current mod_pagespeed: package swap, what maps to what, cache, rollback.
 - [Long-standing upstream issues resolved](https://modpagespeed.com/docs/upstream-issues-resolved/): Open issues in the archived mod_pagespeed and ngx_pagespeed trackers that current mod_pagespeed resolves, with each fix and the release that shipped it.
 - [End-of-life releases: 1.14.36.1 and earlier](https://modpagespeed.com/docs/end-of-life-releases/): Advisory for the archived mod_pagespeed and ngx_pagespeed releases, 1.14.36.1 and earlier: what is known, how to check a server, what to do.
@@ -526,8 +526,9 @@ the server down for the duration; plan a maintenance window (details on
 [Install on IIS](https://modpagespeed.com/docs/install-iis/#install-the-module)). The installer
 registers the module as a native HTTP module and creates the default cache
 directory. Then
-[verify](https://modpagespeed.com/docs/getting-started/#verify-it-works). Running IISpeed on that host? Uninstall it first;
-the two register the same handler. The [IIS install guide](https://modpagespeed.com/docs/install-iis/)
+[verify](https://modpagespeed.com/docs/getting-started/#verify-it-works). Running IISpeed on that host? Save its
+configuration files, then uninstall it first; the two register the same handler,
+and the uninstall deletes IISpeed's server-level file. The [IIS install guide](https://modpagespeed.com/docs/install-iis/)
 has the requirements, IIS Express and the optional optimizer service. The IIS
 package ships as a signed installer on the mod_pagespeed GitHub release.
 Summary: [the IIS page](https://modpagespeed.com/iis/).
@@ -2364,11 +2365,12 @@ lookup order and path matching.
 ### Coming from IISpeed
 
 If IISpeed is installed on this host, **uninstall it before running the MSI**.
-The two modules register the same handler in IIS and cannot coexist. Open
-_Apps & features_ (or _Programs and Features_), remove "IISpeed", run
-`iisreset`, then run the installer.
-[Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/) walks through the whole
-move, configuration and cache included.
+The two modules register the same handler in IIS and cannot coexist.
+
+**Save your IISpeed configuration files before you uninstall it.** The uninstall
+deletes the server-level file; the files in the sites' own folders stay.
+[Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/) has the steps in order,
+rollback included.
 
 ### The optimizer service
 
@@ -2453,7 +2455,7 @@ Then open `/pagespeed_global_admin` on the server itself.
 
 ### Can the IIS module and IISpeed run on the same host?
 
-No. Both register the same handler in IIS and one or both fail at site startup. Uninstall IISpeed, run `iisreset`, then run the MSI. Your IISpeed configuration files keep working.
+No. Both register the same handler in IIS and one or both fail at site startup. Save your IISpeed configuration files first: uninstalling IISpeed deletes the server-level one. Then follow the steps in [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/).
 
 ### Does the IIS installer include the optimizer worker?
 
@@ -4321,15 +4323,15 @@ No. We have not documented or tested our module for Plesk's own nginx package, a
 
 # Migrate from IISpeed
 
-Move an IISpeed install to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, run the MSI, keep the cache, verify, roll back.
+Move from IISpeed to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, put the server file back, run the MSI, verify, roll back.
 
 Canonical URL: https://modpagespeed.com/docs/migrate-from-iispeed/
 
 IISpeed is end of life and gets no further fixes, including security fixes. Its successor is the native IIS module that
 mod_pagespeed ships, from the same code lineage, and the license transfer is free. The move is an uninstall,
-an install and a check: your configuration files and your cache directory stay
-in place, and the installer adds `pagespeed.config` files that you need to
-reconcile with them (step 3). The IIS package ships as a signed installer on the
+an install and a check. Uninstalling IISpeed deletes its server-level
+`iiswebspeed.config`. Save that file first and put it back before you run the
+MSI (step 2). The per-site files stay in place. The IIS package ships as a signed installer on the
 mod_pagespeed GitHub release. [The IIS module page](https://modpagespeed.com/iis/) has the requirements
 and the first-run check.
 
@@ -4337,12 +4339,13 @@ and the first-run check.
 
 1. **Save your configuration.** Copy the `iiswebspeed.config` files (the
    server-level one under `%ProgramData%\We-Amp\IISWebSpeed\` and any
-   per-site file in a site's physical root) somewhere safe. You want the copy to
-   move your settings across in step 3, and if you roll back.
+   per-site file in a site's physical root) somewhere safe. Do not skip this:
+   uninstalling IISpeed deletes the server-level file. You put the copy back in
+   step 2, and again if you roll back.
 2. **Keep the IISpeed installer** you installed from. It is your rollback.
-3. **Leave the cache.** The module reads the cache directory IISpeed used, as
-   long as you carry the IISpeed `FileCachePath` setting over too (step 3 of
-   the steps below); there is nothing to drain.
+3. **Plan for an empty cache.** Uninstalling IISpeed deletes its cache and log
+   directories. The module optimizes your resources again on the first requests
+   after the move.
 
 ## Steps
 
@@ -4361,27 +4364,25 @@ and the first-run check.
    remove "IISpeed", then run `iisreset` so no worker process still holds the
    old module. The two modules register the same handler in IIS and cannot
    coexist; this step is not optional.
-2. **Install the module.** Download the signed MSI from the
+2. **Put the server-level file back** at
+   `%ProgramData%\We-Amp\IISWebSpeed\iiswebspeed.config`. Do this before you
+   run the MSI: the installer (2.13.0 and later) then leaves out its own default
+   files, which would hide your settings.
+3. **Install the module.** Download the signed MSI from the
    [download page](https://modpagespeed.com/download/) and run it, then `iisreset`. The installer
    registers the module as a native HTTP module and creates the default cache
    directory at `%ProgramData%\We-Amp\PageSpeed\Cache`.
    [Install on IIS](https://modpagespeed.com/docs/install-iis/) has the requirements.
-3. **Check that the configuration is read.** In each place it looks, the module
-   prefers `pagespeed.config` over `iiswebspeed.config`, and the installer
-   adds `pagespeed.config` files: one at
-   `%ProgramData%\We-Amp\PageSpeed\` (the server level) and one in the
-   IIS default web root, normally `C:\inetpub\wwwroot`. At the server level the
-   module uses the first of the `PageSpeed\` and `IISWebSpeed\` directories that
-   has a config file, so once the new file exists your `IISWebSpeed\` file is
-   not read. In the default web root, the new `pagespeed.config` takes
-   precedence over an `iiswebspeed.config` there. Sites whose root is another
-   directory keep their own `iiswebspeed.config`. Move your IISpeed
-   settings, `FileCachePath` included, into the new files. Directives with the `iispeed` prefix are
-   accepted alongside `pagespeed` and `ModPagespeed`. A cache path inherited from IISpeed under the `IISWebSpeed`
+4. **Check that the configuration is read.** The module reads the server-level
+   file you put back and the per-site IISpeed files. In each place it looks, it
+   prefers `pagespeed.config` over `iiswebspeed.config`. At the server level it
+   uses the first of the `PageSpeed\` and `IISWebSpeed\` directories under
+   `%ProgramData%\We-Amp\` that has a config file.
+   Directives with the `iispeed` prefix are accepted alongside `pagespeed` and `ModPagespeed`. A cache path inherited from IISpeed under the `IISWebSpeed`
    tree keeps working, and each site's cache subdirectory is created on first
    request. [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) has the lookup
    order.
-4. **Verify.** On IIS the module emits `X-Page-Speed`:
+5. **Verify.** On IIS the module emits `X-Page-Speed`:
 
    ```powershell
    (Invoke-WebRequest http://localhost/ -Method Head).Headers["X-Page-Speed"]
@@ -4390,17 +4391,33 @@ and the first-run check.
    Then open `/pagespeed_global_admin` on the server itself: the Configuration
    page lists the active filters, so you can confirm your directives loaded.
    [Is it working?](https://modpagespeed.com/docs/is-it-working/) has the other checks.
-5. **Rename the rest when convenient.** `pagespeed.config` takes priority when
+6. **Rename the rest when convenient.** `pagespeed.config` takes priority when
    both files exist in a directory. For a site whose own `iiswebspeed.config`
    is still in use, rename it to `pagespeed.config` at your own pace; no
    content changes are needed.
+
+If your server-level file is
+`%ProgramData%\We-Amp\PageSpeed\pagespeed.config`, check that it is still there.
+The installer then adds a `pagespeed.config` to the IIS default web root, which
+turns optimization on for the Default Web Site. Remove it if that site had no
+such file before.
+
+## Already installed the module without putting the file back?
+
+Put your saved file back at
+`%ProgramData%\We-Amp\IISWebSpeed\iiswebspeed.config`. Remove
+`%ProgramData%\We-Amp\PageSpeed\pagespeed.config` and the `pagespeed.config` in
+the IIS default web root, normally `C:\inetpub\wwwroot`, but only if the
+installer made them and you have not changed them. Run `iisreset`. If you later
+use Repair on the module, remove both files again. No saved copy? Restore the
+file from a backup of the server.
 
 ## Common stumbles
 
 - **"Module DLL could not be registered"** is almost always an IISpeed
   remnant: the old native module is still registered in
   `applicationHost.config` although its files are gone. Remove the
-  `IISpeedModule` entry, run `iisreset`, and run the MSI again.
+  `IISWebSpeed` entry, run `iisreset`, and run the MSI again.
 - **Pages load but nothing is optimized.** Check the rewrite level in your
   configuration (`PassThrough` optimizes nothing), a `Disallow` that excludes
   the site root, or an application pool identity that cannot write to the
@@ -4414,8 +4431,9 @@ and the first-run check.
 ## Roll back
 
 Uninstall the module from _Apps & features_, run `iisreset`, reinstall the
-IISpeed installer you kept, and restore your saved configuration files if you
-renamed them. Nothing on our side needs undoing. Uninstalling the module takes
+IISpeed installer you kept, put your saved server-level file back, rename
+any per-site files you renamed back to `iiswebspeed.config`, and run `iisreset`
+again. Nothing on our side needs undoing. Uninstalling the module takes
 every IIS site on the server down for the duration, as installing it did.
 
 ## Frequently asked questions
@@ -4426,7 +4444,7 @@ Request the license transfer through the form at https://modpagespeed.com/contac
 
 ### Do I have to rewrite my IISpeed configuration?
 
-No, the directives stay the same: the module accepts the `iispeed` directive prefix and reads `iiswebspeed.config` files where no `pagespeed.config` exists. The installer does add `pagespeed.config` files, and those take precedence over your IISpeed files. Move your IISpeed settings into the new files; step 3 has the details.
+No, the directives stay the same: the module accepts the `iispeed` directive prefix and reads `iiswebspeed.config` files where no `pagespeed.config` exists. Uninstalling IISpeed deletes its server-level `iiswebspeed.config`. Save that file first and put it back before you run the MSI. The per-site files stay in place.
 
 ---
 
@@ -14372,7 +14390,7 @@ The module searches for configuration files in two locations:
 %ProgramData%\We-Amp\PageSpeed\pagespeed.config
 ```
 
-The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. The installer creates the file under `PageSpeed\`, so after an install the `IISWebSpeed` directory is not read. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
+The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. A new installation creates the file under `PageSpeed\`. If the installer (2.13.0 and later) finds a server-level IISpeed file, it leaves its own out, and the module reads the `IISWebSpeed` directory. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
 
 ### Site-level config
 
@@ -14391,7 +14409,7 @@ Place a `pagespeed.config` file in the website's physical root directory (e.g., 
 
 ### Migration note
 
-If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. The directives need no changes, but the installer adds its own `pagespeed.config` files (at the server level and in the IIS default web root), and these take precedence over your IISpeed files. Move your IISpeed settings into the new files. [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/) has the steps.
+If you are migrating from IISpeed, the module accepts both `pagespeed.config` (preferred) and `iiswebspeed.config` (the filename used by IISpeed installs). When both files exist in the same directory, `pagespeed.config` takes priority. The directives need no changes. Uninstalling IISpeed deletes its server-level file, so save it first and put it back before you run the MSI; otherwise the installer adds its own `pagespeed.config` files, and these take precedence over your IISpeed files. [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/) has the steps.
 
 ## Cache directory
 

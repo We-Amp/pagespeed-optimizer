@@ -132,8 +132,9 @@ the server down for the duration; plan a maintenance window (details on
 [Install on IIS](/docs/install-iis/#install-the-module)). The installer
 registers the module as a native HTTP module and creates the default cache
 directory. Then
-[verify](#verify-it-works). Running IISpeed on that host? Uninstall it first;
-the two register the same handler. The [IIS install guide](/docs/install-iis/)
+[verify](#verify-it-works). Running IISpeed on that host? Save its
+configuration files, then uninstall it first; the two register the same handler,
+and the uninstall deletes IISpeed's server-level file. The [IIS install guide](/docs/install-iis/)
 has the requirements, IIS Express and the optional optimizer service. The IIS
 package ships as a signed installer on the mod_pagespeed GitHub release.
 Summary: [the IIS page](/iis/).
