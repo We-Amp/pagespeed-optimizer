@@ -3158,8 +3158,9 @@ TEST(GifFrameReaderDisposal, LoopCountWithChromeQuirks) {
 
   ImageSpec image_spec;
   EXPECT_TRUE(reader->GetImageSpec(&image_spec, &status));
-  // Chrome quirks adds 1 to loop_count when NETSCAPE extension is present.
-  EXPECT_EQ(1u, image_spec.loop_count);
+  // Chrome quirks adds 1 to the count in the NETSCAPE extension, but not to 0,
+  // which is for ever.
+  EXPECT_EQ(0u, image_spec.loop_count);
 }
 
 // --- GifFrameReader: Reset mid-read ---
