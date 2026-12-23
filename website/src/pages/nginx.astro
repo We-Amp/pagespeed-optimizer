@@ -133,7 +133,8 @@ rpm -q --qf '%{VERSION}-%{RELEASE}  %{VENDOR}\\n' nginx`}
         nginx.org version (mainline included), another system or arm64. In those cases install
         neither package: <a href="/docs/build-from-source/">build the module from source</a> or{' '}
         <a href="/contact/">contact us</a>. Otherwise install it and add one <code>include</code>{' '}
-        line, once, at the top of <code>/etc/nginx/nginx.conf</code>, which loads the module:
+        line, once, at the top of <code>/etc/nginx/nginx.conf</code>, which loads the module. Skip
+        the <code>sed</code> command if the line is already there:
       </p>
       <CodeBlock
         lang="bash"
