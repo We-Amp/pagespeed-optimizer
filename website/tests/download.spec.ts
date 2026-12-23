@@ -8,6 +8,8 @@ import { test, expect } from '@playwright/test';
 // each with an anchor other pages can link to.
 
 const REPOSITORY_COMMAND = 'curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh';
+const APACHE_COMMAND = `${REPOSITORY_COMMAND}\nsudo apt-get install mod-pagespeed`;
+const NGINX_COMMAND = `${REPOSITORY_COMMAND}\nsudo apt-get install pagespeed-optimizer\nsudo apt-get install nginx-module-pagespeed`;
 
 test.describe('/download/ install command', () => {
   test('the first command sits under the heading, inside the first screen', async ({ page }) => {
@@ -15,7 +17,7 @@ test.describe('/download/ install command', () => {
     await page.goto('/download/');
     const command = page.locator('[data-install-panel="apache"] .install-command');
     await expect(command).toBeVisible();
-    await expect(command).toHaveText(REPOSITORY_COMMAND);
+    await expect(command).toHaveText(APACHE_COMMAND);
     const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
     const box = await command.boundingBox();
     expect(box!.y).toBeGreaterThan(heading!.y + heading!.height);
@@ -44,7 +46,7 @@ test.describe('/download/ install command', () => {
     await picker.getByRole('radio', { name: 'Docker', exact: true }).press('ArrowLeft');
     await expect(picker.getByRole('radio', { name: 'nginx', exact: true })).toBeChecked();
     await expect(panel('nginx')).toBeVisible();
-    await expect(panel('nginx').locator('.install-command')).toHaveText(REPOSITORY_COMMAND);
+    await expect(panel('nginx').locator('.install-command')).toHaveText(NGINX_COMMAND);
   });
 
   test('the copy button copies the shown command and names its event', async ({
