@@ -14,8 +14,8 @@ import { breadcrumbTrail } from '../../lib/breadcrumbs';
 import { safeJsonLd } from '../../lib/jsonld';
 // The same files global.css names in @font-face: the build gives both one
 // hashed /_astro/ URL, so the preload and the face are a single fetch.
-import interFontUrl from '../../assets/fonts/inter-variable-subset.woff2?url';
-import monoSemiboldFontUrl from '../../assets/fonts/plex-mono-600.woff2?url';
+import sansFontUrl from '../../assets/fonts/archivo-variable-subset.woff2?url';
+import monoFontUrl from '../../assets/fonts/jetbrains-mono-variable-subset.woff2?url';
 
 interface Props {
   title: string;
@@ -142,16 +142,16 @@ const jsonLdScripts = [...jsonLdEntries, breadcrumbJsonLd].filter(
     {noindex && <meta name="robots" content="noindex,follow" />}
     <!-- Unscoped fallback first: browsers that ignore the media attribute still
          get a theme color. Media-scoped overrides follow. -->
-    <meta name="theme-color" content="#0b0c0e" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#ffd91a" />
+    <meta name="color-scheme" content="light" />
     <link
       rel="preload"
-      href={interFontUrl}
+      href={sansFontUrl}
       as="font"
       type="font/woff2"
       crossorigin
     />
-    <link rel="preload" href={monoSemiboldFontUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={monoFontUrl} as="font" type="font/woff2" crossorigin />
     <!-- The analytics script further down is the one cross-origin request: open
          its connection early. It is fetched without CORS, hence no crossorigin. -->
     <link rel="preconnect" href="https://umami.we-amp.com" /><slot /><meta property="og:title" content={title} />

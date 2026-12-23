@@ -5,13 +5,10 @@
 // analytics attributes their links carry. Rendered by
 // src/layouts/parts/SiteHeader.astro and SiteFooter.astro.
 
-// Primary nav (target IA): Docs (the docs sidebar's groups), the tools,
-// the commercial offers and the product pages are four dropdowns; Blog and Contact are flat;
-// "Download & run" is the one button. Support items are paid CTAs and carry
-// the cta_commercial event with offer/surface/position properties (umami
-// `data-umami-event-<prop>`); other items keep their existing event names.
-// At most one "New" badge anywhere (UX-15) — it lives on the AI readability
-// check in Tools.
+// Primary nav: Docs (the docs sidebar's groups), the free tools and the product
+// pages are dropdowns; Upgrade and Blog are plain links; "Install" is the one
+// button. Contact, support and company links are in the footer.
+// At most one "New" badge anywhere: it lives on the AI readability check.
 export type UmamiProps = Record<string, string>;
 export type NavChild = {
   href: string;
@@ -32,11 +29,6 @@ export const docsHome = {
   subtitle: 'All guides, by topic',
   umamiEvent: 'nav-docs',
 };
-const commercial = (offer: string, position: string): UmamiProps => ({
-  offer,
-  surface: 'nav',
-  position,
-});
 export const navLinks: Array<{
   href?: string;
   label: string;
@@ -46,8 +38,9 @@ export const navLinks: Array<{
   children?: NavChild[];
 }> = [
   { label: 'Docs', docsMenu: true },
+  { href: '/docs/upgrade/', label: 'Upgrade', umamiEvent: 'nav-upgrade' },
   {
-    label: 'Tools',
+    label: 'Free tools',
     children: [
       {
         href: '/ai-readability/',
@@ -90,47 +83,6 @@ export const navLinks: Array<{
         href: '/demo/',
         label: 'Demo',
         subtitle: 'Before and after, on a live site',
-      },
-    ],
-  },
-  {
-    label: 'Support',
-    children: [
-      {
-        href: '/support/',
-        label: 'Support plans',
-        subtitle: 'Three tiers, from the engineers who build it',
-        umamiEvent: 'cta_commercial',
-        umamiProps: commercial('support', 'support_plans'),
-      },
-      {
-        href: '/pricing/',
-        label: 'Pricing',
-        subtitle: 'Prices for the three support tiers',
-        umamiEvent: 'cta_commercial',
-        umamiProps: commercial('pricing', 'nav_support_pricing'),
-      },
-      {
-        href: '/support/#hardened-builds',
-        label: 'Signed artifacts',
-        subtitle: 'What is signed today, and how to verify it',
-        umamiEvent: 'cta_commercial',
-        umamiProps: commercial('hardened', 'hardened_builds'),
-      },
-      {
-        href: '/hosting-partners/',
-        label: 'Hosting partners',
-        subtitle: 'For providers running it across a fleet',
-        umamiEvent: 'cta_commercial',
-        umamiProps: commercial('hosting', 'hosting_partners'),
-      },
-      {
-        href: 'https://we-amp.com/consulting/',
-        label: 'Consulting',
-        subtitle: 'Performance audits and engagements (we-amp.com)',
-        umamiEvent: 'cta_commercial',
-        umamiProps: commercial('consulting', 'consulting'),
-        external: true,
       },
     ],
   },
@@ -180,7 +132,6 @@ export const navLinks: Array<{
     ],
   },
   { href: '/blog/', label: 'Blog' },
-  { href: '/contact/', label: 'Contact', umamiEvent: 'nav-contact' },
 ];
 
 // Spread helper: the umami property attributes for a link

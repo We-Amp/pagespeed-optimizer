@@ -16,6 +16,7 @@
 // focusable region so a keyboard user can scroll a wide sample; name it with
 // `labelledby` (the id of the visible lead-in) or `label`.
 
+import { codeTheme } from '../lib/code-theme.mjs';
 import type { BundledLanguage } from 'shiki';
 import { Code } from 'astro:components';
 import { codeBlockLabel } from '../lib/code-block.mjs';
@@ -42,8 +43,7 @@ const langLabel = codeBlockLabel(lang, code);
   <Code
     code={code}
     lang={lang === 'text' ? 'plaintext' : lang}
-    themes={{ light: 'github-light', dark: 'github-dark' }}
-    defaultColor={false}
+    theme={codeTheme}
     tabindex="0"
     role="region"
     aria-label={

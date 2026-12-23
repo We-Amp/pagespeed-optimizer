@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import rehypeCodeBlocks, { codeLangLabel, inferCodeLabel } from './code-block.mjs';
+import { codeTheme } from './code-theme.mjs';
 
 describe('code block', () => {
   it('labels languages, and leaves plain text unlabelled', () => {
@@ -28,7 +29,7 @@ describe('code block', () => {
 
   it('wraps a highlighted Markdown code block in the figure with a head row', async () => {
     const md = await createMarkdownProcessor({
-      shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false },
+      shikiConfig: { theme: codeTheme },
       rehypePlugins: [rehypeCodeBlocks],
     });
     const { code } = await md.render('```nginx\npagespeed on;\n```\n\n```\nplain\n```\n');
@@ -42,7 +43,7 @@ describe('code block', () => {
 
   it('keeps a multi-line block as a head row over the code', async () => {
     const md = await createMarkdownProcessor({
-      shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false },
+      shikiConfig: { theme: codeTheme },
       rehypePlugins: [rehypeCodeBlocks],
     });
     const { code } = await md.render('```nginx\npagespeed on;\npagespeed off;\n```\n');
@@ -51,7 +52,7 @@ describe('code block', () => {
 
   it('leaves out a label that repeats the platform section around the block', async () => {
     const md = await createMarkdownProcessor({
-      shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false },
+      shikiConfig: { theme: codeTheme },
       rehypePlugins: [rehypeCodeBlocks],
     });
     const section = (label: string, body: string) =>

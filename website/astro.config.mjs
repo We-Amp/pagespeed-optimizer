@@ -2,6 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 // @ts-check
+import { codeTheme } from './src/lib/code-theme.mjs';
 import { defineConfig } from 'astro/config';
 import tailwindcss from '@tailwindcss/vite';
 import sitemap from '@astrojs/sitemap';
@@ -273,18 +274,8 @@ export default defineConfig({
         rehypeCodeBlocks,
       ],
     }),
-    // Dual-theme Shiki. `defaultColor: false` emits CSS variables instead of
-    // baking one theme's colors into the HTML — the styles in global.css then
-    // switch between --shiki-light and --shiki-dark based on `.dark` on <html>.
-    // Without this, light-mode pages render code blocks in github-dark, which
-    // produces a jarring high-contrast block against light prose.
-    shikiConfig: {
-      themes: {
-        light: 'github-light',
-        dark: 'github-dark',
-      },
-      defaultColor: false,
-    },
+    // Code is ink on white (src/lib/code-theme.mjs).
+    shikiConfig: { theme: codeTheme },
   },
   integrations: [
     // MDX for docs pages that interpolate release manifest values via the

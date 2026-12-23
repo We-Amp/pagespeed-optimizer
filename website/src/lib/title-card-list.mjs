@@ -42,12 +42,16 @@ export const DEFAULT_CARD = {
   title: 'PageSpeed module for nginx and Apache',
 };
 
+/** Part of every card's version: change it with the card's design, so the
+ * redrawn cards get new URLs. */
+const CARD_DESIGN = 'yellow-1';
+
 /**
  * A short hash of what a card shows (eyebrow and title), for the ?v= query of
  * its URL: it changes exactly when the rendered card would.
  */
 export function cardVersion(/** @type {{ eyebrow: string, title: string }} */ card) {
-  return createHash('sha256').update(`${card.eyebrow}\n${card.title}`).digest('hex').slice(0, 8);
+  return createHash('sha256').update(`${CARD_DESIGN}\n${card.eyebrow}\n${card.title}`).digest('hex').slice(0, 8);
 }
 
 /**
