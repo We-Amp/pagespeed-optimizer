@@ -218,4 +218,4 @@ The native module (the nginx and Apache packages) also has an HTML cache, availa
 - [The full LCP guide](/core-web-vitals/lcp/)
 - [Test your page in the analyzer](/analyze/)
 
-mod_pagespeed runs as an nginx or Apache module and optimizes by default. See [support options](/pricing/) and [license terms](/license/).
+mod_pagespeed runs as an nginx or Apache module and optimizes by default. See [support](/support/) and [license terms](/license/).

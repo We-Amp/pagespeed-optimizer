@@ -17,8 +17,7 @@ under their own licenses.
 ## Support {#support-subscriptions}
 
 The software is the same for everyone. Where to ask questions, report bugs and
-arrange paid support is on the [support page](/support/). Support subscriptions
-already sold go on under the [Terms of Service](/terms/).
+arrange paid support is on the [support page](/support/).
 
 ## Next steps
 

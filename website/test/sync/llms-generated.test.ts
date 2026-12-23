@@ -253,7 +253,6 @@ describe('llms*.txt drift guard', () => {
       expect(t).not.toMatch(/\u20ac|onfastspring|Standard support|Priority support/);
       expect(t).toContain(LICENSE_CLAUSE);
       expect(t).toContain(SOURCE_PUBLICATION.license);
-      expect(t).toContain(LICENSING_TERMS_URL);
       // The retired launch promo must never resurface.
       expect(t).not.toContain('% off year one');
       expect(t).not.toContain('half price');

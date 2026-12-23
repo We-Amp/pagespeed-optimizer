@@ -80,8 +80,12 @@ test.describe('/terms/ page', () => {
     await page.goto('/terms/');
     const main = page.locator('main');
     await expect(main).toContainText('Apache License 2.0');
-    // The terms of the subscriptions already sold stay as they were.
-    await expect(main).toContainText('Standard support: First response within 2 business days.');
+    // Paid support is agreed by email; no plans, tiers or response targets.
+    await expect(main).toContainText('Paid support is agreed individually by email');
+    await expect(main).not.toContainText(/\btiers?\b|Standard support|Priority|Enterprise/i);
+    // The clauses older subscriptions rely on.
+    await expect(main).toContainText('Term, renewal and cancellation.');
+    await expect(main).toContainText('fees already paid are not refunded');
     await expect(main).not.toContainText('private package repository');
     await expect(main).not.toContainText('SLA-backed');
     await expect(main).not.toContainText('hardened');

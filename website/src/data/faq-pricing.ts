@@ -2,7 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 // The /pricing/ FAQ: what is free, which version is current, and what happens
-// to existing licenses and subscriptions. Rendered visibly and as FAQPage
+// to IISpeed and 1.x licenses. Rendered visibly and as FAQPage
 // JSON-LD from the same source. Technical questions live in the docs.
 
 import type { FaqEntry } from './faq-shared';
@@ -34,9 +34,5 @@ export const faqPricing: FaqEntry[] = [
   {
     q: 'I have an IISpeed or mod_pagespeed 1.x license. What now?',
     a: `Your license moves to mod_pagespeed at no cost, and paid terms are honored to expiry. Existing customers keep their current rate. Request the transfer through the ${link('/contact/?topic=iispeed-transfer', 'license-transfer form')}; other questions go to ${link(`mailto:${COMMERCIAL_EMAIL}`, COMMERCIAL_EMAIL)}.`,
-  },
-  {
-    q: 'I have a support subscription. Does anything change?',
-    a: `No. It goes on under the ${link('/terms/', 'terms of service')}. Invoices are in the customer portal linked from the ${link('/contact/', 'contact page')}.`,
   },
 ];

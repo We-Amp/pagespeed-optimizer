@@ -9,9 +9,9 @@
 //   2. Built output (runs after `npm run build`, skips itself otherwise): every
 //      page in dist/client, /pricing/ and /support/ in detail.
 //
-// Two exceptions. /terms/ keeps the text of the subscriptions already sold
-// (sync/terms-support-targets.test.ts pins it), and /contact/ keeps the one link
-// to the customer portal, where existing customers find their invoices.
+// One exception: /contact/ keeps the one link to the customer portal, where
+// existing customers find their invoices. The support promised to running IISpeed
+// subscriptions is stated in full on the migration page, and pinned below.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -70,9 +70,30 @@ describe('no support tiers: sources', () => {
       ),
       path.join(ROOT, 'public/llms.txt'),
       path.join(ROOT, 'public/.well-known/ai-plugin.json'),
-    ].filter((f) => path.relative(ROOT, f) !== path.join('src', 'pages', 'terms.astro'));
+    ];
     expect(files.length).toBeGreaterThan(50);
     expect(files.flatMap((f) => hits(f, readFileSync(f, 'utf8').replace(PORTAL, '')))).toEqual([]);
+  });
+});
+
+describe('existing IISpeed customers', () => {
+  it('the migration page states the support they keep, in full', () => {
+    const page = readFileSync(path.join(ROOT, 'src/content/docs/migrate-from-iispeed.md'), 'utf8');
+    for (const promise of [
+      'at no extra cost, for as long as it runs',
+      'a ticket and email channel',
+      'within 2 business days, on CET business days',
+      'one person at your organization who can open tickets',
+    ]) {
+      expect(page).toContain(promise);
+    }
+  });
+
+  it('/pricing/ and /support/ keep the promise on their rate', () => {
+    for (const file of ['src/data/faq-pricing.ts', 'src/pages/support.astro']) {
+      const text = readFileSync(path.join(ROOT, file), 'utf8').replace(/\s+/g, ' ');
+      expect(text, file).toContain('Existing customers keep their current rate.');
+    }
   });
 });
 

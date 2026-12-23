@@ -265,7 +265,7 @@ Then install the module for your server; the [download page](/download/) has the
 Open source under the Apache License 2.0.
 <!-- census:end license-line -->
 
-If you run PageSpeed for customers, the [hosting partner program](/hosting-partners/) adds fleet support and a direct channel. If you want paid support for your own sites, the [support page](/support/) has the address.
+If you run PageSpeed for customers, the [hosting partner program](/hosting-partners/) adds fleet support and a direct channel.
 
 ## Method and data
 

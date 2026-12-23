@@ -294,8 +294,6 @@ naming an old directive), add an entry with a reason to
   wording (license keys, trials, per-site pricing) stays out.
 - `sync/terms-version-sync.test.ts` — the version stamp on `/terms/` names the
   effective date.
-- `sync/terms-support-targets.test.ts` — `/terms/` keeps the first-response targets of
-  the subscriptions already sold, word for word.
 - `no-support-tiers.test.ts` — no price, tier or checkout link in the sources, the agent
   files or, after a build, any page.
 - `next-release-markers.test.ts` — every `:::next-release` marker and
@@ -358,8 +356,8 @@ These bind every customer-facing string: pages, docs, blog, templates, metadata.
   `SUPPORT_EMAIL`), never from a literal. The site sells no support plans: no price,
   tier, checkout link or response target on any page. Free help is the two Google
   Groups and GitHub issues, without a promise that or when someone answers; paid
-  support is one sentence with `SUPPORT_EMAIL`. The exception is `/terms/`, which keeps
-  the terms of subscriptions already sold as literal text. No "free trial" and no license
+  support is one sentence with `SUPPORT_EMAIL`. The exception is the promise to
+  running IISpeed subscriptions on `/docs/migrate-from-iispeed/`. No "free trial" and no license
   keys anywhere on the site. Partner, consulting and transfer mail goes to
   `COMMERCIAL_EMAIL`; `security@modpagespeed.com` is for vulnerability reports only.
 - Dark mode: critical CSS is computed per page and carries the `dark:` variant rules, but it is

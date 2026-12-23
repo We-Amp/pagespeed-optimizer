@@ -61,9 +61,7 @@ original codebase — and the relicensing is retroactive, covering the
 predecessor lines as well. The source lives at
 [github.com/We-Amp/mod_pagespeed](https://github.com/We-Amp/mod_pagespeed).
 There are no editions and no usage registration, and the standard signed
-packages are free. What's for sale is [support](/support/) and a [hosting partner
-program](/hosting-partners/) from the people who build it; the software
-and its signed packages are the same for everyone.
+packages are free. The software and its signed packages are the same for everyone.
 
 ## What this means for you
 
