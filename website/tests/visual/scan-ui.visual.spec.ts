@@ -440,9 +440,6 @@ test.describe('scan UI visual states', () => {
               const found = STATES.find((s) => s.slug === slug);
               const prefix = found?.file ?? pad(found?.n ?? 0);
               await page.screenshot({
-                // The telemetry strip shows live timings; mask it for stable runs.
-                mask: [page.locator('[data-ui="telemetry-strip"]')],
-                maskColor: '#070809',
                 path: `${OUT_DIR}/${target.name}-${prefix}-${slug}-${viewport.name}.png`,
                 animations: 'disabled',
                 caret: 'hide',

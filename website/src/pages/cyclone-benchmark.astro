@@ -6,7 +6,7 @@
 // charts behind the benchmark write-up, inside the site shell (header,
 // breadcrumb, footer) on the reading column. Its styles are scoped to .cb and
 // its colours come from the site's tokens; the chart script is unchanged
-// apart from the removed theme toggle (the site is dark only).
+// apart from the removed theme toggle (the site has one theme).
 import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
@@ -16,7 +16,7 @@ const description =
 ---
 
 <BaseLayout breadcrumb title={title} description={description} ogType="article">
-  <div class="cb mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-16 [&>header>*]:max-w-[47.5rem] [&>section>p]:max-w-[47.5rem]">
+  <div class="cb site-frame pb-16 [&>header>*]:max-w-[45rem] [&>section>p]:max-w-[45rem]">
     <header class="hero">
       <div class="eyebrow">Cyclone Cache · data explorer</div>
       <h1 class="h1-article text-text-body">Cyclone vs. the classic file cache: the numbers</h1>
@@ -139,7 +139,7 @@ const description =
       <SectionHeading id="advantage-vs-disk-speed">Advantage vs. disk speed</SectionHeading>
       <p>
         Every headline result as a Cyclone/file-cache ratio, both machines side by side. The slower
-        disk (solid teal bars, the workstation) widens the gap in every pair.
+        disk (solid bars, the workstation) widens the gap in every pair.
       </p>
       <div class="chart" id="ax-chart"></div>
       <div class="legend" id="ax-legend"></div>
@@ -1038,7 +1038,7 @@ const description =
         const bx = box.l + gi * gw,
           bw = Math.min(46, gw * 0.3);
         [
-          // Both bars are Cyclone's ratio, so both are teal: the laptop
+          // Both bars are Cyclone's ratio, so both have its colour: the laptop
           // outlined, the workstation solid.
           ['mac', s.get('mac'), bx + gw / 2 - bw - 5, 'none'],
           ['tr', s.get('tr'), bx + gw / 2 + 5, 'var(--cyclone)'],
@@ -1079,7 +1079,7 @@ const description =
       });
       document.getElementById('ax-chart').replaceChildren(svg);
       document.getElementById('ax-legend').innerHTML =
-        `<span class="key"><i class="sw-c2"></i>Laptop · fast APFS SSD</span> <span class="key"><i style="background:var(--cyclone)"></i>Workstation · realistic ext4</span>: the solid teal bars (workstation, slower disk) are taller in every pair.`;
+        `<span class="key"><i class="sw-c2"></i>Laptop · fast APFS SSD</span> <span class="key"><i style="background:var(--cyclone)"></i>Workstation · realistic ext4</span>: the solid bars (workstation, slower disk) are taller in every pair.`;
     }
 
     /* ---- SCANNER sawtooth ---- */
@@ -1607,8 +1607,8 @@ const description =
 
 <style is:global>
   .cb {
-    /* The explorer's own palette, mapped to the site's dark tokens where one
-         exists; the two series colours and the warning tones stay its own. */
+    /* The explorer's own palette, mapped to the site's tokens where one
+         exists. The two series: Cyclone in ink, the file cache in burnt orange. */
     --bg: var(--color-bg-primary);
     --panel: var(--color-bg-elevated);
     --panel2: var(--color-bg-secondary);
@@ -1617,14 +1617,14 @@ const description =
     --ink: var(--color-text-body);
     --ink-soft: var(--color-text-muted);
     --muted: var(--color-text-annotation);
-    --cyclone: #33c2b3;
-    /* A faded Cyclone teal, for the previous Cyclone build only. */
+    --cyclone: var(--color-text-body);
+    /* A faded ink, for the previous Cyclone build only. */
     --cyclone2: color-mix(in srgb, var(--cyclone) 45%, var(--panel));
-    --file: #c4885a;
-    --amber: #d8a657;
-    --amber-tint: #d8a6571a;
-    --warn: #e0674a;
-    --good: #33c2b3;
+    --file: #b4500f;
+    --amber: var(--color-accent);
+    --amber-tint: var(--color-accent-wash);
+    --warn: #9b1c1c;
+    --good: var(--color-success);
     --shadow: none;
     --mono: var(--font-mono);
     --sans: var(--font-sans);
@@ -1633,12 +1633,15 @@ const description =
     line-height: 1.62;
   }
   .cb a {
-    color: var(--cyclone);
-    text-decoration: none;
-    border-bottom: 1px solid transparent;
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
   .cb a:hover {
-    border-bottom-color: currentColor;
+    text-decoration-thickness: 3px;
+  }
+  .cb h2 a {
+    text-decoration: none;
   }
   .cb strong {
     color: var(--ink);
@@ -1653,7 +1656,7 @@ const description =
     font-size: 0.88em;
     background: var(--panel2);
     border: 1px solid var(--line);
-    border-radius: 5px;
+    border-radius: 0;
     padding: 1px 5px;
   }
   .cb .mast {
@@ -1663,8 +1666,6 @@ const description =
   .cb .eyebrow {
     font-family: var(--mono);
     font-size: 12px;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
     color: var(--muted);
     margin: 0 0 16px;
   }
@@ -1690,7 +1691,7 @@ const description =
     background: var(--panel);
     border: 1px solid var(--line);
     border-top: 2px solid var(--cyclone);
-    border-radius: 13px;
+    border-radius: 0;
     padding: 18px 16px;
     box-shadow: var(--shadow);
   }
@@ -1728,7 +1729,7 @@ const description =
     background: var(--amber-tint);
     border: 1px solid var(--line);
     border-left: 3px solid var(--amber);
-    border-radius: 11px;
+    border-radius: 0;
     padding: 15px 18px;
     font-size: 15.5px;
     color: var(--ink-soft);
@@ -1787,7 +1788,7 @@ const description =
     color: var(--ink);
   }
   .cb .callout {
-    border-radius: 12px;
+    border-radius: 0;
     padding: 16px 18px;
     margin: 22px 0 4px;
     box-shadow: var(--shadow);
@@ -1795,8 +1796,6 @@ const description =
   .cb .callout .k {
     font-family: var(--mono);
     font-size: 11px;
-    letter-spacing: 0.13em;
-    text-transform: uppercase;
     display: block;
     margin-bottom: 7px;
   }
@@ -1880,7 +1879,7 @@ const description =
     display: inline-flex;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: 0;
     padding: 3px;
     box-shadow: var(--shadow);
     flex-wrap: wrap;
@@ -1892,7 +1891,7 @@ const description =
     background: none;
     border: 0;
     padding: 8px 13px;
-    border-radius: 7px;
+    border-radius: 0;
     cursor: pointer;
     min-height: 40px;
   }
@@ -1907,7 +1906,7 @@ const description =
   .cb .card {
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 15px;
+    border-radius: 0;
     padding: 20px 20px 12px;
     box-shadow: var(--shadow);
   }
@@ -1971,7 +1970,7 @@ const description =
     gap: 1px;
     background: var(--line);
     border: 1px solid var(--line);
-    border-radius: 13px;
+    border-radius: 0;
     overflow: hidden;
     margin-top: 20px;
   }
@@ -2031,8 +2030,6 @@ const description =
     color: var(--muted);
     font-weight: 500;
     font-size: 11px;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
   }
   .cb td.win-c {
     color: var(--cyclone);
@@ -2060,7 +2057,7 @@ const description =
   .cb .spec {
     background: var(--panel);
     border: 1px solid var(--line);
-    border-radius: 13px;
+    border-radius: 0;
     padding: 19px;
     box-shadow: var(--shadow);
   }
@@ -2072,8 +2069,6 @@ const description =
   .cb .spec .role {
     font-family: var(--mono);
     font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
     color: var(--muted);
     margin-bottom: 13px;
   }
@@ -2150,7 +2145,7 @@ const description =
   }
   .cb .hstat {
     background: var(--panel);
-    border-radius: 12px;
+    border-radius: 0;
     padding: 18px 16px;
   }
   .cb .hn {
@@ -2202,8 +2197,6 @@ const description =
     margin-top: 20px;
     color: var(--muted);
     font-size: 12.5px;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
   .cb .legend {
     text-align: center;
@@ -2226,7 +2219,7 @@ const description =
   .cb .tablewrap {
     overflow-x: auto;
     margin: 16px 0 8px;
-    border-radius: 12px;
+    border-radius: 0;
     border: 1px solid var(--panel);
   }
   .cb #datatable {
@@ -2242,8 +2235,6 @@ const description =
     color: var(--muted);
     font-weight: 600;
     font-size: 11.5px;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
     position: sticky;
     top: 0;
   }
@@ -2297,7 +2288,7 @@ const description =
     justify-content: center;
     width: 40px;
     height: 40px;
-    border-radius: 10px;
+    border-radius: 0;
     border: 1px solid var(--line);
     background: var(--panel);
     color: var(--ink-soft);
@@ -2344,7 +2335,7 @@ const description =
   .cb .lightbox-inner::-webkit-scrollbar-thumb,
   .cb .chart-scroll::-webkit-scrollbar-thumb {
     background: var(--line);
-    border-radius: 5px;
+    border-radius: 0;
   }
   .cb .tablewrap::-webkit-scrollbar-track,
   .cb .chart::-webkit-scrollbar-track,
@@ -2436,8 +2427,6 @@ const description =
     font-size: 11.5px;
     color: var(--muted);
     margin: 0 34px 14px 0;
-    text-transform: uppercase;
-    letter-spacing: 0.09em;
   }
   @media (max-width: 680px) {
     .cb .lightbox {

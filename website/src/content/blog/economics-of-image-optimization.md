@@ -6,7 +6,7 @@ lastUpdated: 2026-12-03
 author: 'Otto van der Schaaf'
 coverImage: '/images/economics-of-image-optimization-card.png'
 coverImageAlt: 'Chart of monthly cost against image requests per month: the image CDN cost rises with traffic while the self-hosted cost stays flat, and the two lines cross at a break-even point.'
-coverImageThumb: '/images/economics-of-image-optimization-card-384.webp'
+coverImageThumb: '/images/economics-of-image-optimization-card-384.webp?v=2'
 tags: ['image-optimization', 'image-cdn', 'gdpr', 'economics']
 draft: false
 faq:
@@ -186,13 +186,13 @@ In the worked example, the image CDN costs $18 a month for transformations plus 
 
 <figure>
   <img
-    src="/images/economics-breakeven-unique-variants.svg"
-    alt="Line chart of monthly cost against monthly image requests from 0 to 10 million. A cyan image CDN line starts at $18 and rises to $118 at 10 million requests. A green band shows the self-hosted VM at $30 to $60 a month. The CDN line crosses the band between 1.2 and 4.2 million requests."
+    src="/images/economics-breakeven-unique-variants.svg?v=2"
+    alt="Line chart of monthly cost against monthly image requests from 0 to 10 million. A black image CDN line starts at $18 and rises to $118 at 10 million requests. A green band shows the self-hosted VM at $30 to $60 a month. The CDN line crosses the band between 1.2 and 4.2 million requests."
     width="720"
     height="420"
     loading="lazy"
   />
-  <figcaption><em>Image CDN cost (cyan) for a 10,000-image catalog: $18 of transformations plus $0.10 per GB delivered. Self-hosted cost (green band) is the VM, $30–60 a month. The lines cross between 1.2 and 4.2 million image requests a month.</em></figcaption>
+  <figcaption><em>Image CDN cost (black) for a 10,000-image catalog: $18 of transformations plus $0.10 per GB delivered. Self-hosted cost (green band) is the VM, $30–60 a month. The lines cross between 1.2 and 4.2 million image requests a month.</em></figcaption>
 </figure>
 
 Below the crossing, the image CDN costs less. Above it, every extra request adds delivery to the CDN bill and nothing usage-based to the self-hosted one. At 10 million requests a month the CDN bill is about $118, two to four times the VM. For a catalog of this size the gap stays modest; the transformation line grows with the number of unique variants, so larger catalogs reach the crossing at lower traffic. A second server for redundancy doubles the VM line to $60–120 a month and moves the break-even to about 4.2–10.2 million requests.

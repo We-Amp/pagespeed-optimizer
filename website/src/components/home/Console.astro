@@ -1,0 +1,21 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// Home: the public admin console of our own servers, as a dated picture.
+import SectionHeading from '../SectionHeading.astro';
+---
+
+  <section class="hm-section hm-console" data-live-console aria-labelledby="console">
+    <div class="site-frame">
+      <div class="hm-console-head">
+        <SectionHeading id="console" class="hm-h2 hm-s5">Our own sites run on it, and the admin console is public.</SectionHeading>
+        <a href="https://we-amp.com/pagespeed_global_admin/" rel="noopener" class="link-mark hm-door" data-umami-event="cta_home_live_console">Open the console</a>
+      </div>
+      <picture>
+        <source type="image/avif" srcset="/images/home/console-800.avif 800w, /images/home/console-1440.avif 1440w" sizes="(min-width: 90rem) 1200px, 88vw" />
+        <img src="/images/home/console-1440.webp" srcset="/images/home/console-800.webp 800w, /images/home/console-1440.webp 1440w" sizes="(min-width: 90rem) 1200px, 88vw" alt="The public admin console of mod_pagespeed" width="1440" height="538" loading="lazy" />
+      </picture>
+      <p class="hm-small">22 December 2026. Over 99% of the module savings shown come from our demo host.</p>
+    </div>
+  </section>

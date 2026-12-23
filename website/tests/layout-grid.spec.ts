@@ -1,58 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
-// Layout grid oracle. Every page sits in the same 72rem page container as the
-// header, so the header logo starts at the same x on every page, and every
-// page title starts on the container's content edge, the logo's left edge:
-// one x per viewport width for every family. Local navigation (the docs tree,
-// "On this page") sits only to the right of the content, in the rail of the
-// page grid (.page-grid in global.css) from xl up.
+// Layout grid oracle. The header and the content of a page share one frame, so
+// the logo and the title start at the same x. It is one frame for every page
+// (--frame in global.css); in the docs, from xl up, the docs tree starts on it
+// and the title sits to the tree's right.
 //
-// Navigating between pages must never move the title sideways, and the header
-// must never move at all. FAMILIES is the table to extend: add a page family
-// with the origin its title must start on (null: the logo is checked, the
-// title not yet). Pages with a rail must end on the header's right edge, the
-// rail must start 48px after the 760px body, and running text must keep a
-// reading measure.
+// Navigating between pages of one family must never move the title sideways,
+// and the header must never move at all. FAMILIES is the table to extend: add a
+// page family with its URLs. "On this page" sits to the right of
+// the content and ends on the header's right edge, and running text must keep
+// a reading measure.
 
 import { test, expect, type Page } from '@playwright/test';
+import { layoutWidth } from './helpers/layout-width';
 
 const WIDTHS = [820, 1024, 1280, 1440, 1920];
 const HEIGHT = 900;
 
-// The page container: Tailwind max-w-6xl (72rem) with px-4 / sm:px-6 / lg:px-8.
-const CONTAINER = 1152;
-const gutter = (w: number) => (w >= 1024 ? 32 : w >= 640 ? 24 : 16);
-const frameOrigin = (w: number) => Math.max(0, (w - CONTAINER) / 2) + gutter(w);
-// The page grid (.page-grid in global.css): a 760px body and, from xl
-// (1280px), a rail 48px to its right.
-const BODY = 760;
-const RAIL_GAP = 48;
+// The frame: content width, and the space kept at the sides.
+const clamp = (lo: number, v: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const SIDE = (w: number) => clamp(20, w * 0.055, 80);
+const CONTENT = 1200;
+// `room` is what the page is laid out in; the side space is a share of the window.
+const frameOrigin = (room: number, w: number) => {
+  const side = SIDE(w);
+  return Math.max(0, (room - CONTENT - 2 * side) / 2) + side;
+};
+// The tree column to the left of a docs article (224px), with the gap after it:
+// what the 720px article and the 184px rail leave free, at least 36px.
+const isDocs = (url: string) => url.startsWith('/docs/');
+const DOCS_TREE = (w: number) => (w >= 1280 ? 260 : 0);
+const titleOrigin = (room: number, w: number, url: string) =>
+  frameOrigin(room, w) + (isDocs(url) ? DOCS_TREE(w) : 0);
+// The page grid (.page-grid in global.css): a 720px body and, from xl
+// (1280px), a rail 64px to its right.
+const BODY = 720;
+const RAIL_GAP = 64;
 const RAIL_FROM = 1280;
 
-type Origin = 'frame' | null;
-const ORIGINS: Record<Exclude<Origin, null>, (w: number) => number> = {
-  frame: frameOrigin,
-};
-
-const FAMILIES: { family: string; title: Origin; urls: string[] }[] = [
+const FAMILIES: { family: string; urls: string[] }[] = [
+  { family: 'home', urls: ['/'] },
   {
     family: 'marketing',
-    title: 'frame',
-    urls: [
-      '/',
-      '/pricing/',
-      '/download/',
-      '/features/',
-      '/support/',
-      '/platform/',
-      '/packs/',
-      '/demo/',
-    ],
+    urls: ['/pricing/', '/download/', '/features/', '/support/', '/platform/', '/packs/', '/demo/'],
   },
   {
     family: 'docs',
-    title: 'frame',
     urls: [
       '/docs/',
       '/docs/getting-started/',
@@ -64,12 +58,10 @@ const FAMILIES: { family: string; title: Origin; urls: string[] }[] = [
   },
   {
     family: 'guides',
-    title: 'frame',
     urls: ['/how-it-works/async-rewriting/', '/how-it-works/css-parsing/'],
   },
   {
     family: 'reading',
-    title: 'frame',
     urls: [
       '/blog/avif-vs-webp-2026/',
       '/blog/economics-of-image-optimization/',
@@ -104,27 +96,28 @@ const FAMILIES: { family: string; title: Origin; urls: string[] }[] = [
     ],
   },
 ];
-// Every reading column on a reading page has the same 760px text width, so
+// Every reading column on a reading page has the same 720px text width, so
 // all of them share one right edge: the frame origin plus the measure.
 const READING_URLS = FAMILIES.find((f) => f.family === 'reading')!.urls;
 
-// Pages in the page grid: the body is the 760px reading measure at every
-// width that has room for it, and from xl the rail starts 48px after it and
+// Pages in the page grid: the body is the 720px reading measure at every
+// width that has room for it, and from xl the rail starts 64px after it and
 // ends on the header's right edge. Below xl there is no rail.
-const RAIL_URLS = [
+const RAIL_URLS = ['/how-it-works/css-parsing/', '/blog/economics-of-image-optimization/'];
+// Docs articles sit between the tree and "On this page" (184px wide, only on
+// pages with enough headings).
+const DOCS_URLS = [
   '/docs/',
   '/docs/getting-started/',
   '/docs/image-filters/',
   '/docs/filters/',
   '/docs/filters/rewrite_images/',
-  '/how-it-works/css-parsing/',
-  '/blog/economics-of-image-optimization/',
 ];
 
 // Running text (the elements the docs measure rule in global.css caps,
 // outside tables) is at most this wide: in the docs content column, and in
 // the reading column of articles, blog posts and tool pages.
-const MEASURE = 760;
+const MEASURE = 720;
 const TEXT = ':is(p, li, dd, dt, blockquote, figcaption, .rn-lede)';
 const MEASURE_URLS: { url: string; root: string }[] = [
   { url: '/docs/', root: '#doc-content' },
@@ -135,7 +128,7 @@ const MEASURE_URLS: { url: string; root: string }[] = [
   { url: '/security/', root: 'main .reading-column' },
   { url: '/ai-agent-traffic/', root: 'main .reading-column' },
   { url: '/ai-crawler-cost/', root: 'main .reading-column' },
-  { url: '/analyze/', root: 'main :is(.reading-column, .max-w-\\[47\\.5rem\\])' },
+  { url: '/analyze/', root: 'main :is(.reading-column, .max-w-\\[45rem\\])' },
   { url: '/about/', root: 'main .reading-column' },
   { url: '/terms/', root: 'main .reading-column' },
   { url: '/core-web-vitals/', root: 'main :is(.reading-column, article > section)' },
@@ -181,21 +174,20 @@ for (const width of WIDTHS) {
   test.describe(`layout grid at ${width}px`, () => {
     test.use({ viewport: { width, height: HEIGHT } });
 
-    for (const { family, title, urls } of FAMILIES) {
+    for (const { family, urls } of FAMILIES) {
       for (const url of urls) {
         test(`${family}: ${url}`, async ({ page }) => {
           await page.goto(url);
           const m = await measure(page);
+          const room = await layoutWidth(page);
           expect(m.logo, 'header logo x').not.toBeNull();
           expect(
-            Math.abs(m.logo! - frameOrigin(width)),
+            Math.abs(m.logo! - frameOrigin(room, width)),
             `header logo x ${m.logo}`,
           ).toBeLessThanOrEqual(1);
-          if (title) {
-            const want = ORIGINS[title](width);
-            expect(m.h1, 'title x').not.toBeNull();
-            expect(Math.abs(m.h1! - want), `title x ${m.h1}, want ${want}`).toBeLessThanOrEqual(1);
-          }
+          const want = titleOrigin(room, width, url);
+          expect(m.h1, 'title x').not.toBeNull();
+          expect(Math.abs(m.h1! - want), `title x ${m.h1}, want ${want}`).toBeLessThanOrEqual(1);
           if (family === 'docs') {
             expect(m.headerRight, 'header right edge').not.toBeNull();
             expect(m.contentRight!, `content right ${m.contentRight}`).toBeLessThanOrEqual(
@@ -220,23 +212,48 @@ for (const width of WIDTHS) {
       test(`${url} body on the frame edge, rail to its right`, async ({ page }) => {
         await page.goto(url);
         const m = await measure(page);
-        const left = frameOrigin(width);
-        expect(m.bodyLeft, 'body left').toBe(left);
-        expect(m.bodyRight! - m.bodyLeft!, 'body width').toBe(Math.min(BODY, width - 2 * left));
+        const room = await layoutWidth(page);
+        const left = frameOrigin(room, width);
+        const wide = Math.min(BODY, room - 2 * left);
+        // The side margin is a share of the window, so positions are rounded.
+        expect(Math.abs(m.bodyLeft! - left), `body left ${m.bodyLeft}`).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(m.bodyRight! - m.bodyLeft! - wide),
+          `body width ${m.bodyRight! - m.bodyLeft!}`,
+        ).toBeLessThanOrEqual(1);
         if (width >= RAIL_FROM) {
           expect(m.railLeft, 'rail left').toBe(m.bodyRight! + RAIL_GAP);
-          expect(m.railRight, 'rail right').toBe(m.headerRight);
+          // Both edges can fall on half a pixel and round apart.
+          expect(Math.abs(m.railRight! - m.headerRight!), 'rail right').toBeLessThanOrEqual(1);
         } else {
           expect(m.railLeft, 'no rail below xl').toBeNull();
+        }
+      });
+    }
+    for (const url of DOCS_URLS) {
+      test(`${url} article beside the tree, "On this page" to its right`, async ({ page }) => {
+        await page.goto(url);
+        const m = await measure(page);
+        const room = await layoutWidth(page);
+        expect(
+          Math.abs(m.bodyLeft! - titleOrigin(room, width, url)),
+          `body left ${m.bodyLeft}`,
+        ).toBeLessThanOrEqual(1);
+        expect(m.bodyRight! - m.bodyLeft!, 'body width').toBeLessThanOrEqual(BODY);
+        expect(m.bodyRight! - m.bodyLeft!, 'body width').toBeGreaterThanOrEqual(620);
+        if (m.railLeft !== null) {
+          expect(m.railRight! - m.railLeft, 'rail width').toBe(184);
+          // Both edges can fall on half a pixel and round apart.
+          expect(Math.abs(m.railRight! - m.headerRight!), 'rail right').toBeLessThanOrEqual(1);
+          expect(m.railLeft - m.bodyRight!, 'rail gap').toBeGreaterThanOrEqual(36);
         }
       });
     }
   });
 }
 
-// The docs rail lists "On this page" first and the tree under it. On load the
-// tree scrolls itself (never the page) so the current entry and its group
-// label are inside its visible box: a docs page with the longest list, a
+// The docs tree stands to the left of the article. On load it scrolls itself (never the
+// page) so the current entry and its group label are inside its visible box: a docs page with the longest list, a
 // filter page (its category is the current entry) and pages in the last
 // group (a per-line release-notes page marks "Release notes").
 for (const [width, height] of [
@@ -252,9 +269,7 @@ for (const [width, height] of [
       '/docs/release-notes/',
       '/docs/release-notes-2-5/',
     ]) {
-      test(`${url}: "On this page" above the tree, current entry and group in view`, async ({
-        page,
-      }) => {
+      test(`${url}: the tree shows the current entry and its group`, async ({ page }) => {
         await page.goto(url);
         await page.waitForLoadState('load');
         const m = await page.evaluate(() => {
@@ -342,7 +357,9 @@ for (const width of WIDTHS) {
             }),
         );
         expect(rights.length, 'reading columns on the page').toBeGreaterThan(0);
-        const want = frameOrigin(width) + MEASURE;
+        const room = await layoutWidth(page);
+        const left = frameOrigin(room, width);
+        const want = left + Math.min(MEASURE, room - 2 * left);
         for (const r of rights) {
           expect(Math.abs(r - want), `text right edge ${r}, want ${want}`).toBeLessThanOrEqual(1);
         }
@@ -353,7 +370,7 @@ for (const width of WIDTHS) {
 
 // Breadcrumb: every page but home shows the shared trail, at the same place:
 // its row starts right under the header and the trail on the page
-// container's left edge. Home shows none.
+// container's left edge (in the docs: over the article). Home shows none.
 const BREADCRUMB_URLS = [
   ...new Set([
     ...FAMILIES.flatMap((f) => f.urls).filter((u) => u !== '/'),
@@ -386,7 +403,8 @@ for (const width of [390, 1024, 1440]) {
         expect(m, 'breadcrumb').not.toBeNull();
         expect(m!.count, 'one breadcrumb').toBe(1);
         expect(m!.gap, 'distance below the header').toBe(0);
-        expect(Math.abs(m!.x - frameOrigin(width)), `x ${m!.x}`).toBeLessThanOrEqual(1);
+        const want = titleOrigin(await layoutWidth(page), width, url);
+        expect(Math.abs(m!.x - want), `x ${m!.x}, want ${want}`).toBeLessThanOrEqual(1);
       });
     }
     for (const url of NO_BREADCRUMB_URLS) {
@@ -398,11 +416,12 @@ for (const width of [390, 1024, 1440]) {
   });
 }
 
-// Title sizes: three steps, one per family (desktop widths).
+// Title sizes: three steps, one per family (desktop widths). The home headline
+// scales with the window up to 104px.
 const H1_SIZES: { size: number; urls: string[] }[] = [
-  { size: 56, urls: ['/'] },
+  { size: 104, urls: ['/'] },
   {
-    size: 48,
+    size: 60,
     urls: [
       '/pricing/',
       '/download/',
@@ -422,7 +441,7 @@ const H1_SIZES: { size: number; urls: string[] }[] = [
     ],
   },
   {
-    size: 40,
+    size: 52,
     urls: [
       '/docs/',
       '/docs/getting-started/',
@@ -456,23 +475,24 @@ for (const width of [1440, 1920]) {
             .locator('main h1')
             .first()
             .evaluate((h) => parseFloat(getComputedStyle(h).fontSize));
-          expect(fs).toBe(size);
+          expect(Math.round(fs)).toBe(size);
         });
       }
     }
   });
 }
 
-// The page head (global.css, "The page head"): the header starts at the same
-// height on every page (pages without the telemetry strip show an empty bar
-// of its height), and under it every page but home has the breadcrumb row,
-// the eyebrow row and then the H1. So the H1 starts at one y per viewport
-// width on every page of every family, and clicking between any two pages
-// moves nothing above the title. Only y is checked here; the title's x per
-// family is the ORIGINS check above.
+// The page head (global.css, "The page head"): the header starts at the top of
+// every page, and under it every page but home has the breadcrumb row, the
+// eyebrow row and then the H1. So the H1 starts at one y on
+// every page outside the docs, and clicking between any two pages moves nothing
+// above the title. In the docs the breadcrumb is closer to the title, so they
+// have one y of their own. Only y is checked here; the title's x
+// is checked above.
 const HEAD_WIDTHS = [390, 820, 1024, 1440, 1920];
-const HEADER_TOP = 32;
-const H1_TOP: Record<number, number> = { 390: 228, 820: 228, 1024: 228, 1440: 228, 1920: 228 };
+const HEADER_TOP = 0;
+const H1_TOP = 179;
+const DOCS_H1_TOP = 163;
 const HEAD_URLS: { family: string; urls: string[] }[] = [
   ...FAMILIES.map(({ family, urls }) => ({ family, urls: urls.filter((u) => u !== '/') })),
   {
@@ -498,32 +518,23 @@ for (const width of HEAD_WIDTHS) {
     test.use({ viewport: { width, height: HEIGHT } });
     for (const { family, urls } of HEAD_URLS) {
       for (const url of urls) {
-        test(`${family}: ${url} header at ${HEADER_TOP}, title at ${H1_TOP[width]}`, async ({
-          page,
-        }) => {
+        test(`${family}: ${url} header and title height`, async ({ page }) => {
           await page.goto(url);
           const m = await page.evaluate(() => {
             const top = (sel: string) => {
               const el = document.querySelector(sel);
               return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null;
             };
-            return { header: top('body > header'), h1: top('main h1') };
+            return {
+              header: top('body > header'),
+              h1: top('main h1'),
+            };
           });
           expect(m.header, 'header top').toBe(HEADER_TOP);
-          expect(m.h1, 'title top').toBe(H1_TOP[width]);
+          const want = isDocs(url) ? DOCS_H1_TOP : H1_TOP;
+          expect(m.h1, 'title top').toBe(want);
         });
       }
     }
-  });
-}
-
-// The pages without the telemetry strip keep the header at the same height.
-for (const url of ['/ai-crawler-cost/', '/error/404/']) {
-  test(`${url} header starts at ${HEADER_TOP}px`, async ({ page }) => {
-    await page.goto(url);
-    const top = await page
-      .locator('body > header')
-      .evaluate((h) => Math.round(h.getBoundingClientRect().top + window.scrollY));
-    expect(top).toBe(HEADER_TOP);
   });
 }

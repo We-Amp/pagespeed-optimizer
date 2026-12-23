@@ -3,6 +3,7 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { layoutWidth } from './helpers/layout-width';
 import { stubUmami, trackedEvents } from './helpers/umami';
 
 // The directive finder on the configuration reference: a labelled field above
@@ -324,7 +325,7 @@ test.describe('Directive finder', () => {
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
         `page width with "${typed}"`,
-      ).toBe(390);
+      ).toBe(await layoutWidth(page));
     }
   });
 

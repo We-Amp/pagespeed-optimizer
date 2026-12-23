@@ -94,14 +94,12 @@ const improved = tone === 'improved';
   .readout-gauge .track {
     position: absolute;
     inset: 0;
-    background: repeating-linear-gradient(90deg, var(--color-tick) 0 1px, transparent 1px 10%);
   }
   /* Two lanes, so the before marker stays visible when the value went up. */
   .readout-gauge .before,
   .readout-gauge .after {
     position: absolute;
     left: 0;
-    border-radius: 1px;
   }
   .readout-gauge .before {
     bottom: 5px;

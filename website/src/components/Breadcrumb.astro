@@ -25,15 +25,15 @@ const { items } = Astro.props;
 ---
 
 <div
-  class="site-breadcrumb relative z-[45] mx-auto flex max-w-6xl items-center gap-4 px-4 pt-6 sm:px-6 lg:px-8"
+  class="site-breadcrumb site-frame relative z-[45] flex items-center gap-4 pt-5"
   data-pagefind-ignore
 >
   <nav class="min-w-0 flex-1" aria-label="Breadcrumb">
-    <ol class="flex flex-wrap items-center gap-x-2 text-small text-text-annotation">
+    <ol class="flex flex-wrap items-center gap-x-2 text-[0.9375rem] text-text-muted">
       {items.map((item, i) =>
         i < items.length - 1 ? (
           <li class="flex items-center gap-x-2">
-            <a href={item.path} class="inline-block py-1 hover:text-text-body">
+            <a href={item.path} class="inline-block py-1 hover:text-text-body hover:underline">
               {item.name}
             </a>
             <span
@@ -45,7 +45,7 @@ const { items } = Astro.props;
           </li>
         ) : (
           <li class="hidden sm:list-item">
-            <span aria-current="page" class="inline-block py-1 text-text-muted break-words">
+            <span aria-current="page" class="inline-block py-1 text-text-body break-words">
               {item.name}
             </span>
           </li>

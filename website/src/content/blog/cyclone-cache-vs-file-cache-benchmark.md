@@ -42,47 +42,47 @@ The most useful result is a trend. Cyclone's advantage is smallest on a laptop w
 <line x1="60" y1="78.0" x2="782" y2="78.0" stroke="currentColor" stroke-opacity="0.11"/>
 <text x="51" y="82.0" text-anchor="end" font-size="12.5" fill="currentColor" fill-opacity="0.55">200k</text>
 <text x="60" y="38" font-size="12" fill="currentColor" fill-opacity="0.55" font-family="ui-monospace,monospace">throughput (ops/s) · RAM tier off</text>
-<rect x="60" y="50" width="13" height="13" rx="3" fill="#12A594" fill-opacity="1.0"/>
+<rect x="60" y="50" width="13" height="13" rx="3" fill="#17140c" fill-opacity="1.0"/>
 <text x="79" y="61" font-size="12.5" fill="currentColor" fill-opacity="0.78">Cyclone (new)</text>
-<rect x="210" y="50" width="13" height="13" rx="3" fill="#12A594" fill-opacity="0.4"/>
+<rect x="210" y="50" width="13" height="13" rx="3" fill="#17140c" fill-opacity="0.4"/>
 <text x="229" y="61" font-size="12.5" fill="currentColor" fill-opacity="0.78">Cyclone (previous)</text>
-<rect x="400" y="50" width="13" height="13" rx="3" fill="#C08457" fill-opacity="1.0"/>
+<rect x="400" y="50" width="13" height="13" rx="3" fill="#b4500f" fill-opacity="1.0"/>
 <text x="419" y="61" font-size="12.5" fill="currentColor" fill-opacity="0.78">File cache</text>
-<rect x="90.2" y="353.1" width="34" height="46.9" rx="4" fill="#12A594" fill-opacity="0.4"/>
+<rect x="90.2" y="353.1" width="34" height="46.9" rx="4" fill="#17140c" fill-opacity="0.4"/>
 <text x="107.2" y="347.1" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">29.1k</text>
-<rect x="133.2" y="152.2" width="34" height="247.8" rx="4" fill="#12A594" fill-opacity="1.0"/>
+<rect x="133.2" y="152.2" width="34" height="247.8" rx="4" fill="#17140c" fill-opacity="1.0"/>
 <text x="150.2" y="146.2" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">154k</text>
-<rect x="176.2" y="376.4" width="34" height="23.6" rx="4" fill="#C08457" fill-opacity="1.0"/>
+<rect x="176.2" y="376.4" width="34" height="23.6" rx="4" fill="#b4500f" fill-opacity="1.0"/>
 <text x="193.2" y="370.4" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">14.7k</text>
 <text x="150.2" y="430" text-anchor="middle" font-size="14.5" font-weight="650" fill="currentColor">8 GB</text>
 <text x="150.2" y="448" text-anchor="middle" font-size="12" fill="currentColor" fill-opacity="0.6">read-bound · phys RAM</text>
-<rect x="270.8" y="356.8" width="34" height="43.2" rx="4" fill="#12A594" fill-opacity="0.4"/>
+<rect x="270.8" y="356.8" width="34" height="43.2" rx="4" fill="#17140c" fill-opacity="0.4"/>
 <text x="287.8" y="350.8" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">26.9k</text>
-<rect x="313.8" y="173.2" width="34" height="226.8" rx="4" fill="#12A594" fill-opacity="1.0"/>
+<rect x="313.8" y="173.2" width="34" height="226.8" rx="4" fill="#17140c" fill-opacity="1.0"/>
 <text x="330.8" y="167.2" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">141k</text>
-<rect x="356.8" y="376.4" width="34" height="23.6" rx="4" fill="#C08457" fill-opacity="1.0"/>
+<rect x="356.8" y="376.4" width="34" height="23.6" rx="4" fill="#b4500f" fill-opacity="1.0"/>
 <text x="373.8" y="370.4" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">14.7k</text>
 <text x="330.8" y="430" text-anchor="middle" font-size="14.5" font-weight="650" fill="currentColor">1 GB</text>
 <text x="330.8" y="448" text-anchor="middle" font-size="12" fill="currentColor" fill-opacity="0.6">read-bound · phys RAM</text>
-<rect x="451.2" y="392.3" width="34" height="7.7" rx="4" fill="#12A594" fill-opacity="0.4"/>
+<rect x="451.2" y="392.3" width="34" height="7.7" rx="4" fill="#17140c" fill-opacity="0.4"/>
 <text x="468.2" y="386.3" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">4.8k</text>
-<rect x="494.2" y="366.7" width="34" height="33.3" rx="4" fill="#12A594" fill-opacity="1.0"/>
+<rect x="494.2" y="366.7" width="34" height="33.3" rx="4" fill="#17140c" fill-opacity="1.0"/>
 <text x="511.2" y="360.7" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">20.7k</text>
-<rect x="537.2" y="378.7" width="34" height="21.3" rx="4" fill="#C08457" fill-opacity="1.0"/>
+<rect x="537.2" y="378.7" width="34" height="21.3" rx="4" fill="#b4500f" fill-opacity="1.0"/>
 <text x="554.2" y="372.7" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">13.2k</text>
 <text x="511.2" y="430" text-anchor="middle" font-size="14.5" font-weight="650" fill="currentColor">512 MB</text>
 <text x="511.2" y="448" text-anchor="middle" font-size="12" fill="currentColor" fill-opacity="0.6">under pressure · phys RAM</text>
-<rect x="631.8" y="395.4" width="34" height="4.6" rx="4" fill="#12A594" fill-opacity="0.4"/>
+<rect x="631.8" y="395.4" width="34" height="4.6" rx="4" fill="#17140c" fill-opacity="0.4"/>
 <text x="648.8" y="389.4" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">2.8k</text>
-<rect x="674.8" y="385.2" width="34" height="14.8" rx="4" fill="#12A594" fill-opacity="1.0"/>
+<rect x="674.8" y="385.2" width="34" height="14.8" rx="4" fill="#17140c" fill-opacity="1.0"/>
 <text x="691.8" y="379.2" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">9.2k</text>
-<rect x="717.8" y="380.6" width="34" height="19.4" rx="4" fill="#C08457" fill-opacity="1.0"/>
+<rect x="717.8" y="380.6" width="34" height="19.4" rx="4" fill="#b4500f" fill-opacity="1.0"/>
 <text x="734.8" y="374.6" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" fill-opacity="0.82" font-family="ui-monospace,monospace">12.0k</text>
 <text x="691.8" y="430" text-anchor="middle" font-size="14.5" font-weight="650" fill="currentColor">384 MB</text>
 <text x="691.8" y="448" text-anchor="middle" font-size="12" fill="currentColor" fill-opacity="0.6">severe · phys RAM</text>
 <line x1="60" y1="400" x2="782" y2="400" stroke="currentColor" stroke-opacity="0.28"/>
 </svg>
-<figcaption style="text-align:center;font-size:0.82rem;color:var(--color-text-muted);margin-top:0.6rem">Read throughput across four memory regimes, same 64-core workstation, in-process RAM tier off (mod_pagespeed's default — reads come straight from the mapped volume). Benchmark: 40,000 keys of ~11 KB, 8 worker threads, a Zipfian read/write/delete mix; average of two runs. Faded bars are the previous Cyclone, solid teal the reworked build, brown the file cache — the lead holds while the working set is resident (left) and narrows under memory pressure (right).</figcaption>
+<figcaption style="text-align:center;font-size:0.82rem;color:var(--color-text-muted);margin-top:0.6rem">Read throughput across four memory regimes, same 64-core workstation, in-process RAM tier off (mod_pagespeed's default — reads come straight from the mapped volume). Benchmark: 40,000 keys of ~11 KB, 8 worker threads, a Zipfian read/write/delete mix; average of two runs. Faded bars are the previous Cyclone, solid black the reworked build, orange the file cache — the lead holds while the working set is resident (left) and narrows under memory pressure (right).</figcaption>
 </figure>
 
 ## Two engines, one interface
@@ -112,11 +112,11 @@ A live server answers many requests at once. Ramping concurrent readers from 1 t
 <line x1="64" y1="66.0" x2="736" y2="66.0" stroke="currentColor" stroke-opacity="0.11"/>
 <text x="55" y="70.0" text-anchor="end" font-size="12.5" fill="currentColor" fill-opacity="0.55">1.5M</text>
 <text x="64" y="26" font-size="12" fill="currentColor" fill-opacity="0.55" font-family="ui-monospace,monospace">aggregate reads/sec · workstation · 10 KB objects</text>
-<line x1="64" y1="43" x2="86" y2="43" stroke="#12A594" stroke-width="3"/>
-<circle cx="75" cy="43" r="3.5" fill="#12A594"/>
+<line x1="64" y1="43" x2="86" y2="43" stroke="#17140c" stroke-width="3"/>
+<circle cx="75" cy="43" r="3.5" fill="#17140c"/>
 <text x="94" y="47" font-size="12.5" fill="currentColor" fill-opacity="0.78">Cyclone</text>
-<line x1="204" y1="43" x2="226" y2="43" stroke="#C08457" stroke-width="3"/>
-<circle cx="215" cy="43" r="3.5" fill="#C08457"/>
+<line x1="204" y1="43" x2="226" y2="43" stroke="#b4500f" stroke-width="3"/>
+<circle cx="215" cy="43" r="3.5" fill="#b4500f"/>
 <text x="234" y="47" font-size="12.5" fill="currentColor" fill-opacity="0.78">File cache</text>
 <text x="64.0" y="410" text-anchor="middle" font-size="12.5" fill="currentColor" fill-opacity="0.6">1</text>
 <text x="176.0" y="410" text-anchor="middle" font-size="12.5" fill="currentColor" fill-opacity="0.6">2</text>
@@ -126,24 +126,24 @@ A live server answers many requests at once. Ramping concurrent readers from 1 t
 <text x="624.0" y="410" text-anchor="middle" font-size="12.5" fill="currentColor" fill-opacity="0.6">32</text>
 <text x="736.0" y="410" text-anchor="middle" font-size="12.5" fill="currentColor" fill-opacity="0.6">64</text>
 <text x="400.0" y="430" text-anchor="middle" font-size="12" fill="currentColor" fill-opacity="0.55">concurrent threads</text>
-<polyline points="64.0,374.7 176.0,362.6 288.0,342.6 400.0,317.4 512.0,308.0 624.0,316.0 736.0,328.7" fill="none" stroke="#C08457" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="64.0" cy="374.7" r="3.4" fill="#C08457"/>
-<circle cx="176.0" cy="362.6" r="3.4" fill="#C08457"/>
-<circle cx="288.0" cy="342.6" r="3.4" fill="#C08457"/>
-<circle cx="400.0" cy="317.4" r="3.4" fill="#C08457"/>
-<circle cx="512.0" cy="308.0" r="3.4" fill="#C08457"/>
-<circle cx="624.0" cy="316.0" r="3.4" fill="#C08457"/>
-<circle cx="736.0" cy="328.7" r="3.4" fill="#C08457"/>
-<polyline points="64.0,376.6 176.0,368.7 288.0,350.5 400.0,313.3 512.0,242.0 624.0,122.3 736.0,118.7" fill="none" stroke="#12A594" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="64.0" cy="376.6" r="3.4" fill="#12A594"/>
-<circle cx="176.0" cy="368.7" r="3.4" fill="#12A594"/>
-<circle cx="288.0" cy="350.5" r="3.4" fill="#12A594"/>
-<circle cx="400.0" cy="313.3" r="3.4" fill="#12A594"/>
-<circle cx="512.0" cy="242.0" r="3.4" fill="#12A594"/>
-<circle cx="624.0" cy="122.3" r="3.4" fill="#12A594"/>
-<circle cx="736.0" cy="118.7" r="3.4" fill="#12A594"/>
-<text x="730.0" y="109.7" text-anchor="end" font-size="12.5" font-weight="600" fill="#12A594" font-family="ui-monospace,monospace">1.3M</text>
-<text x="730.0" y="346.7" text-anchor="end" font-size="12.5" font-weight="600" fill="#C08457" font-family="ui-monospace,monospace">269k</text>
+<polyline points="64.0,374.7 176.0,362.6 288.0,342.6 400.0,317.4 512.0,308.0 624.0,316.0 736.0,328.7" fill="none" stroke="#b4500f" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64.0" cy="374.7" r="3.4" fill="#b4500f"/>
+<circle cx="176.0" cy="362.6" r="3.4" fill="#b4500f"/>
+<circle cx="288.0" cy="342.6" r="3.4" fill="#b4500f"/>
+<circle cx="400.0" cy="317.4" r="3.4" fill="#b4500f"/>
+<circle cx="512.0" cy="308.0" r="3.4" fill="#b4500f"/>
+<circle cx="624.0" cy="316.0" r="3.4" fill="#b4500f"/>
+<circle cx="736.0" cy="328.7" r="3.4" fill="#b4500f"/>
+<polyline points="64.0,376.6 176.0,368.7 288.0,350.5 400.0,313.3 512.0,242.0 624.0,122.3 736.0,118.7" fill="none" stroke="#17140c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64.0" cy="376.6" r="3.4" fill="#17140c"/>
+<circle cx="176.0" cy="368.7" r="3.4" fill="#17140c"/>
+<circle cx="288.0" cy="350.5" r="3.4" fill="#17140c"/>
+<circle cx="400.0" cy="313.3" r="3.4" fill="#17140c"/>
+<circle cx="512.0" cy="242.0" r="3.4" fill="#17140c"/>
+<circle cx="624.0" cy="122.3" r="3.4" fill="#17140c"/>
+<circle cx="736.0" cy="118.7" r="3.4" fill="#17140c"/>
+<text x="730.0" y="109.7" text-anchor="end" font-size="12.5" font-weight="600" fill="#17140c" font-family="ui-monospace,monospace">1.3M</text>
+<text x="730.0" y="346.7" text-anchor="end" font-size="12.5" font-weight="600" fill="#b4500f" font-family="ui-monospace,monospace">269k</text>
 </svg>
 <figcaption style="text-align:center;font-size:0.82rem;color:var(--color-text-muted);margin-top:0.6rem">Aggregate reads per second as concurrent readers climb from 1 to 64 (workstation, 10 KB objects). Cyclone's lock-free mapped reads keep scaling with cores; the file cache peaks near 8-16 threads, then declines as system-call and lock contention take over.</figcaption>
 </figure>

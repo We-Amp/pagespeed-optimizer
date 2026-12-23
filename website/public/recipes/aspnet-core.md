@@ -98,8 +98,8 @@ Stop-Process -Id $app.Id
 If the port still answers after the stop, stop the app process that listens on
 it.
 
-Pass: an `X-PageSpeed` line, `MISS` on the first request and `HIT` once the
-worker has written the variant. The middleware sets the header only on a
+Pass: an `X-PageSpeed` line, `MISS` on the first request and `HIT` when
+the response comes from the cache (it can still be the original). The middleware sets the header only on a
 `text/html` response it rewrites: non-HTML (the `/` of a fresh
 `dotnet new web` app returns plain text), HTML it leaves unchanged and
 `/console/*` get no header. Use a route that returns a real HTML page. No

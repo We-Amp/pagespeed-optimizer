@@ -2,21 +2,19 @@
 /**
  * DocsSidebar: the local navigation of a documentation page, in its two forms.
  *
- *   - from xl up, the right-hand rail of the page grid (`.page-grid` in
- *     global.css): "On this page" first, capped at 40% of the window and
- *     16rem with its own scroll, then the docs tree. The rail stays in view while the
- *     page scrolls, and the tree scrolls on its own when the rail is taller
- *     than the window;
+ *   - from xl up, the left column of the docs grid (`.docs-grid` in
+ *     global.css). The column stays in view while the page scrolls, and the
+ *     tree scrolls on its own when it is taller than the window;
  *   - below xl, the tree in a "Docs menu" disclosure in the breadcrumb row
- *     (DocsMenu.astro) and the inline "On this page" disclosure in the body.
+ *     (DocsMenu.astro).
+ * "On this page" is the right column from lg up, and the inline disclosure in
+ * the body below that.
  *
- * The page body comes first in the grid and this component second, so the
- * body starts on the logo's left edge like every other page.
+ * The article comes first in the markup and both columns second, so the text
+ * a crawler or a screen reader reads first is the page itself.
  */
 import DocsNav from './DocsNav.astro';
 import OnThisPage from '../OnThisPage.astro';
-import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
-import Button from '../Button.astro';
 
 interface Props {
   /** The page being shown: a docs slug, `filters`, or `filters/<name>`. */
@@ -30,26 +28,17 @@ interface Props {
 const { current, section, toc = [] } = Astro.props;
 ---
 
-<div class="page-rail" data-pagefind-ignore>
+{toc.length > 0 && (
+  <div class="page-rail" data-pagefind-ignore>
+    <div class="page-rail-inner">
+      <OnThisPage variant="rail" headings={toc} />
+    </div>
+  </div>
+)}
+<div class="docs-side" data-pagefind-ignore>
   <div id="docs-rail-box" class="docs-rail-box">
-    {toc.length > 0 && (
-      <div class="docs-rail-toc">
-        <OnThisPage variant="rail" headings={toc} />
-      </div>
-    )}
     <nav id="docs-rail" class="docs-rail" aria-label="Documentation">
       <DocsNav current={current} section={section} idPrefix="docs-rail" />
-
-      {/* Sidebar install CTA — quietly persistent on every docs page */}
-      <Button
-        variant="secondary"
-        class="mt-3 w-full"
-        href="/download/"
-        data-umami-event="cta_docs_sidebar_install"
-      >
-        Download &amp; run
-      </Button>
-      <p class="mt-2 px-1 text-xs text-text-annotation text-center">{FREE_TO_RUN_LINE}</p>
     </nav>
   </div>
 </div>
@@ -132,10 +121,8 @@ const { current, section, toc = [] } = Astro.props;
 </script>
 
 <style>
-  /* The rail box is pinned under the sticky header (4rem) with 1rem of air
-     and is a column: "On this page" on top, at most 40% of the window or
-     16rem high and scrolling on its own, and the docs tree under it, which takes the
-     rest of the box and is its own scroller once it is taller than that.
+  /* The box is pinned under the sticky header with air above, and the tree in
+     it is its own scroller once it is taller than the box.
      The tree's negative margin and matching padding give focus rings room
      inside the clipped box without moving the links. Scroll padding keeps a
      focused entry clear of the scroller's edges (WCAG 2.4.11 Focus Not
@@ -157,18 +144,11 @@ const { current, section, toc = [] } = Astro.props;
       flex-direction: column;
       max-height: calc(100vh - var(--docs-rail-top, 5rem) - 5rem);
     }
-    .docs-rail-toc {
-      flex: none;
-      max-height: min(40vh, 16rem);
-      overflow-y: auto;
-      margin-bottom: 1.5rem;
-      padding-bottom: 0.5rem;
-      border-bottom: 1px solid var(--color-border);
-    }
     .docs-rail {
       flex: 0 1 auto;
       min-height: 0;
       overflow-y: auto;
+      scrollbar-width: thin;
       margin: -0.25rem -0.5rem 0;
       padding: 0.25rem 0.5rem 1rem;
       scroll-padding-block: 1rem;
@@ -193,7 +173,6 @@ const { current, section, toc = [] } = Astro.props;
       position: static;
       max-height: none;
     }
-    .docs-rail-toc,
     .docs-rail {
       max-height: none;
       overflow-y: visible;

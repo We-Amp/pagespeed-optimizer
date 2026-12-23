@@ -2,142 +2,78 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
-// Home hero: the message on the left, the measured readout panel on the right
-// at >=1024px; stacked with the panel right after the CTA block on narrow
-// screens. Below them, full width, the proof strip and the affiliation
-// notice.
-//
-// The markup keeps the indentation it has inside the page layout: the build
-// does not compress HTML, so this indentation is the whitespace of the page.
-// The class names are styled by the page's global style block in
-// src/pages/index.astro. Keep the component imports below in this order: it
-// decides the order of the inline style blocks in <head> (see the note in
-// src/pages/index.astro).
-
-import Readout from '../instrument/Readout.astro';
-import ReadoutPanel from '../instrument/ReadoutPanel.astro';
-import ProofStrip from './ProofStrip.astro';
-import { formatPct, monthYear, pctDelta } from '../../lib/instrument';
-import demoMetrics from '../../data/demo-metrics.json';
+// Home, first screen. The headline is the picture: its nine words go from
+// heavy and wide to light and narrow, the way a page loses weight. The
+// "As sent / As served" switch sets every word heavy, or thins them again. It
+// is a radio group and CSS (src/pages/index.astro), so it needs no script,
+// works with the arrow keys, and opens in the served state. The headline has
+// a fixed line height and no wrapping, so switching moves nothing.
 import Button from '../Button.astro';
+import demoMetrics from '../../data/demo-metrics.json';
 
-interface Props {
-  // The live-site count as a rounded-down lower bound (roundDownDisplay).
-  liveSites: string;
-}
+const lines = [['mod_pagespeed,'], ['the', 'PageSpeed'], ['module', 'for', 'nginx'], ['and', 'Apache']];
+let word = 0;
+const headline = lines.map((line) => line.map((text) => ({ text, n: ++word })));
 
-const { liveSites: builtwithLiveRounded } = Astro.props;
-
-// Hero readout panel: the e-commerce case from src/data/demo-metrics.json
-// (measured on the demo store; the label date comes from generated_at).
-const demoStore = demoMetrics.sites.find((site) => site.id === 'ecommerce');
-if (!demoStore) throw new Error('demo-metrics.json: the ecommerce site entry is missing');
-const demoLighthouse = demoStore.lighthouse;
-const demoLoad = demoStore.loadTime;
-const demoImageJpeg = demoStore.resources.images.totalJpeg;
-const demoImageAvif = demoStore.resources.images.totalAvif;
-const demoImageDelta = formatPct(pctDelta(demoImageJpeg, demoImageAvif));
-const demoMeasured = `Image sizes measured on our demo store, built from deliberately heavy original assets; the score and load time are projected from them, ${monthYear(demoMetrics.generated_at)}.`;
+// The demo store's file sizes added up, as src/data/demo-metrics.json has them.
+const store = demoMetrics.sites.find((s) => s.id === 'ecommerce')!.resources;
+const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
+const sent = kb(store.html.before + store.css.before + store.js.before + store.images.totalJpeg);
+const served = kb(
+  store.html.before + store.css.minified + store.js.minified + store.images.totalAvif,
+);
+const measured = new Date(demoMetrics.generated_at).toLocaleDateString('en-GB', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
 ---
 
-  <section class="pt-12 home-hero-top">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="hero-grid">
-        <div>
-          <p class="eyebrow">open source &middot; Apache-2.0 &middot; for people and agents</p>
-          <h1 class="h1-hero mt-4 text-text-body">
-            <span class="block">mod_pagespeed, the PageSpeed module for nginx and Apache</span>
-            {/* A hidden full stop: the two lines are read as two sentences, not one run-on. */}
-            <span class="sr-only">.</span>
-            <span class="hero-sub mt-4 block text-interactive">
-              Lighthouse <span class="text-text-body">56</span> to{' '}
-              <span class="text-text-body">90</span> on our demo&nbsp;store. On your own servers.
-            </span>
-          </h1>
-          <p class="lede hero-lede mt-5">
-            mod_pagespeed transcodes images to AVIF, minifies CSS and JS, and injects critical CSS.
-            It optimizes images, CSS and JavaScript off the request path, and your own nginx or
-            Apache serves the result from cache.
-          </p>
-
-          <div class="hero-actions mt-6">
-            <Button variant="primary" href="/download/" data-umami-event="cta_primary_home_hero">
-              Download &amp; run
-            </Button>
-            <Button variant="secondary" href="/demo/" data-umami-event="cta_home_hero_demo">
-              See the demo
-            </Button>
-            <a href="/docs/" class="link-arrow hero-docs" data-umami-event="cta_home_hero_docs">
-              Read the docs
-            </a>
+  <section class="hm-hero on-brand">
+    <div class="site-frame">
+      <div class="hm-head">
+        <h1 class="hm-h1">
+          {headline.map((line) => (
+            <span class="hm-line">{line.map(({ text, n }, i) => (
+              <Fragment>{i > 0 && ' '}<span class={`w w${n}`}>{text}</span></Fragment>
+            ))}{' '}</span>
+          ))}
+        </h1>
+        <fieldset class="hm-switch">
+          <legend>Page weight, shown in type</legend>
+          <div class="seg">
+            <label><input type="radio" name="hm-weight" value="sent" autocomplete="off" /><span>As sent</span></label>
+            <label><input type="radio" name="hm-weight" value="served" autocomplete="off" checked /><span>As served</span></label>
           </div>
-          <p class="mt-4 max-w-xl text-small text-text-annotation">
-            No proxy, no CDN, nothing third-party in your request path. On IIS or ASP.NET Core?{' '}
-            <a
-              href="/download/#iis"
-              data-umami-event="cta_home_hero_iis_aspnet"
-              class="link-arrow"
-            >
-              See the IIS and ASP.NET Core packages</a
-            >{' '}
-            Coming from mod_pagespeed 1.x or ngx_pagespeed? Most pagespeed directives carry over.{' '}
-            <a
-              href="/docs/upgrade/"
-              data-umami-event="cta_home_hero_upgrade"
-              class="link-arrow"
-            >
-              Upgrade guide</a
-            >
+        </fieldset>
+      </div>
+      <div class="hm-hero-row">
+        <div class="hm-hero-text">
+          <p class="hm-lede">
+            It can convert images to AVIF and WebP, minify CSS and JavaScript and inline critical CSS
+            on your own server: the work Lighthouse and PageSpeed Insights audits ask for.
           </p>
+          <div class="hm-actions">
+            <Button href="/download/" class="btn-lg" data-umami-event="cta_home_install">Install</Button>
+            <Button href="/docs/upgrade/" variant="secondary" class="btn-lg" data-umami-event="cta_home_upgrade">Upgrade from 1.x</Button>
+            <a href="/analyze/" class="link-mark hm-door" data-umami-event="cta_home_analyze">Test a page</a>
+          </div>
+          <p class="hm-note">For coding agents: <a href="/recipes/README.md" class="link-mark">install recipes</a></p>
         </div>
-
-        {/* Measured readout panel: the e-commerce demo store numbers from
-            src/data/demo-metrics.json (source + date in the caption). */}
-        <div>
-          <ReadoutPanel
-            id="home-readout"
-            title="Readout · demo store"
-            source={demoMeasured}
-            href="/demo/"
-            hrefLabel="see it live"
-          >
-            <Readout
-              label="Lighthouse performance score"
-              before={String(demoLighthouse.before)}
-              after={String(demoLighthouse.after)}
-              gauge={{ min: 0, max: 100, before: demoLighthouse.before, after: demoLighthouse.after }}
-            />
-            <Readout
-              label="page load, cut in half (simulated 3G)"
-              before={`${demoLoad.before}s`}
-              after={`${demoLoad.after}s`}
-              gauge={{ min: 0, max: 2, before: demoLoad.before, after: demoLoad.after }}
-            />
-            <Readout
-              label="product image, JPEG → AVIF"
-              after={demoImageDelta}
-              gauge={{ min: 0, max: demoImageJpeg, before: demoImageJpeg, after: demoImageAvif }}
-            />
-            <Readout label="third parties in the request path" after="0" tone="neutral" />
-          </ReadoutPanel>
+        <div class="hm-proof">
+          <figure>
+            <img src="/images/home/store-photos.webp" alt="Six product photos of the demo store: a T-shirt, headphones, a jacket, a power bank, a plant pot and a wallet" width="216" height="216" fetchpriority="low" class="hm-sq" />
+            <figcaption><b class="hm-fig-heavy">{sent}</b> as the application<br /> sends it</figcaption>
+          </figure>
+          <figure>
+            <img src="/images/home/store-photos.webp" alt="The same photos, drawn smaller by the same share as the bytes" width="120" height="120" fetchpriority="low" class="hm-sq hm-sq-small" />
+            <figcaption><b class="hm-fig-light">{served}</b> as mod_pagespeed<br /> serves it</figcaption>
+          </figure>
+          <p class="hm-proof-note">
+            <a href="/demo/" class="font-bold hover:underline">Demo store page</a>
+            <span>File sizes added up, AVIF versions, before transfer compression. Built with heavy images. {measured}.</span>
+          </p>
         </div>
       </div>
-    </div>
-
-    <ProofStrip liveSites={builtwithLiveRounded} />
-
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <p class="pt-4 pb-8 text-xs text-text-annotation">
-        mod_pagespeed is developed by{' '}
-        <a
-          href="https://we-amp.com/"
-          rel="noopener noreferrer"
-          class="hover:text-text-muted transition-colors"
-        >
-          We-Amp B.V.
-        </a>{' '}
-        and is not affiliated with or endorsed by Google. mod_pagespeed is an open-source project
-        originally developed at Google.
-      </p>
     </div>
   </section>

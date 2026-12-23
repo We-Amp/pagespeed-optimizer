@@ -302,7 +302,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     explanation:
       'The "resource load delay" and "resource load duration" phases shrink when MPS serves a smaller, format-optimized LCP image. The "element render delay" phase shrinks when critical CSS is inlined.',
     caveats:
-      'The "TTFB" phase of LCP is server-side — the module alone cannot reduce origin response time. The optimizer worker caches the HTML response in Cyclone (origin Cache-Control permitting) and serves it zero-copy from the memory-mapped cache on subsequent requests, masking origin TTFB for repeat visits.',
+      'The "TTFB" phase of LCP is server-side — the module alone cannot reduce origin response time. The optimizer worker caches the HTML response in Cyclone (origin Cache-Control permitting) and serves it from the memory-mapped cache on subsequent requests, masking origin TTFB for repeat visits.',
     availableIn: ['1.1', '2.0'],
   },
   {
@@ -401,7 +401,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     filters: [],
     confidence: 'medium',
     explanation:
-      'Document latency is origin TTFB plus DNS, TLS, and routing. The optimizer worker caches HTML in the Cyclone shared-memory cache when the origin allows it (set `Cache-Control: public, max-age=60, must-revalidate` on HTML, or use `pagespeed_html_max_age`), and serves cache hits zero-copy from the memory-mapped file — masking origin TTFB for repeat visits.',
+      'Document latency is origin TTFB plus DNS, TLS, and routing. The optimizer worker caches HTML in the Cyclone shared-memory cache when the origin allows it (set `Cache-Control: public, max-age=60, must-revalidate` on HTML, or use `pagespeed_html_max_age`), and serves cache hits from the memory-mapped file — masking origin TTFB for repeat visits.',
     caveats:
       'Only repeat requests benefit; the first request for a URL still hits the origin. HTML output `Cache-Control` is always `no-cache` so downstream browsers and CDNs revalidate, but conditional revalidation makes that cheap (304 from origin, no body transfer).',
     // HTML caching at the module layer is unique to 2.0. 1.1 always passes
@@ -806,7 +806,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     filters: [],
     confidence: 'medium',
     explanation:
-      'TTFB is dominated by origin work — database queries, application logic, framework rendering. The optimizer worker can mask slow TTFB on repeat requests by caching HTML in the Cyclone shared-memory cache when the origin allows it; the cache HIT is served zero-copy from the memory-mapped file with no origin round-trip. The module alone does not cache HTML, so it cannot help here.',
+      'TTFB is dominated by origin work — database queries, application logic, framework rendering. The optimizer worker can mask slow TTFB on repeat requests by caching HTML in the Cyclone shared-memory cache when the origin allows it; the cache HIT is served from the memory-mapped file with no origin round-trip. The module alone does not cache HTML, so it cannot help here.',
     caveats:
       'The optimizer worker caches HTML only when the origin allows it (set `Cache-Control: public, max-age=60, must-revalidate` on HTML responses, or use `pagespeed_html_max_age` for origins that send no Cache-Control). The first request for any URL still hits the origin; the speedup is on subsequent requests.',
     availableIn: ['2.0'],
@@ -899,6 +899,21 @@ export function psiAuditName(m: AuditMapping): string {
 export function psiLighthouse13Name(m: AuditMapping): string | undefined {
   return m.lighthouse13Title ?? (m.earlierTitle ? m.auditTitle : undefined);
 }
+
+/**
+ * The audits the home page names: those the module covers in full, each once.
+ * Left out are the two rows that would say the same thing twice: an insight
+ * whose component audits are in the list themselves (their Lighthouse 13 name
+ * is its title), and the legacy row of an audit listed under its current ID.
+ */
+export const PSI_HOME_AUDITS: readonly AuditMapping[] = (() => {
+  const full = PSI_MPS_MAPPING.filter((m) => m.coverage === 'full');
+  return full.filter(
+    (m) =>
+      !full.some((o) => o !== m && o.lighthouse13Title === m.auditTitle) &&
+      !full.some((o) => o.earlierAuditId === m.auditId),
+  );
+})();
 
 /**
  * Convenience helpers consumed by the /analyze page renderer.

@@ -1,0 +1,25 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// One copyable block on the home page, in the shared code-block frame
+// (global.css). `marks` puts the yellow marker behind the given parts. On a
+// phone the label sits beside the Copy tab; on wider screens it is not shown,
+// because the heading or the text above it says the same.
+interface Props {
+  code: string;
+  label?: string;
+  marks?: string[];
+}
+const { code, label, marks = [] } = Astro.props;
+const parts: { text: string; mark: boolean }[] = [];
+let rest = code;
+for (const m of marks) {
+  const at = rest.indexOf(m);
+  if (at < 0) throw new Error(`Command: "${m}" is not in the code`);
+  parts.push({ text: rest.slice(0, at), mark: false }, { text: m, mark: true });
+  rest = rest.slice(at + m.length);
+}
+parts.push({ text: rest, mark: false });
+---
+<figure class="code-block hm-code"><div class="code-head">{label && <span class="code-lang">{label}</span>}</div><pre tabindex="0" role="group" aria-label={label ?? 'Command'}><code>{parts.map((p) => p.mark ? <mark>{p.text}</mark> : p.text)}</code></pre></figure>

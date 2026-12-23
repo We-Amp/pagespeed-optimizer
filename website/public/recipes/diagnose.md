@@ -79,7 +79,7 @@ response, and the ASP.NET Core middleware only to HTML it rewrites.
 - `X-Mod-Pagespeed` or `X-Page-Speed` (value `on`, or the version): the module is loaded and
   `pagespeed on` applies to that site.
 - `X-PageSpeed: MISS`: the module is active. `HIT` on a later request means the
-  worker wrote the optimized variant. `MISS` on every request:
+  response came from the cache; it can still be the original. `MISS` on every request:
   https://modpagespeed.com/docs/troubleshooting/#cache-miss-on-every-request
 - No header: https://modpagespeed.com/docs/troubleshooting/#no-x-mod-pagespeed-or-x-page-speed-header
 

@@ -795,7 +795,8 @@ test.describe('Docs sidebar', () => {
         })
         .toBeLessThanOrEqual(720 - 80 + 1);
       const box = await nav.boundingBox();
-      expect(box!.y).toBeGreaterThan(100);
+      // The rail starts beside the breadcrumb, under the 64px header.
+      expect(box!.y).toBeGreaterThan(56);
       expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
 
       await nav.locator('button[aria-expanded]').first().focus();

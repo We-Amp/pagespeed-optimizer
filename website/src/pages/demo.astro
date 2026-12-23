@@ -1,561 +1,441 @@
 ---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// /demo/: four demo sites, before and after. The measured file sizes are the
+// picture: two figures and two bars per site, the bars on one scale. Every
+// size comes from src/data/demo-metrics.json, and so do the projected load
+// time and score, which sit in a dashed frame of their own.
 import SectionHeading from '../components/SectionHeading.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import CTAButton from '../components/CTAButton.astro';
 import PageHero from '../components/PageHero.astro';
-import Readout from '../components/instrument/Readout.astro';
-import ReadoutPanel from '../components/instrument/ReadoutPanel.astro';
-import ByteDelta from '../components/instrument/ByteDelta.astro';
 import { monthYear } from '../lib/instrument';
+import { FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 import metricsData from '../data/demo-metrics.json';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
+import '../styles/product.css';
+import '../styles/demo.css';
 
-const sites = metricsData.sites;
-const generatedAt = metricsData.generated_at;
-// The e-commerce readout is the store; the other three panels cover the
-// remaining demo sites. Same date, same source file.
-// The readout shows page weight (measured) next to load time and the
-// Lighthouse score (both projected from the measured sizes); the caption
-// says which is which, as the home hero does.
-const measuredOnStore = `Page sizes measured on our demo store; the score and load time are projected from them, ${monthYear(generatedAt)}.`;
-const measuredOnSites = `Page sizes measured on our demo sites; the score and load time are projected from them, ${monthYear(generatedAt)}.`;
+const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
+const smaller = (before: number, after: number) => Math.round((1 - after / before) * 100);
+const measured = monthYear(metricsData.generated_at);
 
-function formatBytes(bytes: number): string {
-  if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
-  if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KB';
-  return bytes + ' B';
-}
-
-// Pre-compute totals for each site using real measured totals
-const siteData = sites.map((site) => {
-  const r = site.resources;
-  const imgBefore = r.images.totalJpeg;
-  const imgWebp = r.images.totalWebp;
-  const imgAvif = r.images.totalAvif;
-  const totalBefore = r.html.before + r.css.before + r.js.before + imgBefore;
-  const totalWebp = r.html.before + r.css.minified + r.js.minified + imgWebp;
-  const totalAvif = r.html.before + r.css.minified + r.js.minified + imgAvif;
-  return { ...site, imgBefore, imgWebp, imgAvif, totalBefore, totalWebp, totalAvif };
+const sites = metricsData.sites.map((site) => {
+  const { html, css, js, images } = site.resources;
+  const text = { before: html.before + css.before + js.before };
+  const after = html.before + css.minified + js.minified;
+  const total = {
+    before: text.before + images.totalJpeg,
+    webp: after + images.totalWebp,
+    avif: after + images.totalAvif,
+  };
+  const row = (label: string, from: number, to: number) => ({ label, from, to });
+  return {
+    ...site,
+    total,
+    saved: smaller(total.before, total.avif),
+    bars: [
+      { state: 'As sent', total: total.before, images: images.totalJpeg, text: text.before },
+      { state: 'As served', total: total.avif, images: images.totalAvif, text: after },
+    ],
+    rows: [
+      row(`${images.count} images, as AVIF`, images.totalJpeg, images.totalAvif),
+      row('The same images, as WebP', images.totalJpeg, images.totalWebp),
+      row('CSS, minified', css.before, css.minified),
+      row('JavaScript, minified', js.before, js.minified),
+      row('HTML', html.before, html.before),
+    ],
+  };
 });
+const least = Math.min(...sites.map((s) => s.saved));
+const most = Math.max(...sites.map((s) => s.saved));
 ---
 
 <BaseLayout
   breadcrumb
   breadcrumbLeafName="Demo"
-  title="Live demo: see mod_pagespeed optimize real sites"
-  description="Watch mod_pagespeed cut real sites 48–69% smaller: measured CSS/JS minification and WebP/AVIF transcoding, with modeled load-time projections."
+  title="mod_pagespeed demo: four sites, before and after"
+  description={`mod_pagespeed makes four demo sites ${least}–${most}% smaller: measured CSS and JavaScript minification and WebP/AVIF images, with projected load times.`}
 >
-  {/* Demo site preview with tabs */}
-  <PageHero
-    id="demo"
-    size="utility"
-    eyebrow="Live demo"
-    title="See mod_pagespeed optimize real sites"
-  >
+  <PageHero id="demo" size="utility" eyebrow="Live demo">
+    <Fragment slot="title">
+      <span class="pd-h1">
+        <span class="pd-a">mod_pagespeed demo: </span>
+        <span class="pd-b">four sites, before and after</span>
+      </span>
+    </Fragment>
     <Fragment slot="lede">
       <p>
-        Four real sites — an e-commerce store, a blog, a news portal, and a portfolio — each built
-        from deliberately heavy original assets. mod_pagespeed cuts total page weight by
-        48&ndash;69% across them; on the image-heavy store,
-        <a class="text-interactive underline underline-offset-2" href="/blog/avif-vs-webp-2026/">
-          AVIF transcoding
-        </a>{' '}
-        alone takes the catalog images from 99.7&nbsp;KB down to 23.7&nbsp;KB (76% smaller). Every
-        number below is measured.
-      </p>
-      <p class="mt-4 text-small text-text-annotation">
-        This is mod_pagespeed optimizing whole sites: the optimizer worker doing the work in its own
-        process behind the module. The module is the other half: in-process inside Apache, nginx or
-        IIS, with granular per-filter control so you switch each optimization on or off yourself.
-        See that filter-by-filter on the
-        <a class="text-interactive underline underline-offset-2" href="/examples/">
-          filter examples
-        </a>
-        .
-      </p>
-      <p class="mt-3 text-small text-text-annotation" data-live-console-pointer>
-        Want the real thing?
-        <a
-          class="text-interactive underline underline-offset-2"
-          href="https://we-amp.com/pagespeed_global_admin/"
-          rel="noopener"
-          data-umami-event="cta_live_console_demo"
-        >
-          The live admin console on our own sites
-        </a>
-        .
+        A shop, a blog, a news site and a portfolio, each built with heavy files. mod_pagespeed
+        serves them {least}&ndash;{most}% smaller.
       </p>
     </Fragment>
   </PageHero>
 
-  <section class="pb-20">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      {/* Tab bar */}
-      <div class="border-b border-border" id="demo-tabs" role="tablist" aria-label="Demo sites">
-        <div class="flex flex-wrap gap-1 -mb-px">
-          {[
-            { id: 'ecommerce', label: 'E-commerce', desc: 'ShopGrid' },
-            { id: 'blog', label: 'Blog', desc: 'ByteWise' },
-            { id: 'news', label: 'News', desc: 'The Dispatch' },
-            { id: 'portfolio', label: 'Portfolio', desc: 'Lena Voss' },
-          ].map((tab, i) => (
-            <button
-              role="tab"
-              id={`tab-${tab.id}`}
-              aria-selected={i === 0 ? 'true' : 'false'}
-              aria-controls={`preview-${tab.id}`}
-              tabindex={i === 0 ? 0 : -1}
-              data-demo-tab={tab.id}
-              data-demo-src={`/demos/${tab.id}/index.html`}
-              class:list={[
-                'relative px-5 py-3 text-sm font-medium transition-colors rounded-t-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-interactive',
-                i === 0
-                  ? 'border border-border border-b-bg-primary bg-bg-elevated text-text-body'
-                  : 'text-text-annotation hover:text-text-body hover:bg-bg-secondary',
-              ]}
-            >
-              <span class="block">{tab.label}</span>
-              <span class="block text-xs font-normal text-text-annotation">{tab.desc}</span>
-            </button>
-          ))}
-        </div>
+  <noscript>
+    <style>
+      .dm-tabs {
+        display: none;
+      }
+      /* An earlier layer: the reset hides [hidden] with !important in its own. */
+      @layer theme {
+        [role='tabpanel'][hidden] {
+          display: block !important;
+        }
+      }
+    </style>
+  </noscript>
+
+  <section class="on-brand pd-yellow" aria-label="Measured sizes">
+    <div class="site-frame">
+      <div class="dm-tabs" id="demo-tabs" role="tablist" aria-label="Demo sites">
+        {sites.map((site, i) => (
+          <button
+            type="button"
+            role="tab"
+            id={`tab-${site.id}`}
+            aria-selected={i === 0 ? 'true' : 'false'}
+            aria-controls={`preview-${site.id}`}
+            tabindex={i === 0 ? 0 : -1}
+            data-demo-tab={site.id}
+          >
+            <b>{site.name}</b>
+            <span>{site.saved}% smaller</span>
+          </button>
+        ))}
       </div>
+    </div>
+  </section>
 
-      {/* Info note */}
-      <details class="mt-6 rounded-md border border-accent/45 bg-accent-wash px-4 py-3">
-        <summary class="text-sm font-medium text-accent cursor-pointer">
-          About this demo's optimization baseline
-        </summary>
-        <p class="mt-2 text-sm text-accent">
-          These pages ship deliberately unoptimized assets so mod_pagespeed has real work to do: CSS
-          is verbose with longhand properties, JavaScript is unminified, and images are served as
-          uncompressed JPEGs.
-        </p>
-      </details>
-
-      {/* Iframe preview area */}
-      <div class="mt-6 rounded-lg border border-border bg-bg-elevated overflow-hidden">
-        <div class="flex items-center justify-between px-4 py-2 border-b border-border bg-bg-secondary">
-          <div class="flex items-center gap-2">
-            <div class="flex gap-1.5">
-              <span class="block h-3 w-3 rounded-full bg-border-strong"></span>
-              <span class="block h-3 w-3 rounded-full bg-border-strong"></span>
-              <span class="block h-3 w-3 rounded-full bg-border-strong"></span>
+  {sites.map((site, i) => (
+    <div
+      id={`preview-${site.id}`}
+      role="tabpanel"
+      aria-labelledby={`tab-${site.id}`}
+      hidden={i !== 0}
+    >
+      <section class="on-brand pd-yellow pb-20" aria-label={`${site.name}, measured sizes`}>
+        <div class="site-frame">
+          {site.bars.map((bar, n) => (
+            <div class="dm-size">
+              <p class="dm-size-head">
+                <span class:list={['pd-num', n === 0 ? 'pd-num-heavy' : 'pd-num-light']}>
+                  {kb(bar.total)}
+                </span>{' '}
+                <span>{bar.state}</span>
+              </p>
+              <div
+                class="dm-bar"
+                style={`width:${((bar.total / site.total.before) * 100).toFixed(1)}%`}
+                aria-hidden="true"
+              >
+                <span style={`flex-grow:${bar.images}`} />
+                <span style={`flex-grow:${bar.text}`} />
+              </div>
+              <p class="dm-key">
+                <span>Images {kb(bar.images)}</span>{' '}
+                <span>HTML, CSS and JavaScript {kb(bar.text)}</span>
+              </p>
             </div>
-            <span id="demo-url-bar" class="ml-2 text-xs text-text-annotation font-mono">
-              /demos/ecommerce/index.html
-            </span>
+          ))}
+          <div class="dm-result">
+            <strong>{site.saved}% smaller</strong>
+            <p class="pd-small">
+              Measured, {measured}. File sizes added up, before transfer compression, with the
+              images as AVIF. Both bars are on one scale.
+            </p>
           </div>
-          <a
-            id="demo-open-link"
-            href="/demos/ecommerce/index.html"
-            target="_blank"
-            rel="noopener"
-            class="text-xs text-interactive hover:underline"
-          >
-            Open in new tab
-          </a>
         </div>
-        {[
-          { id: 'ecommerce', label: 'E-commerce', src: '/demos/ecommerce/index.html' },
-          { id: 'blog', label: 'Blog', src: '/demos/blog/index.html' },
-          { id: 'news', label: 'News', src: '/demos/news/index.html' },
-          { id: 'portfolio', label: 'Portfolio', src: '/demos/portfolio/index.html' },
-        ].map((site, i) => (
-          <div
-            id={`preview-${site.id}`}
-            role="tabpanel"
-            aria-labelledby={`tab-${site.id}`}
-            class:list={[i !== 0 && 'hidden']}
-          >
+      </section>
+
+      <section class="pd-band">
+        <div class="site-frame">
+          <SectionHeading id={`smaller-${site.id}`} class="pd-h2">
+            What got smaller
+          </SectionHeading>
+          <table class="dm-table">
+            <thead>
+              <tr>
+                <th scope="col">Files</th>
+                <th scope="col">As sent</th>
+                <th scope="col">As served</th>
+                <th scope="col">Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {site.rows.map((r) => (
+                <tr>
+                  <th scope="row">{r.label}</th>
+                  <td>{kb(r.from)}</td>
+                  <td>{kb(r.to)}</td>
+                  <td>{r.from === r.to ? 'same' : `−${smaller(r.from, r.to)}%`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div class="dm-projected">
+            <p class="pd-chip">Projected, not measured</p>
+            <dl>
+              <div>
+                <dt>Load time on a simulated 3G connection</dt>
+                <dd>
+                  {site.loadTime.before} s &rarr; {site.loadTime.after} s
+                </dd>
+              </div>
+              <div>
+                <dt>Lighthouse performance score</dt>
+                <dd>
+                  {site.lighthouse.before} &rarr; {site.lighthouse.after}
+                </dd>
+              </div>
+            </dl>
+            <p class="pd-small">
+              Worked out from the file sizes above, {measured}. Not a timing and not a Lighthouse
+              run: see{' '}
+              <a href="#methodology" class="link-mark">how</a>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="pd-band pd-pale">
+        <div class="site-frame">
+          <SectionHeading id={`browse-${site.id}`} class="pd-h2">
+            Look around the site
+          </SectionHeading>
+          <div class="dm-frame">
+            <div>
+              <span>{site.src}</span>
+              <a href={site.src} target="_blank" rel="noopener" class="link-mark my-1.5">Open in new tab</a>
+            </div>
             <iframe
               src={i === 0 ? site.src : undefined}
               data-src={site.src}
-              class="w-full bg-white h-[min(700px,80vh)]"
-              title={`${site.label} demo site preview`}
+              title={`${site.name} demo site`}
               loading="lazy"
               sandbox="allow-scripts allow-same-origin"
             />
           </div>
-        ))}
-      </div>
-    </div>
-  </section>
 
-  {/* Optimization analysis */}
-  <section class="py-16 bg-bg-secondary">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div>
-        <SectionHeading id="optimization-analysis" class="h2-section text-text-body">
-          Optimization analysis
-        </SectionHeading>
-        <p class="lede mt-4 max-w-2xl">
-          Real measurements from the demo sites above, produced by the actual module + optimizer
-          worker + cache stack. CSS/JS sizes are measured before and after minification, image sizes
-          are measured before and after transcoding to WebP and AVIF.
-        </p>
-      </div>
-
-      {/* Site picker */}
-      <div
-        class="mt-10 flex gap-2 flex-wrap"
-        id="site-picker"
-        role="group"
-        aria-label="Choose demo site to analyze"
-      >
-        {siteData.map((site, i) => (
-          <button
-            data-site={site.id}
-            aria-pressed={i === 0 ? 'true' : 'false'}
-            class="product-tab rounded-md px-4 py-2 text-sm font-medium transition-colors"
-          >
-            {site.name}
-          </button>
-        ))}
-      </div>
-
-      {/* Site panels */}
-      {siteData.map((site, i) => (
-        <div
-          id={`panel-${site.id}`}
-          class:list={['mt-10', i !== 0 && 'hidden']}
-          data-panel={site.id}
-        >
-          {/* Top metrics — the site's before → after measurements on a
-                readout plate; the resource ByteDeltas below carry the breakdown. */}
-          <ReadoutPanel
-            id={`metrics-${site.id}`}
-            title={`Readout · ${site.name}`}
-            source={site.id === 'ecommerce' ? measuredOnStore : measuredOnSites}
-          >
-            <Readout
-              label="Total page weight"
-              before={formatBytes(site.totalBefore)}
-              after={formatBytes(site.totalAvif)}
-              gauge={{
-                min: 0,
-                max: site.totalBefore,
-                before: site.totalBefore,
-                after: site.totalAvif,
-              }}
-            />
-            <Readout
-              label="Load time (3G)"
-              before={`${site.loadTime.before}s`}
-              after={`${site.loadTime.after}s`}
-              gauge={{
-                min: 0,
-                max: Math.ceil(site.loadTime.before),
-                before: site.loadTime.before,
-                after: site.loadTime.after,
-              }}
-            />
-            <Readout
-              label="Lighthouse Performance"
-              before={String(site.lighthouse.before)}
-              after={String(site.lighthouse.after)}
-              gauge={{
-                min: 0,
-                max: 100,
-                before: site.lighthouse.before,
-                after: site.lighthouse.after,
-              }}
-            />
-          </ReadoutPanel>
-
-          {/* Resource breakdown — one ByteDelta per resource class, before →
-                after, from the same measured demo-metrics numbers. The URL bar
-                above names the demo page each panel's source points at. */}
-          <h3 class="mt-8 text-sm font-semibold text-text-body">Resource breakdown</h3>
-          {/* Each plate keeps its base-page table row label verbatim, so the
-                resource class a plate measures stays named. Two columns from
-                md up: below ~314px of plate width the fixed label/number
-                tracks leave no room for the bar column. */}
-          <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <SectionHeading level={3} id={`css-${site.id}`} class="pd-h3 mt-14">
+            The start of its stylesheet
+          </SectionHeading>
+          <div class="dm-code">
             <div>
-              <h4 class="eyebrow mb-3">Total</h4>
-              <ByteDelta
-                rows={[
-                  { label: 'original', bytes: site.totalBefore },
-                  { label: 'optimized', bytes: site.totalAvif },
-                ]}
-                source={site.src}
-                deltaNote="in size"
-              />
-            </div>
-            <div>
-              <h4 class="eyebrow mb-3">HTML + critical CSS</h4>
-              <ByteDelta
-                rows={[{ label: 'HTML', bytes: site.resources.html.before }]}
-                source={site.src}
-                deltaNote="in size"
-              />
-            </div>
-            <div>
-              <h4 class="eyebrow mb-3">CSS (minified)</h4>
-              <ByteDelta
-                rows={[
-                  { label: 'original', bytes: site.resources.css.before },
-                  { label: 'minified', bytes: site.resources.css.minified },
-                ]}
-                source={site.src}
-                deltaNote="in size"
-              />
-            </div>
-            <div>
-              <h4 class="eyebrow mb-3">JavaScript (minified)</h4>
-              <ByteDelta
-                rows={[
-                  { label: 'original', bytes: site.resources.js.before },
-                  { label: 'minified', bytes: site.resources.js.minified },
-                ]}
-                source={site.src}
-                deltaNote="in size"
-              />
-            </div>
-            <div>
-              <h4 class="eyebrow mb-3">{site.resources.images.label} &rarr; AVIF</h4>
-              <ByteDelta
-                rows={[
-                  { label: 'JPEG', bytes: site.imgBefore },
-                  { label: 'WebP', bytes: site.imgWebp },
-                  { label: 'AVIF', bytes: site.imgAvif },
-                ]}
-                source={site.src}
-                deltaNote="in size"
-              />
-            </div>
-          </div>
-
-          {/* CSS minification sample */}
-          <div class="mt-8 rounded-lg border border-border bg-bg-elevated overflow-hidden">
-            <div class="px-6 py-4 border-b border-border bg-bg-secondary">
-              <h3 class="text-sm font-semibold text-text-body">CSS minification example</h3>
-              <p class="text-xs text-text-muted mt-1">
-                Actual code from the {site.name.toLowerCase()} demo. Comments removed, whitespace
-                stripped, shorthand properties collapsed.
+              <p class="dm-code-name">
+                As sent <span>{kb(site.resources.css.before)}</span>
               </p>
+              <CodeBlock lang="css" label="CSS as sent" code={site.cssSnippet.before} />
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-border">
-              <div class="p-4">
-                <p class="text-xs font-semibold uppercase tracking-wider text-text-annotation mb-2">
-                  Before &mdash; {formatBytes(site.resources.css.before)}
-                </p>
-                <pre
-                  tabindex="0"
-                  class="text-xs text-text-muted bg-bg-secondary rounded p-3 overflow-x-auto max-h-56 overflow-y-auto"
-                >
-                    <code>{site.cssSnippet.before}</code>
-                  </pre>
-              </div>
-              <div class="p-4">
-                <p class="text-xs font-semibold uppercase tracking-wider text-success mb-2">
-                  After &mdash; {formatBytes(site.resources.css.minified)}
-                </p>
-                <pre
-                  tabindex="0"
-                  class="text-xs text-text-muted bg-success-wash rounded p-3 overflow-x-auto max-h-56 overflow-y-auto"
-                >
-                    <code set:text={site.cssSnippet.after} />
-                  </pre>
-              </div>
+            <div>
+              <p class="dm-code-name">
+                As served <span>{kb(site.resources.css.minified)}</span>
+              </p>
+              <CodeBlock lang="css" label="CSS as served" code={site.cssSnippet.after} />
             </div>
           </div>
         </div>
-      ))}
+      </section>
     </div>
-  </section>
+  ))}
 
-  {/* Methodology */}
-  <section class="py-16">
-    <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-      <SectionHeading id="methodology" class="h2-section text-text-body">
-        Methodology
+  <section class="pd-band">
+    <div class="site-frame">
+      <SectionHeading id="optimization-analysis" class="pd-h2">
+        All four sites
       </SectionHeading>
-      <p class="mt-3 text-text-muted">
-        We separate what we directly measure from what we model. The byte sizes below are measured
-        from the actual optimization pipeline running against the demo sites above — real pipeline
-        output, not marketing math. The load-time and Lighthouse figures are projections we derive
-        from those measured savings, and we say so explicitly. The percentages on this page compare
-        file sizes before and after optimization. The optimizer's savings in the admin console are a
-        different measure: measured in transfer bytes, includes compression.
+      <table class="dm-table">
+        <thead>
+          <tr>
+            <th scope="col">Site</th>
+            <th scope="col">As sent</th>
+            <th scope="col">As served</th>
+            <th scope="col">Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sites.map((s) => (
+            <tr>
+              <th scope="row">{s.name}</th>
+              <td>{kb(s.total.before)}</td>
+              <td>{kb(s.total.avif)}</td>
+              <td>&minus;{s.saved}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <SectionHeading id="methodology" class="pd-h2 mt-24">
+        <span class="pd-a">What we measured, </span>
+        <span class="pd-b">and what we worked out</span>
+      </SectionHeading>
+      <p class="pd-lede">
+        We built the four sites for this page, with heavy files on purpose: long-hand CSS,
+        JavaScript that nobody minified, and JPEG and PNG originals. The optimizer worker and the
+        module in front of them made the smaller versions.
       </p>
-      <p class="mt-4 text-sm font-semibold text-text-body">Directly measured</p>
-      <ul class="mt-2 space-y-2 text-sm text-text-muted list-disc list-inside">
-        <li>
-          <strong>CSS/JS sizes</strong> are measured by fetching the external
-          <code class="text-xs bg-bg-secondary rounded px-1">style.css</code> and
-          <code class="text-xs bg-bg-secondary rounded px-1">app.js</code> files from the origin
-          server (before) and from the PageSpeed nginx proxy (after). Minified sizes reflect our
-          actual CSS/JS minifier output.
-        </li>
-        <li>
-          <strong>Image sizes</strong> are measured by fetching each JPEG from the origin and the
-          corresponding WebP and AVIF variants from the PageSpeed proxy. Totals are the real sum of
-          all images per demo site.
-        </li>
-      </ul>
-      <p class="mt-4 text-sm font-semibold text-text-body">Modeled from those measurements</p>
-      <ul class="mt-2 space-y-2 text-sm text-text-muted list-disc list-inside">
-        <li>
-          <strong>Load times</strong> are a model, not a stopwatch reading: we project transfer time
-          for a simulated 3G connection (1.6 Mbps, 300ms RTT) from the measured total transfer size.
-        </li>
-        <li>
-          <strong>Lighthouse scores</strong> shown here are projected from the measured resource
-          savings and critical CSS injection, not captured from a live audit. For a live audit of
-          your own site, use our <a href="/analyze/">analyzer</a> — it runs Google's PageSpeed
-          Insights and maps each finding to the mod_pagespeed filter that fixes it.
-        </li>
-      </ul>
-      <p class="mt-4 text-xs text-text-annotation">
-        Measurements generated:{' '}
-        {new Date(generatedAt).toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        })}
+      <div class="dm-method">
+        <div>
+          <SectionHeading level={3} id="measured" class="pd-h3">
+            Measured: the file sizes
+          </SectionHeading>
+          <p>
+            We fetched <code>style.css</code>, <code>app.js</code> and every image from the origin,
+            then again through the PageSpeed nginx proxy, and added up the sizes, {measured}. HTML
+            counts at its original size on both sides. The sizes are before transfer compression;
+            the optimizer's savings in the admin console are transfer bytes, so the two do not compare.
+          </p>
+          <p>
+            &ldquo;As served&rdquo; counts the images as AVIF. On the blog and the news site the
+            WebP files came out smaller than the AVIF ones: see
+            <a href="/blog/avif-vs-webp-2026/" class="link-mark">AVIF vs WebP, which to serve</a>.
+          </p>
+        </div>
+        <div>
+          <SectionHeading level={3} id="projected" class="pd-h3">
+            Projected: load time and score
+          </SectionHeading>
+          <p>
+            Load time is the total size over a 3G line of 1.6 Mbps, plus a fixed allowance for round
+            trips: 1.2 s as sent, 0.6 s as served. The Lighthouse score is an estimate from the
+            share of bytes saved. Neither is a test result.
+          </p>
+          <p>
+            For a real run on your own page, use the
+            <a href="/analyze/" class="link-mark">PageSpeed analyzer</a>: it runs Google's PageSpeed Insights and matches each finding to the filter that fixes
+            it.
+          </p>
+        </div>
+      </div>
+      <p class="pd-links">
+        <a href="/examples/" class="link-mark">One filter at a time: the filter examples</a>
       </p>
     </div>
   </section>
 
-  {/* Live consoles */}
-  <section class="py-16">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <SectionHeading id="see-the-live-consoles" class="h2-section text-text-body">
+  <section class="pd-band pd-pale">
+    <div class="site-frame">
+      <SectionHeading id="see-the-live-consoles" class="pd-h2">
         See the live consoles
       </SectionHeading>
-      <p class="mt-4 text-text-muted max-w-[47.5rem]">
-        Both are the module's admin console, the same one you get with a mod_pagespeed install. They
-        are real, publicly reachable instances running on our own infrastructure, so open them and
-        click around.
+      <p class="pd-lede">
+        This is the module's admin console, the one you get with a mod_pagespeed install, on two of
+        our own servers. Both are public and read-only, so open them and click around.
       </p>
-      <div class="mt-10 grid gap-8 lg:grid-cols-2">
+      <div class="dm-consoles">
         <div>
-          <a
-            href="https://we-amp.com/pagespeed_global_admin/#/savings"
-            data-umami-event="live_2_0_console_demo"
-            class="block group"
-          >
-            <picture>
-              <source srcset="/images/console-savings.avif" type="image/avif" />
-              <source srcset="/images/console-savings.webp" type="image/webp" />
-              <img
-                src="/images/console-savings.png"
-                alt="Admin console Savings page with bytes saved by module rewrites and by optimizer cache serves, a breakdown by file type, and a table of savings per hosted site"
-                width="1440"
-                height="900"
-                loading="lazy"
-                class="rounded-lg border border-border group-hover:border-interactive/40 transition-colors"
-              />
-            </picture>
-          </a>
-          <p class="mt-3 text-sm font-medium text-text-body">
-            The admin console on our production sites
+          <picture>
+            <source srcset="/images/console-savings.avif" type="image/avif" />
+            <source srcset="/images/console-savings.webp" type="image/webp" />
+            <img
+              src="/images/console-savings.png"
+              alt="Admin console Savings page with bytes saved by module rewrites and by optimizer cache serves, a breakdown by file type, and a table of savings per hosted site"
+              width="1440"
+              height="900"
+              loading="lazy"
+            />
+          </picture>
+          <SectionHeading level={3} id="production-console" class="pd-h3">
+            Our production sites
+          </SectionHeading>
+          <p>
+            Bytes saved by the module and by the optimizer worker, by file type and by hosted site.
           </p>
-          <p class="mt-1 text-sm text-text-muted">
-            Live savings from our own production deployment: bytes saved by the module and the
-            optimizer worker, by file type and by hosted site (the optimizer's figures are measured
-            in transfer bytes and include compression). The console is read-only here.{' '}
+          <p class="pd-links" data-live-console-pointer>
             <a
               href="https://we-amp.com/pagespeed_global_admin/#/savings"
-              class="text-interactive underline underline-offset-2"
-            >
-              Open the production console →
-            </a>
+              rel="noopener"
+              class="link-mark"
+              data-umami-event="live_2_0_console_demo"
+            >Open the production console</a>
           </p>
         </div>
         <div>
-          <a
-            href="https://demo-httpd-1.1.modpagespeed.com/pagespeed_global_admin/#/statistics"
-            data-umami-event="live_1_1_console_demo"
-            class="block group"
-          >
-            <picture>
-              <source srcset="/images/console-statistics.avif" type="image/avif" />
-              <source srcset="/images/console-statistics.webp" type="image/webp" />
-              <img
-                src="/images/console-statistics.png"
-                alt="The module's admin console Statistics table, listing cache counters with a description, a value column and a delta-since-open column"
-                width="1440"
-                height="900"
-                loading="lazy"
-                class="rounded-lg border border-border group-hover:border-interactive/40 transition-colors"
-              />
-            </picture>
-          </a>
-          <p class="mt-3 text-sm font-medium text-text-body">
-            The admin console on the Apache demo
-          </p>
-          <p class="mt-1 text-sm text-text-muted">
-            The same console, built into the native module and running on our public Apache demo:
-            live statistics, graphs, caches and histograms, served in-process with no separate
-            worker.{' '}
+          <picture>
+            <source srcset="/images/console-statistics.avif" type="image/avif" />
+            <source srcset="/images/console-statistics.webp" type="image/webp" />
+            <img
+              src="/images/console-statistics.png"
+              alt="The module's admin console Statistics table, listing cache counters with a description, a value column and a delta-since-open column"
+              width="1440"
+              height="900"
+              loading="lazy"
+            />
+          </picture>
+          <SectionHeading level={3} id="apache-console" class="pd-h3">
+            The Apache demo
+          </SectionHeading>
+          <p>Statistics, graphs, caches and histograms of our public Apache demo server.</p>
+          <p class="pd-links">
             <a
               href="https://demo-httpd-1.1.modpagespeed.com/pagespeed_global_admin/#/statistics"
-              class="text-interactive underline underline-offset-2"
-            >
-              Open the Apache demo console →
-            </a>
+              rel="noopener"
+              class="link-mark"
+              data-umami-event="live_1_1_console_demo"
+            >Open the Apache demo console</a>
           </p>
         </div>
       </div>
     </div>
   </section>
 
-  {/* Try it yourself */}
-  <section class="py-16 bg-bg-secondary">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <SectionHeading id="verify-on-your-own-content" class="h2-section text-text-body">
-        Verify on your own content
+  <section class="pd-band">
+    <div class="site-frame">
+      <SectionHeading id="verify-on-your-own-content" class="pd-h2">
+        Check it on your own site
       </SectionHeading>
-      <p class="mt-4 text-text-muted max-w-[47.5rem]">
-        Run mod_pagespeed locally with Docker and measure the difference on your own site.
+      <p class="pd-lede">
+        Start mod_pagespeed in front of your site with Docker, as the
+        <a href="/docs/getting-started/" class="link-mark">getting started guide</a>{' '}
+        shows, then ask for the same page twice. Use GET: the proxy does not cache HEAD requests.
       </p>
-      <div class="mt-8 rounded-lg bg-bg-elevated border border-border p-6">
-        <p class="text-sm font-medium text-text-body mb-3">Quick start:</p>
-        <CodeBlock
-          lang="bash"
-          code={`docker compose -f deploy/docker-compose.yml up -d
-curl -I http://localhost:8080/          # X-PageSpeed: MISS (original)
-sleep 2                                 # Wait for worker optimization
-curl -I http://localhost:8080/          # X-PageSpeed: HIT  (optimized)`}
-        />
-        <p class="mt-4 text-sm text-text-muted">
-          See the{' '}
-          <a
-            href="/docs/getting-started/"
-            class="text-interactive underline hover:text-interactive"
-          >
-            getting started guide
-          </a>
-          for full installation instructions.
-        </p>
-      </div>
+      <ol class="dm-steps">
+        <li>
+          <span class="pd-num-heavy" aria-hidden="true">
+            1
+          </span>
+          <div>
+            <p class="dm-step" id="first-request">First request: X-PageSpeed: MISS, the original</p>
+            <CodeBlock
+              lang="bash"
+              labelledby="first-request"
+              code="curl -s -o /dev/null -D - http://localhost/"
+            />
+          </div>
+        </li>
+        <li>
+          <span class="pd-num-light" aria-hidden="true">
+            2
+          </span>
+          <div>
+            <p class="dm-step" id="second-request">Second request: X-PageSpeed: HIT, from the cache</p>
+            <CodeBlock
+              lang="bash"
+              labelledby="second-request"
+              code="curl -s -o /dev/null -D - http://localhost/"
+            />
+            <p class="mt-3">
+              That can still be the original at first. The worker's version follows once it is ready.
+            </p>
+          </div>
+        </li>
+      </ol>
     </div>
   </section>
 
-  {/* CTA */}
-  <section class="bg-interactive py-16">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <SectionHeading
-        id="free-to-run-see-these-results-on-your-own-site"
-        class="h2-section text-on-accent"
-      >
-        Free to run. See these results on your own site.
+  <section class="pd-band pd-yellow on-brand" data-demo-cta>
+    <div class="site-frame">
+      <SectionHeading id="free-to-run-see-these-results-on-your-own-site" class="pd-h2">
+        <span class="pd-a">Run it </span>
+        <span class="pd-b">on your own site</span>
       </SectionHeading>
-      <p class="mt-4 max-w-[47.5rem] text-on-accent/80">
-        Apache-2.0 &mdash; free to install and run, in development and in production.
-      </p>
-      <div class="mt-6 flex flex-wrap gap-3">
-        <CTAButton
-          variant="inverse"
-          href="/download/"
-          label="Download & run"
-          event="cta_demo_bottom"
-        />
-        <Button variant="inverse-outline" href="/support/" data-umami-event="cta_demo_bottom_buy">
+      <p class="pd-lede">{FREE_TO_RUN_LINE}</p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <CTAButton label="Download & run" event="cta_demo_bottom" />
+        <Button variant="secondary" href="/support/" data-umami-event="cta_demo_bottom_buy">
           Get help
         </Button>
       </div>
@@ -563,138 +443,39 @@ curl -I http://localhost:8080/          # X-PageSpeed: HIT  (optimized)`}
   </section>
 
   <script>
-    // Demo site tab navigation
-    (function () {
-      var tabContainer = document.getElementById('demo-tabs');
-      var urlBar = document.getElementById('demo-url-bar');
-      var openLink = document.getElementById('demo-open-link');
+    // The site tabs: WAI-ARIA tablist keyboard (arrows wrap, Home and End), and
+    // the page of a site loads when its tab is first opened.
+    const list = document.getElementById('demo-tabs')!;
+    const tabs = [...list.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
 
-      // Classes that represent the active/inactive chrome-tab visual.
-      // Kept as token lists so focus-visible:* utilities set declaratively on
-      // the element markup are never blown away by className overwrites.
-      var ACTIVE_TOKENS = [
-        'border',
-        'border-border',
-        'border-b-bg-primary',
-        'bg-bg-elevated',
-        'text-text-body',
-      ];
-      var INACTIVE_TOKENS = [
-        'text-text-annotation',
-        'hover:text-text-body',
-        'hover:bg-bg-secondary',
-      ];
-
-      function applyActive(el: Element) {
-        INACTIVE_TOKENS.forEach(function (t) {
-          el.classList.remove(t);
-        });
-        ACTIVE_TOKENS.forEach(function (t) {
-          el.classList.add(t);
-        });
+    function select(tab: HTMLButtonElement) {
+      if (tab.getAttribute('aria-selected') === 'true') return;
+      for (const t of tabs) {
+        const on = t === tab;
+        const panel = document.getElementById(t.getAttribute('aria-controls')!)!;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        panel.hidden = !on;
+        const frame = panel.querySelector('iframe')!;
+        if (on && !frame.src) frame.src = frame.dataset.src!;
       }
-      function applyInactive(el: Element) {
-        ACTIVE_TOKENS.forEach(function (t) {
-          el.classList.remove(t);
-        });
-        INACTIVE_TOKENS.forEach(function (t) {
-          el.classList.add(t);
-        });
-      }
+      (window as any).umami?.track('demo_preview_tab_switch', { site: tab.dataset.demoTab });
+    }
 
-      if (tabContainer) {
-        var tabs = Array.prototype.slice.call(
-          tabContainer.querySelectorAll('button[data-demo-tab]'),
-        ) as HTMLButtonElement[];
-
-        // Activate a tab: update visual chrome, aria-selected, roving tabindex,
-        // the controlled panel (lazy-loading its iframe), and the URL bar.
-        // role="tab" uses aria-selected; aria-pressed is invalid on tabs
-        // (axe: aria-allowed-attr).
-        function selectTab(tab: HTMLButtonElement, moveFocus: boolean) {
-          var siteId = tab.getAttribute('data-demo-tab');
-          var src = tab.getAttribute('data-demo-src');
-
-          tabs.forEach(function (t) {
-            applyInactive(t);
-            t.setAttribute('aria-selected', 'false');
-            t.setAttribute('tabindex', '-1');
-          });
-          applyActive(tab);
-          tab.setAttribute('aria-selected', 'true');
-          tab.setAttribute('tabindex', '0');
-          if (moveFocus) tab.focus();
-
-          document.querySelectorAll('[role="tabpanel"]').forEach(function (panel) {
-            if (panel.id === 'preview-' + siteId) {
-              panel.classList.remove('hidden');
-              var iframe = panel.querySelector('iframe');
-              if (iframe && !(iframe as HTMLIFrameElement).src) {
-                (iframe as HTMLIFrameElement).src = iframe.getAttribute('data-src') || '';
-              }
-            } else {
-              panel.classList.add('hidden');
-            }
-          });
-
-          if (urlBar) urlBar.textContent = src;
-          if (openLink && src) openLink.setAttribute('href', src);
-
-          (window as any).umami?.track('demo_preview_tab_switch', { site: siteId });
-        }
-
-        tabs.forEach(function (tab) {
-          tab.addEventListener('click', function () {
-            selectTab(tab, false);
-          });
-        });
-
-        // WAI-ARIA APG tablist keyboard: Left/Right move + activate with wrap,
-        // Home/End jump to the first/last tab.
-        tabContainer.addEventListener('keydown', function (e: KeyboardEvent) {
-          var current = document.activeElement as HTMLButtonElement;
-          var idx = tabs.indexOf(current);
-          if (idx === -1) return;
-          var next = -1;
-          if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % tabs.length;
-          else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
-            next = (idx - 1 + tabs.length) % tabs.length;
-          else if (e.key === 'Home') next = 0;
-          else if (e.key === 'End') next = tabs.length - 1;
-          if (next === -1) return;
-          e.preventDefault();
-          selectTab(tabs[next], true);
-        });
-      }
-    })();
-
-    // Optimization analysis site picker
-    (function () {
-      var picker = document.getElementById('site-picker');
-      if (picker) {
-        var buttons = picker.querySelectorAll('button[data-site]');
-        buttons.forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            var siteId = btn.getAttribute('data-site');
-            // Update pressed state — .product-tab utility keys off aria-pressed
-            buttons.forEach(function (b) {
-              b.setAttribute('aria-pressed', 'false');
-            });
-            btn.setAttribute('aria-pressed', 'true');
-            // Show/hide panels
-            document.querySelectorAll('[data-panel]').forEach(function (panel) {
-              if (panel.getAttribute('data-panel') === siteId) {
-                panel.classList.remove('hidden');
-              } else {
-                panel.classList.add('hidden');
-              }
-            });
-
-            // Analytics (Umami — umami.track(name, props) form)
-            (window as any).umami?.track('demo_site_switch', { site: siteId });
-          });
-        });
-      }
-    })();
+    for (const tab of tabs) tab.addEventListener('click', () => select(tab));
+    list.addEventListener('keydown', (e) => {
+      const at = tabs.indexOf(document.activeElement as HTMLButtonElement);
+      if (at < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+      const to = {
+        ArrowRight: (at + 1) % tabs.length,
+        ArrowLeft: (at - 1 + tabs.length) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      tabs[to].focus();
+      select(tabs[to]);
+    });
   </script>
 </BaseLayout>

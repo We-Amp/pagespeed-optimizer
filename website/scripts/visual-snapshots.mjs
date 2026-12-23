@@ -7,20 +7,15 @@
 // `npx astro preview stop` / `npx astro dev stop` when done).
 //
 // For each path given:
-//   - PNG screenshots at 1440x900 and 390x844, dark (default) and light
-//     (forced by removing the .dark class after DOMContentLoaded), full page
-//     plus first viewport;
-//   - axe results (WCAG 2.1 A/AA tags) in both themes, whole page, plus a
-//     light-theme run scoped to [data-ui] regions, written to JSON;
+//   - PNG screenshots at 1440x900 and 390x844, full page plus first viewport;
+//   - axe results (WCAG 2.1 A/AA tags), whole page, written to JSON;
 //   - CLS: PerformanceObserver('layout-shift') sum (entries without recent
 //     input) over load + 3s, at both widths, plus horizontal-scroll metrics
 //     at 360/390/1440, written to JSON.
 //
 // Gates (the process exits non-zero when any holds): a serious/critical axe
-// violation in dark (whole page) or in light inside [data-ui], CLS > 0.02 at
-// either width, or horizontal scroll at any checked width. The per-path
-// summary line prints every count; the light whole-page axe run is
-// report-only (legacy chrome outside [data-ui] is allowed to trip it).
+// violation, CLS > 0.02 at either width, or horizontal scroll at any checked
+// width. The per-path summary line prints every count.
 //
 // Usage:
 //   node scripts/visual-snapshots.mjs --base http://localhost:4321 --out <dir> <path...>
@@ -85,7 +80,7 @@ try {
       const page = await context.newPage();
       await page.addInitScript(CLS_INIT);
       await page.goto(url, { waitUntil: 'load' });
-      // Reduced motion freezes the one-shot fades (telemetry strip) so the axe passes measure resting colours, as in tests/accessibility.spec.ts.
+      // Reduced motion freezes the one-shot fades so the axe passes measure resting colours, as in tests/accessibility.spec.ts.
       await page.emulateMedia({ reducedMotion: 'reduce' });
       // CLS window: load + 3s, before any screenshot (a full-page capture
       // resizes the viewport internally and must not feed the sum).
@@ -96,79 +91,30 @@ try {
         innerWidth: vp.width,
       };
 
-      // axe, dark (as served).
-      const axeDark = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-      writeFileSync(
-        resolve(out, `${name}-${vp.name}.axe-dark.json`),
-        JSON.stringify(axeDark, null, 2),
-      );
-      const darkSC = seriousCritical(axeDark);
+      // axe.
+      const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+      writeFileSync(resolve(out, `${name}-${vp.name}.axe.json`), JSON.stringify(axe, null, 2));
+      const axeSC = seriousCritical(axe);
 
-      // Screenshots, dark: first viewport, then full page.
-      await page.screenshot({ path: resolve(out, `${name}-${vp.name}-dark-viewport.png`) });
+      // Screenshots: first viewport, then full page.
+      await page.screenshot({ path: resolve(out, `${name}-${vp.name}-viewport.png`) });
       await page.screenshot({
-        path: resolve(out, `${name}-${vp.name}-dark-full.png`),
+        path: resolve(out, `${name}-${vp.name}-full.png`),
         fullPage: true,
       });
-
-      // Force the light theme: remove .dark (after DOMContentLoaded, per spec),
-      // then let the style recalc settle.
-      await page.evaluate(() => document.documentElement.classList.remove('dark'));
-      await page.evaluate(
-        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
-      );
-
-      const axeLight = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-      writeFileSync(
-        resolve(out, `${name}-${vp.name}.axe-light.json`),
-        JSON.stringify(axeLight, null, 2),
-      );
-      const lightSC = seriousCritical(axeLight);
-      // The [data-ui]-scoped run only makes sense on pages that carry new
-      // components; axe throws when an include selector matches nothing.
-      const hasUi = await page.evaluate(() => Boolean(document.querySelector('[data-ui]')));
-      let uiSC = null;
-      if (hasUi) {
-        const axeLightUi = await new AxeBuilder({ page })
-          .withTags(AXE_TAGS)
-          .include('[data-ui]')
-          .analyze();
-        writeFileSync(
-          resolve(out, `${name}-${vp.name}.axe-light-dataui.json`),
-          JSON.stringify(axeLightUi, null, 2),
-        );
-        uiSC = seriousCritical(axeLightUi);
-      } else {
-        writeFileSync(
-          resolve(out, `${name}-${vp.name}.axe-light-dataui.json`),
-          JSON.stringify({ skipped: 'no [data-ui] regions on this page' }, null, 2),
-        );
-      }
 
       clsResult.widths[vp.width].axe = {
-        darkSeriousCritical: darkSC,
-        lightDataUiSeriousCritical: uiSC,
-        lightWholePageSeriousCritical: lightSC, // report-only, never gated
+        seriousCritical: axeSC,
       };
       const cls = clsResult.widths[vp.width].cls;
-      if (darkSC > 0)
-        failures.push(`${path} @${vp.name}: ${darkSC} serious/critical axe violation(s), dark`);
-      if (uiSC !== null && uiSC > 0)
-        failures.push(
-          `${path} @${vp.name}: ${uiSC} serious/critical axe violation(s), light [data-ui]`,
-        );
+      if (axeSC > 0)
+        failures.push(`${path} @${vp.name}: ${axeSC} serious/critical axe violation(s)`);
       if (cls > CLS_GATE) failures.push(`${path} @${vp.name}: CLS ${cls.toFixed(4)} > ${CLS_GATE}`);
-
-      await page.screenshot({ path: resolve(out, `${name}-${vp.name}-light-viewport.png`) });
-      await page.screenshot({
-        path: resolve(out, `${name}-${vp.name}-light-full.png`),
-        fullPage: true,
-      });
 
       await context.close();
     }
 
-    // Horizontal-scroll metrics at the three gate widths (theme-independent).
+    // Horizontal-scroll metrics at the three gate widths.
     for (const w of SCROLL_WIDTHS) {
       const context = await browser.newContext({
         viewport: { width: w, height: 844 },
@@ -192,11 +138,7 @@ try {
     );
     for (const vp of VIEWPORTS) {
       const a = clsResult.widths[vp.width].axe;
-      console.log(
-        `  @${vp.name}: axe serious/critical dark=${a.darkSeriousCritical} ` +
-          `light[data-ui]=${a.lightDataUiSeriousCritical ?? 'n/a'} ` +
-          `light-whole-page=${a.lightWholePageSeriousCritical} (report-only)`,
-      );
+      console.log(`  @${vp.name}: axe serious/critical=${a.seriousCritical}`);
     }
   }
 } finally {

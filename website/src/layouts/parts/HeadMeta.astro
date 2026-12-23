@@ -8,14 +8,14 @@
 // HTML, so whitespace in this file is whitespace in every page. For the same
 // reason the slot shares a line with its neighbours: the layout's slot
 // content brings its own line breaks.
-import { OG_DEFAULT_IMAGE, ogImageAlt as cardAlt } from '../../data/og-image';
+import { ICON_VERSION, OG_DEFAULT_IMAGE, ogImageAlt as cardAlt } from '../../data/og-image';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { breadcrumbTrail } from '../../lib/breadcrumbs';
 import { safeJsonLd } from '../../lib/jsonld';
 // The same files global.css names in @font-face: the build gives both one
 // hashed /_astro/ URL, so the preload and the face are a single fetch.
-import interFontUrl from '../../assets/fonts/inter-variable-subset.woff2?url';
-import monoSemiboldFontUrl from '../../assets/fonts/plex-mono-600.woff2?url';
+import sansFontUrl from '../../assets/fonts/archivo-variable-subset.woff2?url';
+import monoFontUrl from '../../assets/fonts/jetbrains-mono-variable-subset.woff2?url';
 
 interface Props {
   title: string;
@@ -140,18 +140,16 @@ const jsonLdScripts = [...jsonLdEntries, breadcrumbJsonLd].filter(
     }
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex,follow" />}
-    <!-- Unscoped fallback first: browsers that ignore the media attribute still
-         get a theme color. Media-scoped overrides follow. -->
-    <meta name="theme-color" content="#0b0c0e" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#ffd91a" />
+    <meta name="color-scheme" content="light" />
     <link
       rel="preload"
-      href={interFontUrl}
+      href={sansFontUrl}
       as="font"
       type="font/woff2"
       crossorigin
     />
-    <link rel="preload" href={monoSemiboldFontUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={monoFontUrl} as="font" type="font/woff2" crossorigin />
     <!-- The analytics script further down is the one cross-origin request: open
          its connection early. It is fetched without CORS, hence no crossorigin. -->
     <link rel="preconnect" href="https://umami.we-amp.com" /><slot /><meta property="og:title" content={title} />
@@ -184,11 +182,11 @@ const jsonLdScripts = [...jsonLdEntries, breadcrumbJsonLd].filter(
       href="/blog/rss.xml"
     />
     {alternateMarkdown && <link rel="alternate" type="text/markdown" href={alternateMarkdown} />}
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href={`/favicon.svg?${ICON_VERSION}`} />
     <!-- sizes keeps SVG-capable browsers on the SVG instead of fetching the .ico too. -->
-    <link rel="icon" href="/favicon.ico" sizes="32x32" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href={`/favicon.ico?${ICON_VERSION}`} sizes="32x32" />
+    <link rel="apple-touch-icon" href={`/apple-touch-icon.png?${ICON_VERSION}`} />
+    <link rel="manifest" href={`/manifest.json?${ICON_VERSION}`} />
     <!-- No generator meta tag — we don't advertise the Astro version to avoid
          framework-version disclosure. -->
     <!-- Umami analytics (self-hosted, privacy-first, no cookies). data-domains

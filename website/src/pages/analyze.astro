@@ -54,7 +54,7 @@ const faqEntries: { q: string; a: string }[] = [
   },
   {
     q: 'How do I improve Largest Contentful Paint (LCP)?',
-    a: 'LCP is usually a hero image or above-the-fold text block. The two highest-impact moves are shrinking the LCP image (WebP or AVIF, resized to its rendered size) and removing render-blocking CSS so the browser can paint sooner. mod_pagespeed does both without markup or build changes (transcoding, resizing, inlining critical CSS). Origin TTFB on the first request and JavaScript-injected backgrounds stay out of reach, though the optimizer worker can mask TTFB on repeat visits by caching HTML in shared memory when the origin allows it.',
+    a: 'LCP is usually a hero image or above-the-fold text block. The two highest-impact moves are shrinking the LCP image (WebP or AVIF, resized to its rendered size) and removing render-blocking CSS so the browser can paint sooner. mod_pagespeed does both without markup or build changes (transcoding, resizing, inlining critical CSS); in the Apache, nginx and IIS modules, AVIF and critical CSS are filters you turn on. Origin TTFB on the first request and JavaScript-injected backgrounds stay out of reach, though the optimizer worker can mask TTFB on repeat visits by caching HTML in shared memory when the origin allows it.',
   },
   {
     q: 'How do I fix Cumulative Layout Shift (CLS)?',
@@ -147,7 +147,7 @@ const jsonLd = [
   <!-- ============================================================ -->
   <!-- How it works — always visible, indexable                      -->
   <!-- ============================================================ -->
-  <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+  <section class="site-frame">
     <div class="border-t border-border py-16">
       <SectionHeading
         id="from-pagespeed-report-to-nginx-config-in-three-steps"
@@ -201,7 +201,7 @@ const jsonLd = [
   <!-- ============================================================ -->
   <!-- What gets fixed — content marketing for SEO                   -->
   <!-- ============================================================ -->
-  <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+  <section class="site-frame">
     <div class="border-t border-border py-16">
       <SectionHeading id="what-mod-pagespeed-fixes-automatically" class="h2-section text-text-body">
         What mod_pagespeed fixes automatically
@@ -220,9 +220,7 @@ const jsonLd = [
           carries the attribute so the flex class cannot override the hiding. */}
       <div data-scan-needs-js>
         <div id="psi-highlights-toggle" class="mt-8 flex flex-col items-center gap-2">
-          <span class="text-xs font-medium uppercase tracking-wide text-text-annotation">
-            Showing cards for
-          </span>
+          <span class="text-xs font-medium text-text-annotation">Showing cards for</span>
           <div
             class="inline-flex gap-1 rounded-lg bg-bg-elevated p-1"
             role="group"
@@ -298,7 +296,7 @@ const jsonLd = [
 
       <div class="mt-10 rounded-xl border border-border bg-bg-secondary p-6">
         <h3 class="text-base font-semibold text-text-body">What mod_pagespeed will not fix</h3>
-        <p class="mt-2 text-sm text-text-muted leading-relaxed max-w-[47.5rem]">
+        <p class="mt-2 text-sm text-text-muted leading-relaxed max-w-[45rem]">
           Trust matters more than coverage claims. mod_pagespeed runs byte-level rewrites on what
           leaves your server; it does not edit application code. These stay out of reach: excessive
           DOM size, unused JavaScript and tree-shaking, legacy-JS polyfills served to modern
@@ -322,9 +320,9 @@ const jsonLd = [
   <!-- ============================================================ -->
   <!-- FAQ — visible HTML mirrors the FAQPage JSON-LD                -->
   <!-- ============================================================ -->
-  <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+  <section class="site-frame">
     <div class="border-t border-border py-16">
-      <div class="max-w-[47.5rem]">
+      <div class="max-w-[45rem]">
         <SectionHeading id="pagespeed-test-faq" class="h2-section text-text-body">
           PageSpeed test FAQ
         </SectionHeading>

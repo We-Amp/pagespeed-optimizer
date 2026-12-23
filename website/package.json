@@ -8,7 +8,7 @@
     "dev": "astro dev",
     "prebuild": "node scripts/fetch-pricing.js && node scripts/generate-title-cards.mjs && node scripts/generate-llms.mjs",
     "build": "astro build",
-    "postbuild": "node scripts/attach-link-punctuation.mjs && node scripts/stamp-static-page-dates.mjs && node scripts/mark-code-untranslated.mjs && node scripts/build-page-twins.mjs && node scripts/build-search-index.mjs",
+    "postbuild": "node scripts/attach-link-punctuation.mjs && node scripts/stamp-static-page-dates.mjs && node scripts/mark-code-untranslated.mjs && node scripts/build-page-twins.mjs && node scripts/build-search-index.mjs && node scripts/inline-home-css.mjs",
     "capture:telemetry": "node scripts/capture-telemetry.mjs",
     "check:content": "node scripts/check-built-content.mjs",
     "check:names": "node scripts/check-config-names.mjs",
@@ -66,7 +66,6 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@axe-core/playwright": "^4.14.1",
-    "@fontsource/inter": "^5.3.2",
     "@lhci/cli": "0.18.0",
     "@playwright/test": "^1.66.1",
     "@resvg/resvg-js": "^2.6.2",

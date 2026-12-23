@@ -43,16 +43,6 @@ async function expectPlatesFit(page: Page, scope: string, where: string) {
 
 test.describe('byte-delta plates fit their frame', () => {
   for (const width of WIDTHS) {
-    test(`/demo/ at ${width}px, every site panel`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await page.goto('/demo/');
-      await page.evaluate(() => document.fonts.ready);
-      for (const site of ['ecommerce', 'blog', 'news', 'portfolio']) {
-        await page.locator(`#site-picker button[data-site="${site}"]`).click();
-        await expectPlatesFit(page, `#panel-${site}`, `/demo/ ${site} panel @${width}px`);
-      }
-    });
-
     test(`/examples/combine_css/ at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/examples/combine_css/');

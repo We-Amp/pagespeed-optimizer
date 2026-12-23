@@ -2,6 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 import { test, expect } from '@playwright/test';
+import metrics from '../src/data/demo-metrics.json' with { type: 'json' };
 
 test.describe('Demo page', () => {
   test.beforeEach(async ({ page }) => {
@@ -46,78 +47,118 @@ test.describe('Demo page', () => {
     expect(src).toBe('/demos/ecommerce/index.html');
   });
 
-  test('URL bar updates when switching tabs', async ({ page }) => {
-    await expect(page.locator('#demo-url-bar')).toHaveText(/ecommerce/);
-
-    await page.locator('#tab-blog').click();
-    await expect(page.locator('#demo-url-bar')).toHaveText(/blog/);
-  });
-
-  test('open link updates when switching tabs', async ({ page }) => {
-    await page.locator('#tab-news').click();
-    await expect(page.locator('#demo-open-link')).toHaveAttribute('href', '/demos/news/index.html');
-  });
-
-  test('site picker buttons are visible', async ({ page }) => {
-    const picker = page.locator('#site-picker');
-    const buttons = picker.locator('button[data-site]');
-    expect(await buttons.count()).toBe(4);
-  });
-
-  test('clicking site picker shows analysis panel', async ({ page }) => {
-    const blogBtn = page.locator('#site-picker button[data-site="blog"]');
-    await blogBtn.click();
-
-    await expect(page.locator('#panel-blog')).toBeVisible();
-    await expect(page.locator('#panel-ecommerce')).toBeHidden();
-  });
-
-  test('resource breakdown shows before/after byte deltas', async ({ page }) => {
-    // The first panel (ecommerce) shows the per-resource breakdown as
-    // ByteDelta plates. The base page's table row labels — "CSS (minified)"
-    // and "JavaScript (minified)" — are kept verbatim as the plate headings,
-    // so the resource each plate measures stays named. The Total plate leads,
-    // carrying the table's former Total row (the per-site reduction that
-    // backs the lede's 48-69% claim).
-    const panel = page.locator('#panel-ecommerce');
-    await expect(panel.locator('h3:has-text("Resource breakdown")')).toBeVisible();
-    await expect(panel.locator('[data-ui="byte-delta"]')).toHaveCount(5);
-    await expect(panel.getByText('Total', { exact: true })).toBeVisible();
-    await expect(panel.getByText('CSS (minified)')).toBeVisible();
-    await expect(panel.getByText('JavaScript (minified)')).toBeVisible();
-  });
-
-  test('CSS minification example is visible', async ({ page }) => {
-    await expect(
-      page.locator('#panel-ecommerce h3:has-text("CSS minification example")'),
-    ).toBeVisible();
-    // Should have before and after code blocks
-    const codeBlocks = page.locator('#panel-ecommerce pre code');
-    expect(await codeBlocks.count()).toBeGreaterThanOrEqual(2);
-  });
-
-  test('all tab panels have content', async ({ page }) => {
-    const tabIds = ['ecommerce', 'blog', 'news', 'portfolio'];
-    for (const id of tabIds) {
-      await page.locator(`#tab-${id}`).click();
-      const panel = page.locator(`#preview-${id}`);
-      await expect(panel).toBeVisible();
-      const iframe = panel.locator('iframe');
-      await expect(iframe).toBeAttached();
+  test('arrow keys, Home and End move through the tabs', async ({ page }) => {
+    await page.locator('#tab-ecommerce').focus();
+    for (const [key, id] of [
+      ['ArrowRight', 'blog'],
+      ['End', 'portfolio'],
+      ['ArrowRight', 'ecommerce'],
+      ['ArrowLeft', 'portfolio'],
+      ['Home', 'ecommerce'],
+    ]) {
+      await page.keyboard.press(key);
+      await expect(page.locator(`#tab-${id}`)).toBeFocused();
+      await expect(page.locator(`#tab-${id}`)).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator(`#preview-${id}`)).toBeVisible();
+      await expect(page.locator('[role="tabpanel"]:visible')).toHaveCount(1);
     }
   });
 
-  test('methodology section is visible', async ({ page }) => {
-    await expect(page.locator('h2:has-text("Methodology")')).toBeVisible();
+  // The figures, the bars and the tables, against the measured data.
+  test('every site shows its measured sizes, and bars to scale', async ({ page }) => {
+    for (const site of metrics.sites) {
+      const r = site.resources;
+      const before = r.html.before + r.css.before + r.js.before + r.images.totalJpeg;
+      const after = r.html.before + r.css.minified + r.js.minified + r.images.totalAvif;
+      const kb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
+      const smaller = Math.round((1 - after / before) * 100);
+
+      await expect(page.locator(`#tab-${site.id}`)).toContainText(`${smaller}% smaller`);
+      await page.locator(`#tab-${site.id}`).click();
+      const panel = page.locator(`#preview-${site.id}`);
+      await expect(panel.locator('.pd-num')).toHaveText([kb(before), kb(after)]);
+      const [sent, served] = await panel
+        .locator('.dm-bar')
+        .evaluateAll((bars) => bars.map((b) => b.getBoundingClientRect().width));
+      expect(served / sent).toBeCloseTo(after / before, 2);
+      await expect(
+        page.locator('#optimization-analysis + table tr').filter({ hasText: site.name }),
+      ).toContainText(kb(after));
+    }
   });
 
-  test('CTA section at bottom links to /download/', async ({ page }) => {
-    // Download-first funnel — the bottom CTA reads "Download & run". The CTA
-    // section background is the brand interactive token (bg-interactive), not
-    // the retired bg-blue-700 utility.
-    await expect(page.locator('section.bg-interactive a:has-text("Download")')).toHaveAttribute(
+  test('projected numbers are marked, dated and explained', async ({ page }) => {
+    const projected = page.locator('#preview-ecommerce .dm-projected');
+    await expect(projected).toContainText('Projected, not measured');
+    await expect(projected).toContainText('May 2026');
+    await expect(projected).toContainText('1.8 s → 0.8 s');
+    await expect(projected).toContainText('56 → 90');
+    await expect(projected.getByRole('link', { name: 'how' })).toHaveAttribute(
+      'href',
+      '#methodology',
+    );
+    // Nowhere else on the page.
+    await expect(page.locator('main').getByText('0.8 s', { exact: false })).toHaveCount(1);
+  });
+
+  test('the page of a site can be opened on its own', async ({ page }) => {
+    await page.locator('#tab-news').click();
+    await expect(
+      page.locator('#preview-news').getByRole('link', { name: 'Open in new tab' }),
+    ).toHaveAttribute('href', '/demos/news/index.html');
+    await expect(page.locator('#preview-news iframe')).toHaveAttribute(
+      'src',
+      '/demos/news/index.html',
+    );
+  });
+
+  test('the stylesheet is shown as sent and as served', async ({ page }) => {
+    await expect(page.locator('#preview-ecommerce .dm-code pre')).toHaveCount(2);
+  });
+
+  test('methodology section is visible', async ({ page }) => {
+    await expect(page.locator('#methodology')).toBeVisible();
+  });
+
+  test('the closing band links to /download/', async ({ page }) => {
+    await expect(page.locator('[data-demo-cta] a:has-text("Download")')).toHaveAttribute(
       'href',
       '/download/',
     );
+  });
+});
+
+test.describe('Demo page fits', () => {
+  for (const width of [320, 390, 820, 1440]) {
+    test(`every site at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/demo/');
+      await page.evaluate(() => document.fonts.ready);
+      for (const { id } of metrics.sites) {
+        await page.locator(`#tab-${id}`).click();
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+        expect(wide, id).toBeLessThanOrEqual(width);
+        // The page clips its bands, so look at the tables and figures too.
+        const over = await page
+          .locator(
+            `#preview-${id} :is(.pd-num, .dm-table, .dm-bar), #optimization-analysis + table`,
+          )
+          .evaluateAll(
+            (els, w) => els.filter((e) => e.getBoundingClientRect().right > w).length,
+            width,
+          );
+        expect(over, id).toBe(0);
+      }
+    });
+  }
+});
+
+test.describe('Demo page without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('shows all four sites, one after the other', async ({ page }) => {
+    await page.goto('/demo/');
+    await expect(page.locator('#demo-tabs')).toBeHidden();
+    for (const { id } of metrics.sites) await expect(page.locator(`#preview-${id}`)).toBeVisible();
   });
 });

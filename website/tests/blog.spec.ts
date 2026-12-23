@@ -244,7 +244,7 @@ test.describe('Blog index thumbnails', () => {
     );
     await expect(thumb).toHaveAttribute(
       'src',
-      '/images/economics-of-image-optimization-card-384.webp',
+      '/images/economics-of-image-optimization-card-384.webp?v=2',
     );
     await expect(thumb).toHaveAttribute('width', '384');
     await expect(thumb).toHaveAttribute('height', '202');

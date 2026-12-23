@@ -2,6 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 import { test, expect } from '@playwright/test';
+import { layoutWidth } from './helpers/layout-width';
 import { stubUmami, trackedEvents } from './helpers/umami';
 
 // The QuickMessage widget is mounted in BaseLayout, so it renders on every page.
@@ -191,7 +192,7 @@ test.describe('QuickMessage widget', () => {
       expect(box, path).not.toBeNull();
       expect(Math.round(box!.width)).toBe(40);
       expect(Math.round(box!.height)).toBe(40);
-      expect(Math.round(vp.width - (box!.x + box!.width))).toBe(16);
+      expect(Math.round((await layoutWidth(page)) - (box!.x + box!.width))).toBe(16);
       expect(Math.round(vp.height - (box!.y + box!.height))).toBe(16);
     }
   });
@@ -220,7 +221,8 @@ test.describe('QuickMessage widget', () => {
       expect(Math.round(box.width), `${vp.width}`).toBe(phone ? 20 : 24);
       expect(box.width).toBeLessThanOrEqual(gutter + (phone ? 4 : 0));
       expect(Math.round(box.height), `${vp.width}`).toBe(phone ? 48 : 44);
-      expect(Math.round(vp.width - (box.x + box.width)), `${vp.width}`).toBe(0);
+      const right = (await layoutWidth(page)) - (box.x + box.width);
+      expect(Math.round(right), `${vp.width}`).toBe(0);
       // The tap target is at least 24 px wide; on a phone a transparent
       // ::before strip widens the 20 px tab to 32 px.
       const target = await launcher.evaluate((el) => {

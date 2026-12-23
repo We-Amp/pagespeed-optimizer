@@ -1,0 +1,370 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright (c) 2024-2026 We-Amp B.V. */
+
+/* /demo/ (src/pages/demo.astro), on top of product.css. */
+
+/* The four sites, as tabs across the yellow band. */
+.site-frame:has(> .dm-tabs) {
+  padding-top: 2.5rem;
+}
+.dm-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block: 2px solid var(--color-border-strong);
+}
+.dm-tabs button {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.25rem;
+  min-height: 4.75rem;
+  padding: 0.75rem 1rem;
+  text-align: left;
+  cursor: pointer;
+}
+.dm-tabs button + button {
+  border-left: 2px solid var(--color-border-strong);
+}
+.dm-tabs b {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 500;
+  font-stretch: 88%;
+}
+.dm-tabs span {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+.dm-tabs button:hover {
+  background-color: var(--color-brand-hover);
+}
+.dm-tabs [aria-selected='true'],
+.dm-tabs [aria-selected='true']:hover {
+  background-color: var(--color-interactive);
+  color: var(--color-on-accent);
+}
+.dm-tabs [aria-selected='true'] b {
+  font-weight: 800;
+  font-stretch: 104%;
+}
+.dm-tabs button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .dm-tabs [aria-selected='true'] {
+    forced-color-adjust: none;
+    background: SelectedItem;
+    color: SelectedItemText;
+  }
+}
+
+/* The measured sizes: two figures, each with a bar drawn to the same scale. */
+.dm-size {
+  padding-top: 3rem;
+}
+.dm-size-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1.5rem;
+}
+.dm-size-head > :last-child {
+  font-size: 1.375rem;
+  line-height: 2rem;
+}
+.dm-bar {
+  display: flex;
+  gap: 4px;
+  height: 5.5rem;
+  margin-top: 1rem;
+  min-width: 2rem;
+}
+/* Pictures are filled; text files are outlined. */
+.dm-bar span {
+  flex: 1 1 0;
+  min-width: 6px;
+  background-color: var(--color-text-body);
+}
+.dm-bar span + span {
+  background-color: transparent;
+  border: 2px solid var(--color-text-body);
+}
+.dm-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin-top: 0.625rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+.dm-key span::before {
+  content: '';
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
+  border: 2px solid var(--color-text-body);
+}
+.dm-key span:first-child::before {
+  background-color: var(--color-text-body);
+}
+@media (forced-colors: active) {
+  .dm-bar span:first-child,
+  .dm-key span:first-child::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+.dm-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 2.5rem;
+  margin-top: 3rem;
+}
+.dm-result strong {
+  font-size: clamp(1.75rem, 3.6vw, 2.75rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+.dm-result p {
+  max-width: 34rem;
+}
+
+/* Size tables: heavy as sent, light as served. */
+.dm-table {
+  width: 100%;
+  margin-top: 2.25rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.dm-table th,
+.dm-table td {
+  padding: 0.875rem 0 0.875rem 1.5rem;
+  border-bottom: 2px solid var(--color-border-strong);
+  text-align: right;
+  vertical-align: baseline;
+}
+.dm-table :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+.dm-table thead th {
+  padding-block: 0 0.5rem;
+  font-size: 1rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+}
+.dm-table tbody th {
+  font-size: 1.25rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.dm-table td {
+  font-size: clamp(1.25rem, 2.6vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.dm-table td:nth-child(2) {
+  font-weight: 800;
+}
+.dm-table td:nth-child(3),
+.dm-table td:nth-child(4) {
+  font-weight: 350;
+  font-stretch: 80%;
+}
+
+/* Projected numbers: a dashed frame, so they never pass for measured ones. */
+.dm-projected {
+  margin-top: 3.5rem;
+  padding: 1.75rem 2rem 2rem;
+  border: 2px dashed var(--color-border-strong);
+}
+.dm-projected dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem 4rem;
+  margin-top: 1.25rem;
+}
+.dm-projected dd {
+  margin-top: 0.25rem;
+  font-size: clamp(1.75rem, 3.6vw, 2.75rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-weight: 400;
+  font-stretch: 85%;
+}
+.dm-projected dl + p {
+  max-width: 45rem;
+  margin-top: 1.25rem;
+}
+
+/* The page itself, in a plain ink frame. */
+.dm-frame {
+  margin-top: 2.25rem;
+  border: 2px solid var(--color-border-strong);
+  background-color: var(--color-bg-primary);
+}
+.dm-frame > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  padding: 0.375rem 1rem;
+  border-bottom: 2px solid var(--color-border-strong);
+  font-size: 1rem;
+}
+.dm-frame > div span {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.dm-frame iframe {
+  display: block;
+  width: 100%;
+  height: min(43.75rem, 80vh);
+  background-color: #fff;
+}
+.dm-code {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+.dm-code-name {
+  margin-bottom: 0.625rem;
+  font-weight: 700;
+}
+.dm-code-name span {
+  font-weight: 400;
+}
+/* The line above each block names it. */
+.dm-code .code-lang {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.dm-code pre {
+  height: 17rem;
+  overflow: auto;
+}
+.dm-code div + div pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* How it was measured */
+.dm-method {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5rem 4rem;
+  margin-top: 2.5rem;
+}
+.dm-method > div {
+  padding-top: 1.25rem;
+  border-top: 2px solid var(--color-border-strong);
+}
+.dm-method > div:last-child {
+  border-top-style: dashed;
+}
+.dm-method p {
+  margin-top: 0.75rem;
+}
+.dm-method a {
+  overflow-wrap: anywhere;
+}
+
+/* The two public consoles */
+.dm-consoles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3rem 2.5rem;
+  margin-top: 2.5rem;
+}
+.dm-consoles img {
+  width: 100%;
+  height: auto;
+  border: 2px solid var(--color-border-strong);
+}
+.dm-consoles h3 {
+  margin-block: 1.25rem 0.5rem;
+}
+
+/* Try it: numbered steps */
+.dm-steps {
+  display: grid;
+  gap: 1.75rem;
+  max-width: 56rem;
+  margin-top: 2.5rem;
+}
+.dm-steps li {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+}
+.dm-steps li > span {
+  font-size: 4.5rem;
+  line-height: 4rem;
+  letter-spacing: -0.03em;
+}
+.dm-step {
+  margin-bottom: 0.625rem;
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+
+@media (width < 60rem) {
+  .dm-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dm-tabs button:nth-child(3) {
+    border-left: 0;
+  }
+  .dm-tabs button:nth-child(n + 3) {
+    border-top: 2px solid var(--color-border-strong);
+  }
+  .dm-code,
+  .dm-method,
+  .dm-consoles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (width < 48rem) {
+  .dm-tabs button {
+    padding-inline: 0.75rem;
+  }
+  .dm-tabs b {
+    font-size: 1.1875rem;
+  }
+  .dm-bar {
+    height: 3.5rem;
+  }
+  .dm-table :is(th, td) {
+    padding-left: 0.5rem;
+  }
+  .dm-table tbody th {
+    font-size: 1rem;
+  }
+  .dm-table td {
+    font-size: 1rem;
+    letter-spacing: -0.03em;
+  }
+  .dm-table thead th {
+    font-size: 0.875rem;
+  }
+  .dm-projected {
+    padding: 1.25rem;
+  }
+  .dm-steps li {
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+  }
+  .dm-steps li > span {
+    font-size: 2.75rem;
+    line-height: 2rem;
+  }
+}

@@ -4,16 +4,16 @@
   "description": "Self-hosted web performance optimization",
   "start_url": "/",
   "display": "browser",
-  "background_color": "#0b0c0e",
-  "theme_color": "#0b0c0e",
+  "background_color": "#ffffff",
+  "theme_color": "#ffd91a",
   "icons": [
     {
-      "src": "/favicon.svg",
+      "src": "/favicon.svg?v=2",
       "type": "image/svg+xml",
       "sizes": "any"
     },
     {
-      "src": "/apple-touch-icon.png",
+      "src": "/apple-touch-icon.png?v=2",
       "type": "image/png",
       "sizes": "180x180"
     }

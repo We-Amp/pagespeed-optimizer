@@ -13,7 +13,7 @@ SITE_BUILD_ID=base-<short sha> PRICING_ALLOW_STALE=1 npm run build
 HOST=127.0.0.1 PORT=<free port> node dist/server/entry.mjs
 ```
 
-Screenshots (full page, dark, at 1440x900, 820x1180 and 390x844):
+Screenshots (full page, at 1440x900, 820x1180 and 390x844):
 
 ```
 node scripts/visual-diff.mjs shots --base http://127.0.0.1:<port> --head http://127.0.0.1:<port> \

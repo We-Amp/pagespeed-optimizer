@@ -109,8 +109,8 @@ const docsJsonLd = {
   jsonLd={docsJsonLd}
   skipTarget="doc-content"
 >
-  <div class="docs-frame py-16 lg:py-20">
-    <div class="page-grid">
+  <div class="docs-frame pb-20">
+    <div class="docs-grid">
       <section id="doc-content" tabindex="-1" class="page-body focus:outline-none">
         <p class="eyebrow">Docs · {allDocs.length} guides</p>
         <div class="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:flex-wrap">
@@ -166,7 +166,7 @@ const docsJsonLd = {
         {startHere && (
           <a
             href={`/docs/${startHere.id}/`}
-            class="mt-6 block rounded-card border border-interactive/40 bg-interactive/10 p-6 hover:border-interactive transition-colors"
+            class="mt-6 block rounded-card border border-interactive/40 bg-interactive-wash p-6 hover:border-interactive transition-colors"
           >
             <p class="eyebrow">Start here</p>
             <h2 class="mt-2 text-2xl font-semibold text-text-body">{startHere.data.title}</h2>
@@ -175,7 +175,7 @@ const docsJsonLd = {
         )}
 
         <nav class="mt-8" aria-label="Popular pages">
-          <p class="eyebrow tracking-widest text-text-body">Popular</p>
+          <p class="eyebrow text-text-body">Popular</p>
           <ul class="mt-3 flex flex-wrap gap-2">
             {popular.map((p) => (
               <li>
@@ -193,17 +193,14 @@ const docsJsonLd = {
         <div class="mt-12 space-y-16">
           {sections.map((section) => (
             <div class="border-t border-border pt-8">
-              <SectionHeading
-                id={docsGroupId(section.label)}
-                class="eyebrow tracking-widest text-text-body mb-6"
-              >
+              <SectionHeading id={docsGroupId(section.label)} class="eyebrow text-text-body mb-6">
                 {section.label}
               </SectionHeading>
               <div class="space-y-3">
                 {section.cards.map((card) => (
                   <a
                     href={card.href}
-                    class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive/10 transition-colors"
+                    class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive-wash transition-colors"
                   >
                     <h3 class="text-lg font-semibold text-text-body">{card.title}</h3>
                     <p class="mt-1 text-body sm:text-sm text-text-muted">{card.description}</p>
@@ -214,13 +211,13 @@ const docsJsonLd = {
           ))}
 
           <div class="border-t border-border pt-8">
-            <SectionHeading id="concepts" class="eyebrow tracking-widest text-text-body mb-6">
+            <SectionHeading id="concepts" class="eyebrow text-text-body mb-6">
               Concepts
             </SectionHeading>
             <div class="space-y-3">
               <a
                 href="/how-it-works/"
-                class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive/10 transition-colors"
+                class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive-wash transition-colors"
               >
                 <h3 class="text-lg font-semibold text-text-body">How it works</h3>
                 <p class="mt-1 text-body sm:text-sm text-text-muted">

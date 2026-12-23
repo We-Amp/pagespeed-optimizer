@@ -56,21 +56,28 @@ such a session start the dev server first (`npm run dev`, which backgrounds itse
 ## Stylesheet strategy
 
 The site CSS stays an external sheet (Astro's default). In production, mod_pagespeed's `prioritize_critical_css` filter inlines the critical rules and defers the sheet (back on since We-Amp/mod_pagespeed#713 was fixed in 2.8.2).
-Inlining the whole sheet at build time would add its gzip size to every page view after the first and hand the critical-CSS filter a second copy to process. Fonts are the remaining LCP lever, guarded by `test/font-budget.test.ts`.
+Inlining the whole sheet at build time would add its gzip size to every page view after the first and hand the critical-CSS filter a second copy to process.
+
+The home page is the exception: `scripts/inline-home-css.mjs` puts its styles in the HTML as the last build step. Most first visits start there, and on a phone the extra requests before the first paint cost more than the bytes they carry: about 0.2 s of Largest Contentful Paint. The page fetches the shared sheets once it has loaded, so the next page has them already.
+
+Fonts are the remaining LCP lever, guarded by `test/font-budget.test.ts`.
 
 ## Theme and error pages
 
-- **The site is dark-only.** `BaseLayout.astro` always renders `<html class="dark">` with
-  `color-scheme: dark`; there is no toggle and no light theme on screen. Review, screenshot
-  and contrast-check pages in dark only.
-- The light values in the `@theme` block of `src/styles/global.css` are only the defaults
-  Tailwind needs to generate its utilities; the `.dark` block overrides them
-  and is what visitors see on screen. Do not design against the light values or treat
-  them as a second screen theme.
-- **The one light rendering is print.** The `@media print` block in `global.css` re-declares
-  the tokens with the same light values and prints code blocks in the light half of the
-  Shiki theme. Keep the two sets of light values in step, check the print view when a
-  change touches tokens, and do not remove the light Shiki theme.
+- **The site has one light theme.** The tokens live in the `@theme` block of
+  `src/styles/global.css` and nowhere else: no `dark:` utilities, no `.dark` block, no
+  toggle. `test/sync/one-theme.test.ts` fails when a second theme appears and computes the
+  contrast of the text and control tokens.
+- **Yellow (`--color-brand`) is a ground, never a text colour or the only sign of
+  something.** Text on it is ink. A link is underlined; the yellow line behind it only
+  decorates the underline. On a yellow ground put `on-brand` on the block, which leaves the
+  yellow line out. Control borders use `--color-control-border` (at least 3:1).
+- **Type:** Archivo (variable, weight and width) and JetBrains Mono for code. Headings use the
+  width axis; sentence case everywhere, no letterspaced capitals.
+- **Print** uses the same tokens; the `@media print` block in `global.css` only drops the
+  site's navigation and wraps long code lines. Check the print view when a change touches it.
+- **The ink bar at the left edge** (`.weight-bar`) gets narrower down the page. `data-shell`
+  on `<body>` (`home`, `docs` or `page`) sets its width and the page frame.
 - **Review the 404 page locally at `/error/404/`** (and the 500 page at `/error/500/`). The
   local production server (`node dist/server/entry.mjs`) answers an unknown URL with a 404
   status and a bare redirect stub, not the designed page; in production the web server
@@ -144,8 +151,8 @@ src/data/                    product-facts.mjs (single-source facts; re-exports 
                              overlays and notes; see below), examples.ts +
                              examples-data.json, demo-metrics.json,
                              fastspring-pricing.json, JSON-LD builders
-src/layouts/BaseLayout.astro The one layout: the page shell, the critical-CSS
-                             dark-mode overrides, the global stylesheet import
+src/layouts/BaseLayout.astro The one layout: the page shell and the global stylesheet
+                             import
 src/layouts/parts/           The layout's pieces: HeadMeta (meta tags, JSON-LD),
                              SiteHeader (nav), SiteFooter (links, the provenance
                              notice). Menu and footer links: src/data/nav.ts
@@ -363,10 +370,6 @@ These bind every customer-facing string: pages, docs, blog, templates, metadata.
   subscriptions include help by email (`/docs/migrate-from-iispeed/`), without a response time. No "free trial" and no license
   keys anywhere on the site. Partner, consulting and transfer mail goes to
   `COMMERCIAL_EMAIL`; `security@modpagespeed.com` is for vulnerability reports only.
-- Dark mode: critical CSS is computed per page and carries the `dark:` variant rules, but it is
-  not guaranteed to carry the `.dark` token rule, so the `html.dark` token block in the
-  `<style is:inline>` of `BaseLayout.astro` stays (kept in sync with `global.css` by a test).
-  Do not add per-element `!important` dark overrides there.
 
 ## CI and deploys
 

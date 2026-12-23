@@ -4,7 +4,6 @@ import HeadMeta from './parts/HeadMeta.astro';
 import QuickMessage from '../components/QuickMessage.astro';
 import SearchDialog from '../components/SearchDialog.astro';
 import Icon from '../components/Icon.astro';
-import TelemetryStrip from '../components/instrument/TelemetryStrip.astro';
 import SiteHeader from './parts/SiteHeader.astro';
 import SiteFooter from './parts/SiteFooter.astro';
 import RelatedLinks from './parts/RelatedLinks.astro';
@@ -139,17 +138,9 @@ const pageTwin =
   alternateMarkdown ??
   (noindex || canonical !== undefined || searchExcluded ? undefined : twinPathFor(rawPath));
 
-// Telemetry strip exclusion: the archived product sections, utility and error
-// routes, any noindex page that is not kept in site search, and the crawler
-// cost meter itself (not its guides), whose own code must make no request
-// after load (the strip issues a HEAD). An excluded page still gets an empty
-// 32px bar in the strip's place, so the header sits at the same height on
-// every page.
-const telemetryExcluded =
-  (noindex && !searchable) ||
-  /^\/(1\.1|1\.0|api|go|error)(\/|$)/.test(rawPath) ||
-  /^\/ai-crawler-cost\/?$/.test(rawPath) ||
-  /^\/(404|500)(\/|$)/.test(rawPath);
+// The kind of page. Header and margins are the same on all three; the edge bar
+// and the docs breadcrumb differ (global.css, [data-shell]).
+const shell = rawPath === '/' ? 'home' : /^\/docs(\/|$)/.test(rawPath) ? 'docs' : 'page';
 const sectionNames: Record<string, string> = {
   docs: 'Docs',
   blog: 'Blog',
@@ -162,7 +153,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
 ---
 
 <!doctype html>
-<html lang="en" class="scroll-smooth dark" id="html-root">
+<html lang="en" class="scroll-smooth" id="html-root">
   <head>
     <HeadMeta
       title={title}
@@ -180,65 +171,9 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       articleModified={articleModified}
       canonical={canonical}
     >
-    <style is:inline>
-      /* Critical-CSS flash guard: the production module inlines critical CSS
-         extracted without the .dark class, so token-based utilities on
-         above-the-fold elements would resolve to the light :root values until
-         the full sheet loads. This block repeats the complete dark token list
-         (copied value for value from .dark in global.css; guarded against
-         drift by test/sync/dark-tokens-inline.test.ts) at specificity (0,1,1),
-         which beats :root. */
-      html.dark {
-        --color-bg-primary: #0b0c0e;
-        --color-bg-secondary: #121417;
-        --color-bg-elevated: #191c20;
-        --color-bg-recessed: #070809;
-        --color-text-body: #e8eaed;
-        --color-text-muted: #a7aeb6;
-        --color-text-prose: #c9ced4;
-        --color-text-annotation: #8a9099;
-        --color-interactive: #5eb1c9;
-        --color-interactive-hover: #84c7db;
-        --color-on-accent: #07080a;
-        --color-success: #6fbf8f;
-        --color-accent: #e0a24a;
-        --color-promo: #5eb1c9;
-        --color-border: #2a2e34;
-        --color-border-strong: #3a3f47;
-        --color-control-border: #646b73;
-        --color-tick: rgba(255, 255, 255, 0.12);
-        --color-specular: rgba(255, 255, 255, 0.05);
-        --color-grid-line: rgba(255, 255, 255, 0.045);
-        --color-success-wash: #202929;
-        --color-accent-wash: #292723;
-        --color-interactive-wash: #1f282e;
-        --color-bit-clear: #20242a;
-        --color-bit-lit: #5eb1c9;
-        --color-disabled-bg: #1a1d21;
-        --color-disabled-text: #6a7077;
-        --color-disabled-border: #2f343a;
-        --color-focus-ring: #5eb1c9;
-      }
-      /* Telemetry strip layout guard: the strip's scoped rules ship in the
-         deferred sheet, but its box must be exact at first paint or the page
-         shifts when that sheet lands. Keep the row at its fixed 32px, clipped,
-         with the fields on one flex line even while /_astro/*.css is blocked. */
-      [data-ui='telemetry-strip'] {
-        block-size: 32px;
-        overflow: hidden;
-      }
-      [data-ui='telemetry-strip'] .telemetry-row {
-        display: flex;
-      }
-    </style>
     <script is:inline define:vars={{ bannerDismissKey }}>
-      /* Set dark class before first paint to avoid FOUC on iOS. Must run
-         synchronously in <head> before any rendering occurs. */
+      /* Runs synchronously in <head>, before anything is painted. */
       (function () {
-        /* Dark-only identity: the `.dark` class is ALWAYS applied so
-           every existing `dark:` utility resolves to the instrument-black system.
-           No toggle, no light theme. */
-        document.documentElement.classList.add('dark');
         /* Set platform preference for the docs platform selector. Storage
            access can throw (Safari private mode, strict cookie/storage
            settings) — never let that leave data-active-platform unset, since
@@ -289,7 +224,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       @import '../styles/global.css';
     </style>
   </head>
-  <body class="min-h-screen flex flex-col bg-bg-primary text-text-body antialiased">
+  <body data-shell={shell} class="relative min-h-screen flex flex-col bg-bg-primary text-text-body antialiased">
     <a
       href={`#${skipTarget}`}
       data-skip-link
@@ -297,11 +232,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
     >
       Skip to main content
     </a>
-    {telemetryExcluded ? (
-      <div class="telemetry-placeholder" aria-hidden="true" />
-    ) : (
-      <TelemetryStrip path={rawPath} />
-    )}
+    <div class="weight-bar" aria-hidden="true"></div>
     {bannerText && (
       <div
         id="coming-soon-banner"
@@ -416,8 +347,6 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       })();
     </script>
 
-    <!-- Dark class is now set in <head> to prevent FOUC on iOS -->
-
     <script>
       const btn = document.getElementById('mobile-menu-btn');
       const menu = document.getElementById('mobile-menu');
@@ -431,7 +360,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       const behindMenu = () =>
         Array.from(
           document.querySelectorAll<HTMLElement>(
-            'main, footer, a[data-skip-link], [data-ui="telemetry-strip"], #coming-soon-banner, .qm-root',
+            'main, footer, a[data-skip-link], #coming-soon-banner, .qm-root',
           ),
         );
       const menuOpen = () => btn?.getAttribute('aria-expanded') === 'true';
@@ -501,7 +430,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
       if (desktopMql.addEventListener) desktopMql.addEventListener('change', onDesktopChange);
       else desktopMql.addListener(onDesktopChange);
 
-      // Desktop nav dropdowns (Docs, Tools, Support, Compare) — click + keyboard support.
+      // Desktop nav dropdowns (Docs, Tools, Product) — click + keyboard support.
       // Each group is independent; aria-expanded is the single source of truth
       // and visual state mirrors it. Opening one closes the others.
       const dropdownGroups = Array.from(
@@ -619,11 +548,6 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
         if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
           return;
         }
-        var COPY_SVG =
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
-        var CHECK_SVG =
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
-
         /* The outcome is spoken through the page's live region, by its one
            writer (window.siteAnnounce, defined next to #copy-status). The
            button's own name never changes, so it is not spoken twice. */
@@ -647,8 +571,7 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
           btn.type = 'button';
           btn.className = 'code-copy-btn';
           btn.setAttribute('aria-label', 'Copy code to clipboard');
-          btn.setAttribute('title', 'Copy');
-          btn.innerHTML = COPY_SVG;
+          btn.textContent = 'Copy';
           btn.addEventListener('click', function (e) {
             e.preventDefault();
             e.stopPropagation();
@@ -656,11 +579,11 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
             navigator.clipboard.writeText(text).then(
               function () {
                 btn.dataset.copied = 'true';
-                btn.innerHTML = CHECK_SVG;
+                btn.textContent = 'Copied';
                 announce('Copied to clipboard');
                 setTimeout(function () {
                   delete btn.dataset.copied;
-                  btn.innerHTML = COPY_SVG;
+                  btn.textContent = 'Copy';
                 }, 1500);
               },
               function () {

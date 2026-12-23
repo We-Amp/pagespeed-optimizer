@@ -27,7 +27,7 @@ interface Props {
 const { code, heading, body, linkHref, linkLabel } = Astro.props;
 const notFound = code === '404';
 const startLinks = [
-  { href: '/docs/getting-started/', label: 'Install' },
+  { href: '/docs/getting-started/', label: 'Getting started' },
   { href: '/docs/configuration/', label: 'Configuration reference' },
   { href: '/docs/filters/', label: 'Filter reference' },
   { href: '/download/', label: 'Download' },
@@ -40,7 +40,7 @@ const requestLine = isPrerenderedCopy ? '' : `GET ${path}`;
 const statusLine = isPrerenderedCopy && code === '500' ? '5xx' : code;
 ---
 
-<section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-24 sm:py-32 text-center">
+<section class="site-frame py-24 sm:py-32 text-center">
   <p class="text-sm font-semibold text-interactive">{code}</p>
   <h1 id="error-heading" class="mt-4 text-4xl sm:text-5xl font-bold tracking-tight text-text-body">
     {heading}

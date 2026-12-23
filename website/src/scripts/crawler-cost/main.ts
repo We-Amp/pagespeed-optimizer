@@ -244,7 +244,7 @@ export function initCrawlerCostMeter(): void {
     ]) {
       const dt = document.createElement('dt');
       dt.textContent = label;
-      dt.className = 'text-xs uppercase tracking-wider text-text-annotation';
+      dt.className = 'text-xs text-text-annotation';
       const dd = document.createElement('dd');
       dd.textContent = value;
       dd.className = 'mt-1 text-base font-semibold text-text-body';

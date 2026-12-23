@@ -188,7 +188,7 @@ const jsonLd: Record<string, unknown> | undefined = indexable
   {...articleLayoutProps(dates)}
 >
   <section class="py-12 sm:py-16">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <div class="site-frame">
       <div class="max-w-3xl">
         <SectionHeader
           id="example"
@@ -559,7 +559,7 @@ const jsonLd: Record<string, unknown> | undefined = indexable
           <div class="mt-5 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
             {requestsTile && (
               <div class="rounded-lg border border-border bg-bg-elevated p-6 text-center">
-                <h3 class="text-xs font-semibold uppercase tracking-wider text-text-annotation mb-2">
+                <h3 class="text-xs font-semibold text-text-annotation mb-2">
                   {requestsTile.label}
                 </h3>
                 {/* The struck-through figure is the original count: the terms
@@ -691,6 +691,10 @@ const jsonLd: Record<string, unknown> | undefined = indexable
   }
   /* Diff rows: one line each. The rows grow to the widest one, so a row's
      tint spans the whole scrolled width; a very long row wraps instead. */
+  /* No Copy button on a diff, so no column for it. */
+  .example-diff::after {
+    content: none;
+  }
   .example-diff > pre {
     padding-inline: 0;
     font-size: 0.8125rem;
@@ -712,20 +716,20 @@ const jsonLd: Record<string, unknown> | undefined = indexable
     overflow-wrap: anywhere;
   }
   /* The source diff is the one place the site uses red and green, so the
-     colours live here rather than in the shared tokens. The site is
-     dark-only (print included), so there is one set of values. */
+     colours live here rather than in the shared tokens. The text
+     keeps 7:1 on its tint; the leading sign says the same without colour. */
   .diff-legend-del {
-    color: oklch(70.4% 0.191 22.216);
+    color: #9b1c1c;
   }
   .diff-legend-add {
-    color: oklch(79.2% 0.209 151.711);
+    color: var(--color-success);
   }
   .diff-del {
-    background-color: oklch(39.6% 0.141 25.723 / 0.3);
-    color: oklch(80.8% 0.114 19.571);
+    background-color: #fde8e6;
+    color: #7f1717;
   }
   .diff-add {
-    background-color: oklch(39.3% 0.095 152.535 / 0.3);
-    color: oklch(87.1% 0.15 154.449);
+    background-color: #e2f3e8;
+    color: #14522f;
   }
 </style>

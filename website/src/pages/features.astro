@@ -1,4 +1,12 @@
 ---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// /features/: what mod_pagespeed does for a page, in the order a page needs
+// it: smaller images, less CSS and JavaScript, a first paint that does not
+// wait, a copy per kind of visitor, served from memory. Each fact says when it
+// applies: the module and the reverse proxy do not do the same work, and some
+// features are off by default. Figures come from src/data/demo-metrics.json.
 import SectionHeading from '../components/SectionHeading.astro';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -6,6 +14,12 @@ import PageHero from '../components/PageHero.astro';
 import BitmaskVisualizer from '../components/BitmaskVisualizer.astro';
 import CTAButton from '../components/CTAButton.astro';
 import Icon from '../components/Icon.astro';
+import CodeBlock from '../components/CodeBlock.astro';
+import Fact from '../components/features/Fact.astro';
+import { monthYear } from '../lib/instrument';
+import demoMetrics from '../data/demo-metrics.json';
+import '../styles/product.css';
+import '../styles/features.css';
 import { getRelease } from '../lib/release';
 import { productWebPageJsonLd } from '../data/software-jsonld';
 import { FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
@@ -36,7 +50,7 @@ const faqPage = {
       name: 'What image formats does mod_pagespeed support?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: "mod_pagespeed transcodes images to WebP and AVIF based on the client's Accept header, and also optimizes original JPEG and PNG. Animated GIFs are converted to animated WebP. The optimizer worker adds SVG auto-vectorization for eligible images, Jpegli encoding, and ML-predicted per-format quality — every variant is verified against the original with SSIMULACRA2 before it reaches the cache. Up to 37 variants are generated per image across formats, viewports, pixel densities, and Save-Data preferences.",
+        text: 'mod_pagespeed serves WebP and AVIF to the browsers that accept them, and also optimizes the original JPEG and PNG. Animated GIFs become animated WebP. The optimizer worker encodes JPEG with Jpegli, predicts the encoder quality per format, and checks the lossy WebP and AVIF copies against the original with SSIMULACRA2 before it stores them. With proactive generation on, one image gets up to 36 copies across formats, viewports, pixel densities and Save-Data, plus one SVG for logos and icons when --svg-mode auto is on.',
       },
     },
     {
@@ -44,7 +58,7 @@ const faqPage = {
       name: 'How does critical CSS extraction work?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'The optimizer worker uses heuristic critical CSS extraction that runs standalone — no headless browser required. The worker scans HTML and matches CSS selectors against the DOM structure, analyzing the first 300 elements inside the body, fixed-position elements, semantic patterns (header, nav, hero), and universal selectors. Critical CSS is injected as a style tag before </head>, so first paint does not wait for external stylesheets. An optional browser analysis pipeline adds CSS coverage validation, waterfall capture, and visual comparison for advanced use cases.',
+        text: 'The optimizer worker picks the CSS rules that the top of the page needs: rules for html, body and :root, for the first 300 elements inside the body, for fixed-position elements, and for header, nav and hero patterns. That step needs no browser. Letting the full stylesheet load without blocking does need browser analysis: a headless browser first checks that the top of the page looks the same. This is for the reverse proxy, where the worker rewrites the HTML. In Apache, nginx and IIS the prioritize_critical_css filter does this work, once you turn it on.',
       },
     },
     {
@@ -52,7 +66,7 @@ const faqPage = {
       name: 'What is zero-copy serving?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Zero-copy serving means the Cyclone Cache maps optimized resources directly into server output buffers using mmap. The response body is served directly from a memory-mapped cache file with no data copying and no per-request memory allocation. This achieves sub-millisecond cache hit latency.',
+        text: 'The shared cache is a memory-mapped file. With zero-copy serving, the response body goes out from that file without a copy in between. The Docker nginx does this where the connection allows it, and copies otherwise, for example for HTTP/2, HTTP/3 and range requests. In the module it is off by default: CycloneZeroCopy turns it on, and Apache also needs CycloneZeroCopyServe on.',
       },
     },
     {
@@ -60,7 +74,7 @@ const faqPage = {
       name: 'How does the variant-aware caching work?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Every request is classified into a 32-bit capability bitmask encoding image format (WebP/AVIF/SVG/Original), viewport class (Mobile/Tablet/Desktop), pixel density (1x/2x+), Save-Data preference, and transfer encoding. The cache stores multiple alternates per URL, each identified by its mask. On lookup, the best-fit variant is selected by mask similarity with automatic fallback.',
+        text: 'Each lookup in the shared cache uses a 32-bit capability mask made from the request: image format (WebP, AVIF, SVG or original), viewport class (mobile, tablet or desktop), pixel density (1x or 2x and up), Save-Data, and transfer encoding. The cache holds several copies per URL, each under its own mask, and a lookup picks the copy that fits best. When the exact copy is not there yet, the closest one that the client can use is served, often your original file.',
       },
     },
     {
@@ -68,7 +82,7 @@ const faqPage = {
       name: 'Does mod_pagespeed require changes to my application code?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'No. Optimization is transparent. The module serves in-process and the optimizer worker runs behind it; in reverse-proxy mode the module sits in front of any HTTP origin. Your application serves the same responses it always has. No URL rewrites, no markup changes, no build pipeline modifications.',
+        text: 'No. Your source stays as it is, and so does your build. In Apache, nginx and IIS the module rewrites the pages on their way out. With the reverse proxy, in front of any HTTP origin, the optimizer worker rewrites them and nginx serves the result.',
       },
     },
     {
@@ -76,13 +90,38 @@ const faqPage = {
       name: 'What CSS and JavaScript optimizations are performed?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'CSS optimization includes minification (whitespace, comments, redundant syntax removal, decimal optimization), critical CSS extraction, async CSS loading, and @import flattening. JavaScript minification safely removes comments and whitespace without AST transforms or variable renaming. Browser script analysis identifies scripts safe to defer, reducing parser-blocking JavaScript. Both only write optimized variants when the result is actually smaller than the original.',
+        text: 'CSS is minified (whitespace, comments, redundant syntax, shorter decimals), and @import is flattened. JavaScript loses its comments and whitespace; nothing is renamed and the code is not restructured. A minified copy is only stored when it is smaller than the original. With browser analysis on, the reverse proxy can also defer scripts that are safe to defer and load stylesheets without blocking the first paint.',
       },
     },
   ],
 };
 
 const jsonLd = [softwareApplication, faqPage];
+
+// The figures: the demo store's files, measured (see /demo/).
+const store = demoMetrics.sites.find((s) => s.id === 'ecommerce')!.resources;
+const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
+const measured = monthYear(demoMetrics.generated_at);
+
+const groups = [
+  ['image-optimization', 'Smaller images'],
+  ['css-optimization', 'Less CSS and JavaScript'],
+  ['html-optimization', 'A first paint that does not wait'],
+  ['variant-caching', 'The right copy for each visitor'],
+  ['zero-copy', 'Served from the cache'],
+  ['ai-readability', 'Readable for AI agents'],
+];
+const thin = (i: number, from: number, to: number) =>
+  Math.round(from + ((to - from) * i) / (groups.length - 1));
+
+// The capability mask, low bits first (lib/classify/capability_mask.h in this repository).
+const mask = [
+  ['0-1', 'Image format', 'original, WebP, AVIF or SVG'],
+  ['2-3', 'Viewport', 'mobile, tablet or desktop'],
+  ['4', 'Pixel density', '1x, or 2x and up'],
+  ['5', 'Save-Data', 'off or on'],
+  ['6-7', 'Transfer encoding', 'identity, gzip or brotli'],
+];
 ---
 
 <BaseLayout
@@ -92,23 +131,20 @@ const jsonLd = [softwareApplication, faqPage];
   description="Self-hosted WebP/AVIF/SVG transcoding, heuristic critical CSS and variant-aware caching: the full mod_pagespeed feature set."
   jsonLd={jsonLd}
 >
-  <!-- Hero -->
   <PageHero eyebrow="Product · features">
     <Fragment slot="title">
-      Server-side image optimization:
-      <br />
-      <span class="relative inline-block text-text-body border-b-[3px] border-interactive pb-1">
-        WebP, AVIF, and critical CSS.
+      <span class="pd-h1">
+        <span class="pd-a"><span class="whitespace-nowrap">Server-side</span> image optimization: </span>
+        <span class="pd-b">WebP, AVIF and critical CSS</span>
       </span>
     </Fragment>
     <Fragment slot="lede">
-      In the optimizer worker, with proactive generation on, one image yields up to 37 cache
-      variants; the right one is served via mmap, in microseconds, with no third party in the
-      request path. The module's own filters, and which of them run by default, are in the
-      <a href="/docs/filters/" class="text-interactive underline">
-        filter reference
-      </a>
-      .
+      <p>
+        mod_pagespeed makes your pages smaller and quicker to paint on your own server. The module
+        works inside Apache, nginx or IIS; the optimizer worker does the heavy work beside it. The
+        module's own filters, and which of them run by default, are in the
+        <a href="/docs/filters/" class="link-mark">filter reference</a>.
+      </p>
     </Fragment>
     <div class="mt-8 flex flex-wrap items-center gap-3">
       <Button variant="primary" href="/download/" data-umami-event="cta_features_hero_download">
@@ -124,1354 +160,571 @@ const jsonLd = [softwareApplication, faqPage];
       >
         Get help
       </Button>
-    </div>
-    <div class="mt-4 flex">
-      <a
-        href="#aspnet-core"
-        class="inline-flex items-center gap-2 rounded-lg border border-interactive/45 bg-interactive-wash px-4 py-3 text-small text-interactive hover:border-interactive transition-colors"
-      >
-        Using .NET? Jump to the ASP.NET Core middleware section
-        <span aria-hidden="true">&rarr;</span>
-      </a>
+      <a href="#aspnet-core" class="link-mark ml-1">Using .NET? See the ASP.NET Core middleware</a>
     </div>
   </PageHero>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
 
-  <!-- Benefits summary -->
-  <section class="section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        <div class="card card-stretch">
-          <Icon name="image" class="h-5 w-5 text-interactive mb-3" />
-          <p class="font-semibold text-text-body">
-            <a href="#image-optimization" class="card-stretch-link">
-              Image optimization
-            </a>
-          </p>
-          <p class="mt-1 text-body text-text-muted">
-            WebP/AVIF transcoding, viewport-aware resizing, ML quality, up to 37 variants per image
-          </p>
-        </div>
-        <div class="card card-stretch">
-          <Icon name="paintbrush" class="h-5 w-5 text-interactive mb-3" />
-          <p class="font-semibold text-text-body">
-            <a href="#css-optimization" class="card-stretch-link">
-              CSS optimization
-            </a>
-          </p>
-          <p class="mt-1 text-body text-text-muted">
-            Minification, critical CSS extraction, async loading, @import flattening
-          </p>
-        </div>
-        <div class="card card-stretch">
-          <Icon name="braces" class="h-5 w-5 text-interactive mb-3" />
-          <p class="font-semibold text-text-body">
-            <a href="#js-optimization" class="card-stretch-link">
-              JS optimization
-            </a>
-          </p>
-          <p class="mt-1 text-body text-text-muted">
-            Whitespace-and-comment minification and script deferral. No AST transforms.
-          </p>
-        </div>
-        <div class="card card-stretch">
-          <Icon name="code-xml" class="h-5 w-5 text-interactive mb-3" />
-          <p class="font-semibold text-text-body">
-            <a href="#html-optimization" class="card-stretch-link">
-              HTML optimization
-            </a>
-          </p>
-          <p class="mt-1 text-body text-text-muted">
-            Critical CSS injection, async CSS, script deferral, lazy loading, and Early Hints (103)
-            in the Docker nginx image
-          </p>
-        </div>
-        <div class="card card-stretch">
-          <Icon name="database" class="h-5 w-5 text-interactive mb-3" />
-          <p class="font-semibold text-text-body">
-            <a href="#variant-caching" class="card-stretch-link">
-              Variant-aware caching
-            </a>
-          </p>
-          <p class="mt-1 text-body text-text-muted">
-            32-bit capability mask, best-fit fallback, per-client variants
-          </p>
-        </div>
-        <div class="card card-stretch">
-          <Icon name="gauge" class="h-5 w-5 text-interactive mb-3" />
-          <p class="font-semibold text-text-body">
-            <a href="#zero-copy" class="card-stretch-link">
-              Zero-copy serving
-            </a>
-          </p>
-          <p class="mt-1 text-body text-text-muted">
-            Sub-millisecond cache hits via mmap — no copies, no allocations
-          </p>
-        </div>
-        <div class="card card-stretch sm:col-span-2 lg:col-span-3">
-          <Icon name="bot" class="h-5 w-5 text-interactive mb-3" />
-          <p class="flex items-center gap-2 font-semibold text-text-body">
-            <a href="#ai-readability" class="card-stretch-link">
-              AI-readability
-            </a>
-            <span class="badge-neutral">Experimental</span>
-          </p>
-          <p class="mt-1 text-body text-text-muted">
-            Serve fully-rendered content to AI crawlers that never run your JavaScript
-          </p>
-        </div>
-      </div>
-    </div>
-  </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
-
-  <!-- Image Optimization -->
-  <section class="section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
-        <div>
-          <SectionHeading id="image-optimization" class="h2-section text-text-body">
-            Image optimization
-          </SectionHeading>
-          <p class="mt-4 text-text-muted">
-            Automatically transcode images to the best format each client supports. No manual srcset
-            management, no build pipelines, no CDN configuration. If you're weighing the trade-offs,
-            see{' '}
-            <a
-              href="/blog/avif-vs-webp-2026/"
-              class="text-interactive hover:text-interactive-hover underline"
-            >
-              AVIF vs WebP: which to serve
-            </a>
-            , or learn how this works as{' '}
-            <a
-              href="/blog/nginx-image-optimization-module/"
-              class="text-interactive hover:text-interactive-hover underline"
-            >
-              the nginx image optimization module
-            </a>
-            . For how this compares to a hosted pipeline, see{' '}
-            <a
-              href="/self-hosted-image-optimization/"
-              class="text-interactive hover:text-interactive-hover underline"
-            >
-              self-hosted image optimization
-            </a>
-            .
-          </p>
-          <p class="mt-3 text-body text-text-muted">
-            Docs:{' '}
-            <a href="/docs/image-filters/" class="text-interactive underline">
-              Image filters
-            </a>
-          </p>
-        </div>
-        <div class="mt-8 lg:mt-0">
-          <ul class="space-y-4">
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">WebP/AVIF transcoding</p>
-                <p class="text-body text-text-muted">
-                  Format chosen from the client's Accept header: AVIF to browsers that ask for
-                  image/avif, WebP to clients that accept WebP or any image type, the optimized
-                  original to the rest.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Responsive image generation</p>
-                <p class="text-body text-text-muted">
-                  Viewport-class and pixel-density aware resizing. Desktop, tablet, and mobile
-                  variants are generated and cached automatically.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Lossless PNG reduction</p>
-                <p class="text-body text-text-muted">
-                  OptiPNG-based lossless reduction strips unnecessary metadata and optimizes DEFLATE
-                  parameters without any quality loss.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">GIF-to-WebP for animated GIFs</p>
-                <p class="text-body text-text-muted">
-                  Animated GIFs are transcoded to animated WebP, often substantially smaller while
-                  preserving all frames and timing.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Save-Data aware compression</p>
-                <p class="text-body text-text-muted">
-                  Compression levels adapt to Save-Data preferences. Clients requesting reduced data
-                  receive more aggressively compressed image variants. Text resources (HTML, CSS,
-                  JS) are served with Identity, Gzip, or Brotli transfer encoding as appropriate.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Proactive variant generation</p>
-                <p class="text-body text-text-muted">
-                  In the optimizer worker, with proactive generation on, one request produces up to
-                  37 cache variants: 3 raster formats (WebP, AVIF, original) across 3 viewports, 2
-                  pixel densities, and 2 Save-Data states, plus a resolution-independent SVG variant
-                  for eligible images. One request warms the cache for all client types.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">SVG auto-vectorization</p>
-                <p class="text-body text-text-muted">
-                  Logos, icons, and simple graphics are automatically{' '}
-                  <a
-                    href="/blog/svg-auto-vectorization/"
-                    class="text-interactive hover:text-interactive-hover underline"
-                  >
-                    converted from raster to SVG
-                  </a>{' '}
-                  using VTracer (Rust FFI). The resulting vector is resolution-independent — one
-                  variant serves all viewports and pixel densities. A size gate stores the SVG only
-                  when it is smaller than the raster original. It runs in the optimizer worker, with
-                  the Apache module or the reverse-proxy deployment; the default{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">--svg-mode detect</code>{' '}
-                  scores candidates without vectorizing, and{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">--svg-mode auto</code> serves
-                  them.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Jpegli encoder with perceptual quality</p>
-                <p class="text-body text-text-muted">
-                  Jpegli replaces libjpeg-turbo for JPEG encoding. Every variant is verified against
-                  the original with SSIMULACRA2 before it reaches the cache. Content-aware quality
-                  presets adjust compression based on image characteristics.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">ML-predicted encoder quality</p>
-                <p class="text-body text-text-muted">
-                  Per-format{' '}
-                  <a
-                    href="/blog/learned-quality-prediction/"
-                    class="text-interactive hover:text-interactive-hover underline"
-                  >
-                    ML models predict the optimal encoder quality
-                  </a>{' '}
-                  for a target SSIMULACRA2 score. Trained LightGBM decision trees compiled to C run
-                  in ~5 microseconds per format with zero runtime dependencies. SSIMULACRA2
-                  verification catches outliers.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Content-aware quality classification</p>
-                <p class="text-body text-text-muted">
-                  Each image is classified as photo, screenshot, illustration, or noisy before
-                  compression. Photos tolerate more aggressive compression than screenshots with
-                  sharp text. Noisy images keep their detail, and a variant is only served when it
-                  is smaller than the original.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Quality baselining</p>
-                <p class="text-body text-text-muted">
-                  JPEG source quality is detected from DQT tables. If the source was already saved
-                  at quality 60, re-encoding at quality 85 would bloat the file. The encoder caps
-                  output quality at the source level plus a small margin.
-                </p>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
-
-  <!-- CSS Optimization -->
-  <section class="section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
-        <div>
-          <SectionHeading id="css-optimization" class="h2-section text-text-body">
-            CSS optimization
-          </SectionHeading>
-          <p class="mt-4 text-text-muted">
-            Reduce render-blocking CSS to the minimum required for first paint. Heuristic critical
-            CSS extraction runs standalone — no headless browser required. Optional browser analysis
-            adds CSS coverage validation, waterfall capture, and visual comparison. This targets the
-            render-blocking resources flagged by{' '}
-            <a
-              href="/pagespeed-insights/"
-              class="text-interactive hover:text-interactive-hover underline"
-            >
-              PageSpeed Insights
-            </a>
-            .
-          </p>
-          <p class="mt-3 text-body text-text-muted">
-            Docs:{' '}
-            <a href="/docs/css-filters/" class="text-interactive underline">
-              CSS filters
-            </a>
-          </p>
-        </div>
-        <div class="mt-8 lg:mt-0">
-          <ul class="space-y-4">
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Minification</p>
-                <p class="text-body text-text-muted">
-                  Whitespace, comments, and redundant syntax are stripped. Trailing semicolons are
-                  removed, decimal values optimized (0.5 to .5), and whitespace around CSS operators
-                  eliminated.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Critical CSS extraction</p>
-                <p class="text-body text-text-muted">
-                  Heuristic-based above-the-fold CSS extraction. Automatically includes selectors
-                  for <code class="text-small bg-bg-elevated px-1 rounded">html</code>,{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">body</code>,{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">:root</code>, first 300 body
-                  elements, fixed-position elements, and header/nav/hero patterns. Optional browser
-                  pipeline adds Lighthouse validation, waterfall capture, and visual comparison.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Injected into HTML</p>
-                <p class="text-body text-text-muted">
-                  Critical CSS is injected as a{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">&lt;style&gt;</code> tag
-                  before <code class="text-small bg-bg-elevated px-1 rounded">&lt;/head&gt;</code>,
-                  creating a self-contained HTML variant that renders without blocking on external
-                  stylesheets.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Async CSS loading</p>
-                <p class="text-body text-text-muted">
-                  Render-blocking stylesheets are deprioritized using{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">fetchpriority="low"</code>,
-                  keeping them as normal stylesheets with no JavaScript dependency. Activated
-                  automatically by the optimization policy when CSS coverage data indicates low
-                  stylesheet utilization. Requires{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">
-                    --enable-browser-analysis
-                  </code>
-                  .
-                </p>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
-
-  <!-- JavaScript Optimization -->
-  <section id="js-optimization" class="section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
-        <div>
-          <SectionHeading id="javascript-optimization" class="h2-section text-text-body">
-            JavaScript optimization
-          </SectionHeading>
-          <p class="mt-4 text-text-muted">
-            Reduce JavaScript payload with automatic minification. Conservative transforms that
-            remove dead weight without changing behavior.
-          </p>
-          <p class="mt-3 text-body text-text-muted">
-            Docs:{' '}
-            <a href="/docs/javascript-filters/" class="text-interactive underline">
-              JavaScript filters
-            </a>
-          </p>
-        </div>
-        <div class="mt-8 lg:mt-0">
-          <ul class="space-y-4">
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Minification</p>
-                <p class="text-body text-text-muted">
-                  Comments, whitespace, and unnecessary semicolons are removed.{' '}
-                  <a
-                    href="/blog/safe-javascript-minification-semicolon-insertion/"
-                    class="text-interactive hover:text-interactive-hover underline"
-                  >
-                    Deliberately conservative
-                  </a>
-                  : no variable renaming, no AST transforms.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Size-gated optimization</p>
-                <p class="text-body text-text-muted">
-                  Only writes a minified variant if the result is actually smaller. No wasted cache
-                  space for already-minified scripts.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Script deferral</p>
-                <p class="text-body text-text-muted">
-                  Browser script analysis identifies scripts safe to defer. The worker adds{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">defer</code> to those{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">
-                    &lt;script src="..."&gt;
-                  </code>{' '}
-                  tags, moving them off the critical path. Scripts already marked{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">async</code>,{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">defer</code>, or{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">type="module"</code> are left
-                  unchanged. Requires{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">
-                    --enable-browser-analysis
-                  </code>
-                  .
-                </p>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
-
-  <!-- HTML Optimization -->
-  <section class="section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
-        <div>
-          <SectionHeading id="html-optimization" class="h2-section text-text-body">
-            HTML optimization
-          </SectionHeading>
-          <p class="mt-4 text-text-muted">
-            The worker rewrites HTML to inject critical CSS and generate preload hints, with no
-            change to your application. The nginx in the Docker image also sends those hints as 103
-            Early Hints.
-          </p>
-          <p class="mt-3 text-body text-text-muted">
-            Docs:{' '}
-            <a href="/docs/html-filters/" class="text-interactive underline">
-              HTML filters
-            </a>
-          </p>
-        </div>
-        <div class="mt-8 lg:mt-0">
-          <ul class="space-y-4">
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Critical CSS injection</p>
-                <p class="text-body text-text-muted">
-                  Heuristic-based above-the-fold CSS extraction. The worker scans HTML and linked
-                  stylesheets, extracts rules matching header, nav, hero, and early DOM elements,
-                  and injects them as a{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">&lt;style&gt;</code> tag
-                  before <code class="text-small bg-bg-elevated px-1 rounded">&lt;/head&gt;</code>.
-                  Optional browser analysis adds Lighthouse validation, waterfall capture, and
-                  visual comparison.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Early Hints (103)</p>
-                <p class="text-body text-text-muted">
-                  The worker stores stylesheet preload hints in the cache. On subsequent requests,
-                  the nginx in the Docker image sends{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">103 Early Hints</code>
-                  responses with{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">Link: rel=preload</code>{' '}
-                  headers before the origin responds, letting the browser fetch CSS while waiting.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Preconnect injection</p>
-                <p class="text-body text-text-muted">
-                  Third-party origins discovered during HTML processing automatically receive{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">Link: rel=preconnect</code>{' '}
-                  headers, so DNS and TLS setup for external resources starts earlier. Enabled by
-                  default.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-bg-elevated text-text-muted text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">
-                  Speculation Rules
-                  <span class="ml-1 badge-neutral">Experimental</span>
-                </p>
-                <p class="text-body text-text-muted">
-                  Opt-in prefetching via the{' '}
-                  <a
-                    href="/blog/server-injected-resource-hints-speculation-rules/"
-                    class="text-interactive hover:text-interactive-hover underline"
-                  >
-                    Speculation Rules API
-                  </a>
-                  . When enabled with{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">
-                    --enable-speculation-rules
-                  </code>
-                  , the worker injects prefetch hints for frequently-accessed URLs detected by the
-                  hot URL tracker. Off by default.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Hot URL warmup</p>
-                <p class="text-body text-text-muted">
-                  Frequently-accessed URLs are detected automatically. When a URL exceeds the hit
-                  threshold, the worker proactively generates all missing optimized variants so they
-                  are ready before the next request.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Native lazy loading</p>
-                <p class="text-body text-text-muted">
-                  The worker automatically adds{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">loading="lazy"</code> to
-                  off-screen <code class="text-small bg-bg-elevated px-1 rounded">&lt;img&gt;</code>
-                  and <code class="text-small bg-bg-elevated px-1 rounded">
-                    &lt;iframe&gt;
-                  </code>{' '}
-                  elements. The LCP candidate (or first body image as fallback) receives{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">fetchpriority="high"</code>{' '}
-                  instead, so the browser fetches it first. Enabled by default.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Explicit image dimensions</p>
-                <p class="text-body text-text-muted">
-                  Width and height attributes are injected on{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">&lt;img&gt;</code> tags that
-                  lack them, using dimensions from cached image data. This prevents Cumulative
-                  Layout Shift (CLS) caused by images loading without reserved space. Enabled by
-                  default.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">LCP image preload</p>
-                <p class="text-body text-text-muted">
-                  The detected LCP candidate image receives a{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">
-                    &lt;link rel="preload" as="image"&gt;
-                  </code>{' '}
-                  hint, telling the browser to fetch it before encountering the{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">&lt;img&gt;</code> tag.
-                  Reduces LCP by starting the download earlier.
-                </p>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
-
-  <!-- Variant-Aware Caching -->
-  <section id="variant-caching" class="section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
-        <div>
-          <SectionHeading id="variant-aware-caching" class="h2-section text-text-body">
-            Variant-aware caching
-          </SectionHeading>
-          <p class="mt-4 text-text-muted">
-            Every URL maps to a set of cache alternates, each identified by its 32-bit capability
-            bitmask. Different clients get different optimized variants without cache pollution.
-          </p>
-        </div>
-        <div class="mt-8 lg:mt-0">
-          <div class="rounded-lg border border-border bg-bg-elevated p-6">
-            <p class="text-small font-medium text-text-body mb-4">32-bit capability bitmask</p>
-            <div class="space-y-3 text-small">
-              <div class="flex justify-between">
-                <span class="text-text-muted">Bits 0-1</span>
-                <span class="font-medium text-text-body">
-                  Image Format{' '}
-                  <span class="text-text-annotation">(Original / WebP / AVIF / SVG)</span>
-                </span>
-              </div>
-              <div class="border-t border-border"></div>
-              <div class="flex justify-between">
-                <span class="text-text-muted">Bits 2-3</span>
-                <span class="font-medium text-text-body">
-                  Viewport Class{' '}
-                  <span class="text-text-annotation">(Mobile / Tablet / Desktop)</span>
-                </span>
-              </div>
-              <div class="border-t border-border"></div>
-              <div class="flex justify-between">
-                <span class="text-text-muted">Bit 4</span>
-                <span class="font-medium text-text-body">
-                  Pixel Density <span class="text-text-annotation">(1x / 2x+)</span>
-                </span>
-              </div>
-              <div class="border-t border-border"></div>
-              <div class="flex justify-between">
-                <span class="text-text-muted">Bit 5</span>
-                <span class="font-medium text-text-body">
-                  Save-Data <span class="text-text-annotation">(off / on)</span>
-                </span>
-              </div>
-              <div class="border-t border-border"></div>
-              <div class="flex justify-between">
-                <span class="text-text-muted">Bits 6-7</span>
-                <span class="font-medium text-text-body">
-                  Transfer Encoding{' '}
-                  <span class="text-text-annotation">(Identity / Gzip / Brotli / Reserved)</span>
-                </span>
-              </div>
-            </div>
-          </div>
-          <div class="mt-4">
-            <BitmaskVisualizer />
-          </div>
-          <p class="mt-4 text-body text-text-muted">
-            On cache miss, the best-fit fallback mechanism finds the closest cached variant rather
-            than going back to the origin. A Desktop WebP request can be served from a Tablet WebP
-            cache entry while the exact variant is being generated.
-          </p>
-          <p class="mt-3 text-body text-text-muted">
-            Pre-compressed gzip and brotli variants are generated for text resources (HTML, CSS,
-            JS). On cache hits, the server serves directly with the appropriate Content-Encoding —
-            no dynamic compression overhead.
-          </p>
-          <p class="mt-3 text-body text-text-muted">
-            Docs:{' '}
-            <a href="/docs/cache-modes/" class="text-interactive underline">
-              Cache modes
-            </a>{' '}
-            and{' '}
-            <a href="/docs/cache-control/" class="text-interactive underline">
-              Cache-Control
-            </a>
-          </p>
-        </div>
-      </div>
-    </div>
-  </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
-
-  <!-- Zero-Copy Serving -->
-  <section id="zero-copy" class="section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
-        <div>
-          <SectionHeading id="zero-copy-serving" class="h2-section text-text-body">
-            Zero-copy serving
-          </SectionHeading>
-          <p class="mt-4 text-text-muted">
-            The Cyclone Cache maps optimized resources directly into server output buffers using
-            mmap. The response body is served directly from a memory-mapped cache file with no data
-            copying and no per-request memory allocation for content.
-          </p>
-        </div>
-        <div class="mt-8 lg:mt-0">
-          <div class="rounded-lg border border-border bg-bg-elevated p-6">
-            <p class="text-small font-medium text-text-body mb-4">Cache hit path</p>
-            <ol class="space-y-3 text-small">
-              <li class="flex items-start gap-3">
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-interactive text-on-accent text-xs font-bold">
-                  1
-                </span>
-                <p class="text-text-muted">
-                  The module reads the client's request headers, and the optimizer library turns
-                  them into a 32-bit capability mask
-                </p>
-              </li>
-              <li class="flex items-start gap-3">
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-interactive text-on-accent text-xs font-bold">
-                  2
-                </span>
-                <p class="text-text-muted">
-                  URL is looked up in cache; best-fit variant selected by capability mask
-                </p>
-              </li>
-              <li class="flex items-start gap-3">
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-interactive text-on-accent text-xs font-bold">
-                  3
-                </span>
-                <p class="text-text-muted">
-                  Cyclone lookup returns an mmap'd pointer with best-fit fallback
-                </p>
-              </li>
-              <li class="flex items-start gap-3">
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-interactive text-on-accent text-xs font-bold">
-                  4
-                </span>
-                <p class="text-text-muted">
-                  Pointer is passed directly to the server's output chain — zero copy, zero
-                  allocation
-                </p>
-              </li>
-              <li class="flex items-start gap-3">
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-interactive text-on-accent text-xs font-bold">
-                  5
-                </span>
-                <p class="text-text-muted">
-                  On miss: origin is served immediately, the worker is notified via Unix socket to
-                  generate the optimized variant
-                </p>
-              </li>
-            </ol>
-          </div>
-          <p class="mt-4 text-body text-text-muted">
-            Sub-millisecond cache hits. The hot path is a hash lookup and a pointer assignment — no
-            data copying, no content processing in the request path. This is one of several ways to{' '}
-            <a
-              href="/blog/reduce-ttfb-server-layer-2026/"
-              class="text-interactive hover:text-interactive-hover underline"
-            >
-              reduce TTFB at the server layer
-            </a>{' '}
-            before you reach for a CDN.
-          </p>
-        </div>
-      </div>
-    </div>
-  </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
-
-  <!-- AI-readability (agent_optimize) -->
-  <section id="ai-readability" class="section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
-        <div>
-          <p class="badge-neutral">Experimental &middot; off by default</p>
-          <SectionHeading
-            id="serve-clean-fully-rendered-content-to-ai-crawlers-that-never-run-your-javascript"
-            class="mt-3 h2-section text-text-body"
-          >
-            Serve clean, fully-rendered content to AI crawlers that never run your JavaScript
-          </SectionHeading>
-          <p class="mt-4 text-text-muted">
-            LLM and AI crawlers fetch your page and read the raw HTML. If your content arrives after
-            JavaScript runs, they see an empty shell. The experimental{' '}
-            <code class="text-small bg-bg-elevated px-1 rounded">agent_optimize</code>
-            capability renders each page server-side and serves the complete, post-render content at
-            the same URL, so an agent that never executes a line of your JavaScript still sees the
-            page a browser would.
-          </p>
-          <p class="mt-4 text-text-muted">
-            Rendering, cleaning, and serving all happen on your own server. Browsers and search
-            engines keep receiving your normal HTML — only a request that explicitly negotiates the
-            agent representation gets the rendered variant, and the response carries{' '}
-            <code class="text-small bg-bg-elevated px-1 rounded">Vary: Accept</code> so shared
-            caches never mix the two.
-          </p>
-          <div class="mt-6 flex flex-wrap gap-3">
-            <Button size="sm" variant="primary" href="/ai-readability/">
-              Check a page with the AI readability checker
-              <span aria-hidden="true">&rarr;</span>
-            </Button>
-            <Button size="sm" variant="secondary" href="/docs/agent-optimize/">
-              Read the docs
-              <span aria-hidden="true">&rarr;</span>
-            </Button>
-          </div>
-        </div>
-        <div class="mt-8 lg:mt-0">
-          <ul class="space-y-4">
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">
-                  Server-side rendered, no client JS required
-                </p>
-                <p class="text-body text-text-muted">
-                  The optimizer worker renders the page with headless Chrome and caches the
-                  post-render result. AI crawlers that don't run JavaScript receive the same content
-                  a real browser would — no empty shell, no missing copy.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Same URL, content-negotiated</p>
-                <p class="text-body text-text-muted">
-                  No alternate hostname, no separate sitemap. The rendered representation is served
-                  at the canonical URL and selected by the request's{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">Accept</code> header, leaving
-                  the experience for browsers and search engines untouched.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Nothing leaves your server</p>
-                <p class="text-body text-text-muted">
-                  Rendering, cleaning and caching are all local. Serving a cached agent response
-                  performs zero outbound network I/O — your content is never sent to a third party.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">
-                  Experimental, off by default, enabled by a flag
-                </p>
-                <p class="text-body text-text-muted">
-                  <code class="text-small bg-bg-elevated px-1 rounded">agent_optimize</code> ships
-                  in every build and stays off until you start the optimizer worker with{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">--agent-optimize</code> (
-                  <code class="text-small bg-bg-elevated px-1 rounded">
-                    PAGESPEED_AGENT_OPTIMIZE=true
-                  </code>{' '}
-                  in the Docker images). It also needs browser analysis (
-                  <code class="text-small bg-bg-elevated px-1 rounded">
-                    --enable-browser-analysis
-                  </code>
-                  ). Its flags and behavior may change in a future release; every install runs the
-                  same binary.
-                </p>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
-
-  <!-- Architecture Overview -->
-  <section class="section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div>
-        <SectionHeading id="architecture-overview" class="h2-section text-text-body">
-          Architecture overview
-        </SectionHeading>
-        <p class="mt-4 text-text-muted max-w-2xl">
-          The module and the optimizer worker share one cache. The module runs inside your web
-          server and serves variants from the cache. The optimizer worker runs in its own process
-          and writes variants into it.
+  <!-- Smaller images: the figures, then the page's contents -->
+  <section class="pd-band pd-yellow on-brand" aria-label="What it does, in short">
+    <div class="site-frame ft-top">
+      <div class="ft-figures">
+        <p>
+          <span class="pd-num pd-num-heavy">{kb(store.images.totalJpeg)}</span>{' '}
+          <span>of JPEG photos, as the demo store sends them</span>
+        </p>
+        <p>
+          <span class="pd-num pd-num-light">{kb(store.images.totalAvif)}</span>{' '}
+          <span>of AVIF, as mod_pagespeed serves them</span>
+        </p>
+        <p class="pd-small">
+          Six photos, file sizes added up, measured {measured}.{' '}<a href="/demo/" class="link-mark">See the demo</a>
         </p>
       </div>
-      <div class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-8">
-        <div class="panel">
-          <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center mb-4">
-            <Icon name="route" class="h-5 w-5 text-interactive" />
-          </div>
-          <h3 class="font-semibold text-text-body">The module</h3>
-          <p class="mt-1 text-small font-medium text-interactive">Inside your web server</p>
-          <p class="mt-3 text-body text-text-muted">
-            Runs in Apache, nginx or IIS. Reads the Accept, User-Agent, Save-Data and
-            Accept-Encoding headers of each request, serves the variant that fits the client, and
-            passes misses through to your application. The Docker images run nginx with the module
-            as a reverse proxy in front of any HTTP origin.
-          </p>
-        </div>
-        <div class="panel">
-          <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center mb-4">
-            <Icon name="database" class="h-5 w-5 text-interactive" />
-          </div>
-          <h3 class="font-semibold text-text-body">Cyclone Cache</h3>
-          <p class="mt-1 text-small font-medium text-interactive">Variant-aware disk cache</p>
-          <p class="mt-3 text-body text-text-muted">
-            Disk cache keyed by URL and client capability. Supports best-fit fallback so near-miss
-            variants can be served while the exact match is being generated. Data is memory-mapped
-            for zero-copy serving.
-          </p>
-        </div>
-        <div class="panel">
-          <div class="h-10 w-10 rounded-lg bg-interactive/10 flex items-center justify-center mb-4">
-            <Icon name="cpu" class="h-5 w-5 text-interactive" />
-          </div>
-          <h3 class="font-semibold text-text-body">The optimizer worker</h3>
-          <p class="mt-1 text-small font-medium text-interactive">In its own process</p>
-          <p class="mt-3 text-body text-text-muted">
-            Receives optimization requests via Unix socket. Runs HTML parsing, image transcoding,
-            CSS/JS minification, and critical CSS extraction. Results are written to the Cyclone
-            Cache for subsequent zero-copy serving.
-          </p>
-        </div>
-      </div>
-      <p class="mt-8 text-body text-text-muted max-w-2xl">
-        The Apache packages install the configuration that points the module at the optimizer
-        worker. The native nginx module uses the worker once two directives point it there: install{' '}
-        <code class="text-small bg-bg-elevated px-1 rounded">pagespeed-optimizer</code> first, then
-        follow the{' '}
-        <a
-          href="/docs/installation-module/#native-nginx-module"
-          class="text-interactive hover:text-interactive-hover underline"
-        >
-          nginx install steps
-        </a>
-        .
-      </p>
-      <p class="mt-4 text-body text-text-muted max-w-2xl">
-        Beyond nginx, mod_pagespeed integrates as middleware for ASP.NET Core applications via the{' '}
-        <code class="text-small bg-bg-elevated px-1 rounded">libpagespeed.so</code> C API — same
-        optimization pipeline, different stack.
-      </p>
-      <p class="mt-4 text-body text-text-muted max-w-2xl">
-        Go deeper into how it works:{' '}
-        <a
-          href="/how-it-works/css-parsing/"
-          class="text-interactive hover:text-interactive-hover underline"
-        >
-          how the CSS parser builds a syntax tree
-        </a>
-        ,{' '}
-        <a
-          href="/how-it-works/metadata-cache/"
-          class="text-interactive hover:text-interactive-hover underline"
-        >
-          how the cache serves the right variant
-        </a>
-        , and{' '}
-        <a
-          href="/how-it-works/async-rewriting/"
-          class="text-interactive hover:text-interactive-hover underline"
-        >
-          how the worker optimizes in its own process
-        </a>
-        .
-      </p>
+      <nav aria-label="On this page">
+        <ul class="ft-index">
+          {groups.map(([id, label], i) => (
+            <li style={`font-weight:${thin(i, 850, 350)};font-stretch:${thin(i, 110, 76)}%`}>
+              <a href={`#${id}`}>{label}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </div>
   </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
 
-  <!-- Monitoring & Operations -->
-  <section class="section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <div class="lg:grid lg:grid-cols-2 lg:gap-12 lg:items-start">
-        <div>
-          <SectionHeading id="monitoring-operations" class="h2-section text-text-body">
-            Monitoring &amp; operations
-          </SectionHeading>
-          <p class="mt-4 text-text-muted">
-            Health checks, Prometheus metrics, cache purge and a Helm chart. Wire it into the
-            observability stack you already run.
-          </p>
-          <p class="mt-4">
-            <a
-              href="https://we-amp.com/pagespeed_global_admin/"
-              rel="noopener"
-              data-umami-event="cta_live_console_features"
-              class="text-interactive underline underline-offset-2"
-            >
-              Open the live console
-            </a>
-            <span class="text-text-muted"> on our own sites.</span>
-          </p>
-          <p class="mt-3 text-body text-text-muted">
-            Docs:{' '}
-            <a href="/docs/admin-console/" class="text-interactive underline">
-              Admin console
-            </a>
-            and{' '}
-            <a href="/docs/monitoring/" class="text-interactive underline">
-              Monitoring
-            </a>
-          </p>
-        </div>
-        <div class="mt-8 lg:mt-0">
-          <ul class="space-y-4">
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Prometheus metrics</p>
-                <p class="text-body text-text-muted">
-                  The worker exposes metrics in Prometheus text exposition format via the management
-                  socket. Track variant generation rates, processing times by content type, cache
-                  size, and error counts.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Helm chart for Kubernetes</p>
-                <p class="text-body text-text-muted">
-                  Deploy as a Kubernetes pod with the included Helm chart. nginx with the module and
-                  the worker run as two containers sharing a cache volume.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Cache invalidation</p>
-                <p class="text-body text-text-muted">
-                  Purge all variants for a URL via the management socket. A single PURGE command
-                  removes all cached variants for the target URL.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Web console</p>
-                <p class="text-body text-text-muted">
-                  The optimizer worker has a web console at{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">/console/</code>: cache
-                  inspection, a live dashboard and URL analysis. The module has its own admin pages
-                  at <code class="text-small bg-bg-elevated px-1 rounded">/pagespeed_admin/</code>{' '}
-                  (one site) and{' '}
-                  <code class="text-small bg-bg-elevated px-1 rounded">
-                    /pagespeed_global_admin/
-                  </code>{' '}
-                  (the whole server).{' '}
-                  <a
-                    href="https://we-amp.com/pagespeed_global_admin/"
-                    class="text-interactive underline underline-offset-2"
-                  >
-                    See the live admin console →
-                  </a>
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">HTTP management API</p>
-                <p class="text-body text-text-muted">
-                  REST API for health checks, statistics, Prometheus metrics, configuration, and
-                  cache inspection. WebSocket streaming for real-time optimization events.
-                </p>
-              </div>
-            </li>
-            <li class="flex items-start gap-3">
-              <span class="mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-interactive/10 text-interactive text-xs font-bold">
-                &check;
-              </span>
-              <div>
-                <p class="font-medium text-text-body">Configuration hot-reload</p>
-                <p class="text-body text-text-muted">
-                  RCU-based configuration updates. Change settings without restarting the worker or
-                  dropping connections. Applied atomically with zero downtime.
-                </p>
-              </div>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
-
-  <!-- ASP.NET Core -->
-  <section id="aspnet" class="section">
-    <span id="aspnet-core" class="block -mt-8 pt-8" aria-hidden="true"></span>
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <SectionHeading id="aspnet-core-middleware" class="h2-section text-text-body">
-        ASP.NET Core middleware
+  <section class="pd-band">
+    <div class="site-frame">
+      <SectionHeading id="image-optimization" class="pd-h2">
+        <span class="pd-a">Smaller images, </span>
+        <span class="pd-b">in the format each browser takes</span>
       </SectionHeading>
-      <p class="mt-4 text-text-muted max-w-3xl">
-        The same optimization pipeline runs inside ASP.NET Core: the{' '}
-        <code class="rounded bg-bg-elevated px-1 py-0.5 text-sm">
-          {rel20.artifacts.nuget.package}
-        </code>{' '}
-        NuGet package calls the native library through P/Invoke. No nginx. No reverse proxy. Same
-        image transcoding, same CSS extraction, same variant-aware caching.
+      <p class="pd-lede">
+        No srcset to maintain, no build step, no CDN to configure. The optimizer worker makes the
+        copies; the original on your disk stays as it is.
       </p>
+      <dl class="pd-rows">
+        <Fact term="WebP and AVIF" step={1} of={8}>
+          Chosen from the client's Accept header: AVIF to browsers that ask for image/avif, WebP to
+          clients that accept WebP or any image type, the optimized original to the rest. More on
+          the choice:{' '}
+          <a href="/blog/avif-vs-webp-2026/" class="link-mark">AVIF vs WebP, which to serve</a>.
+        </Fact>
+        <Fact term="The size each screen needs" step={2} of={8}>
+          Separate copies for mobile, tablet and desktop, and for 1x and 2x screens, made and cached
+          for you.
+        </Fact>
+        <Fact term="Quality set per image" step={3} of={8}>
+          <a href="/blog/learned-quality-prediction/" class="link-mark">Small models predict the encoder quality</a>
+          per format for a target SSIMULACRA2 score. The prediction takes the kind of image into account: photo, screenshot, illustration or noisy picture. Lossy WebP and AVIF copies are then compared with the original, and a copy is only served when it is smaller.
+        </Fact>
+        <Fact term="JPEG that does not grow" step={4} of={8}>
+          JPEG is encoded with Jpegli. The worker reads the quality a file was saved at and does not
+          go above it, so a photo saved at quality 60 is not blown up by encoding it at 85.
+        </Fact>
+        <Fact term="PNG without loss" step={5} of={8}>
+          OptiPNG drops metadata the picture does not need and packs the rest better. Every pixel
+          stays the same.
+        </Fact>
+        <Fact term="Animated GIF to WebP" step={6} of={8}>
+          All frames and their timing are kept. The WebP is only used when it is smaller.
+        </Fact>
+        <Fact term="Save-Data" step={7} of={8}>
+          Visitors who ask for less data get images that are compressed harder.
+        </Fact>
+        <Fact term="Logos and icons as SVG" step={8} of={8} state="Opt-in, with the reverse proxy">
+          <a href="/blog/svg-auto-vectorization/" class="link-mark">Simple graphics are turned from pixels into SVG</a>
+          with VTracer: one file for every screen, kept only when it is smaller than every other copy.
+          By default (<code>--svg-mode detect</code>) the worker only scores candidates;
+          <code>--svg-mode auto</code> serves them.
+        </Fact>
+      </dl>
+      <p class="pd-links">
+        <a href="/docs/image-filters/" class="link-mark">Image filters in the docs</a>
+        <a href="/blog/nginx-image-optimization-module/" class="link-mark">The nginx image optimization module</a>
+        <a href="/self-hosted-image-optimization/" class="link-mark">Self-hosted image optimization</a>
+      </p>
+    </div>
+  </section>
 
-      <div class="mt-10 max-w-3xl">
-        <img
-          src="/images/aspnet-architecture.svg"
-          alt="ASP.NET Core middleware architecture — request flows through other middleware to the PageSpeed middleware and back"
-          width="960"
-          height="540"
-          loading="lazy"
-          class="rounded-lg border border-border"
-        />
-      </div>
-
-      <div class="mt-10 max-w-2xl">
-        <p id="features-install-label" class="text-small font-medium text-text-body mb-3">
-          Install
-        </p>
-        <div
-          class="rounded-lg border border-border bg-bg-secondary p-4 overflow-x-auto"
-          tabindex="0"
-          role="region"
-          aria-labelledby="features-install-label"
-        >
-          <code class="text-sm text-text-body whitespace-nowrap">{nugetInstallCmd}</code>
+  <section class="pd-band pd-pale">
+    <div class="site-frame">
+      <div class="ft-pair">
+        <div>
+          <SectionHeading id="css-optimization" class="pd-h2">
+            <span class="pd-a">Less CSS</span>
+          </SectionHeading>
+          <p class="ft-drop">
+            <b>{kb(store.css.before)}</b> <span>{kb(store.css.minified)}</span>
+          </p>
+          <p>
+            Whitespace, comments and redundant syntax go, and decimals get shorter (0.5 becomes .5).
+            Stylesheets pulled in with <code>@import</code> are flattened into one.
+          </p>
+          <p>
+            Loading CSS without blocking the page is part of
+            <a href="#html-optimization" class="link-mark">the first paint</a>.
+          </p>
+          <p class="pd-links">
+            <a href="/docs/css-filters/" class="link-mark">CSS filters in the docs</a>
+          </p>
+        </div>
+        <div id="js-optimization">
+          <SectionHeading id="javascript-optimization" class="pd-h2">
+            <span class="pd-a">Less JavaScript</span>
+          </SectionHeading>
+          <p class="ft-drop">
+            <b>{kb(store.js.before)}</b> <span>{kb(store.js.minified)}</span>
+          </p>
+          <p>
+            Comments and whitespace go. It is
+            <a href="/blog/safe-javascript-minification-semicolon-insertion/" class="link-mark">deliberately conservative</a>: nothing is renamed and the code is not restructured.
+          </p>
+          <p>
+            A minified file is only stored when it is smaller, so already minified scripts are left
+            alone.
+          </p>
+          <p class="pd-links">
+            <a href="/docs/javascript-filters/" class="link-mark">JavaScript filters in the docs</a>
+          </p>
         </div>
       </div>
+      <p class="pd-small mt-8">
+        The demo store's stylesheet and script, measured {measured}, before transfer compression.
+      </p>
+    </div>
+  </section>
 
-      <div class="mt-8">
-        <Button variant="primary" href="/docs/aspnet-getting-started/">
-          Install the NuGet package
-          <Icon name="arrow-right" class="ml-2 h-4 w-4" />
+  <section class="pd-band">
+    <div class="site-frame">
+      <SectionHeading id="html-optimization" class="pd-h2">
+        <span class="pd-a">A first paint </span>
+        <span class="pd-b">that does not wait</span>
+      </SectionHeading>
+      <p class="pd-lede">
+        The labels below are for the reverse proxy, as in the Docker images: there the optimizer
+        worker rewrites the HTML. In Apache, nginx and IIS the module's own filters do this work,
+        and you turn them on: <a href="/docs/filters/lazyload_images/" class="link-mark">lazyload_images</a>,
+        <a href="/docs/filters/insert_image_dimensions/" class="link-mark">insert_image_dimensions</a> and
+        <a href="/docs/filters/prioritize_critical_css/" class="link-mark">prioritize_critical_css</a>.
+      </p>
+      <dl class="pd-rows">
+        <Fact term="Lazy loading" step={1} of={9} state="On by default">
+          <code>loading="lazy"</code> goes on images and iframes further down the page.
+        </Fact>
+        <Fact term="Main image first" step={2} of={9} state="On by default">
+          The image that is likely the largest on the first screen gets a preload hint and
+          <code>fetchpriority="high"</code>, so the browser fetches it first.
+        </Fact>
+        <Fact term="Width and height" step={3} of={9} state="On by default">
+          Images without dimensions get them, read from the cached image, so the page does not jump
+          while they load.
+        </Fact>
+        <Fact term="Preconnect" step={4} of={9} state="On by default">
+          <code>rel=preconnect</code> hints, in the page and in a <code>Link</code> header, for the other hosts a page uses.
+        </Fact>
+        <Fact term="103 Early Hints" step={5} of={9} state="In the Docker nginx image">
+          On later requests, nginx names the page's stylesheets, main image and other hosts before your application has answered, so the browser can start on them.
+        </Fact>
+        <Fact term="Critical CSS" step={6} of={9} state="Needs browser analysis">
+          The rules for the top of the page go into the HTML as a <code>&lt;style&gt;</code> block:
+          <code>html</code>, <code>body</code>, <code>:root</code>, the first 300 elements in the
+          body, fixed-position elements, and header, nav and hero patterns. The full stylesheet
+          then loads without blocking, the fix for the render-blocking files that
+          <a href="/pagespeed-insights/" class="link-mark">PageSpeed Insights</a> reports. A
+          headless browser first checks that the top of the page looks the same; until then the
+          stylesheet still blocks, and the <code>&lt;style&gt;</code> block is usually left out. Turn
+          it on with
+          <code>--enable-browser-analysis</code>.
+        </Fact>
+        <Fact term="Script deferral" step={7} of={9} state="Needs browser analysis">
+          Scripts that are safe to defer get <code>defer</code>. Scripts already marked
+          <code>async</code>, <code>defer</code> or <code>type="module"</code> stay as they are.
+        </Fact>
+        <Fact term="Warm-up of busy pages" step={8} of={9} state="Opt-in">
+          With <code>--enable-warmup</code>, the worker makes the missing image copies of URLs that
+          are asked for often, before the next visitor needs them.
+        </Fact>
+        <Fact term="Speculation rules" step={9} of={9} state="Experimental, off by default">
+          With <code>--enable-speculation-rules</code> and <code>--enable-warmup</code>, pages carry
+          <a href="/blog/server-injected-resource-hints-speculation-rules/" class="link-mark">prefetch hints for busy URLs</a> through
+          the Speculation Rules API.
+        </Fact>
+      </dl>
+      <p class="pd-links">
+        <a href="/docs/html-filters/" class="link-mark">HTML filters in the docs</a>
+      </p>
+    </div>
+  </section>
+
+  <section id="variant-caching" class="pd-band pd-yellow on-brand">
+    <div class="site-frame">
+      <SectionHeading id="variant-aware-caching" class="pd-h2">
+        <span class="pd-a">The right copy </span>
+        <span class="pd-b">for each visitor</span>
+      </SectionHeading>
+      <div class="ft-sum">
+        <p class="sr-only">
+          3 formats times 3 viewports times 2 pixel densities times 2 Save-Data states, plus 1 SVG,
+          is up to 37 variants of one image.
+        </p>
+        <ol aria-hidden="true">
+          <li>
+            <b>3</b>
+            <span>formats</span>
+          </li>
+          <li>
+            <i>&times;</i>
+          </li>
+          <li>
+            <b>3</b>
+            <span>viewports</span>
+          </li>
+          <li>
+            <i>&times;</i>
+          </li>
+          <li>
+            <b>2</b>
+            <span>densities</span>
+          </li>
+          <li>
+            <i>&times;</i>
+          </li>
+          <li>
+            <b>2</b>
+            <span>Save-Data</span>
+          </li>
+          <li>
+            <i>+</i>
+          </li>
+          <li>
+            <b>1</b>
+            <span>SVG</span>
+          </li>
+        </ol>
+        <p class="ft-total" aria-hidden="true">
+          <span>up to</span> 37 <span>variants of one image</span>
+        </p>
+      </div>
+      <div class="ft-mask">
+          <p>
+            Each lookup in the shared cache uses a 32-bit capability mask, made from the client's headers. The cache keeps several copies per URL, each under its own mask, and picks the one that fits. When the exact copy is not there yet, the closest one the client can use goes out: often your original file, or a copy made for another screen size.
+          </p>
+          <p>
+            With <code>--proactive-image-variants</code>, one request makes the copies for all kinds
+            of visitors; it is off by default. HTML, CSS and JavaScript are also stored as gzip and
+            brotli, which the reverse proxy serves as they are.
+          </p>
+          <p class="pd-links">
+            <a href="/docs/cache-modes/" class="link-mark">Cache modes</a>
+            <a href="/docs/cache-control/" class="link-mark">Cache-Control</a>
+          </p>
+      </div>
+      <details class="ft-try group">
+        <summary>
+          The capability mask, bit by bit
+          <Icon name="chevron-down" class="h-6 w-6 shrink-0 group-open:rotate-180" />
+        </summary>
+        <div class="ft-mask-parts">
+          <BitmaskVisualizer />
+          <table class="ft-bits">
+          <caption>The bits in use</caption>
+          <thead>
+            <tr>
+              <th scope="col">Bits</th>
+              <th scope="col">What it says</th>
+            </tr>
+          </thead>
+          <tbody>
+            {mask.map(([bits, name, values]) => (
+              <tr>
+                <th scope="row">{bits}</th>
+                <td>
+                  <b>{name}:</b> {values}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section id="zero-copy" class="pd-band">
+    <div class="site-frame">
+      <SectionHeading id="zero-copy-serving" class="pd-h2">
+        <span class="pd-a">Served from the cache, </span>
+        <span class="pd-b">without the work</span>
+      </SectionHeading>
+      <p class="pd-lede">
+        On a hit nothing is optimized while the visitor waits: the finished copy comes out of a memory-mapped cache file, Cyclone.
+      </p>
+      <ol class="ft-steps">
+        <li>
+          <p>
+            <b>Read the request.</b> The module turns the client's headers into a capability mask.
+          </p>
+        </li>
+        <li>
+          <p>
+            <b>Look up the URL.</b> The cache picks the copy that fits the mask best.
+          </p>
+        </li>
+        <li>
+          <p>
+            <b>Send it.</b> The body goes out from the mapped file: without a copy where the
+            connection allows it, copied otherwise.
+          </p>
+        </li>
+        <li>
+          <p>
+            <b>On a miss,</b> your own response goes out right away, and the worker gets a message
+            to make the better copy.
+          </p>
+        </li>
+      </ol>
+      <p class="pd-lede">
+        In the module, zero-copy serving is off by default. Turn on
+        <a href="/docs/configuration/#cyclonezerocopy" class="link-mark"><code>CycloneZeroCopy</code></a>, and on
+        Apache also <code>CycloneZeroCopyServe</code>. Serving from the cache is one way to
+        <a href="/blog/reduce-ttfb-server-layer-2026/" class="link-mark">reduce TTFB at the server layer</a>.
+      </p>
+    </div>
+  </section>
+
+  <section id="ai-readability" class="pd-band pd-pale">
+    <div class="site-frame">
+      <SectionHeading
+        id="serve-clean-fully-rendered-content-to-ai-crawlers-that-never-run-your-javascript"
+        class="pd-h2"
+      >
+        <span class="pd-a">Readable for AI agents </span>
+        <span class="pd-b">that never run your JavaScript</span>
+      </SectionHeading>
+      <p class="mt-6">
+        <span class="pd-chip">Experimental, off by default</span>
+      </p>
+      <div class="ft-pair">
+        <div>
+          <p>
+            Many AI crawlers read only the raw HTML. When your text arrives with JavaScript, they
+            find an empty page. An agent that asks for Markdown (<code>Accept: text/markdown</code>)
+            gets a Markdown copy of the page instead, at the same URL.
+          </p>
+          <p>
+            Browsers and search engines keep getting your normal HTML. The answer carries
+            <code>Vary: Accept</code>, so shared caches do not mix the two.
+          </p>
+        </div>
+        <div>
+          <p>
+            Turn it on with <code>--agent-optimize</code>, or
+            <code>PAGESPEED_AGENT_OPTIMIZE=true</code> in the Docker images. All of it happens on
+            your own server. Its flags and behavior may still change.
+          </p>
+          <p>
+            Behind the reverse proxy, headless Chrome renders the page first. That needs
+            <code>--enable-browser-analysis</code> and your host name in <code>server_name</code> or
+            <code>pagespeed_vouch_hosts</code>. The module makes the Markdown from its stored page,
+            without a browser. That needs <code>AgentOptimize on</code> and
+            <code>DaemonHtmlCache serve-variants</code>.
+          </p>
+        </div>
+      </div>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <Button variant="primary" href="/ai-readability/">
+          Check what an AI crawler reads
+        </Button>
+        <Button variant="secondary" href="/docs/agent-optimize/">
+          Read the docs
         </Button>
       </div>
     </div>
   </section>
 
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
+  <section class="pd-band">
+    <div class="site-frame">
+      <SectionHeading id="architecture-overview" class="pd-h2">
+        <span class="pd-a">Two programs, </span>
+        <span class="pd-b">one shared cache</span>
+      </SectionHeading>
+      <div class="ft-parts">
+        <div>
+          <SectionHeading level={3} id="the-module" class="pd-h3">
+            The module
+          </SectionHeading>
+          <p class="font-semibold">Inside your web server</p>
+          <p>
+            Runs in Apache, nginx or IIS. It reads the Accept, User-Agent, Save-Data and
+            Accept-Encoding headers, serves the copy that fits, and passes misses to your
+            application. The Docker images run nginx with the module as a reverse proxy in front of
+            any HTTP origin.
+          </p>
+        </div>
+        <div>
+          <SectionHeading level={3} id="cyclone-cache" class="pd-h3">
+            Cyclone Cache
+          </SectionHeading>
+          <p class="font-semibold">On disk, shared by both</p>
+          <p>A memory-mapped file, keyed by URL and by what the client can use. The reverse proxy needs only this one. In Apache, nginx and IIS the module <a href="/docs/cache-configuration/" class="link-mark">keeps its own cache</a> as well.</p>
+        </div>
+        <div>
+          <SectionHeading level={3} id="the-optimizer-worker" class="pd-h3">
+            The optimizer worker
+          </SectionHeading>
+          <p class="font-semibold">In its own process</p>
+          <p>
+            Gets its work over a local socket, or a named pipe on Windows. It converts images,
+            minifies CSS and JavaScript, finds critical CSS, and writes the results to the cache.
+          </p>
+        </div>
+      </div>
+      <p class="pd-lede">
+        The Apache packages come set up to use the worker. On nginx, install <code>pagespeed-optimizer</code> first, then point two directives there: see the
+        <a href="/docs/installation-module/#native-nginx-module" class="link-mark">nginx install steps</a>. On IIS you <a href="/docs/install-iis/#the-optimizer-service" class="link-mark">turn on the optimizer service</a>.
+      </p>
+      <p class="pd-links">
+        <a href="/how-it-works/css-parsing/" class="link-mark">How the CSS parser builds a syntax tree</a>
+        <a href="/how-it-works/metadata-cache/" class="link-mark">How the cache serves the right variant</a>
+        <a href="/how-it-works/async-rewriting/" class="link-mark">How the worker optimizes in its own process</a>
+      </p>
 
-  <!-- What it does not replace -->
-  <section class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 section">
-    <SectionHeading id="what-it-does-not-replace" class="h2-section text-text-body">
-      What it does not replace
-    </SectionHeading>
-    <div class="panel mt-6">
-      <p class="text-text-body">mod_pagespeed is an origin-side optimizer. It does not replace:</p>
-      <ul class="mt-4 space-y-2 text-body text-text-muted list-disc pl-6">
-        <li>
-          <span class="font-semibold text-text-body">Edge delivery</span>: use your CDN for caching,
-          geography, and TLS termination.
-        </li>
-        <li>
-          <span class="font-semibold text-text-body">
-            Web application firewall / bot protection
-          </span>
-          : use your WAF; we do not inspect request payloads or enforce policy.
-        </li>
-        <li>
-          <span class="font-semibold text-text-body">RUM / observability platforms</span>: we expose
-          metrics; we do not replace your APM.
-        </li>
-        <li>
-          <span class="font-semibold text-text-body">Build-time bundlers</span>: if your CSS/JS is
-          already optimized, we add less &mdash; we mainly add origin-side image transcoding and
-          critical CSS.
-        </li>
-      </ul>
-      <p class="mt-4 text-body text-text-muted">
-        For how the optimizations above map to the metrics Google measures, see the{' '}
-        <a href="/core-web-vitals/" class="text-interactive hover:text-interactive-hover underline">
-          Core Web Vitals
-        </a>{' '}
-        hub. For what stays in your own code, see the{' '}
-        <a
-          href="/pagespeed-optimization/"
-          class="text-interactive hover:text-interactive-hover underline"
-        >
-          PageSpeed optimization overview
-        </a>
-        .
+      <SectionHeading id="monitoring-operations" class="pd-h2 pd-second">
+        <span class="pd-a">Watch it </span>
+        <span class="pd-b">and run it</span>
+      </SectionHeading>
+      <dl class="pd-rows">
+        <Fact term="Admin console" step={1} of={6}>
+          The module has admin pages for one site, <code>/pagespeed_admin/</code>, and for the whole server, <code>/pagespeed_global_admin/</code>. On nginx you set those paths yourself. Ours are public:
+          <a
+            href="https://we-amp.com/pagespeed_global_admin/"
+            rel="noopener"
+            data-umami-event="cta_live_console_features"
+            class="link-mark"
+          >open the live console</a>.
+        </Fact>
+        <Fact term="Prometheus metrics" step={2} of={6}>
+          Variants made, processing time per content type, cache size and error counts, in the
+          Prometheus text format, from the worker's management socket or its HTTP API.
+        </Fact>
+        <Fact term="HTTP API" step={3} of={6} state="Off in a stock package install">
+          Health, statistics, metrics, configuration and cache inspection, plus a WebSocket stream
+          of live events. The worker's own web console, at <code>/console/</code>, runs on it.
+        </Fact>
+        <Fact term="Cache purge" step={4} of={6}>
+          One <code>PURGE</code> on the management socket, after an <code>AUTH</code> with your
+          token, removes every copy of a URL.
+        </Fact>
+        <Fact term="Reload without a restart" step={5} of={6}>
+          Most optimization settings change while the worker runs. Cache size, sockets and thread
+          counts need a restart.
+        </Fact>
+        <Fact term="Helm chart" step={6} of={6}>
+          One pod with two containers, nginx with the module and the worker, that share a cache
+          volume.
+        </Fact>
+      </dl>
+      <p class="pd-links">
+        <a href="/docs/admin-console/" class="link-mark">Admin console</a>
+        <a href="/docs/monitoring/" class="link-mark">Monitoring</a>
       </p>
     </div>
   </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
 
-  <!-- FAQ -->
-  <!-- Renders the SAME faqPage.mainEntity array emitted as FAQPage JSON-LD above,
-       so the structured data and the visible content are a single source of truth
-       and can never drift. Google's FAQ-rich-result policy requires the Q&A to be
-       visible on the page. -->
-  <section class="section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <SectionHeading id="frequently-asked-questions" class="h2-section text-text-body">
+  <section id="aspnet" class="pd-band pd-pale">
+    <div class="site-frame" id="aspnet-core">
+      <SectionHeading id="aspnet-core-middleware" class="pd-h2">
+        <span class="pd-a">ASP.NET Core </span>
+        <span class="pd-b">middleware</span>
+      </SectionHeading>
+      <div class="ft-net">
+        <div>
+          <p>
+            The same engine inside your .NET application, without nginx or a reverse proxy. The
+            <code>{rel20.artifacts.nuget.package}</code> package calls the native library, and does
+            the images, the critical CSS and the variants. Some defaults differ: loading CSS without
+            blocking, for one, is off.
+          </p>
+          <CodeBlock
+            lang="bash"
+            label="Install the NuGet package"
+            code={nugetInstallCmd}
+            class="mt-6"
+          />
+          <Button variant="primary" href="/docs/aspnet-getting-started/" class="mt-6">
+            Install the NuGet package
+          </Button>
+        </div>
+        <img
+          src="/images/aspnet-architecture.svg?v=2"
+          alt="ASP.NET Core middleware architecture: a request passes the other middleware to the PageSpeed middleware and back"
+          width="960"
+          height="540"
+          loading="lazy"
+        />
+      </div>
+    </div>
+  </section>
+
+  <section class="pd-band">
+    <div class="site-frame">
+      <SectionHeading id="what-it-does-not-replace" class="pd-h2">
+        <span class="pd-a">What it does </span>
+        <span class="pd-b">not replace</span>
+      </SectionHeading>
+      <dl class="pd-rows">
+        <Fact term="Your CDN" step={1} of={4}>
+          Use it for caching close to visitors and for TLS. mod_pagespeed works at the origin.
+        </Fact>
+        <Fact term="A firewall or bot protection" step={2} of={4}>
+          mod_pagespeed does not inspect what a request carries. Keep your WAF.
+        </Fact>
+        <Fact term="Monitoring of real visits" step={3} of={4}>
+          It gives you metrics; it does not replace your RUM or APM.
+        </Fact>
+        <Fact term="Your bundler" step={4} of={4}>
+          When your CSS and JavaScript are already optimized, it adds less: mainly the images and
+          the critical CSS.
+        </Fact>
+      </dl>
+      <p class="pd-lede">
+        How this maps to the metrics Google measures: the
+        <a href="/core-web-vitals/" class="link-mark">Core Web Vitals</a>{' '}
+        hub. What stays in your own code: the{' '}
+        <a href="/pagespeed-optimization/" class="link-mark">PageSpeed optimization overview</a>.
+      </p>
+
+      <!-- The same array as the FAQPage JSON-LD above, so the two cannot drift. -->
+      <SectionHeading id="frequently-asked-questions" class="pd-h2 pd-second">
         Frequently asked questions
       </SectionHeading>
-      <div class="mt-8 max-w-[47.5rem] space-y-3">
+      <div class="pd-faq">
         {faqPage.mainEntity.map((item) => (
-          <details class="group rounded-lg border border-border bg-bg-elevated">
-            <summary class="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 font-medium text-text-body">
+          <details class="group">
+            <summary>
               {item.name}
-              <Icon
-                name="chevron-down"
-                class="h-5 w-5 shrink-0 text-text-annotation group-open:rotate-180"
-              />
+              <Icon name="chevron-down" class="h-6 w-6 shrink-0 group-open:rotate-180" />
             </summary>
-            <p class="px-5 pb-5 max-w-prose text-body text-text-muted">
-              {item.acceptedAnswer.text}
-            </p>
+            <p>{item.acceptedAnswer.text}</p>
           </details>
         ))}
       </div>
     </div>
   </section>
-  <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-    <div class="rule-ticked-scale" role="presentation" aria-hidden="true"></div>
-  </div>
 
-  <!-- CTA -->
-  <section class="bg-interactive py-24">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <SectionHeading id="try-it-on-your-own-infrastructure" class="h2-section text-on-accent">
-        Try it on your own infrastructure
+  <section class="pd-band pd-yellow on-brand">
+    <div class="site-frame">
+      <SectionHeading id="try-it-on-your-own-infrastructure" class="pd-h2">
+        <span class="pd-a">Try it </span>
+        <span class="pd-b">on your own server</span>
       </SectionHeading>
-      <p class="mt-4 text-on-accent/90">
-        Every optimization, on every install. The software is free. We sell support.
-      </p>
-      <div class="mt-8 flex flex-wrap gap-4">
-        <CTAButton variant="inverse" event="cta_features_bottom" />
-        <Button variant="inverse-outline" href="/demo/">
+      <p class="pd-lede">{FREE_TO_RUN_LINE}</p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <CTAButton event="cta_features_bottom" />
+        <Button variant="secondary" href="/demo/">
           See the demo
         </Button>
       </div>
-      <p class="mt-4 text-sm text-on-accent/80">{FREE_TO_RUN_LINE}</p>
     </div>
   </section>
 </BaseLayout>
-
-<style>
-  /* The FAQ accordion uses native <details>/<summary>; hide the default
-     disclosure marker so the custom chevron (rotated via group-open) is the
-     only affordance. */
-  details > summary {
-    list-style: none;
-  }
-  details > summary::-webkit-details-marker {
-    display: none;
-  }
-</style>

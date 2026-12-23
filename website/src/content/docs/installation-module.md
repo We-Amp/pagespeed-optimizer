@@ -548,8 +548,8 @@ named `ngx_pagespeed_module.so`, but it is a different module from the native
 one above (see [Two nginx modules, one file name](#native-nginx-module)). The
 pair provides
 [image transcoding](/blog/viewport-aware-image-optimization/),
-CSS/JS minification, critical CSS, and zero-copy serving from the Cyclone
-shared-memory cache.
+CSS/JS minification, critical CSS, and serving from the memory-mapped Cyclone
+Cache.
 
 Run your site through a [PageSpeed Insights test](/analyze/) to see which
 failing audits mod_pagespeed will fix, and read the

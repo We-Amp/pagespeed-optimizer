@@ -155,8 +155,8 @@ const tone = (f: Filter) =>
   alternateMarkdown="/docs/filters.md"
 >
   <DocsMenu slot="breadcrumb-end" current={FILTER_REFERENCE} />
-  <div class="docs-frame py-20">
-    <div class="page-grid">
+  <div class="docs-frame pb-20">
+    <div class="docs-grid">
       <section id="doc-content" tabindex="-1" class="page-body focus:outline-none">
         <ReferralOrientation />
         <p class="eyebrow">Docs · Filters</p>
@@ -359,7 +359,7 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
               return (
                 <a
                   href={`/docs/${cat.slug}/`}
-                  class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive/10 transition-colors"
+                  class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive-wash transition-colors"
                 >
                   <h3 class="text-lg font-semibold text-text-body">
                     {cat.title}
@@ -389,13 +389,13 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
         </div>
 
         <div class="mt-12 border-t border-border pt-8">
-          <SectionHeading id="see-also" class="eyebrow tracking-widest text-text-body mb-6">
+          <SectionHeading id="see-also" class="eyebrow text-text-body mb-6">
             See also
           </SectionHeading>
           <div class="space-y-3">
             <a
               href="/docs/filter-selection/"
-              class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive/10 transition-colors"
+              class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive-wash transition-colors"
             >
               <h3 class="text-lg font-semibold text-text-body">Choosing filters</h3>
               <p class="mt-1 text-sm text-text-muted">
@@ -405,7 +405,7 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
             </a>
             <a
               href="/docs/configuration/"
-              class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive/10 transition-colors"
+              class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive-wash transition-colors"
             >
               <h3 class="text-lg font-semibold text-text-body">Configuration reference</h3>
               <p class="mt-1 text-sm text-text-muted">
@@ -415,7 +415,7 @@ pagespeed EnableFilters rewrite_images,lazyload_images     # IIS (pagespeed.conf
             </a>
             <a
               href="/examples/"
-              class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive/10 transition-colors"
+              class="block rounded-lg border border-border bg-bg-elevated p-6 hover:border-interactive/40 hover:bg-interactive-wash transition-colors"
             >
               <h3 class="text-lg font-semibold text-text-body">Optimization examples</h3>
               <p class="mt-1 text-sm text-text-muted">

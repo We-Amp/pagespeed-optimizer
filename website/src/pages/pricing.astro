@@ -17,6 +17,7 @@ import { LICENSE_CLAUSE, PRODUCT_DISPLAY_NAME, SUPPORT_EMAIL } from '../data/pro
 import { productRef } from '../data/software-jsonld';
 import Icon from '../components/Icon.astro';
 import Button from '../components/Button.astro';
+import '../styles/product.css';
 
 const PRODUCT = PRODUCT_DISPLAY_NAME;
 
@@ -49,7 +50,10 @@ const jsonLd = {
   description="mod_pagespeed is free on any number of servers, under the Apache License 2.0. Where to ask questions, report bugs and arrange paid support."
   jsonLd={jsonLd}
 >
-  <PageHero eyebrow="Pricing" title={`${PRODUCT} is free, on any number of servers`}>
+  <PageHero eyebrow="Pricing">
+    <Fragment slot="title">
+      <span class="pd-h1"><span class="pd-a">{PRODUCT} is free,{' '}</span><span class="pd-b">on any number of servers</span></span>
+    </Fragment>
     <Fragment slot="lede">
       The module, the optimizer worker and the rule packs are {LICENSE_CLAUSE}. Run them in
       development and in production. No registration.
@@ -64,70 +68,57 @@ const jsonLd = {
     </div>
   </PageHero>
 
-  <section id="help" class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 section">
-    <SectionHeading id="where-to-get-help" class="h2-section text-text-body">
+  <section id="help" class="pd-band pd-yellow on-brand">
+    <div class="site-frame">
+    <SectionHeading id="where-to-get-help" class="pd-h2">
       Where to get help
     </SectionHeading>
     <HelpChannels surface="pricing" />
-    <p id="audit" class="mt-6 max-w-[47.5rem] text-body text-text-muted">
+    <p id="audit" class="pd-lede">
       An agent-readiness audit, a check of how AI crawlers and agents read your site, is available
       by email at the same address:{' '}
       <a
         href={`mailto:${SUPPORT_EMAIL}`}
-        class="text-interactive hover:text-interactive-hover underline"
+        class="link-mark"
         data-umami-event="cta_commercial"
         data-umami-event-offer="audit"
         data-umami-event-surface="pricing"
         data-umami-event-position="audit"
-      >
-        {SUPPORT_EMAIL}
-      </a>
-      .
+      >{SUPPORT_EMAIL}</a>.
     </p>
-    <p class="mt-3 max-w-[47.5rem] text-body text-text-muted">
+    <p class="pd-lede">
       Hosting providers can read about the{' '}
       <a
         href="/hosting-partners/"
-        class="text-interactive hover:text-interactive-hover underline"
+        class="link-mark"
         data-umami-event="cta_commercial"
         data-umami-event-offer="hosting"
         data-umami-event-surface="pricing"
         data-umami-event-position="hosting_line"
-      >
-        hosting partner program
-      </a>
-      . Work on your own site or stack goes through{' '}
+      >hosting partner program</a>. Work on your own site or stack goes through{' '}
       <a
         href="https://we-amp.com/consulting/"
-        class="text-interactive hover:text-interactive-hover underline"
+        class="link-mark"
         data-umami-event="cta_commercial"
         data-umami-event-offer="consulting"
         data-umami-event-surface="pricing"
         data-umami-event-position="consulting_line"
-      >
-        We-Amp consulting
-      </a>
-      .
+      >We-Amp consulting</a>.
     </p>
+    </div>
   </section>
 
-  {/* FAQ */}
-  <section id="faq" class="border-t border-border section">
-    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-      <SectionHeading id="pricing-questions" class="h2-section text-text-body">
-        Pricing questions
-      </SectionHeading>
-      <div class="mt-8 max-w-[47.5rem] space-y-3">
+  <section id="faq" class="pd-band">
+    <div class="site-frame">
+      <SectionHeading id="pricing-questions" class="pd-h2">Pricing questions</SectionHeading>
+      <div class="pd-faq">
         {faqPricing.map((entry) => (
-          <details class="group rounded-lg border border-border bg-bg-elevated">
-            <summary class="flex items-center justify-between gap-3 cursor-pointer list-none px-4 py-3 text-body font-semibold text-text-body">
-              <span>{entry.q}</span>
-              <Icon
-                name="chevron-down"
-                class="h-5 w-5 shrink-0 text-text-muted group-open:rotate-180"
-              />
+          <details class="group">
+            <summary>
+              {entry.q}
+              <Icon name="chevron-down" class="h-6 w-6 shrink-0 group-open:rotate-180" />
             </summary>
-            <p class="px-4 pb-4 pt-1 max-w-prose text-body text-text-muted" set:html={entry.a} />
+            <p set:html={entry.a} />
           </details>
         ))}
       </div>

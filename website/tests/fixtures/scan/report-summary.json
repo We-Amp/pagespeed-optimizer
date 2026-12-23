@@ -35,11 +35,7 @@
         "max": 20,
         "verdict": "Strong machine-readable metadata (JSON-LD (Organization, WebSite, Product), Open Graph, canonical, meta description).",
         "detail": {
-          "jsonLdTypes": [
-            "Organization",
-            "WebSite",
-            "Product"
-          ]
+          "jsonLdTypes": ["Organization", "WebSite", "Product"]
         }
       },
       "Crawler access": {
@@ -162,9 +158,7 @@
           "bodyLength": 182400
         }
       },
-      "evidence": [
-        "valid-signed vs broken-signature: status differs (200 vs 401)"
-      ],
+      "evidence": ["valid-signed vs broken-signature: status differs (200 vs 401)"],
       "keyid": "GBxqWscB-GOkwNXEhmWQA4SY2gWRH2Hz4dAvzRcK1gw",
       "signatureAgent": "https://modpagespeed.com/.well-known/http-message-signatures-directory",
       "note": "Classification derived solely from the scanner’s own three probe exchanges (valid signature, corrupted signature, unsigned). “no-signal” does NOT mean the origin runs no verifier: observe-only verifiers are externally invisible, and an origin can only fully verify our probe if it trusts our key directory. The corrupted-signature probe is the strongest discriminator. We only report what our own three exchanges showed."
@@ -245,9 +239,7 @@
         "detected": false,
         "vendor": null
       },
-      "firstParty": [
-        "example.com"
-      ],
+      "firstParty": ["example.com"],
       "requestsObserved": 41,
       "httpStatus": 200,
       "trackerListVersion": "pcl-2",
@@ -256,12 +248,7 @@
     "scriptInventory": {
       "status": "ok",
       "verdict": "attention",
-      "reasons": [
-        "sri-missing",
-        "floating-version",
-        "duplicate-library",
-        "unlisted-origin"
-      ],
+      "reasons": ["sri-missing", "floating-version", "duplicate-library", "unlisted-origin"],
       "blockedBy": [],
       "totals": {
         "scripts": 27,
@@ -319,10 +306,7 @@
       "duplicates": [
         {
           "library": "jquery",
-          "versions": [
-            "1.12.4",
-            "3.6.0"
-          ]
+          "versions": ["1.12.4", "3.6.0"]
         }
       ],
       "integrityWithoutCors": 0,
@@ -332,9 +316,7 @@
         "scriptSrc": false,
         "reporting": false
       },
-      "firstParty": [
-        "example.com"
-      ],
+      "firstParty": ["example.com"],
       "requestsObserved": 41,
       "httpStatus": 200,
       "scriptListVersion": "si-1",
@@ -343,11 +325,7 @@
     "seoDefects": {
       "status": "ok",
       "verdict": "attention",
-      "defects": [
-        "canonical-js-only",
-        "title-js-changed",
-        "jsonld-js-only"
-      ],
+      "defects": ["canonical-js-only", "title-js-changed", "jsonld-js-only"],
       "counts": {
         "total": 3,
         "canonical": 1,
@@ -407,15 +385,9 @@
         "rendered": {
           "blocks": 2,
           "invalid": 0,
-          "types": [
-            "Organization",
-            "Product"
-          ]
+          "types": ["Organization", "Product"]
         },
-        "renderOnlyTypes": [
-          "Organization",
-          "Product"
-        ]
+        "renderOnlyTypes": ["Organization", "Product"]
       },
       "robots": {
         "static": {
@@ -436,9 +408,7 @@
         "cdn": "cloudflare",
         "server": "cloudflare"
       },
-      "firstParty": [
-        "example.com"
-      ],
+      "firstParty": ["example.com"],
       "requestsObserved": 41,
       "httpStatus": 200,
       "seoRulesVersion": "seo-1",
@@ -447,12 +417,7 @@
     "responseExposure": {
       "status": "ok",
       "verdict": "attention",
-      "reasons": [
-        "debug-output",
-        "end-of-life",
-        "version-tell",
-        "missing-headers"
-      ],
+      "reasons": ["debug-output", "end-of-life", "version-tell", "missing-headers"],
       "blockedBy": [],
       "staticScanned": true,
       "notMeasured": [],
@@ -486,13 +451,8 @@
       "pagespeed": null,
       "headers": {
         "https": true,
-        "present": [
-          "hsts"
-        ],
-        "missing": [
-          "nosniff",
-          "framing"
-        ],
+        "present": ["hsts"],
+        "missing": ["nosniff", "framing"],
         "csp": "absent",
         "referrerPolicy": false,
         "permissionsPolicy": false
@@ -501,9 +461,7 @@
         "cdn": null,
         "server": "apache"
       },
-      "firstParty": [
-        "example.com"
-      ],
+      "firstParty": ["example.com"],
       "requestsObserved": 41,
       "httpStatus": 200,
       "responseRulesVersion": "rx-1",
@@ -566,11 +524,7 @@
       "httpOk": true
     },
     "signals": {
-      "jsonLdTypes": [
-        "Organization",
-        "WebSite",
-        "Product"
-      ],
+      "jsonLdTypes": ["Organization", "WebSite", "Product"],
       "hasJsonLd": true,
       "hasOG": true,
       "canonical": true,
@@ -599,10 +553,7 @@
             "Amazonbot",
             "MistralAI-Training"
           ],
-          "blocked": [
-            "GPTBot",
-            "ClaudeBot"
-          ]
+          "blocked": ["GPTBot", "ClaudeBot"]
         },
         "answer": {
           "allowed": [
@@ -619,9 +570,7 @@
             "MistralAI-Index",
             "MistralAI-User"
           ],
-          "blocked": [
-            "OAI-SearchBot"
-          ]
+          "blocked": ["OAI-SearchBot"]
         },
         "wildcardBlocksAll": false,
         "sitemaps": [],
@@ -683,9 +632,7 @@
           "id": "server-nginx"
         }
       ],
-      "firstPartyHosts": [
-        "shop.example.com"
-      ],
+      "firstPartyHosts": ["shop.example.com"],
       "siteAssetHosts": [],
       "platformListVersion": "pl-1"
     },

@@ -8,13 +8,10 @@
 // HTML, so whitespace in this file is whitespace in every page.
 import SiteLogo from '../../components/SiteLogo.astro';
 import Icon from '../../components/Icon.astro';
-import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { getCollection } from 'astro:content';
 import { docsHome, navLinks, umamiAttrs } from '../../data/nav';
 import { docsMenuGroups, docsNavGroups, docsNavLocation } from '../../lib/docs-nav';
 import Button from '../../components/Button.astro';
-
-const currentLabel = PRODUCT_DISPLAY_NAME;
 
 const currentPath = Astro.url.pathname;
 const normPath = currentPath.endsWith('/') ? currentPath : `${currentPath}/`;
@@ -52,50 +49,49 @@ const inGroup = (children: { href: string }[]) =>
 const downloadCurrent =
   normPath === '/download/' ? 'page' : normPath.startsWith('/download/') ? 'true' : undefined;
 ---
-    <header class="border-b border-border bg-bg-primary sticky top-0 z-50">
-      <nav class="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8" aria-label="Main navigation">
-        <div class="flex h-16 items-center justify-between">
-          <a href="/" class="flex shrink-0 items-center">
-            <SiteLogo width={216} height={32} class="h-8 w-auto" label={`${currentLabel} — Home`} />
+    <header class="site-header on-brand sticky top-0 z-50">
+      <nav class="site-frame relative" aria-label="Main navigation">
+        <div class="site-header-row flex items-center justify-between gap-2 sm:gap-6">
+          <a href="/" class="flex min-h-11 shrink-0 items-center">
+            <SiteLogo suffix="home" />
           </a>
 
           {/* Desktop nav */}
-          <div class="hidden lg:flex items-center gap-3 xl:gap-4">
+          <div class="hidden lg:flex items-center gap-x-4 xl:gap-x-7">
             {navLinks.map((link, index) =>
               link.docsMenu ? (
                 <div class="group nav-dropdown-group">
                   <button
                     type="button"
                     class:list={[
-                      'nav-dropdown-btn group/dd text-sm font-medium tracking-wide transition-colors flex items-center gap-1',
+                      'nav-dropdown-btn nav-item group/dd',
                       isDocsActive
-                        ? 'text-interactive nav-item-active'
-                        : 'text-text-muted hover:text-text-body',
+                        ? 'nav-item-active' : '',
                     ]}
                     aria-controls={`nav-panel-${index}`}
                     aria-expanded="false"
                   >
-                    {link.label}
+                    <span class="nav-label" data-label={link.label}>{link.label}</span>
                     <Icon
                       name="chevron-down"
-                      class="h-4 w-4 opacity-50 transition-transform group-aria-expanded/dd:rotate-180"
+                      class="h-4 w-4 transition-transform group-aria-expanded/dd:rotate-180"
                     />
                   </button>
                   <div
                     id={`nav-panel-${index}`}
-                    class="nav-dropdown-panel absolute left-4 right-4 sm:left-6 sm:right-6 lg:left-8 lg:right-auto xl:right-8 pt-4 hidden z-50"
+                    class="nav-dropdown-panel nav-docs-panel absolute pt-1 hidden z-50"
                   >
-                    <div class="nav-panel-box w-[50rem] xl:w-auto max-w-full max-h-[calc(100dvh-7rem)] overflow-auto rounded-[var(--radius-card)] border border-border bg-bg-elevated p-4">
+                    <div class="nav-panel-box max-h-[calc(100dvh-7rem)] overflow-auto p-4">
                       <a
                         href={docsHome.href}
                         data-umami-event={docsHome.umamiEvent}
                         aria-current={isExact(docsHome.href) ? 'page' : undefined}
-                        class="block rounded-md px-3 py-2 hover:bg-bg-secondary transition-colors"
+                        class="block px-3 py-2 hover:bg-brand"
                       >
-                        <span class="text-sm font-medium text-text-body">{docsHome.label}</span>
-                        <span class="block text-xs text-text-annotation">{docsHome.subtitle}</span>
+                        <span class="text-base font-semibold text-text-body">{docsHome.label}</span>
+                        <span class="block text-small text-text-muted">{docsHome.subtitle}</span>
                       </a>
-                      <ul class="mt-3 grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-1 border-t border-border pt-3">
+                      <ul class="mt-3 grid grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-1 border-t-2 border-border-strong pt-3">
                         {docsMenu.map((group) => (
                           <li>
                             <a
@@ -106,20 +102,20 @@ const downloadCurrent =
                               aria-current={group.current ? 'true' : undefined}
                               aria-labelledby={`docs-menu-${group.id}`}
                               aria-describedby={`docs-menu-${group.id}-desc`}
-                              class="block rounded-md px-3 py-2 hover:bg-bg-secondary transition-colors"
+                              class="block px-3 py-2 hover:bg-brand"
                             >
                               <span
                                 id={`docs-menu-${group.id}`}
                                 class:list={[
-                                  'text-sm font-medium',
-                                  group.current ? 'text-interactive' : 'text-text-body',
+                                  'text-base font-semibold',
+                                  group.current ? 'font-extrabold' : 'text-text-body',
                                 ]}
                               >
                                 {group.label}
                               </span>
                               <span
                                 id={`docs-menu-${group.id}-desc`}
-                                class="block text-xs text-text-annotation"
+                                class="block text-small text-text-muted"
                               >
                                 {group.subtitle}
                               </span>
@@ -135,25 +131,24 @@ const downloadCurrent =
                   <button
                     type="button"
                     class:list={[
-                      'nav-dropdown-btn group/dd text-sm font-medium tracking-wide transition-colors flex items-center gap-1',
+                      'nav-dropdown-btn nav-item group/dd',
                       inGroup(link.children)
-                        ? 'text-interactive nav-item-active'
-                        : 'text-text-muted hover:text-text-body',
+                        ? 'nav-item-active' : '',
                     ]}
                     aria-controls={`nav-panel-${index}`}
                     aria-expanded="false"
                   >
-                    {link.label}
+                    <span class="nav-label" data-label={link.label}>{link.label}</span>
                     <Icon
                       name="chevron-down"
-                      class="h-4 w-4 opacity-50 transition-transform group-aria-expanded/dd:rotate-180"
+                      class="h-4 w-4 transition-transform group-aria-expanded/dd:rotate-180"
                     />
                   </button>
                   <div
                     id={`nav-panel-${index}`}
-                    class="nav-dropdown-panel absolute left-0 pt-4 hidden z-50"
+                    class="nav-dropdown-panel absolute left-0 pt-1 hidden z-50"
                   >
-                    <div class="nav-panel-box w-64 rounded-[var(--radius-card)] border border-border bg-bg-elevated py-2">
+                    <div class="nav-panel-box w-72 py-2">
                       {link.children.map((child) => (
                         <a
                           href={child.href}
@@ -161,16 +156,16 @@ const downloadCurrent =
                           {...umamiAttrs(child.umamiProps)}
                           rel={child.external ? 'noopener' : undefined}
                           class:list={[
-                            'block px-4 py-3 hover:bg-bg-secondary transition-colors',
+                            'block px-4 py-2.5 hover:bg-brand',
                             currentPath.startsWith(child.href) ? 'bg-bg-secondary' : '',
                           ]}
                         >
                           <span class="flex items-center gap-1.5">
                             <span
                               class:list={[
-                                'text-sm font-medium',
+                                'text-base font-semibold',
                                 currentPath.startsWith(child.href)
-                                  ? 'text-interactive'
+                                  ? 'font-extrabold'
                                   : 'text-text-body',
                               ]}
                             >
@@ -178,7 +173,7 @@ const downloadCurrent =
                             </span>
                             {child.badge && <span class="badge-interactive">{child.badge}</span>}
                           </span>
-                          <span class="block text-xs text-text-annotation mt-0.5">
+                          <span class="block text-small text-text-muted mt-0.5">
                             {child.subtitle}
                           </span>
                         </a>
@@ -192,13 +187,12 @@ const downloadCurrent =
                   data-umami-event={link.umamiEvent}
                   aria-current={currentPath.startsWith(link.href!) ? 'page' : undefined}
                   class:list={[
-                    'text-sm font-medium tracking-wide transition-colors items-center gap-1.5 xl:whitespace-nowrap inline-flex',
+                    'nav-item',
                     currentPath.startsWith(link.href!)
-                      ? 'text-interactive nav-item-active'
-                      : 'text-text-muted hover:text-text-body',
+                      ? 'nav-item-active' : '',
                   ]}
                 >
-                  {link.label}
+                  <span class="nav-label" data-label={link.label}>{link.label}</span>
                   {link.badge && <span class="badge-interactive">{link.badge}</span>}
                 </a>
               ),
@@ -211,114 +205,77 @@ const downloadCurrent =
               aria-controls="site-search"
               aria-keyshortcuts="/ Control+K Meta+K"
               title="Search (/)"
-              class="text-sm font-medium tracking-wide transition-colors inline-flex items-center gap-1.5 text-text-muted hover:text-interactive"
+              class="nav-item"
             >
-              <Icon name="search" class="h-4 w-4" />
-              <span class="sr-only xl:not-sr-only">Search</span>
-              <kbd
-                class="hidden xl:inline-block rounded border border-border px-1 text-micro font-normal leading-4 text-text-annotation"
-                aria-hidden="true"
-              >
-                /
-              </kbd>
+              Search
             </button>
             <a
               href="https://github.com/We-Amp/mod_pagespeed"
-              aria-label="Source on GitHub"
-              title="Source on GitHub"
               rel="noopener noreferrer"
               data-umami-event="nav_source_github"
-              class="inline-flex items-center transition-colors text-text-muted hover:text-interactive"
+              class="nav-item"
             >
-              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path
-                  fill-rule="evenodd"
-                  clip-rule="evenodd"
-                  d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0022 12.017C22 6.484 17.522 2 12 2z"
-                ></path>
-              </svg>
+              GitHub
             </a>
             <Button variant="primary" size="sm"
               href="/download/"
               data-umami-event="cta_nav_download"
               aria-current={downloadCurrent}
-              class="ml-2 whitespace-nowrap">
-              Download &amp; run
+              class="nav-install whitespace-nowrap">
+              Install
             </Button>
           </div>
 
-          {/* Dark-only identity — theme toggle removed; the site is
-              rendered exclusively on the instrument-black canvas. */}
-
-          {/* Mobile: search + menu buttons */}
-          <div class="flex items-center lg:hidden">
-            <button
-              type="button"
-              data-search-open
-              data-umami-event="search_open_mobile"
-              aria-label="Search"
-              aria-haspopup="dialog"
-              aria-controls="site-search"
-              aria-keyshortcuts="/ Control+K Meta+K"
-              class="p-2 text-text-muted hover:text-text-body"
-            >
-              <Icon name="search" class="h-6 w-6" />
-            </button>
-            <button
+          {/* Below lg: the Install button and the menu. Search is the first
+              row of the menu. */}
+          <div class="flex items-center gap-1.5 lg:hidden">
+            <Button variant="primary" size="sm"
+              href="/download/"
+              data-umami-event="cta_nav_download_mobile"
+              aria-current={downloadCurrent}
+              class="nav-install">
+              Install
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               id="mobile-menu-btn"
-              class="lg:hidden p-2 text-text-muted hover:text-text-body"
-              aria-label="Toggle menu"
+              class="nav-install"
               aria-expanded="false"
               aria-controls="mobile-menu"
             >
-              <svg
-                class="h-6 w-6"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                aria-hidden="true"
-              >
-                <path
-                  id="menu-icon-open"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M4 6h16M4 12h16M4 18h16"
-                ></path>
-                <path
-                  id="menu-icon-close"
-                  class="hidden"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M6 18L18 6M6 6l12 12"
-                ></path>
-              </svg>
-            </button>
+              <span id="menu-icon-open">Menu</span>
+              <span id="menu-icon-close" class="hidden">Close<span class="sr-only"> menu</span></span>
+            </Button>
           </div>
         </div>
 
         {/* Mobile nav */}
         <div
           id="mobile-menu"
-          class="hidden lg:hidden pb-4 max-h-[calc(100dvh-121px)] overflow-y-auto"
+          class="hidden lg:hidden pb-6 max-h-[calc(100dvh-var(--header-h))] overflow-y-auto"
         >
-          <Button variant="primary"
-            href="/download/"
-            data-umami-event="cta_nav_download_mobile"
-            class="mb-3 w-full">
-            Download &amp; run
-          </Button>
+          <button
+            type="button"
+            data-search-open
+            data-umami-event="search_open_mobile"
+            aria-haspopup="dialog"
+            aria-controls="site-search"
+            aria-keyshortcuts="/ Control+K Meta+K"
+            class="menu-row"
+          >
+            Search
+          </button>
           {/* Every group is the same accordion, closed unless it holds the
               current page. */}
           {navLinks.map((link) =>
             link.docsMenu ? (
               <details class="group/m mobile-group" open={isDocsActive}>
-                <summary class="flex min-h-12 cursor-pointer items-center justify-between py-2">
-                  <span class="eyebrow">{link.label}</span>
+                <summary class="menu-row justify-between">
+                  <span>{link.label}</span>
                   <Icon
                     name="chevron-down"
-                    class="h-4 w-4 text-text-muted opacity-50 group-open/m:rotate-180"
+                    class="h-5 w-5 group-open/m:rotate-180"
                   />
                 </summary>
                 <a
@@ -326,10 +283,10 @@ const downloadCurrent =
                   data-umami-event={`${docsHome.umamiEvent}-mobile`}
                   aria-current={isExact(docsHome.href) ? 'page' : undefined}
                   class:list={[
-                    'block py-3 pl-4 text-sm font-medium',
+                    'block py-2.5 pl-4 text-base font-medium',
                     isExact(docsHome.href)
-                      ? 'text-interactive'
-                      : 'text-text-muted hover:text-text-body',
+                      ? 'font-extrabold'
+                      : '',
                   ]}
                 >
                   {docsHome.label}
@@ -344,14 +301,14 @@ const downloadCurrent =
                     aria-labelledby={`docs-menu-m-${group.id}`}
                     aria-describedby={`docs-menu-m-${group.id}-desc`}
                     class:list={[
-                      'block py-3 pl-4 text-sm font-medium',
-                      group.current ? 'text-interactive' : 'text-text-muted hover:text-text-body',
+                      'block py-2.5 pl-4 text-base font-medium',
+                      group.current ? 'font-extrabold' : '',
                     ]}
                   >
                     <span id={`docs-menu-m-${group.id}`}>{group.label}</span>
                     <span
                       id={`docs-menu-m-${group.id}-desc`}
-                      class="block text-xs text-text-annotation font-normal"
+                      class="block text-small font-normal text-on-brand-muted"
                     >
                       {group.subtitle}
                     </span>
@@ -363,11 +320,11 @@ const downloadCurrent =
                 class="group mobile-group"
                 open={link.children.some((c) => currentPath.startsWith(c.href))}
               >
-                <summary class="flex min-h-12 cursor-pointer items-center justify-between py-2">
-                  <span class="eyebrow">{link.label}</span>
+                <summary class="menu-row justify-between">
+                  <span>{link.label}</span>
                   <Icon
                     name="chevron-down"
-                    class="h-4 w-4 text-text-muted opacity-50 group-open:rotate-180"
+                    class="h-5 w-5 group-open:rotate-180"
                   />
                 </summary>
                 {link.children
@@ -384,17 +341,17 @@ const downloadCurrent =
                       {...umamiAttrs(child.umamiProps, '_mobile')}
                       rel={child.external ? 'noopener' : undefined}
                       class:list={[
-                        'block py-3 pl-4 text-sm font-medium',
+                        'block py-2.5 pl-4 text-base font-medium',
                         currentPath.startsWith(child.href)
-                          ? 'text-interactive'
-                          : 'text-text-muted hover:text-text-body',
+                          ? 'font-extrabold'
+                          : '',
                       ]}
                     >
                       <span class="inline-flex items-center gap-1.5">
                         {child.label}
                         {child.badge && <span class="badge-interactive">{child.badge}</span>}
                       </span>
-                      <span class="block text-xs text-text-annotation font-normal">
+                      <span class="block text-small font-normal text-on-brand-muted">
                         {child.subtitle}
                       </span>
                     </a>
@@ -406,10 +363,10 @@ const downloadCurrent =
                 data-umami-event={link.umamiEvent ? `${link.umamiEvent}-mobile` : undefined}
                 aria-current={currentPath.startsWith(link.href!) ? 'page' : undefined}
                 class:list={[
-                  'flex items-center gap-2 py-3 text-sm font-medium',
+                  'menu-row',
                   currentPath.startsWith(link.href!)
-                    ? 'text-interactive'
-                    : 'text-text-muted hover:text-text-body',
+                    ? 'font-extrabold'
+                    : '',
                 ]}
               >
                 <span>{link.label}</span>
@@ -421,32 +378,97 @@ const downloadCurrent =
             href="https://github.com/We-Amp/mod_pagespeed"
             rel="noopener noreferrer"
             data-umami-event="nav_source_github_mobile"
-            class="flex items-center gap-2 py-3 text-sm font-medium text-text-muted hover:text-text-body"
+            class="menu-row"
           >
-            Source on GitHub
+            GitHub
           </a>
         </div>
       </nav>
-      <div class="rule-ticked" role="presentation" aria-hidden="true"></div>
     </header>
     <style>
-      /* Active top-level nav item: the interactive color plus a 2px inset rule
-         under the link or dropdown button, so state never rides on color
-         alone. Dropdown buttons whose child is active get the same. */
+      .site-header {
+        background-color: var(--color-brand);
+        color: var(--color-text-body);
+      }
+      .site-header-row {
+        min-height: var(--header-h);
+      }
+      .nav-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.125rem;
+        min-height: 2.75rem;
+        font-size: 1rem;
+        font-weight: 500;
+        white-space: nowrap;
+        color: inherit;
+        cursor: pointer;
+        text-underline-offset: 8px;
+        text-decoration-thickness: 3px;
+      }
+      .nav-item:hover,
       .nav-item-active {
-        box-shadow: inset 0 -2px 0 var(--color-interactive);
+        text-decoration-line: underline;
       }
-      /* Dropdown panel: the specular inset of .card-featured instead of a drop
-         shadow; the frame is the 1px token border. */
+      /* Where you are: heavier and underlined. Every label is as wide as its
+         heavy form (a hidden copy of the text), so the row never moves. */
+      .nav-item-active {
+        font-weight: 800;
+      }
+      .nav-label {
+        display: grid;
+        justify-items: center;
+      }
+      /* Before a chevron the spare width goes to the left. */
+      .nav-dropdown-btn .nav-label {
+        justify-items: end;
+      }
+      .nav-label::after {
+        content: attr(data-label);
+        content: attr(data-label) / '';
+        height: 0;
+        overflow: hidden;
+        font-weight: 800;
+        visibility: hidden;
+      }
+      .nav-install {
+        min-height: 2.75rem;
+        font-size: 1rem;
+      }
+      @media (width < 40rem) {
+        .nav-install {
+          padding-inline: 0.75rem;
+        }
+      }
+      /* 320px, or a window at 400% zoom: the menu button stays, the Install
+         button is the first one on the page anyway. */
+      @media (width < 23rem) {
+        #mobile-menu-btn {
+          padding-inline: 0.625rem;
+        }
+        a.nav-install {
+          display: none;
+        }
+      }
       .nav-panel-box {
-        box-shadow:
-          inset 0 1px 0 var(--color-specular),
-          inset 0 0 0 1px var(--color-border);
+        border: 2px solid var(--color-border-strong);
+        background-color: var(--color-bg-elevated);
       }
-      /* Mobile menu: a hairline divider on every item row. */
-      #mobile-menu a:not(.btn-primary),
-      #mobile-menu summary {
-        border-top: 1px solid var(--color-border);
+      .nav-docs-panel {
+        inset-inline: var(--frame-side);
+      }
+      /* The phone menu: full-width rows under 2px rules, on the yellow bar. */
+      .menu-row {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 3.25rem;
+        border-top: 2px solid var(--color-border-strong);
+        font-size: 1.1875rem;
+        font-weight: 700;
+        text-align: left;
+        cursor: pointer;
       }
       #mobile-menu summary {
         list-style: none;
@@ -454,8 +476,7 @@ const downloadCurrent =
       #mobile-menu summary::-webkit-details-marker {
         display: none;
       }
-      /* Links inside a group sit under the summary's rule, not their own. */
-      #mobile-menu details a:not(.btn-primary) {
-        border-top: 0;
+      #mobile-menu details[open] {
+        padding-bottom: 0.75rem;
       }
     </style>

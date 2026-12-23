@@ -56,7 +56,7 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
 
 <section
   id={`${idPrefix}-results`}
-  class="scan-results mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 pb-16"
+  class="scan-results site-frame pb-16"
   data-surface={surface}
   data-tool={tool}
   data-server-offers="pending"
@@ -79,7 +79,7 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
       Results for <span data-scan-host></span>
     </h2>
     <p
-      class="mt-2 min-h-[3.75rem] text-sm text-text-muted sm:min-h-10 md:min-h-5"
+      class="mt-2 min-h-[3.75rem] text-sm text-text-muted sm:min-h-10 lg:min-h-5"
       data-scan-fit-line
       data-server-offer
     ></p>
@@ -418,7 +418,7 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
     padding: 1rem;
     background: var(--color-bg-elevated);
     border: 1px solid var(--color-border);
-    border-radius: 0.75rem;
+    border-radius: 0;
   }
   .scan-steps[data-state='pending'] {
     min-height: 12rem;
@@ -464,7 +464,7 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
   @media (min-width: 640px) {
     .scan-steps,
     .scan-steps[data-state='pending'] {
-      min-height: 20.5rem;
+      min-height: 22rem;
     }
   }
   @media (min-width: 1024px) {
@@ -490,7 +490,7 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
     color: var(--color-text-body);
     background: var(--color-bg-elevated);
     border: 1px solid var(--color-border);
-    border-radius: 0.75rem;
+    border-radius: 0;
     cursor: pointer;
   }
   .scan-tile:hover {
@@ -556,7 +556,7 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
     max-width: 100%;
     height: 1.25rem;
     margin-top: 0.25rem;
-    border-radius: 0.25rem;
+    border-radius: 0;
     background: var(--color-bg-secondary);
   }
   .scan-panel {
@@ -564,7 +564,7 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
     padding: 1rem;
     background: var(--color-bg-elevated);
     border: 1px solid var(--color-border);
-    border-radius: 0.75rem;
+    border-radius: 0;
     overflow-wrap: anywhere;
   }
   .scan-panel[hidden] {
