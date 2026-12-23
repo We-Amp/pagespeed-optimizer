@@ -149,7 +149,7 @@ const integrations = [
     badge: 'Native module',
     description:
       'MSI installer for Windows Server. Enable in IIS Manager, iisreset, and the optimization pipeline is live.',
-    note: 'Running IISpeed? Save its configuration files, then uninstall it first: the uninstall deletes the server-level file, and both modules cannot coexist on the same host. The installer takes every IIS site on the server down while it runs; see the maintenance-window note in the install guide.',
+    note: 'Running IISpeed? Save its configuration files, then uninstall it first; both modules cannot coexist on the same host. The uninstall deletes the server-level file: put it back before the MSI. The installer takes every IIS site on the server down while it runs; see the maintenance-window note in the install guide.',
     requirements: `${rel21.compat.iis.os.join(', ')}, IIS ${rel21.compat.iis.iis_versions.join('/')}, x64`,
     href: '/docs/install-iis/',
     cta: 'Install guide',

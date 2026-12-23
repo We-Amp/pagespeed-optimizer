@@ -24,7 +24,9 @@ and the first-run check.
 
 1. **Save your configuration.** Copy the `iiswebspeed.config` files (the
    server-level one under `%ProgramData%\We-Amp\IISWebSpeed\` and any
-   per-site file in a site's physical root) somewhere safe. Do not skip this:
+   per-site file in a site's physical root) somewhere safe. If your
+   server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`, save
+   that one too. Do not skip this:
    uninstalling IISpeed deletes the server-level file. You put the copy back in
    step 2, and again if you roll back.
 2. **Keep the IISpeed installer** you installed from. It is your rollback.
@@ -50,8 +52,8 @@ requests are dropped. Plan a maintenance window.
    old module. The two modules register the same handler in IIS and cannot
    coexist; this step is not optional.
 2. **Put the server-level file back** at
-   `%ProgramData%\We-Amp\IISWebSpeed\iiswebspeed.config`. Do this before you
-   run the MSI: the installer (2.13.0 and later) then leaves out its own default
+   `%ProgramData%\We-Amp\IISWebSpeed\iiswebspeed.config`; create the folder if
+   it is gone. Do this before you run the MSI: the installer (2.13.0 and later) then leaves out its own default
    files, which would hide your settings.
 3. **Install the module.** Download the signed MSI from the
    [download page](/download/) and run it, then `iisreset`. The installer
@@ -65,9 +67,11 @@ requests are dropped. Plan a maintenance window.
    prefers `pagespeed.config` over `iiswebspeed.config`. At the server level it
    uses the first of the `PageSpeed\` and `IISWebSpeed\` directories under
    `%ProgramData%\We-Amp\` that has a config file.
-   Directives with the `iispeed` prefix are accepted alongside `pagespeed` and `ModPagespeed`. A cache path inherited from IISpeed under the `IISWebSpeed`
-   tree keeps working, and each site's cache subdirectory is created on first
-   request. [IIS configuration](/docs/iis-configuration/) has the lookup
+   Directives with the `iispeed` prefix are accepted alongside `pagespeed` and `ModPagespeed`. A
+   `FileCachePath` under `%ProgramData%\We-Amp\IISWebSpeed\cache\` keeps
+   working: the module makes the directory again on the first request. If the
+   path is anywhere else outside the module's own default cache directory and
+   the directory is missing, create it by hand. [IIS configuration](/docs/iis-configuration/) has the lookup
    order.
 5. **Verify.** On IIS the module emits `X-Page-Speed`:
 
@@ -95,7 +99,8 @@ Put your saved file back at
 `%ProgramData%\We-Amp\IISWebSpeed\iiswebspeed.config`. Remove
 `%ProgramData%\We-Amp\PageSpeed\pagespeed.config` and the `pagespeed.config` in
 the IIS default web root, normally `C:\inetpub\wwwroot`, but only if the
-installer made them and you have not changed them. Run `iisreset`. If you later
+installer made them and you have not changed them. If you put your settings in
+them, keep them: the module reads them. Run `iisreset`. If you later
 use Repair on the module, remove both files again. No saved copy? Restore the
 file from a backup of the server.
 
