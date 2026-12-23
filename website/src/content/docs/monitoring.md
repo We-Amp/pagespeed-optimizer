@@ -185,8 +185,7 @@ cache". The console never adds the two.
 - **Optimizer cache serves** shows the optimizer's own statistics for the
   responses answered from its cache. They are measured in bytes sent and
   include compression, so they differ from the `ipro_daemon_served_*_bytes`
-  variables above. They do not restart with the web server and, from 2.14, not
-  with the optimizer either: the page says since when they count.
+  variables above and restart with the optimizer, not with the web server.
 
 On the Overview page the first tile, **Saved in delivery by this server**, and
 the status sentence at the top state what the server's own rewriting saved in

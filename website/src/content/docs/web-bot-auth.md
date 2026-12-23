@@ -253,8 +253,7 @@ signal on `/v1/metrics` only.
 
 - **`boot_id`** is an _instance_ identifier, not a per-restart value. It is
   minted once when the counting file is first created and stays the same across
-  worker restarts and counter resets, which keep the file (from 2.14 a restart
-  keeps the counters too); it
+  ordinary worker restarts (which reset the counters but keep the file); it
   changes only when the file is recreated. So distinct `boot_id`s across
   responses indicate distinct instances (for example behind a load balancer),
   and a counter **reset** is detectable as a _decrease_ in a cumulative total —

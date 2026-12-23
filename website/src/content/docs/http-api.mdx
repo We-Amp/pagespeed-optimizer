@@ -462,7 +462,7 @@ milliseconds); it is absent when unknown. Every other counter starts again at
 Counters read from the serve statistics file are kept when the optimizer
 restarts. They start again from zero when that file is created anew (an empty
 or new cache directory, or an upgrade that moves the cache directory), after an
-optimizer older than 2.14 ran on it, and when you reset them:
+optimizer that does not keep them (2.13.0 or older) ran on it, and when you reset them:
 
 ```bash
 sudo -u pagespeed pagespeed-optimizer --reset-serve-counters
