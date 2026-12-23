@@ -33,9 +33,9 @@ test.describe('/terms/ page', () => {
     await expect(page.locator('main').getByText(`Version ${TERMS_VERSION}`)).toBeVisible();
   });
 
-  test('displays effective date November 2026', async ({ page }) => {
+  test('displays effective date December 2026', async ({ page }) => {
     await page.goto('/terms/');
-    await expect(page.getByText('November 2026')).toBeVisible();
+    await expect(page.getByText('December 2026')).toBeVisible();
   });
 
   test('links to privacy policy', async ({ page }) => {
