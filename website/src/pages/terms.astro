@@ -11,23 +11,22 @@ import {
   SOURCE_PUBLICATION,
   LICENSING_TERMS_URL,
   COMMERCIAL_EMAIL,
-  SUPPORT_TIERS,
-  RESPONSE_TARGETS_LINE,
-  tierTarget,
 } from '../data/product-facts.mjs';
 
 // The effective date and the "Version YYYY-MM[-DD]" literal in the
-// markup below must stay in lockstep with TERMS_VERSION_WEB in
-// src/pages/pricing.astro (the pricing page's terms stamp) —
-// test/sync/terms-version-sync.test.ts guards it.
+// markup below name the same date: test/sync/terms-version-sync.test.ts
+// guards it.
 const PRODUCT = `${PRODUCT_NAME}`;
 const LICENSE = SOURCE_PUBLICATION.license;
-// Each tier's first-response target comes through the shared tierTarget
-// helper, the same text the support and pricing pages show; never restate it.
-// test/sync/support-targets-sync.test.ts guards it.
-const SUPPORT_TARGETS = SUPPORT_TIERS.filter((t) => t.kind === 'support')
-  .map((t) => `${t.name}: ${tierTarget(t).replace(/\.$/, '')}.`)
-  .join(' ');
+// The first-response targets of the subscriptions already sold. This is
+// contract text for those customers, so it lives here as a literal and changes
+// only with a new terms version. test/sync/terms-support-targets.test.ts pins it.
+const SUPPORT_TARGETS =
+  'Standard support: First response within 2 business days. ' +
+  'Priority support: First response next business day; severity 1 (production down) within 8 business hours. ' +
+  'Enterprise: Severity 1 (production down) within 4 business hours; other severities per agreement.';
+const RESPONSE_TARGETS_LINE =
+  'Response targets are first-response times. Support runs on CET business days, and business hours are CET.';
 ---
 
 <BaseLayout

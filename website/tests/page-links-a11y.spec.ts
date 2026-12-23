@@ -80,12 +80,12 @@ test.describe('call-to-action names', () => {
     });
   }
 
-  test('the blog back link and plan buttons keep their words', async ({ page }) => {
+  test('the blog back link and the pricing buttons keep their words', async ({ page }) => {
     await gotoSettled(page, '/blog/agentic-web-at-the-origin/');
     expect(await axQuery(page, 'main', 'link', 'Back to blog')).toHaveLength(1);
     await gotoSettled(page, '/pricing/');
     const names = (await axQuery(page, 'main', 'link')).map((l) => squash(l.name));
-    expect(names).toContain('Buy Standard');
+    expect(names).toContain('Download & run');
   });
 });
 

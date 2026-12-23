@@ -229,11 +229,7 @@ const demoLoad = demoStore.loadTime;
         </div>
       </div>
 
-      {/* CTA — context-aware: Enterprise pitch when the site count reaches
-          the point where the Enterprise floor undercuts per-site Business
-          pricing, otherwise download CTA with computed break-even line. The
-          single anchor element is mutated in-place by calculate() so href +
-          label + sub-line stay reactive to input changes. */}
+      {/* CTA: calculate() updates the sub-line when the input changes. */}
       <div class="mt-8 flex flex-col gap-3">
         <div class="flex flex-wrap gap-3">
           <Button
@@ -247,13 +243,13 @@ const demoLoad = demoStore.loadTime;
           <Button
             variant="secondary"
             id="calculator-trial-cta"
-            href="/pricing/"
+            href="/support/"
             data-umami-event="cta_commercial"
-            data-umami-event-offer="pricing"
+            data-umami-event-offer="support"
             data-umami-event-surface="calculator"
             data-umami-event-position="result"
           >
-            Support pricing &rarr;
+            Get help &rarr;
           </Button>
         </div>
         <p id="calculator-cta-sub" class="text-sm text-text-muted">

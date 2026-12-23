@@ -16,7 +16,7 @@ const faq = [
   },
   {
     q: 'I hold an IISpeed license. What do I need to do?',
-    a: `Request the transfer through the license-transfer form at https://modpagespeed.com/contact/?topic=iispeed-transfer, with your order number or the email address the license was bought under. The transfer is at no cost: paid terms are honored to expiry, and you keep your current rate when you move to a support subscription. No new license is needed; the software is free to install and run. Other questions go to ${COMMERCIAL_EMAIL}.`,
+    a: `Request the transfer through the license-transfer form at https://modpagespeed.com/contact/?topic=iispeed-transfer, with your order number or the email address the license was bought under. The transfer is at no cost: paid terms are honored to expiry, and existing customers keep their current rate. No new license is needed; the software is free to install and run. Other questions go to ${COMMERCIAL_EMAIL}.`,
   },
   {
     q: 'What replaces IISpeed for IIS deployments?',
@@ -91,13 +91,13 @@ const jsonLd = [
       <Button
         size="sm"
         variant="secondary"
-        href="/pricing/"
+        href="/support/"
         data-umami-event="cta_commercial"
-        data-umami-event-offer="pricing"
+        data-umami-event-offer="support"
         data-umami-event-surface="alternatives"
         data-umami-event-position="hero"
       >
-        Support pricing
+        Get help
       </Button>
       <Button size="sm" variant="secondary" href="/contact/?topic=iispeed-transfer">
         Transfer my IISpeed license
@@ -249,10 +249,10 @@ app.Run();`}</code></pre>
         If you hold an IISpeed license, request the transfer through the
         <a href="/contact/?topic=iispeed-transfer">license-transfer form</a>, with your order number
         or the email address the license was bought under. The transfer is at no cost: paid terms
-        are honored to expiry, and you keep your current rate when you move to a support
-        subscription. No new license is needed; the software is free to install and run. Other
-        questions go to <a href={`mailto:${COMMERCIAL_EMAIL}`}>{COMMERCIAL_EMAIL}</a>. The IISpeed
-        transition is documented at
+        are honored to expiry, and existing customers keep their current rate. No new license is
+        needed; the software is free to install and run. Other questions go to{' '}
+        <a href={`mailto:${COMMERCIAL_EMAIL}`}>{COMMERCIAL_EMAIL}</a>. The IISpeed transition is
+        documented at
         <a href="https://iispeed.com/" rel="noopener noreferrer">
           iispeed.com
         </a>
@@ -276,8 +276,8 @@ app.Run();`}</code></pre>
       <ul>
         <li>
           <strong>mod_pagespeed for IIS</strong> &mdash;
-          <a href="/download/#iis">Download the MSI</a> &middot;{' '}
-          <a href="/pricing/">Support pricing</a> &middot;
+          <a href="/download/#iis">Download the MSI</a> &middot; <a href="/support/">Get help</a>{' '}
+          &middot;
           <a href="/docs/iis-configuration/">IIS docs</a>
         </li>
         <li>

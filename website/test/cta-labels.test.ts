@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
-// One label per commercial destination: a call to action that goes to
-// /pricing/ reads "Support pricing", one that goes to /support/ reads "What
-// support covers". The retired variants must not come back, and neither may the
+// A call to action that goes to /support/ reads "Get help". The retired variants must not come back, and neither may the
 // old blog promise of a Docker Compose deploy (the main install path is the
 // signed package repositories).
 
@@ -13,6 +11,9 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = resolve(__dirname, '../src');
 const RETIRED = [
+  'Support pricing',
+  'What support covers',
+  'Support plans',
   'See pricing',
   'See support pricing',
   'Support options',

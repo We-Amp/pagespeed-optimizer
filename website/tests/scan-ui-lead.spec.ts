@@ -794,7 +794,7 @@ test.describe('next steps and share', () => {
     await expect(install).toHaveAttribute('data-umami-event', 'airead-cta-optimize');
     await expect(install).toHaveAttribute('data-umami-event-route', 'apache');
     await expect(install).toHaveAttribute('href', '/apache/#install');
-    const support = next.getByRole('link', { name: /Support pricing/ });
+    const support = next.getByRole('link', { name: /Get help/ });
     await expect(support).toHaveAttribute('data-umami-event', 'cta_commercial');
     await expect(support).toHaveAttribute('data-umami-event-offer', 'support');
     await expect(support).toHaveAttribute('data-umami-event-surface', 'airead');
@@ -802,10 +802,10 @@ test.describe('next steps and share', () => {
     const audit = page.locator('[data-scan-audit]');
     await expect(audit).toBeVisible();
     await expect(audit).toContainText(
-      'Agent-readiness audit, €950 per site, excl. VAT: a written report and one review call. It lists the configuration change for each finding; applying the changes is not included. It does not measure visibility in AI answers.',
+      'An agent-readiness audit of your site is available by email',
     );
-    const auditLink = audit.getByRole('link', { name: 'Ask for an audit' });
-    await expect(auditLink).toHaveAttribute('href', '/contact/?topic=audit');
+    const auditLink = audit.getByRole('link', { name: 'info@modpagespeed.com' });
+    await expect(auditLink).toHaveAttribute('href', 'mailto:info@modpagespeed.com');
     await expect(auditLink).toHaveAttribute('data-umami-event', 'cta_commercial');
     await expect(auditLink).toHaveAttribute('data-umami-event-offer', 'audit');
     await expect(auditLink).toHaveAttribute('data-umami-event-position', 'scan_result');
@@ -958,13 +958,13 @@ test.describe('next steps and share', () => {
       'data-umami-event',
       'psi-result-install-cta',
     );
-    const support = next.getByRole('link', { name: /Support pricing/ });
+    const support = next.getByRole('link', { name: /Get help/ });
     await expect(support).toHaveAttribute('data-umami-event', 'cta_commercial');
     await expect(support).toHaveAttribute('data-umami-event-surface', 'analyze');
     const auditLink = page.locator('[data-scan-audit]').getByRole('link', {
-      name: 'Ask for an audit',
+      name: 'info@modpagespeed.com',
     });
-    await expect(auditLink).toHaveAttribute('href', '/contact/?topic=audit');
+    await expect(auditLink).toHaveAttribute('href', 'mailto:info@modpagespeed.com');
     await expect(auditLink).toHaveAttribute('data-umami-event-offer', 'audit');
     await expect(auditLink).toHaveAttribute('data-umami-event-surface', 'analyze');
     await expect(page.locator('[data-scan-audit]')).toBeVisible();
