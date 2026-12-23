@@ -6,7 +6,7 @@ order: 20
 group: 'Configure'
 menu: true
 navLabel: 'Apache and nginx directives'
-lastUpdated: 2026-11-14
+lastUpdated: 2026-12-23
 faq:
   - q: 'Where is the mod_pagespeed configuration file?'
     a: 'Apache reads `pagespeed.conf` from `/etc/apache2/mods-available/` (Debian, Ubuntu) or `/etc/httpd/conf.d/` (RHEL, AlmaLinux, Rocky); nginx reads `pagespeed` directives from `nginx.conf`, in the `http`, `server` or `location` block; IIS reads `pagespeed.config` from the site root or `%ProgramData%\We-Amp\PageSpeed\`.'
@@ -193,6 +193,9 @@ pagespeed standby;
 
 On nginx, `pagespeed off;` is an alias for `unplugged`.
 
+In 2.13.0 with `DaemonHtmlCache on`, use `pagespeed standby;` instead of
+`pagespeed unplugged;` or `pagespeed off;`.
+
 </div>
 
 <!-- platform: apache -->
@@ -202,6 +205,9 @@ On nginx, `pagespeed off;` is an alias for `unplugged`.
 ```apache
 ModPagespeed standby
 ```
+
+In 2.13.0 with `DaemonHtmlCache on`, use `ModPagespeed off` instead of
+`ModPagespeed unplugged`.
 
 </div>
 
@@ -215,6 +221,10 @@ pagespeed EnableRewriting standby
 
 IIS reads only `on`, `off` and `unplugged` as one-word switches; set standby
 with `EnableRewriting`.
+
+On IIS, use `pagespeed off` instead of `pagespeed unplugged` in 2.13.0 and
+earlier. With `unplugged`, IIS can't serve the site. This is fixed in the next
+release.
 
 </div>
 

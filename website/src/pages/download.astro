@@ -31,7 +31,8 @@ const rel21 = await getRelease('2.1');
 // from the manifest.
 const CURRENT_RELEASE = `mod_pagespeed ${rel21.release.semver}`;
 
-// The install commands shown under the heading. They repeat, character for
+// The install commands shown under the heading: the package repository line,
+// then the Debian and Ubuntu package lines. They repeat, character for
 // character, the commands the home page, the apt/yum page and the Docker
 // guide already show; test/sync/install-command-sync.test.ts fails when one
 // of them changes without the others.
@@ -45,13 +46,13 @@ const installPlatforms = [
   {
     id: 'apache',
     label: 'Apache',
-    command: REPOSITORY_INSTALL_COMMAND,
+    command: `${REPOSITORY_INSTALL_COMMAND}\nsudo apt-get install mod-pagespeed`,
     copyEvent: 'cta_download_cmd_apache',
   },
   {
     id: 'nginx',
     label: 'nginx',
-    command: REPOSITORY_INSTALL_COMMAND,
+    command: `${REPOSITORY_INSTALL_COMMAND}\nsudo apt-get install pagespeed-optimizer\nsudo apt-get install nginx-module-pagespeed`,
     copyEvent: 'cta_download_cmd_nginx',
   },
   {
@@ -103,7 +104,7 @@ const integrations = [
     name: 'Apache',
     badge: 'Native module',
     description:
-      'Prebuilt signed package from the apt/yum repository: apt-get on Debian and Ubuntu, dnf on Enterprise Linux. Replaces an older or self-built mod_pagespeed module; your pagespeed directives carry over.',
+      'Prebuilt signed package from the apt/yum repository: apt-get on Debian and Ubuntu, dnf on Enterprise Linux. Replaces an older or self-built mod_pagespeed module; most pagespeed directives carry over.',
     requirements: `${MODULE_APT_SHORT} (amd64 + arm64); RHEL/AlmaLinux/Rocky 9 (x86_64 + aarch64) & 10 (x86_64); Apache ${rel21.compat.apache.apache_versions.join('/')}.`,
     href: '/download/apt-yum/',
     cta: 'Install on Apache',
@@ -149,7 +150,7 @@ const integrations = [
     badge: 'Native module',
     description:
       'MSI installer for Windows Server. Enable in IIS Manager, iisreset, and the optimization pipeline is live.',
-    note: 'Running IISpeed? Uninstall it first — both modules cannot coexist on the same host. The installer takes every IIS site on the server down while it runs; see the maintenance-window note in the install guide.',
+    note: 'Running IISpeed? Save its configuration files, then uninstall it first; both modules cannot coexist on the same host. The uninstall deletes the server-level file: put it back before the MSI. The installer takes every IIS site on the server down while it runs; see the maintenance-window note in the install guide.',
     requirements: `${rel21.compat.iis.os.join(', ')}, IIS ${rel21.compat.iis.iis_versions.join('/')}, x64`,
     href: '/docs/install-iis/',
     cta: 'Install guide',
@@ -213,7 +214,7 @@ const jsonLd = await productWebPageJsonLd({
       {LICENSE_CLAUSE_CAP} — free to install and run, in development and in production.
     </p>
     <p class="mt-4 max-w-2xl text-small text-text-muted">
-      Already running mod_pagespeed 1.x or ngx_pagespeed? Your pagespeed directives carry over.{' '}
+      Already running mod_pagespeed 1.x or ngx_pagespeed? Most pagespeed directives carry over.{' '}
       <a
         href="/docs/upgrade/"
         data-umami-event="cta_download_upgrade"
