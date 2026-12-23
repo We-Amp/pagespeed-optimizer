@@ -509,7 +509,7 @@ test.describe('layout', () => {
     });
   }
 
-  test('/ai-readability/ results use the full tool width with a 16 px gutter on a phone', async ({
+  test('/ai-readability/ results use the full tool width and start under the logo on a phone', async ({
     page,
   }) => {
     await warm(page, '/ai-readability/');
@@ -517,7 +517,9 @@ test.describe('layout', () => {
     await page.goto('/ai-readability/?fixture=full');
     await expect(page.locator('[data-scan-results]')).toBeVisible();
     const tile = await page.locator('[data-scan-tile="speed"]').boundingBox();
-    expect(Math.round(tile!.x)).toBe(16);
+    const logo = await page.locator('header a[href="/"]').first().boundingBox();
+    expect(Math.abs(tile!.x - logo!.x)).toBeLessThanOrEqual(0.5);
+    expect(tile!.x).toBeLessThan(24);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/ai-readability/?fixture=full');
     await expect(page.locator('[data-scan-results]')).toBeVisible();
