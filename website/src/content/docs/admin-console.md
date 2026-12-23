@@ -96,7 +96,8 @@ http {
     # Every other server block, including the default server, serves the
     # process-wide pages too and needs their blocks.
     server {
-        listen 80 default_server;
+        listen 80;
+        server_name <your-other-domain>;
 
         location =  /pagespeed_global_admin         { allow 127.0.0.1; allow ::1; deny all; }
         location ^~ /pagespeed_global_admin/        { allow 127.0.0.1; allow ::1; deny all; }
