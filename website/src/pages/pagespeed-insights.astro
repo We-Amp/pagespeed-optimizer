@@ -389,7 +389,16 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
         >
           critical-CSS extraction
         </a>{' '}
-        run from the master switch, so the snippet is the same minimal block.
+        run from the master switch, so the snippet is the same minimal block. The package lines go
+        into the configuration from the{' '}
+        <a
+          href="/docs/installation-module/"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          install guide
+        </a>
+        . The Docker image lines work only in the Docker images' nginx; a package-installed nginx
+        rejects <code>pagespeed_cache_path</code>.
       </p>
 
       <div class="mt-8 space-y-8">
@@ -411,16 +420,14 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
                 {m.snippet11 && (
                   <>
                     <p class="mt-4 font-mono text-xs text-text-annotation">
-                      Module (named filters)
+                      Package install: add to your working configuration
                     </p>
                     <CodeBlock lang="nginx" code={m.snippet11} class="mt-2" />
                   </>
                 )}
                 {m.snippet20 && (
                   <>
-                    <p class="mt-4 font-mono text-xs text-text-annotation">
-                      Optimizer worker (nginx)
-                    </p>
+                    <p class="mt-4 font-mono text-xs text-text-annotation">Docker image</p>
                     <CodeBlock lang="nginx" code={m.snippet20} class="mt-2" />
                   </>
                 )}
