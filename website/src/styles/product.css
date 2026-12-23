@@ -16,7 +16,7 @@
   font-weight: 350;
   font-stretch: 76%;
 }
-.pd-h1 span {
+.pd-h1 > span {
   display: block;
 }
 /* The light part moves to the next line whole, not from its first word. */

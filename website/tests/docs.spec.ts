@@ -795,7 +795,7 @@ test.describe('Docs sidebar', () => {
         })
         .toBeLessThanOrEqual(720 - 80 + 1);
       const box = await nav.boundingBox();
-      // The rail starts beside the breadcrumb, under the 56px header.
+      // The rail starts beside the breadcrumb, under the 64px header.
       expect(box!.y).toBeGreaterThan(56);
       expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
 

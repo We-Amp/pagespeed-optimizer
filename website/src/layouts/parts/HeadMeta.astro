@@ -8,7 +8,7 @@
 // HTML, so whitespace in this file is whitespace in every page. For the same
 // reason the slot shares a line with its neighbours: the layout's slot
 // content brings its own line breaks.
-import { OG_DEFAULT_IMAGE, ogImageAlt as cardAlt } from '../../data/og-image';
+import { ICON_VERSION, OG_DEFAULT_IMAGE, ogImageAlt as cardAlt } from '../../data/og-image';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { breadcrumbTrail } from '../../lib/breadcrumbs';
 import { safeJsonLd } from '../../lib/jsonld';
@@ -182,11 +182,11 @@ const jsonLdScripts = [...jsonLdEntries, breadcrumbJsonLd].filter(
       href="/blog/rss.xml"
     />
     {alternateMarkdown && <link rel="alternate" type="text/markdown" href={alternateMarkdown} />}
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href={`/favicon.svg?${ICON_VERSION}`} />
     <!-- sizes keeps SVG-capable browsers on the SVG instead of fetching the .ico too. -->
-    <link rel="icon" href="/favicon.ico" sizes="32x32" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href={`/favicon.ico?${ICON_VERSION}`} sizes="32x32" />
+    <link rel="apple-touch-icon" href={`/apple-touch-icon.png?${ICON_VERSION}`} />
+    <link rel="manifest" href={`/manifest.json?${ICON_VERSION}`} />
     <!-- No generator meta tag — we don't advertise the Astro version to avoid
          framework-version disclosure. -->
     <!-- Umami analytics (self-hosted, privacy-first, no cookies). data-domains

@@ -466,55 +466,25 @@ h1,
   --radius-2xl: 0px;
 }
 
-/* The page frame: header, breadcrumb and footer share it, and the containers of
-   the templates (max-w-6xl) line up with it. Three shells: the home page and
-   the docs have their own widths and header heights. */
+/* The page frame: one width, one pair of side margins and one header height
+   for every page, so nothing in the header moves from page to page and the
+   content starts at the logo's left edge. The header, the breadcrumb, the
+   footer, .site-frame, .docs-frame and .reading-column all use it;
+   tests/header-stability.spec.ts and tests/layout-grid.spec.ts check it. */
 :root {
-  --container-6xl: 79rem;
   --frame: 75rem;
-  --frame-l: 1rem;
-  --frame-r: 1rem;
-  --header-h: 3.75rem;
+  --frame-side: clamp(1.25rem, 5.5vw, 5rem);
+  --header-h: 4rem;
 }
-@media (width >= 40rem) {
-  :root {
-    --frame-l: 1.5rem;
-    --frame-r: 1.5rem;
-  }
-}
-@media (width >= 64rem) {
-  :root {
-    --frame-l: 2rem;
-    --frame-r: 2rem;
-    --header-h: 3.5rem;
-  }
-}
-[data-shell='docs'] {
-  --frame: 80rem;
-  --frame-l: clamp(1.25rem, 5.5vw, 5rem);
-  --frame-r: clamp(1.25rem, 5.5vw, 5rem);
-}
-[data-shell='home'] {
-  --frame-l: 1.75rem;
-  --frame-r: 1.25rem;
-}
-@media (width >= 40rem) {
-  [data-shell='home'] {
-    --frame-l: clamp(1.75rem, 8.33vw, 7.5rem);
-    --frame-r: clamp(1.25rem, 8.33vw, 7.5rem);
-  }
-}
-@media (width >= 64rem) {
-  [data-shell='home'] {
-    --header-h: 4.75rem;
-  }
+/* Room for the scrollbar on every page, so a short page is not wider. */
+html {
+  scrollbar-gutter: stable;
 }
 .site-frame {
   width: 100%;
-  max-width: calc(var(--frame) + var(--frame-l) + var(--frame-r));
+  max-width: calc(var(--frame) + 2 * var(--frame-side));
   margin-inline: auto;
-  padding-left: var(--frame-l);
-  padding-right: var(--frame-r);
+  padding-inline: var(--frame-side);
 }
 .site-footer {
   margin-top: 4.5rem;
@@ -536,12 +506,7 @@ h1,
   clip-path: polygon(0 0, 100% 0, 1px 100%, 0 100%);
 }
 @media (width >= 60rem) {
-  [data-shell='home'] .weight-bar {
-    width: 28px;
-  }
-}
-@media (width >= 80rem) {
-  [data-shell='page'] .weight-bar {
+  :is([data-shell='home'], [data-shell='page']) .weight-bar {
     width: 28px;
     clip-path: polygon(0 0, 100% 0, 1px 100%, 0 100%);
   }
@@ -591,8 +556,8 @@ h1,
     box-shadow: 0 0 0 3px var(--color-bg-primary);
   }
 
-  /* The header is sticky (60px, 56px from lg, 76px on the home page). Scroll padding on the page scroller
-     keeps everything that scrolls into view clear of it: in-page anchors
+  /* The header is sticky (--header-h, 64px). Scroll padding on the page
+     scroller, the header plus 16px, keeps everything that scrolls into view clear of it: in-page anchors
      (#faq, section ids, ToC links, the skip link's #main-content) and keyboard
      focus moving back up the page (WCAG 2.4.11 Focus Not Obscured). This is
      the only offset: a scroll margin on a target would add to it, so no
@@ -601,7 +566,7 @@ h1,
     scroll-padding-top: 5rem;
   }
   /* Docs pages with the platform selector pin it right under the header
-     (top: 3.5rem; 3.75rem tall: a 2.75rem tab plus 0.5rem padding each side),
+     (top: --header-h; 3.75rem tall: a 2.75rem tab plus 0.5rem padding each side),
      so the clear area starts lower there. */
   html:has(#platform-selector) {
     scroll-padding-top: 8.5rem;
@@ -722,9 +687,9 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
 @media (min-width: 80rem) {
   [data-shell='docs'] .site-breadcrumb {
     display: grid;
-    grid-template-columns: 15rem minmax(0, 45rem) 12.5rem;
+    grid-template-columns: 14rem minmax(0, 45rem) 11.5rem;
     justify-content: space-between;
-    column-gap: 2.5rem;
+    column-gap: 2.25rem;
     /* The row lies over the top of the navigation column, whose first group
        must stay clickable. */
     pointer-events: none;
@@ -984,22 +949,22 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
      prose stays on the 45rem measure. Such a page puts its article in the
      container and caps the running text instead of using this column. */
   .reading-column {
-    @apply px-4 sm:px-6 lg:px-8;
+    padding-inline: var(--frame-side);
     box-sizing: content-box;
     max-width: 45rem;
-    margin-left: max(0px, calc((100% - 79rem) / 2));
+    margin-left: max(0px, calc((100% - var(--frame) - 2 * var(--frame-side)) / 2));
     margin-right: auto;
   }
-  /* The docs page box and grid: docs, filter pages and the docs hub. 80rem
-     wide: the docs navigation on the left (15rem), the article in the middle
-     (45rem of text at most) and "On this page" on the right (12.5rem). Below
+  /* The docs page box and grid: docs, filter pages and the docs hub. As wide
+     as every page: the docs navigation on the left (14rem), the article in the
+     middle (45rem of text at most) and "On this page" on the right (11.5rem). Below
      xl the navigation is the "Docs menu" in the breadcrumb row; below lg
      "On this page" is the inline disclosure. */
   .docs-frame {
     width: 100%;
-    max-width: calc(var(--frame) + var(--frame-l) + var(--frame-r));
+    max-width: calc(var(--frame) + 2 * var(--frame-side));
     margin-inline: auto;
-    padding-inline: var(--frame-l) var(--frame-r);
+    padding-inline: var(--frame-side);
   }
   .docs-side,
   .page-rail {
@@ -1015,9 +980,9 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   @media (min-width: 64rem) {
     .docs-grid {
       display: grid;
-      grid-template-columns: minmax(0, 45rem) 12.5rem;
+      grid-template-columns: minmax(0, 45rem) 11.5rem;
       justify-content: space-between;
-      column-gap: 2.5rem;
+      column-gap: 2.25rem;
     }
     .docs-grid > .page-rail {
       display: block;
@@ -1025,7 +990,7 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   }
   @media (min-width: 80rem) {
     .docs-grid {
-      grid-template-columns: 15rem minmax(0, 45rem) 12.5rem;
+      grid-template-columns: 14rem minmax(0, 45rem) 11.5rem;
     }
     .docs-side {
       display: block;

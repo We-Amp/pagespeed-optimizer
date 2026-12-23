@@ -56,7 +56,11 @@ such a session start the dev server first (`npm run dev`, which backgrounds itse
 ## Stylesheet strategy
 
 The site CSS stays an external sheet (Astro's default). In production, mod_pagespeed's `prioritize_critical_css` filter inlines the critical rules and defers the sheet (back on since We-Amp/mod_pagespeed#713 was fixed in 2.8.2).
-Inlining the whole sheet at build time would add its gzip size to every page view after the first and hand the critical-CSS filter a second copy to process. Fonts are the remaining LCP lever, guarded by `test/font-budget.test.ts`.
+Inlining the whole sheet at build time would add its gzip size to every page view after the first and hand the critical-CSS filter a second copy to process.
+
+The home page is the exception: `scripts/inline-home-css.mjs` puts its styles in the HTML as the last build step. Most first visits start there, and on a phone the extra requests before the first paint cost more than the bytes they carry: about 0.2 s of Largest Contentful Paint. The page fetches the shared sheets once it has loaded, so the next page has them already.
+
+Fonts are the remaining LCP lever, guarded by `test/font-budget.test.ts`.
 
 ## Theme and error pages
 

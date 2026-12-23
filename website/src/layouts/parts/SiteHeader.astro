@@ -71,7 +71,7 @@ const downloadCurrent =
                     aria-controls={`nav-panel-${index}`}
                     aria-expanded="false"
                   >
-                    {link.label}
+                    <span class="nav-label" data-label={link.label}>{link.label}</span>
                     <Icon
                       name="chevron-down"
                       class="h-4 w-4 transition-transform group-aria-expanded/dd:rotate-180"
@@ -138,7 +138,7 @@ const downloadCurrent =
                     aria-controls={`nav-panel-${index}`}
                     aria-expanded="false"
                   >
-                    {link.label}
+                    <span class="nav-label" data-label={link.label}>{link.label}</span>
                     <Icon
                       name="chevron-down"
                       class="h-4 w-4 transition-transform group-aria-expanded/dd:rotate-180"
@@ -192,7 +192,7 @@ const downloadCurrent =
                       ? 'nav-item-active' : '',
                   ]}
                 >
-                  {link.label}
+                  <span class="nav-label" data-label={link.label}>{link.label}</span>
                   {link.badge && <span class="badge-interactive">{link.badge}</span>}
                 </a>
               ),
@@ -253,7 +253,7 @@ const downloadCurrent =
         {/* Mobile nav */}
         <div
           id="mobile-menu"
-          class="hidden lg:hidden pb-6 max-h-[calc(100dvh-3.75rem)] overflow-y-auto"
+          class="hidden lg:hidden pb-6 max-h-[calc(100dvh-var(--header-h))] overflow-y-auto"
         >
           <button
             type="button"
@@ -410,9 +410,26 @@ const downloadCurrent =
       .nav-item-active {
         text-decoration-line: underline;
       }
-      /* Where you are: heavier and underlined. */
+      /* Where you are: heavier and underlined. Every label is as wide as its
+         heavy form (a hidden copy of the text), so the row never moves. */
       .nav-item-active {
         font-weight: 800;
+      }
+      .nav-label {
+        display: grid;
+        justify-items: center;
+      }
+      /* Before a chevron the spare width goes to the left. */
+      .nav-dropdown-btn .nav-label {
+        justify-items: end;
+      }
+      .nav-label::after {
+        content: attr(data-label);
+        content: attr(data-label) / '';
+        height: 0;
+        overflow: hidden;
+        font-weight: 800;
+        visibility: hidden;
       }
       .nav-install {
         min-height: 2.75rem;
@@ -438,8 +455,7 @@ const downloadCurrent =
         background-color: var(--color-bg-elevated);
       }
       .nav-docs-panel {
-        left: var(--frame-l);
-        right: var(--frame-r);
+        inset-inline: var(--frame-side);
       }
       /* The phone menu: full-width rows under 2px rules, on the yellow bar. */
       .menu-row {

@@ -138,8 +138,8 @@ const pageTwin =
   alternateMarkdown ??
   (noindex || canonical !== undefined || searchExcluded ? undefined : twinPathFor(rawPath));
 
-// Which page frame the shell draws: the home page and the docs have their own
-// widths, header height and edge bar (global.css, [data-shell]).
+// The kind of page. Header and margins are the same on all three; the edge bar
+// and the docs breadcrumb differ (global.css, [data-shell]).
 const shell = rawPath === '/' ? 'home' : /^\/docs(\/|$)/.test(rawPath) ? 'docs' : 'page';
 const sectionNames: Record<string, string> = {
   docs: 'Docs',
