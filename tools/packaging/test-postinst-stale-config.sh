@@ -203,6 +203,30 @@ printf '%s\n' "pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v1/cach
 check "configured v1 path matches the v1 needle" "stale" "$(needle_v1 "$fx")"
 check "configured v1 path does not match the v2 needle" "clean" "$(needle "$fx")"
 
+# The notice itself, with the shipped loop: one line, the same in deb and rpm.
+notice() { # script-text, root -> what it prints
+  { cat "$tmp/helper.sh"
+    printf '%s\n' "$1" | sed -n '/^ *for ps_old in /,/^ *done$/p' \
+      | sed "s#%{name}#pagespeed-optimizer#; s#ps_stale_web_config / #ps_stale_web_config $2 #"
+  } > "$tmp/notice.sh"
+  sh "$tmp/notice.sh"
+}
+fx="$tmp/notice"
+mkdir -p "$fx/etc/apache2/conf-enabled"
+printf '%s\n' "ModPagespeedDaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache" \
+  > "$fx/etc/apache2/conf-enabled/pagespeed_daemon.conf"
+out="$(notice "$deb_postinst" "$fx")"
+check "deb and rpm print the same notice" "$out" "$(notice "$rpm_post" "$fx")"
+check "the notice is one line" "1" "$(grep -c . <<<"$out" || true)"
+check "the notice does not demand action for a file the module package updates" "0" \
+  "$(grep -c 'ACTION REQUIRED' <<<"$out" || true)"
+check "it says who updates the file, what to change and what to restart" "1" \
+  "$(grep 'updates pagespeed_daemon.conf itself if you did not edit it; if you did, change v3 to v4' <<<"$out" \
+    | grep -c 'restart the web server, and after it pagespeed-optimizer' || true)"
+printf '%s\n' "ModPagespeedDaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache" \
+  > "$fx/etc/apache2/conf-enabled/pagespeed_daemon.conf"
+check "no notice for the current path" "" "$(notice "$deb_postinst" "$fx")"
+
 # A host with no web-server configuration at all: nothing to warn about.
 fx="$tmp/no-webserver"
 mkdir -p "$fx/etc"

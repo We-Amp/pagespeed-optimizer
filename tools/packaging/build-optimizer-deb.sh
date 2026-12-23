@@ -405,9 +405,12 @@ PSENVHDR
   # directory is still on disk), as one line.  It repeats on every configure
   # until the configuration is fixed (intended; do not turn it into a
   # once-only notice).
+  # When both packages are upgraded, this can run before the Apache module's
+  # package replaces its own file, so the notice does not claim that the reader
+  # has something to do.
   for ps_old in v1 v2 v3; do
     if ps_stale_web_config / /var/cache/pagespeed-optimizer/$ps_old; then
-      echo "pagespeed-optimizer: ACTION REQUIRED: your web-server configuration still names the cache path /var/cache/pagespeed-optimizer/$ps_old (the cache format changed and the directory moved to v4); set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath (Apache) to /var/cache/pagespeed-optimizer/v4/cache and restart the web server; the cache starts empty and refills as traffic arrives, and a later package upgrade removes the cache files in $ps_old once no web-server configuration names it."
+      echo "pagespeed-optimizer: the optimizer's cache moved from /var/cache/pagespeed-optimizer/$ps_old to /var/cache/pagespeed-optimizer/v4, and your web-server configuration still names $ps_old. Apache: the mod-pagespeed package updates pagespeed_daemon.conf itself if you did not edit it; if you did, change $ps_old to v4 in ModPagespeedDaemonVolumePath. nginx: change $ps_old to v4 in 'pagespeed DaemonVolumePath'. Then restart the web server, and after it pagespeed-optimizer, which also frees the space of the old cache. The new cache starts empty."
     fi
   done
 fi
