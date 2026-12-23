@@ -31,7 +31,7 @@ const faq = [
   },
   {
     q: 'Do I need a load_module line?',
-    a: 'Not with the package. It loads the module itself, through /etc/nginx/modules-enabled/ on Debian and Ubuntu and /usr/share/nginx/modules/ on Enterprise Linux. Only a module you install by hand needs a load_module line.',
+    a: 'Not with the packages. The one for your distribution’s own nginx loads the module itself, through /etc/nginx/modules-enabled/ on Debian and Ubuntu and /usr/share/nginx/modules/ on Enterprise Linux. With nginx.org’s nginx, add one include line for that directory at the top of nginx.conf. Only a module you install by hand needs a load_module line.',
   },
   {
     q: 'Which nginx versions does it support?',
