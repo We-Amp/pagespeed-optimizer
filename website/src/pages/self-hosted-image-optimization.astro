@@ -153,8 +153,8 @@ const howToSteps: Array<{
     id: 'step-dimensions',
     name: 'Set width and height to prevent layout shift',
     text: 'Without width and height (or a CSS aspect-ratio) the browser cannot reserve the image box, and the text below it jumps when the file arrives. That shift counts toward Cumulative Layout Shift, which Google rates good at 0.1 or less.',
-    status: 'Automatic with the worker',
-    mps: 'The optimizer worker adds width and height to <img> tags that lack them. In the native module the same transform, insert_image_dimensions, is opt-in.',
+    status: 'Opt-in',
+    mps: 'The optimizer worker can add width and height to <img> tags that lack them. In the native module the same transform is the insert_image_dimensions filter.',
     links: [
       { href: '/docs/worker-configuration/#image-dimensions', label: 'Worker image dimensions' },
       { href: '/docs/image-filters/#insert_image_dimensions', label: 'insert_image_dimensions' },

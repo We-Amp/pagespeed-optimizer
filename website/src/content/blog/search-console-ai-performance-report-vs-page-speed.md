@@ -62,7 +62,7 @@ mod_pagespeed rewrites the resources a server sends so pages load faster, with n
 
 **It does not fix INP.** Interaction to Next Paint is driven by your event-handler JavaScript and framework re-renders. mod_pagespeed cannot rewrite that without risking your application's behavior, so its INP coverage is none.
 
-**It does not fix general CLS.** It handles one case: unsized images. It measures each `<img>` and inserts width and height so the browser reserves space. Layout shift from injected ads, late-loading web fonts, or JavaScript adding DOM after first paint is application-level, and the module leaves it alone.
+**It does not fix general CLS.** It can handle one case: unsized images. When you switch that on, it measures each `<img>` and inserts width and height so the browser reserves space. Layout shift from injected ads, late-loading web fonts, or JavaScript adding DOM after first paint is application-level, and the module leaves it alone.
 
 The point that matters here: mod_pagespeed does not change what Google's AI performance report shows. It does not influence your visibility or ranking in AI Overviews, AI Mode, or Discover. It optimizes how your pages load. That is a different problem from whether AI surfaces cite you.
 
@@ -99,7 +99,7 @@ No. They are different tools measuring different signals. The AI performance rep
 No. mod_pagespeed improves how fast and reliably your pages load. It does not control whether AI surfaces cite or show your pages, and it does not change what the AI performance report reports.
 
 **What does mod_pagespeed actually optimize?**
-Render-blocking resources, images (WebP/AVIF and resizing), cache lifetimes for static assets, CSS and JavaScript minification, and the LCP-resource subset (preload and deferral). It does not fix INP, and it fixes only the unsized-image case of CLS.
+Render-blocking resources, images (WebP/AVIF and resizing), cache lifetimes for static assets, CSS and JavaScript minification, and the LCP-resource subset (preload and deferral). It does not fix INP, and of CLS it can fix only the unsized-image case.
 
 **Do Core Web Vitals still matter for search?**
 Yes, separately from this report. Core Web Vitals remain a ranking signal in classic search. The new AI performance report is about visibility in AI features and does not score speed.

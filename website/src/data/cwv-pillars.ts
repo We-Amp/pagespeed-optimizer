@@ -243,7 +243,7 @@ export const pillars: CwvPillar[] = [
     h1: 'How to fix Cumulative Layout Shift (CLS)',
     serverFilters: ['insert_image_dimensions', 'prioritize_critical_css', 'extend_cache'],
     intro:
-      '<p>CLS is a layout-reservation problem, not a loading-speed problem. The page jumps because something arrived later than the layout assumed: an image with no reserved box, a font that reflowed the text, a banner that pushed content down. The fix is not "load faster"; it is "reserve the right space before the late thing arrives." With that framing, most CLS work is mechanical.</p><p>This page covers what CLS measures, how to find the element that owns the shift, and how to fix it, split between what a <a href="/features/">server-layer optimizer</a> handles for you and what only your own CSS and markup can. The largest single cause, images without explicit dimensions, mod_pagespeed fixes automatically; the rest needs reserved space you have to write. To see your own numbers, <a href="/analyze/">analyze a page</a> first.</p>',
+      '<p>CLS is a layout-reservation problem, not a loading-speed problem. The page jumps because something arrived later than the layout assumed: an image with no reserved box, a font that reflowed the text, a banner that pushed content down. The fix is not "load faster"; it is "reserve the right space before the late thing arrives." With that framing, most CLS work is mechanical.</p><p>This page covers what CLS measures, how to find the element that owns the shift, and how to fix it, split between what a <a href="/features/">server-layer optimizer</a> handles for you and what only your own CSS and markup can. The largest single cause, images without explicit dimensions, mod_pagespeed can fix for you; the rest needs reserved space you have to write. To see your own numbers, <a href="/analyze/">analyze a page</a> first.</p>',
     thresholds: {
       good: 'under 0.1',
       poor: '0.25 and up',
@@ -285,7 +285,7 @@ export const pillars: CwvPillar[] = [
         layer: 'both',
       },
       {
-        heading: 'Reserve image space automatically with server-injected dimensions',
+        heading: 'Reserve image space with server-injected dimensions',
         body: '<p>CLS is the metric mod_pagespeed moves most, and this is why. The <a href="/features/">optimizer worker can add explicit <code>width</code> and <code>height</code></a> to <code>&lt;img&gt;</code> tags that lack them, using dimensions read from the cached image data, so the browser reserves the correct layout box before pixels arrive. The setting is <a href="/docs/worker-configuration/#image-dimensions"><code>enable_image_dimensions</code></a>; check first that your stylesheet has <code>img { height: auto; }</code>. In <a href="/blog/fix-cls-nginx-2026/">the module</a> the same result comes from <code>insert_image_dimensions</code>, with <code>lazyload_images</code> deferring offscreen images (which must still carry explicit <code>width</code>/<code>height</code> so their space stays reserved).</p><p>This runs below the CMS, so one configuration fixes every URL the origin serves: hand-written HTML, classic-editor content, page-builder markup, with no markup changes or build step. Pair it with a single site rule, <code>img { max-width: 100%; height: auto; }</code>, so the browser computes the aspect-ratio box from the inserted attributes. Test it on responsive templates first: writing fixed dimensions can interfere with some CSS-driven responsive layouts.</p>',
         layer: 'server',
       },
@@ -325,11 +325,11 @@ export const pillars: CwvPillar[] = [
       },
       {
         q: 'Does setting image width and height actually fix CLS?',
-        a: 'For image-driven shifts, yes: it is the canonical fix. With explicit <code>width</code> and <code>height</code> (plus a <code>img { max-width: 100%; height: auto; }</code> rule) the browser computes the aspect-ratio box and reserves the slot before pixels arrive, so no jump occurs. mod_pagespeed does this automatically from cached image data for every <code>&lt;img&gt;</code> that lacks dimensions, so you do not have to audit markup by hand.',
+        a: 'For image-driven shifts, yes: it is the canonical fix. With explicit <code>width</code> and <code>height</code> (plus a <code>img { max-width: 100%; height: auto; }</code> rule) the browser computes the aspect-ratio box and reserves the slot before pixels arrive, so no jump occurs. mod_pagespeed can do this from cached image data for every <code>&lt;img&gt;</code> that lacks dimensions, so you do not have to audit markup by hand.',
       },
       {
         q: 'Can a server-side optimizer fix all of my CLS?',
-        a: "No, and we are precise about that. It fixes the largest cause, unsized images (by default behind the reverse proxy, with the <code>insert_image_dimensions</code> filter in Apache, nginx and IIS), and inlined critical CSS stabilizes early layout. It does <strong>not</strong> fix shifts from third-party iframes (the rewriter does not know an embed's intrinsic height), web-font swap reflow (a browser concern), or content injected by JavaScript after the initial response. Those need CSS-level reserved space you write yourself.",
+        a: "No, and we are precise about that. It can fix the largest cause, unsized images (a setting behind the reverse proxy, the <code>insert_image_dimensions</code> filter in Apache, nginx and IIS), and inlined critical CSS stabilizes early layout. It does <strong>not</strong> fix shifts from third-party iframes (the rewriter does not know an embed's intrinsic height), web-font swap reflow (a browser concern), or content injected by JavaScript after the initial response. Those need CSS-level reserved space you write yourself.",
       },
       {
         q: 'Do user-triggered layout changes count against CLS?',
