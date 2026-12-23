@@ -389,7 +389,7 @@ The shared memory metadata cache allows all processes on a server to share small
 
 <div data-platform="nginx" data-platform-label="nginx">
 
-Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects it in a `server` block. With any `pagespeed` line in the `http` block, nginx does not start unless every `server` block has a `FileCachePath`, so set `pagespeed standby;` and `pagespeed FileCachePath` in the `http` block too, as in step 4 of the [nginx install steps](/docs/installation-module/#native-nginx-module). With `standby` there, a site without its own `pagespeed on;` is not optimized.
+Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects it in a `server` block. With any `pagespeed` line in the `http` block, nginx does not start unless every `server` block has a `FileCachePath`, so set `pagespeed standby;` and `pagespeed FileCachePath` in the `http` block too, as in step 5 of the [nginx install steps](/docs/installation-module/#native-nginx-module). With `standby` there, a site without its own `pagespeed on;` is not optimized.
 
 ```nginx
 pagespeed DefaultSharedMemoryCacheKB 100000;
@@ -719,7 +719,7 @@ These directives control how mod_pagespeed fetches resources from your origin an
 
 <div data-platform="nginx" data-platform-label="nginx">
 
-Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `FetchWithGzip` in a `server` block; the other lines work there too. With any `pagespeed` line in the `http` block, nginx does not start unless every `server` block has a `FileCachePath`, so set `pagespeed standby;` and `pagespeed FileCachePath` in the `http` block too, as in step 4 of the [nginx install steps](/docs/installation-module/#native-nginx-module). With `standby` there, a site without its own `pagespeed on;` is not optimized.
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `FetchWithGzip` in a `server` block; the other lines work there too. With any `pagespeed` line in the `http` block, nginx does not start unless every `server` block has a `FileCachePath`, so set `pagespeed standby;` and `pagespeed FileCachePath` in the `http` block too, as in step 5 of the [nginx install steps](/docs/installation-module/#native-nginx-module). With `standby` there, a site without its own `pagespeed on;` is not optimized.
 
 ```nginx
 pagespeed FetcherTimeOutMs 10000;
