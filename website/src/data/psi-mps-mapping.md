@@ -180,8 +180,8 @@ that 2.0 caches HTML responses in the shared-memory Cyclone Cache when the
 origin allows it (`Cache-Control: public, max-age=N, must-revalidate` on
 HTML, or set `pagespeed_html_max_age` for origins that send no
 Cache-Control). Cache HITs are served from the memory-mapped
-file with no origin round-trip. HTML output `Cache-Control` is always
-`no-cache` so downstream browsers and CDNs revalidate, but conditional
+file with no origin round-trip. Cached HTML with a lifetime is sent with a
+`max-age`. Without one it is sent with `no-cache`, so downstream browsers and CDNs revalidate, but conditional
 revalidation (`pagespeed_conditional_revalidation on`, default) makes that
 cheap. 1.15's behaviour is unchanged: HTML always passes through to the
 origin and the module rewrites the response in flight.

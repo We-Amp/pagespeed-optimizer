@@ -439,7 +439,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     explanation:
       'Document latency is origin TTFB plus DNS, TLS, and routing. The optimizer worker caches HTML in the Cyclone shared-memory cache when the origin allows it (set `Cache-Control: public, max-age=60, must-revalidate` on HTML, or use `pagespeed_html_max_age`), and serves cache hits from the memory-mapped file — masking origin TTFB for repeat visits.',
     caveats:
-      'Only repeat requests benefit; the first request for a URL still hits the origin. HTML output `Cache-Control` is always `no-cache` so downstream browsers and CDNs revalidate, but conditional revalidation makes that cheap (304 from origin, no body transfer).',
+      'Only repeat requests benefit; the first request for a URL still hits the origin. Cached HTML with a lifetime is sent with a `max-age`. Without one it is sent with `no-cache`, so downstream browsers and CDNs revalidate, but conditional revalidation makes that cheap (304 from origin, no body transfer).',
     // HTML caching at the module layer is unique to 2.0. 1.1 always passes
     // HTML through to the origin.
     availableIn: ['2.0'],
