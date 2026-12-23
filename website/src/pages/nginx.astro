@@ -221,6 +221,21 @@ sudo dnf install ${PKG_NGINX_MODULE}`}
 
       <SectionHeading id="configure">Turn it on for a site</SectionHeading>
       <p>
+        The package installs the restriction file for the admin pages,{' '}
+        <code>/etc/nginx/snippets/pagespeed_admin_localhost.conf</code>, from 2.5.2; on an older
+        package, create it as in the{' '}
+        <a href="/docs/installation-module/#native-nginx-module">module installation guide</a>.
+        Every <code>server</code> block where the module is on or in standby includes the
+        restriction file; a block with <code>pagespeed off;</code> needs none. This applies to the
+        stock default server too. With the distribution's own nginx: on Debian and Ubuntu, add{' '}
+        <code>include /etc/nginx/snippets/pagespeed_admin_localhost.conf;</code> inside the{' '}
+        <code>{'server { }'}</code> block of <code>/etc/nginx/sites-enabled/default</code>; on
+        Enterprise Linux, create <code>/etc/nginx/default.d/pagespeed.conf</code> containing that
+        one line. With nginx.org's nginx, on any distribution: add the line inside the{' '}
+        <code>{'server { }'}</code> block of <code>/etc/nginx/conf.d/default.conf</code>. Skip this
+        for a stock server that already has the line.
+      </p>
+      <p>
         Put the shared settings in the <code>http</code> block, for example in{' '}
         <code>/etc/nginx/conf.d/pagespeed.conf</code>, and turn the module on per{' '}
         <code>server</code> block:
@@ -246,19 +261,6 @@ server {
     include /etc/nginx/snippets/pagespeed_admin_localhost.conf;
 }`}
       />
-      <p>
-        Every <code>server</code> block where the module is on or in standby includes the
-        restriction file; a block with <code>pagespeed off;</code> needs none. This applies to the
-        stock default server too. With the distribution's own nginx: on Debian and Ubuntu, add{' '}
-        <code>include /etc/nginx/snippets/pagespeed_admin_localhost.conf;</code> inside the{' '}
-        <code>{'server { }'}</code> block of <code>/etc/nginx/sites-enabled/default</code>; on
-        Enterprise Linux, create <code>/etc/nginx/default.d/pagespeed.conf</code> containing that
-        one line. With nginx.org's nginx, on any distribution: add the line inside the{' '}
-        <code>{'server { }'}</code> block of <code>/etc/nginx/conf.d/default.conf</code>. Skip this
-        for a stock server that already has the line. The package installs{' '}
-        <code>pagespeed_admin_localhost.conf</code> from 2.5.2; on an older package, create it as in
-        the <a href="/docs/installation-module/#native-nginx-module">module installation guide</a>.
-      </p>
       <p>
         Then run{' '}
         <code>sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx</code>;
