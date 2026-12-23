@@ -43,10 +43,12 @@ extern "C" {
 #include <unordered_set>
 #include <vector>
 
+#include "lib/base/last_problem_handler.h"
 #include "lib/cache/cache.h"
 #include "lib/cache/cache_control_header.h"
 #include "lib/cache/freshness.h"
 #include "lib/cache/headers_sidecar.h"
+#include "lib/cache/operator_policy.h"
 #include "lib/cache/origin_cache_control.h"
 #include "lib/cache/route_index.h"
 #include "lib/cache/vary_emission.h"
@@ -64,11 +66,13 @@ extern "C" {
 #include "src/nginx/agent_self_fetch.h"
 #include "src/nginx/authz_cache_gate.h"
 #include "src/nginx/cache_generation_check.h"
+#include "src/nginx/cache_open_failure.h"
 #include "src/nginx/cache_volume_wait.h"
 #include "src/nginx/cookie_cache_gate.h"
 #include "src/nginx/early_hints.h"
 #include "src/nginx/early_hints_util.h"
 #include "src/nginx/etag_util.h"
+#include "src/nginx/file_stamp.h"
 #include "src/nginx/header_key_util.h"
 #include "src/nginx/headers_sidecar_record.h"
 #include "src/nginx/headers_sidecar_replay.h"
@@ -76,6 +80,7 @@ extern "C" {
 #include "src/nginx/mime_util.h"
 #include "src/nginx/request_path_gate.h"
 #include "src/nginx/revalidation_storability.h"
+#include "src/nginx/shared_config_problem_log.h"
 #include "src/nginx/site_identity.h"
 #include "src/nginx/zerocopy_barrier.h"
 #include "src/product_version/version.h"
@@ -84,6 +89,7 @@ extern "C" {
 #include "src/worker/async_css_loader.h"
 #include "src/worker/html_mode.h"
 #include "src/worker/serve_stats.h"
+#include "src/worker/shared_config.h"
 
 using pagespeed::AcceptMarkdownPreference;
 using pagespeed::AlternateId;
@@ -136,11 +142,9 @@ static std::mutex g_cache_mutex;
 // The wait for the optimizer to create the cache volume, and the pause after
 // a failed open (see cache_volume_wait.h): checked at most once a second; the
 // wait, or a failure to look or to open, is logged again every minute while it
-// lasts.  Used under g_cache_mutex; g_cache_volume_waiting mirrors reporting()
-// for the request-path log sites, which read it without the lock.
+// lasts.  Used under g_cache_mutex.
 static pagespeed::CacheVolumeWait g_cache_volume_wait(std::chrono::seconds(1),
                                                       std::chrono::minutes(1));
-static std::atomic<bool> g_cache_volume_waiting{false};
 static uint64_t g_cache_generation = 0;
 static std::string g_cache_gen_path;
 // File descriptor for sendfile-based cache serving.  Opened once when
@@ -238,13 +242,13 @@ static std::string g_web_bot_auth_counter_token;
 // =================================================================
 // The worker warm-fetches the operator-configured key directories and
 // publishes them via pagespeed-webbotauth-keys.conf (written next to
-// pagespeed-shared.conf); nginx re-reads that file on the same 1s
-// mtime-based cadence as the shared config.  All state below is written on
+// pagespeed-shared.conf); nginx looks for a change of that file on the same
+// 1s cadence as the shared config.  All state below is written on
 // the single nginx worker thread (RefreshSharedConfigIfChanged /
 // merge_loc_conf) and read at request time — same single-threaded safety
 // argument as g_shared_config.
 static pagespeed::webbotauth::WarmedKeyStore g_webbotauth_store;
-static time_t g_webbotauth_keys_mtime = 0;
+static pagespeed::FileStamp g_webbotauth_keys_stamp;
 static pagespeed::webbotauth::VerifiedBotRegistry g_webbotauth_registry;
 static std::vector<std::string> g_webbotauth_dir_hosts;
 
@@ -256,54 +260,22 @@ static std::vector<std::string> g_webbotauth_dir_hosts;
 // observe-only keys, a file-level trust-domain split).  Same single-nginx-
 // worker-thread safety argument as g_shared_config / g_webbotauth_store.
 static pagespeed::webbotauth::WarmedKeyStore g_rslcap_store;
-static time_t g_rslcap_keys_mtime = 0;
+static pagespeed::FileStamp g_rslcap_keys_stamp;
 static std::vector<std::string> g_rslcap_dir_hosts;
 static pagespeed::webbotauth::RslCapIssuerPin g_rslcap_issuer_pin;
 
-// Read pagespeed-shared.conf from disk (inline parser, no dependency on
-// //src/worker:shared_config).  Returns defaults on any error.
-static SharedConfig ReadSharedConfig(std::string_view cache_path,
-                                     ngx_log_t* log) {
+// The file g_shared_config was read from; empty while it holds the defaults.
+// Same thread-safety argument as g_shared_config.
+static std::string g_shared_config_source;
+static pagespeed::SharedConfigProblemLog g_shared_config_problems;
+
+// Parse the text of a pagespeed-shared.conf that ReadSharedConfigText found
+// whole.
+static SharedConfig ParseSharedConfigText(const std::string& content) {
   SharedConfig config;
-
-  if (cache_path.empty()) {
-    return config;
-  }
-
-  // Derive path: parent_of(cache_path) / "pagespeed-shared.conf"
-  std::filesystem::path conf_path =
-      std::filesystem::path(cache_path).parent_path() / "pagespeed-shared.conf";
-
-  std::ifstream f(conf_path, std::ios::binary | std::ios::ate);
-  if (!f.is_open()) {
-    ngx_log_error(NGX_LOG_WARN, log, 0,
-                  "pagespeed: shared config not found at %s "
-                  "(using defaults — worker may not have started yet)",
-                  conf_path.c_str());
-    return config;
-  }
-
-  static constexpr size_t kMaxSize = size_t{64} * 1024;
-  auto size = f.tellg();
-  if (size < 0 || static_cast<size_t>(size) > kMaxSize) {
-    ngx_log_error(NGX_LOG_WARN, log, 0,
-                  "pagespeed: shared config too large or unreadable at %s",
-                  conf_path.c_str());
-    return config;
-  }
-
-  f.seekg(0, std::ios::beg);
-  std::string content(static_cast<size_t>(size), '\0');
-  if (!f.read(content.data(), size)) {
-    ngx_log_error(NGX_LOG_WARN, log, 0,
-                  "pagespeed: failed to read shared config at %s",
-                  conf_path.c_str());
-    return config;
-  }
 
   // Parse key=value lines (same logic as ParseSharedConfig in
   // src/worker/shared_config.cc).
-  int version = -1;
   std::optional<pagespeed::HtmlMode> html_mode;
   std::optional<bool> disable_html;
   std::string_view sv(content);
@@ -335,22 +307,8 @@ static SharedConfig ReadSharedConfig(std::string_view cache_path,
     std::string_view key = line.substr(0, eq);
     std::string_view value = line.substr(eq + 1);
 
-    if (key == "version") {
-      int v = 0;
-      auto [ptr, ec] =
-          std::from_chars(value.data(), value.data() + value.size(), v);
-      if (ec == std::errc{}) {
-        version = v;
-      }
-      if (version >= 2) {
-        ngx_log_error(NGX_LOG_WARN, log, 0,
-                      "pagespeed: shared config version %d not supported, "
-                      "using defaults",
-                      version);
-        return SharedConfig{};
-      }
-    } else if (key == "pid") {
-      // Informational only.
+    if (key == "version" || key == "pid") {
+      // The version was checked before; the pid is informational only.
     } else if (key == "socket_path") {
       if (!value.empty()) {
         config.socket_path = std::string(value);
@@ -420,16 +378,70 @@ static SharedConfig ReadSharedConfig(std::string_view cache_path,
     // Unknown keys silently ignored.
   }
   config.html_mode = pagespeed::ResolveHtmlMode(html_mode, disable_html);
-
-  ngx_log_error(NGX_LOG_NOTICE, log, 0,
-                "pagespeed: shared config loaded from %s "
-                "(socket=%s, html_mode=%s, agent_optimize=%s, cache_mode=%s)",
-                conf_path.c_str(), config.socket_path.c_str(),
-                std::string(pagespeed::HtmlModeName(config.html_mode)).c_str(),
-                config.agent_optimize_entitled ? "true" : "false",
-                config.cache_mode.empty() ? "safe" : config.cache_mode.c_str());
-
   return config;
+}
+
+static std::string SharedConfigPathFor(std::string_view cache_path) {
+  return (std::filesystem::path(cache_path).parent_path() /
+          "pagespeed-shared.conf")
+      .string();
+}
+
+// Read pagespeed-shared.conf into g_shared_config.  When it cannot be used,
+// the settings read before stay in force, and false is returned: the defaults
+// would turn off what the file had turned on, access rules included.  The
+// caller reads again later.
+//
+// `new_configuration`: at start and reload.  Settings of another cache
+// directory are not kept then.  Caller must hold g_cache_mutex.
+static bool UpdateSharedConfig(std::string_view cache_path,
+                               bool new_configuration, ngx_log_t* log) {
+  const std::string path = SharedConfigPathFor(cache_path);
+  std::string text;
+  int error = 0;
+  const pagespeed::SharedConfigProblem problem =
+      pagespeed::ReadSharedConfigText(path, &text, &error);
+  if (problem == pagespeed::SharedConfigProblem::kNone) {
+    g_shared_config = ParseSharedConfigText(text);
+    g_shared_config_source = path;
+    g_shared_config_problems.Reset();
+    const SharedConfig& config = g_shared_config;
+    ngx_log_error(
+        NGX_LOG_NOTICE, log, 0,
+        "pagespeed: shared config loaded from %s "
+        "(socket=%s, html_mode=%s, agent_optimize=%s, cache_mode=%s)",
+        path.c_str(), config.socket_path.c_str(),
+        std::string(pagespeed::HtmlModeName(config.html_mode)).c_str(),
+        config.agent_optimize_entitled ? "true" : "false",
+        config.cache_mode.empty() ? "safe" : config.cache_mode.c_str());
+    return true;
+  }
+  if (new_configuration && g_shared_config_source != path) {
+    g_shared_config = SharedConfig{};
+    g_shared_config_source.clear();
+  }
+  if (!g_shared_config_problems.Note(problem)) {
+    return false;
+  }
+  if (!g_shared_config_source.empty()) {
+    ngx_log_error(NGX_LOG_WARN, log, error,
+                  "pagespeed: cannot use the shared config at %s: %s; keeping "
+                  "the settings read before, and reading it again every second",
+                  path.c_str(),
+                  pagespeed::DescribeSharedConfigProblem(problem));
+  } else if (problem == pagespeed::SharedConfigProblem::kMissing) {
+    ngx_log_error(NGX_LOG_WARN, log, 0,
+                  "pagespeed: shared config not found at %s "
+                  "(using defaults — worker may not have started yet)",
+                  path.c_str());
+  } else {
+    ngx_log_error(NGX_LOG_WARN, log, error,
+                  "pagespeed: cannot use the shared config at %s: %s; using "
+                  "defaults, and reading it again every second",
+                  path.c_str(),
+                  pagespeed::DescribeSharedConfigProblem(problem));
+  }
+  return false;
 }
 
 // Build URL normalization config from shared config + host aliases file.
@@ -648,12 +660,12 @@ static void RebuildWebBotAuthConfig(const SharedConfig& sc, ngx_log_t* log) {
   g_webbotauth_dir_hosts = std::move(sources.names);
 }
 
-// Re-read the worker-published warmed key file when its mtime
+// Re-read the worker-published warmed key file when its stamp
 // changes.  Runs on the 1-second poll cadence; disabled feature = zero work
 // beyond one bool check.  A missing file keeps the current store (entries
 // lapse on their own TTL — strict expiry); an unrecognized/future-format
 // file yields an empty store (fail-closed: signed requests classify as
-// unknown).  The last-seen mtime is recorded only AFTER a successful parse,
+// unknown).  The last-seen stamp is recorded only AFTER a successful parse,
 // so a transient open/read failure or an oversize file is retried on the
 // next poll instead of being silently skipped until the next worker write.
 static void RefreshWebBotAuthKeysIfChanged(std::string_view cache_path,
@@ -668,7 +680,8 @@ static void RefreshWebBotAuthKeysIfChanged(std::string_view cache_path,
   if (::stat(keys_path.c_str(), &st) != 0) {
     return;  // Not written yet (or removed) — keep current store.
   }
-  if (st.st_mtime == g_webbotauth_keys_mtime) {
+  const pagespeed::FileStamp stamp = pagespeed::FileStamp::Of(st);
+  if (stamp == g_webbotauth_keys_stamp) {
     return;  // Unchanged.
   }
 
@@ -707,7 +720,7 @@ static void RefreshWebBotAuthKeysIfChanged(std::string_view cache_path,
                   "unrecognized format, key store cleared (fail-closed)",
                   keys_path.c_str());
   }
-  g_webbotauth_keys_mtime = st.st_mtime;
+  g_webbotauth_keys_stamp = stamp;
 }
 
 // Parse the worker-published RSL issuer directory hosts (realm
@@ -774,7 +787,7 @@ static void RebuildRslCapConfig(const SharedConfig& sc, ngx_log_t* log) {
   g_rslcap_dir_hosts = std::move(sources.names);
 }
 
-// Re-read the worker-published RSL-CAP key file when its mtime
+// Re-read the worker-published RSL-CAP key file when its stamp
 // changes.  Mirrors RefreshWebBotAuthKeysIfChanged exactly, but over the
 // separate pagespeed-rslcap-keys.conf and the enforcement toggle.
 static void RefreshRslCapKeysIfChanged(std::string_view cache_path,
@@ -789,7 +802,8 @@ static void RefreshRslCapKeysIfChanged(std::string_view cache_path,
   if (::stat(keys_path.c_str(), &st) != 0) {
     return;  // Not written yet (or removed) — keep current store.
   }
-  if (st.st_mtime == g_rslcap_keys_mtime) {
+  const pagespeed::FileStamp stamp = pagespeed::FileStamp::Of(st);
+  if (stamp == g_rslcap_keys_stamp) {
     return;  // Unchanged.
   }
 
@@ -827,7 +841,7 @@ static void RefreshRslCapKeysIfChanged(std::string_view cache_path,
                   "format, key store cleared (fail-closed)",
                   keys_path.c_str());
   }
-  g_rslcap_keys_mtime = st.st_mtime;
+  g_rslcap_keys_stamp = stamp;
 }
 
 // =================================================================
@@ -835,7 +849,7 @@ static void RefreshRslCapKeysIfChanged(std::string_view cache_path,
 // =================================================================
 // Compares the generation the optimizer published in pagespeed-shared.conf
 // (cache_dir_generation=) with this module's own, on every read of that file:
-// at configuration time (start and reload), and on the ~1s mtime poll, so a
+// at configuration time (start and reload), and on the ~1s poll, so a
 // completed rolling upgrade re-enables the cache without a reload.  On a
 // mismatch the module runs with the shared cache disabled (pass-through);
 // when the optimizer states no generation it carries on as before.  Why
@@ -848,12 +862,6 @@ static pagespeed::CacheGenerationMonitor g_cache_dir_gen(
     pagespeed::ModuleCacheDirGeneration());
 // The shared config the verdict was read from, for the log line.
 static std::string g_cache_dir_gen_conf_path;
-
-static std::string SharedConfigPathFor(std::string_view cache_path) {
-  return (std::filesystem::path(cache_path).parent_path() /
-          "pagespeed-shared.conf")
-      .string();
-}
 
 // Log the verdict if it has not been logged yet (a change, or a new
 // configuration cycle).  A mismatch is an error, "unknown" a warning, a
@@ -876,8 +884,8 @@ static void LogCacheDirGenerationIfPending(ngx_log_t* log) {
 }
 
 // Re-evaluate the generation check against a freshly read g_shared_config.
-// Call after EVERY assignment of g_shared_config from ReadSharedConfig, with
-// g_cache_mutex held.  `log` == nullptr defers the log line (configuration
+// Call after EVERY UpdateSharedConfig that returned true, and at configuration
+// time, with g_cache_mutex held.  `log` == nullptr defers the log line (configuration
 // time: the error log is not open yet, so init_module logs it instead).
 static void ApplyCacheDirGeneration(std::string_view cache_path,
                                     ngx_log_t* log) {
@@ -902,11 +910,12 @@ static void ApplyCacheDirGeneration(std::string_view cache_path,
   }
 }
 
-// Mtime of the last successfully loaded shared config file.
-// Used to avoid re-reading an unchanged file every second.
-static time_t g_shared_config_mtime = 0;
+// Stamp of the last successfully loaded shared config file.
+// Used to avoid re-reading an unchanged file every second; the empty one while
+// the last read failed, so that the next poll reads again.
+static pagespeed::FileStamp g_shared_config_stamp;
 
-// Re-read pagespeed-shared.conf if the file mtime has changed.
+// Re-read pagespeed-shared.conf if the file has changed.
 // Called on the 1-second generation-check cadence.  Caller must NOT
 // hold g_cache_mutex.
 static void RefreshSharedConfigIfChanged(std::string_view cache_path,
@@ -922,23 +931,30 @@ static void RefreshSharedConfigIfChanged(std::string_view cache_path,
     g_serve_stats = pagespeed::OpenServeStats(stats_path);
   }
 
-  std::filesystem::path conf_path =
-      std::filesystem::path(cache_path).parent_path() / "pagespeed-shared.conf";
-  struct stat st;
-  if (::stat(conf_path.c_str(), &st) == 0 &&
-      st.st_mtime != g_shared_config_mtime) {
-    g_shared_config_mtime = st.st_mtime;
+  const std::string conf_path = SharedConfigPathFor(cache_path);
+  struct stat st{};
+  const bool found = ::stat(conf_path.c_str(), &st) == 0;
+  // A file that was never there is the wait for the optimizer, which is
+  // reported with the cache volume; one that is gone or cannot be looked at
+  // any more is a problem of its own.  (Of another cache path it says nothing
+  // about the settings in use.)
+  if (found ? pagespeed::FileStamp::Of(st) != g_shared_config_stamp
+            : g_shared_config_source == conf_path) {
     std::lock_guard<std::mutex> lock(g_cache_mutex);
-    g_shared_config = ReadSharedConfig(cache_path, log);
-    RebuildUrlNormConfig(cache_path, g_shared_config);
-    RebuildWebBotAuthConfig(g_shared_config, log);
-    RebuildRslCapConfig(g_shared_config, log);
-    ApplyCacheDirGeneration(cache_path, log);
+    if (UpdateSharedConfig(cache_path, /*new_configuration=*/false, log)) {
+      g_shared_config_stamp = pagespeed::FileStamp::Of(st);
+      RebuildUrlNormConfig(cache_path, g_shared_config);
+      RebuildWebBotAuthConfig(g_shared_config, log);
+      RebuildRslCapConfig(g_shared_config, log);
+      ApplyCacheDirGeneration(cache_path, log);
+    } else {
+      g_shared_config_stamp = {};
+    }
   }
 
   // The warmed-key file has its own writer cadence (the worker's
   // refresh timer), so check it on every poll independently of the
-  // shared-config mtime — but AFTER the config read above, so the poll that
+  // shared config — but AFTER the config read above, so the poll that
   // first observes web_bot_auth=true also loads the published keys instead
   // of skipping them behind the still-false toggle.
   RefreshWebBotAuthKeysIfChanged(cache_path, log);
@@ -1004,17 +1020,50 @@ static void InstallBusyReadObserver(PageSpeedCache& cache) {
 }
 
 // There is no volume to attach to yet: a wait, not a failure.  Said when it
-// starts and once a minute.  Caller must hold g_cache_mutex.
-static void NoteNoCacheVolume(std::string_view cache_path, ngx_log_t* log) {
-  if (g_cache_volume_wait.NoteNoVolume(
-          pagespeed::CacheVolumeWait::Clock::now())) {
-    ngx_log_error(NGX_LOG_WARN, log, 0,
-                  "pagespeed: waiting for the optimizer to create the "
-                  "cache volume at %*s; requests run without the cache "
-                  "until it exists",
-                  cache_path.size(), cache_path.data());
+// starts and once a minute.  `wanted_size` is the published size when volumes
+// are there but none of that size, and 0 otherwise.  Caller must hold
+// g_cache_mutex.
+static void NoteNoCacheVolume(std::string_view cache_path, uint64_t wanted_size,
+                              ngx_log_t* log) {
+  const auto now = pagespeed::CacheVolumeWait::Clock::now();
+  if (!g_cache_volume_wait.NoteNoVolume(now, wanted_size != 0 ? 1 : 0)) {
+    return;
   }
-  g_cache_volume_waiting.store(true, std::memory_order_relaxed);
+  std::string found;
+  if (wanted_size != 0) {
+    found = ". The volume that is there has another size than the " +
+            std::to_string(wanted_size) +
+            " bytes the optimizer publishes, or another cache format; if this "
+            "lasts, check that the optimizer is running and restart it";
+  }
+  ngx_log_error(NGX_LOG_WARN, log, 0,
+                "pagespeed: waiting for the optimizer to create the "
+                "cache volume at %*s; requests run without the cache "
+                "until it exists%s",
+                cache_path.size(), cache_path.data(), found.c_str());
+}
+
+// Opening the volume failed.  Said when it starts, when the reason changes and
+// once a minute; every failure starts the pause before the next attempt.
+// Caller must hold g_cache_mutex.
+static void NoteCacheOpenFailed(std::string_view cache_path,
+                                cyclone::CacheError error,
+                                const std::string& detail, ngx_log_t* log) {
+  const pagespeed::CacheOpenFailure failure =
+      pagespeed::DescribeCacheOpenFailure(error, detail);
+  // The clock is read here: the pause starts when the attempt ended.
+  if (!g_cache_volume_wait.NoteOpenFailed(
+          pagespeed::CacheVolumeWait::Clock::now(),
+          static_cast<int>(failure.problem))) {
+    return;
+  }
+  const ngx_uint_t level = failure.expected() ? NGX_LOG_WARN : NGX_LOG_ERR;
+  ngx_log_error(level, log, 0,
+                "pagespeed: failed to open cache at %*s (%s); requests run "
+                "without the cache, and the open is retried at most once a "
+                "second. %s",
+                cache_path.size(), cache_path.data(), failure.reason.c_str(),
+                failure.advice);
 }
 
 static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
@@ -1042,7 +1091,7 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
   if (!g_cache_volume_wait.ShouldCheck(now)) {
     return nullptr;
   }
-  const PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
+  PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
   const std::string volume_path(cache_path);
   std::string probe_error;
   switch (PageSpeedCache::ProbeUnsizedVolume(volume_path, &probe_error)) {
@@ -1051,12 +1100,10 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
       // when attaching by size, a wait: this may be a volume of another size.
       if (!config.attach_only) {
         g_cache_volume_wait.NoteVolumePresent();
-        g_cache_volume_waiting.store(g_cache_volume_wait.reporting(),
-                                     std::memory_order_relaxed);
       }
       break;
     case PageSpeedCache::UnsizedVolumeProbe::kAbsent:
-      NoteNoCacheVolume(cache_path, log);
+      NoteNoCacheVolume(cache_path, 0, log);
       return nullptr;
     case PageSpeedCache::UnsizedVolumeProbe::kError:
       if (g_cache_volume_wait.NoteCheckError(now)) {
@@ -1068,7 +1115,6 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
                       cache_path.size(), cache_path.data(),
                       probe_error.c_str());
       }
-      g_cache_volume_waiting.store(true, std::memory_order_relaxed);
       return nullptr;
   }
 
@@ -1077,15 +1123,19 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
   // request after the pause below.  The open only attaches, so a failure never
   // deletes the volume (see RecoveryMayDeleteVolume): the optimizer daemon
   // owns the file.
+  pagespeed::LastProblemHandler problem;
+  config.handler = &problem;
   auto result = PageSpeedCache::CreateRecreatingDamagedVolume(config);
   if (result.has_value()) {
+    (*result)->set_handler(nullptr);  // `problem` is local.
     g_cache_volume_wait.NoteOpened();
-    g_cache_volume_waiting.store(false, std::memory_order_relaxed);
     InstallBusyReadObserver(**result);
     g_cache = std::move(*result);
     g_cache_gen_path = std::string(cache_path) + ".gen";
     g_cache_generation = PageSpeedCache::ReadGenerationFile(g_cache_gen_path);
-    g_shared_config = ReadSharedConfig(cache_path, log);
+    if (!UpdateSharedConfig(cache_path, /*new_configuration=*/false, log)) {
+      g_shared_config_stamp = {};
+    }
     RebuildUrlNormConfig(cache_path, g_shared_config);
 
     // Open a separate FD for sendfile-based cache serving.  This is the
@@ -1113,26 +1163,9 @@ static std::shared_ptr<PageSpeedCache> GetCache(std::string_view cache_path,
   } else if (config.attach_only &&
              result.error() == cyclone::CacheError::NotFound) {
     // Only volumes of another size are there.
-    NoteNoCacheVolume(cache_path, log);
+    NoteNoCacheVolume(cache_path, config.volume_size, log);
   } else {
-    // The clock is read again: the pause starts when the attempt ended.
-    if (g_cache_volume_wait.NoteOpenFailed(
-            pagespeed::CacheVolumeWait::Clock::now())) {
-      // A timeout is another process opening the volume, normal while the
-      // optimizer starts.
-      const ngx_uint_t level = result.error() == cyclone::CacheError::Timeout
-                                   ? NGX_LOG_WARN
-                                   : NGX_LOG_ERR;
-      ngx_log_error(level, log, 0,
-                    "pagespeed: failed to open cache at %*s (%s); requests "
-                    "run without the cache, and the open is retried at most "
-                    "once a second. The optimizer daemon owns the cache file, "
-                    "so it is left in place; if it is damaged, the daemon "
-                    "repairs it when it next starts",
-                    cache_path.size(), cache_path.data(),
-                    make_error_code(result.error()).message().c_str());
-    }
-    g_cache_volume_waiting.store(true, std::memory_order_relaxed);
+    NoteCacheOpenFailed(cache_path, result.error(), problem.last(), log);
   }
   return g_cache;
 }
@@ -1167,16 +1200,21 @@ static std::shared_ptr<PageSpeedCache> CheckGenerationAndGetCache(
   // Shared construction with GetCache — keeps the ram_cache_size=0
   // override (and any future override) in effect after a generation
   // change reopen (issue #652).
-  const PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
+  PageSpeedCacheConfig config = MakeNginxCacheConfig(cache_path);
+  pagespeed::LastProblemHandler problem;
+  config.handler = &problem;
   auto result = PageSpeedCache::Create(config);
   if (result.has_value()) {
+    (*result)->set_handler(nullptr);  // `problem` is local.
     // Drop our owning reference to the retired instance.  It stays alive
     // (and its mmap mapped) as long as any in-flight request's ctx holds a
     // shared_ptr to it; the instance is destroyed when the last such
     // request completes.
     InstallBusyReadObserver(**result);
     g_cache = std::move(*result);
-    g_shared_config = ReadSharedConfig(cache_path, log);
+    if (!UpdateSharedConfig(cache_path, /*new_configuration=*/false, log)) {
+      g_shared_config_stamp = {};
+    }
     RebuildUrlNormConfig(cache_path, g_shared_config);
 
     // Reopen the sendfile FD for the new cache volume.  The previous FD can
@@ -1210,19 +1248,11 @@ static std::shared_ptr<PageSpeedCache> CheckGenerationAndGetCache(
       g_cache_sendfile_fd = NGX_INVALID_FILE;
     }
     if (config.attach_only && result.error() == cyclone::CacheError::NotFound) {
-      NoteNoCacheVolume(cache_path, log);
-      return g_cache;
+      // Whether another volume is there is told by the next GetCache().
+      NoteNoCacheVolume(cache_path, 0, log);
+    } else {
+      NoteCacheOpenFailed(cache_path, result.error(), problem.last(), log);
     }
-    if (g_cache_volume_wait.NoteOpenFailed(
-            pagespeed::CacheVolumeWait::Clock::now())) {
-      ngx_log_error(NGX_LOG_ERR, log, 0,
-                    "pagespeed: cache reopen failed for %*s after generation "
-                    "change (%s); requests run without the cache, and the "
-                    "open is retried at most once a second",
-                    cache_path.size(), cache_path.data(),
-                    make_error_code(result.error()).message().c_str());
-    }
-    g_cache_volume_waiting.store(true, std::memory_order_relaxed);
   }
   return g_cache;
 }
@@ -1302,10 +1332,13 @@ typedef struct {
   ngx_int_t html_max_age;   // Default max-age for HTML (no CC, default: 0)
   ngx_int_t css_max_age;    // Default max-age for CSS/JS (no CC, default: 300)
   ngx_int_t image_max_age;  // Default max-age for images (no CC, default: 3600)
-  ngx_flag_t
-      force_refresh_html;  // Force revalidation on Ctrl+F5 for HTML (default: on)
-  ngx_flag_t
-      force_refresh;  // Force revalidation on Ctrl+F5 for all types (default: off)
+  // This level's own pagespeed_ignore_client_directives (a mask of
+  // ClientDirectiveBit) and the two older names that each change one word.
+  // Not merged: ignored_client_directives is what is in force.
+  ngx_int_t ignore_client_directives;
+  ngx_flag_t force_refresh_html;
+  ngx_flag_t force_refresh;
+  ngx_int_t ignored_client_directives;
   ngx_flag_t
       trust_x_forwarded_proto;  // Trust X-Forwarded-Proto header (default: off)
   ngx_uint_t cache_mode;        // 0 = safe (default), 1 = aggressive
@@ -1496,7 +1529,6 @@ typedef struct {
   unsigned stale_revalidation : 1;     // Conditional revalidation in progress
   unsigned serve_stale_body : 1;       // Body filter: serve cached content
   unsigned mask_valid : 1;             // Whether mask has been classified
-  unsigned force_refresh : 1;          // Client sent force-refresh signal
   unsigned agent_wants_markdown : 1;   // Accept prefers text/markdown
   unsigned served_agent_markdown : 1;  // served the 0x7C variant
   // Issue #652: this request re-fetched expired origin content (stale
@@ -1604,6 +1636,30 @@ static char* ngx_http_pagespeed_disallow(ngx_conf_t* cf, ngx_command_t* cmd,
 static char* ngx_http_pagespeed_conf_error() {
   // NOLINTNEXTLINE(performance-no-int-to-ptr,bugprone-casting-through-void)
   return static_cast<char*>(NGX_CONF_ERROR);
+}
+
+// Handler for pagespeed_ignore_client_directives: none, all, or a list of
+// pagespeed::ClientDirectiveKeywords().
+static char* ngx_http_pagespeed_ignore_client_directives(ngx_conf_t* cf,
+                                                         ngx_command_t* /*cmd*/,
+                                                         void* conf_ptr) {
+  auto* conf = static_cast<ngx_http_pagespeed_loc_conf_t*>(conf_ptr);
+  if (conf->ignore_client_directives != NGX_CONF_UNSET) {
+    return const_cast<char*>("is duplicate");
+  }
+  const auto* value = static_cast<const ngx_str_t*>(cf->args->elts);
+  uint32_t mask = 0;
+  std::string error;
+  if (!pagespeed::ParseKeywordMask(
+          std::string_view(reinterpret_cast<const char*>(value[1].data),
+                           value[1].len),
+          pagespeed::ClientDirectiveKeywords(), &mask, &error)) {
+    ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                       "pagespeed_ignore_client_directives: %s", error.c_str());
+    return ngx_http_pagespeed_conf_error();
+  }
+  conf->ignore_client_directives = static_cast<ngx_int_t>(mask);
+  return NGX_CONF_OK;
 }
 
 // Handler for pagespeed_vouch_hosts (server context): each argument is one
@@ -1763,6 +1819,13 @@ static ngx_command_t ngx_http_pagespeed_commands[] = {
      ngx_conf_set_num_slot, NGX_HTTP_LOC_CONF_OFFSET,
      offsetof(ngx_http_pagespeed_loc_conf_t, image_max_age), nullptr},
 
+    {ngx_string("pagespeed_ignore_client_directives"),
+     NGX_HTTP_MAIN_CONF | NGX_HTTP_SRV_CONF | NGX_HTTP_LOC_CONF |
+         NGX_CONF_TAKE1,
+     ngx_http_pagespeed_ignore_client_directives, NGX_HTTP_LOC_CONF_OFFSET, 0,
+     nullptr},
+
+    // Older names, each for one word of the list above.
     {ngx_string("pagespeed_force_refresh_html"),
      NGX_HTTP_MAIN_CONF | NGX_HTTP_SRV_CONF | NGX_HTTP_LOC_CONF | NGX_CONF_FLAG,
      ngx_conf_set_flag_slot, NGX_HTTP_LOC_CONF_OFFSET,
@@ -1949,6 +2012,8 @@ static void* ngx_http_pagespeed_create_loc_conf(ngx_conf_t* cf) {
   conf->html_max_age = NGX_CONF_UNSET;
   conf->css_max_age = NGX_CONF_UNSET;
   conf->image_max_age = NGX_CONF_UNSET;
+  conf->ignore_client_directives = NGX_CONF_UNSET;
+  conf->ignored_client_directives = NGX_CONF_UNSET;
   conf->force_refresh_html = NGX_CONF_UNSET;
   conf->force_refresh = NGX_CONF_UNSET;
   conf->trust_x_forwarded_proto = NGX_CONF_UNSET;
@@ -1956,6 +2021,37 @@ static void* ngx_http_pagespeed_create_loc_conf(ngx_conf_t* cf) {
   conf->stale_if_error_max_age = NGX_CONF_UNSET;
 
   return conf;
+}
+
+// Puts the client directives in force at one level into
+// conf->ignored_client_directives, and logs a level whose lines do not all
+// have an effect.
+static void ngx_http_pagespeed_resolve_client_directives(
+    ngx_conf_t* cf, ngx_http_pagespeed_loc_conf_t* conf, ngx_int_t inherited) {
+  static_assert(NGX_CONF_UNSET == pagespeed::ClientDirectiveLevel::kUnset);
+  conf->ignored_client_directives =
+      static_cast<ngx_int_t>(pagespeed::ResolveIgnoredClientDirectives(
+          {.list = conf->ignore_client_directives,
+           .honour_reload_html = conf->force_refresh_html,
+           .honour_reload_files = conf->force_refresh},
+          static_cast<uint32_t>(inherited)));
+  if (conf->ignore_client_directives == NGX_CONF_UNSET) return;
+  if (conf->force_refresh_html != NGX_CONF_UNSET ||
+      conf->force_refresh != NGX_CONF_UNSET) {
+    ngx_conf_log_error(NGX_LOG_WARN, cf, 0,
+                       "pagespeed_ignore_client_directives is set at the same "
+                       "level as pagespeed_force_refresh_html or "
+                       "pagespeed_force_refresh, which are ignored there");
+  }
+  static const ngx_cycle_t* s_noted_cycle = nullptr;
+  if ((conf->ignore_client_directives & pagespeed::kIgnoreNoTransform) == 0 &&
+      s_noted_cycle != cf->cycle) {
+    s_noted_cycle = cf->cycle;
+    ngx_conf_log_error(NGX_LOG_NOTICE, cf, 0,
+                       "pagespeed_ignore_client_directives without "
+                       "no-transform: this module never acts on a client's "
+                       "no-transform, so leaving the word out has no effect");
+  }
 }
 
 // Merge location configuration
@@ -2021,7 +2117,8 @@ static char* ngx_http_pagespeed_merge_loc_conf(ngx_conf_t* cf, void* parent,
       std::string_view cp(reinterpret_cast<const char*>(conf->cache_path.data),
                           conf->cache_path.len);
       std::lock_guard<std::mutex> lock(g_cache_mutex);
-      g_shared_config = ReadSharedConfig(cp, cf->log);
+      g_shared_config_problems.Reset();
+      UpdateSharedConfig(cp, /*new_configuration=*/true, cf->log);
       RebuildUrlNormConfig(cp, g_shared_config);
       RebuildWebBotAuthConfig(g_shared_config, cf->log);
       RebuildRslCapConfig(g_shared_config, cf->log);
@@ -2059,8 +2156,13 @@ static char* ngx_http_pagespeed_merge_loc_conf(ngx_conf_t* cf, void* parent,
     ngx_conf_merge_value(conf->css_max_age, prev->css_max_age, css_default);
     ngx_conf_merge_value(conf->image_max_age, prev->image_max_age, img_default);
   }
-  ngx_conf_merge_value(conf->force_refresh_html, prev->force_refresh_html, 1);
-  ngx_conf_merge_value(conf->force_refresh, prev->force_refresh, 0);
+  // The http level has no merge of its own: its children resolve it.
+  if (prev->ignored_client_directives == NGX_CONF_UNSET) {
+    ngx_http_pagespeed_resolve_client_directives(
+        cf, prev, pagespeed::kDefaultIgnoredClientDirectives);
+  }
+  ngx_http_pagespeed_resolve_client_directives(cf, conf,
+                                               prev->ignored_client_directives);
   ngx_conf_merge_value(conf->trust_x_forwarded_proto,
                        prev->trust_x_forwarded_proto, 0);
 
@@ -2212,72 +2314,42 @@ static ngx_int_t ngx_http_pagespeed_classify(ngx_http_request_t* r,
   return NGX_OK;
 }
 
-// Check if character is a Cache-Control token delimiter (comma, space,
-// tab, or end-of-value).  Used to verify that a substring match is a
-// complete token rather than a prefix of a longer directive.
-static bool is_cc_delimiter(char c) {
-  return c == ',' || c == ' ' || c == '\t' || c == ';';
-}
-
-// Case-insensitive search for a Cache-Control directive token in the
-// header value.  Verifies the match is preceded by a delimiter (or is
-// at the start) and followed by a delimiter or end-of-string.
-static bool cc_has_directive(std::string_view cc_sv, std::string_view dir) {
-  for (size_t pos = 0;;) {
-    // Case-insensitive find: scan manually.
-    size_t found = std::string_view::npos;
-    for (size_t i = pos; i + dir.size() <= cc_sv.size(); ++i) {
-      if (ngx_strncasecmp(
-              const_cast<u_char*>(
-                  reinterpret_cast<const u_char*>(cc_sv.data() + i)),
-              const_cast<u_char*>(reinterpret_cast<const u_char*>(dir.data())),
-              dir.size()) == 0) {
-        found = i;
-        break;
+// The request's lines of one header, joined with ", " (RFC 9110 §5.3).
+static std::string ngx_http_pagespeed_joined_header(ngx_http_request_t* r,
+                                                    std::string_view name) {
+  std::string joined;
+  const ngx_list_part_t* part = &r->headers_in.headers.part;
+  for (; part != nullptr; part = part->next) {
+    const auto* h = static_cast<const ngx_table_elt_t*>(part->elts);
+    for (ngx_uint_t i = 0; i < part->nelts; i++) {
+      if (h[i].key.len != name.size() ||
+          ngx_strncasecmp(
+              h[i].key.data,
+              reinterpret_cast<u_char*>(const_cast<char*>(name.data())),
+              name.size()) != 0) {
+        continue;
       }
+      if (!joined.empty()) joined.append(", ");
+      joined.append(reinterpret_cast<const char*>(h[i].value.data),
+                    h[i].value.len);
     }
-    if (found == std::string_view::npos) return false;
-
-    // Check token boundaries.
-    bool start_ok = (found == 0) || is_cc_delimiter(cc_sv[found - 1]);
-    size_t end_pos = found + dir.size();
-    bool end_ok = (end_pos >= cc_sv.size()) || is_cc_delimiter(cc_sv[end_pos]);
-    if (start_ok && end_ok) return true;
-
-    pos = found + 1;
   }
+  return joined;
 }
 
-// Detect browser force-refresh: Cache-Control: no-cache, max-age=0,
-// or Pragma: no-cache.  Returns true if the client is requesting a
-// forced revalidation (e.g., Ctrl+F5).
-static bool ngx_http_pagespeed_is_force_refresh(ngx_http_request_t* r) {
-  // Check Cache-Control header for no-cache or max-age=0.
-  static ngx_str_t cc_name = ngx_string("Cache-Control");
-  ngx_str_t cc = ngx_http_pagespeed_get_header(r, cc_name);
-  if (cc.data != nullptr && cc.len > 0) {
-    std::string_view cc_sv(reinterpret_cast<const char*>(cc.data), cc.len);
-
-    if (cc_has_directive(cc_sv, "no-cache") ||
-        cc_has_directive(cc_sv, "max-age=0")) {
-      return true;
-    }
-  }
-
-  // Fallback: Pragma: no-cache (HTTP/1.0 force-refresh).
-  // Per RFC 9111 S5.4, only honored when no Cache-Control is present.
-  if (cc.data == nullptr || cc.len == 0) {
-    static ngx_str_t pragma_name = ngx_string("Pragma");
-    ngx_str_t pragma = ngx_http_pagespeed_get_header(r, pragma_name);
-    if (pragma.data != nullptr && pragma.len == 8 &&
-        ngx_strncasecmp(
-            pragma.data,
-            reinterpret_cast<u_char*>(const_cast<char*>("no-cache")), 8) == 0) {
-      return true;
-    }
-  }
-
-  return false;
+// What the client asks for in Cache-Control and Pragma, after
+// pagespeed_ignore_client_directives.  `is_html`: the stored response is a
+// page.
+static pagespeed::ClientDirectiveVerdict ngx_http_pagespeed_client_directives(
+    ngx_http_request_t* r, bool is_html) {
+  const auto* conf = static_cast<const ngx_http_pagespeed_loc_conf_t*>(
+      ngx_http_get_module_loc_conf(r, ngx_http_pagespeed_module));
+  const std::string cache_control =
+      ngx_http_pagespeed_joined_header(r, "Cache-Control");
+  const std::string pragma = ngx_http_pagespeed_joined_header(r, "Pragma");
+  return pagespeed::DecideClientDirectives(
+      {.cache_control = cache_control, .pragma = pragma, .is_html = is_html},
+      static_cast<uint32_t>(conf->ignored_client_directives));
 }
 
 // Lease renewal for parked mmap borrows.
@@ -3942,15 +4014,7 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
     cache = GetCache(cache_path_sv, r->connection->log);
   }
   if (!cache) {
-    // A cache-directory generation mismatch detected while this response
-    // was in flight is not an open failure: it was logged once already.
-    // Waiting for the optimizer to create the volume, or failing to look for
-    // it or to open it, is reported where it is detected, rate-limited.
-    if (g_cache_dir_gen.cache_enabled() &&
-        !g_cache_volume_waiting.load(std::memory_order_relaxed)) {
-      ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                    "pagespeed: failed to open cache at %V", &conf->cache_path);
-    }
+    // The reason is logged where it is detected, not per request.
     return;
   }
 
@@ -4986,6 +5050,8 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     storability_in.refreshed_max_age = updated_meta.origin_max_age;
     storability_in.request_has_cookie =
         ngx_http_pagespeed_request_has_cookie(r);
+    storability_in.request_no_store =
+        ngx_http_pagespeed_client_directives(r, /*is_html=*/false).no_store;
     storability_in.entry_class =
         (stale->metadata.full_mask & 0xFF) ==
                 static_cast<uint32_t>(SentinelId::kAgentMarkdown)
@@ -5506,6 +5572,11 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     // uncacheable (all responses MISS, cache never populates).
     auto parsed_cc = ngx_http_pagespeed_parse_cache_control(r);
     if (parsed_cc.cc_flags & (kCCNoStore | kCCPrivate)) {
+      ctx->uncacheable = 1;
+    }
+    // RFC 9111 §5.2.1.5: no part of the response to a no-store request is
+    // stored.  No setting changes that.
+    if (ngx_http_pagespeed_client_directives(r, /*is_html=*/false).no_store) {
       ctx->uncacheable = 1;
     }
     // RFC 9111 §3.5: the response to a request that carried Authorization
@@ -6446,7 +6517,7 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
   // using nginx's cached time (zero-cost read).  This ensures even low-traffic
   // sites detect a purge within ~1s, unlike the old request-count approach
   // which could leave the stale mmap in use for 100+ requests.
-  // Also checks the shared config file mtime so that runtime config changes
+  // Also checks the shared config file so that runtime config changes
   // (e.g., PATCH /v1/config) are picked up within ~1s.
   // Runs BEFORE classify so a worker-published web_bot_auth toggle or
   // key-store update takes effect for THIS request's classification, not the
@@ -6470,9 +6541,6 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
   ngx_log_debug2(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
                  "pagespeed: classified request, mask=%uD, uri=%V",
                  ctx->mask.Encode(), &r->uri);
-
-  // Detect client force-refresh (Ctrl+F5).
-  ctx->force_refresh = ngx_http_pagespeed_is_force_refresh(r) ? 1 : 0;
 
   // A request without a key of its own is passed to the origin uncached,
   // like a no-store response: checked before the key is first used, so
@@ -6618,12 +6686,7 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
     cache = GetCache(cache_path_sv, r->connection->log);
   }
   if (!cache) {
-    // Waiting for the optimizer to create the volume, or failing to look for
-    // it or to open it, is reported where it is detected, rate-limited.
-    if (!g_cache_volume_waiting.load(std::memory_order_relaxed)) {
-      ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
-                    "pagespeed: failed to open cache at %V", &conf->cache_path);
-    }
+    // The reason is logged where it is detected, not per request.
     return NGX_DECLINED;
   }
 
@@ -7133,16 +7196,12 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
         fi.content_type = meta.content_type;
         fi.is_shared_cache = true;  // nginx is always a shared cache
 
-        // Apply force-refresh per content type:
-        //   HTML: pagespeed_force_refresh_html (default on)
-        //   Other: pagespeed_force_refresh (default off)
-        if (ctx->force_refresh) {
-          if (meta.content_type == ContentType::kHtml) {
-            fi.force_revalidate = conf->force_refresh_html;
-          } else {
-            fi.force_revalidate = conf->force_refresh;
-          }
-        }
+        // A client's reload, unless pagespeed_ignore_client_directives says
+        // to ignore it for this kind of response.
+        const pagespeed::ClientDirectiveVerdict client =
+            ngx_http_pagespeed_client_directives(
+                r, meta.content_type == ContentType::kHtml);
+        fi.force_revalidate = client.reload;
 
         auto freshness = EvaluateFreshness(fi, freshness_config);
         uint32_t age = freshness.age_seconds;
@@ -7227,8 +7286,11 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
             // serve the cached stale entry below — bounded SWR instead of
             // an origin stampede at every TTL expiry.  Never applied to
             // client force-refresh or origin no-cache (expired_by_age is
-            // false there): those must always revalidate per RFC 9111.
-            if (freshness.expired_by_age && effective_max_age > 0) {
+            // false there): those must always revalidate per RFC 9111.  Nor
+            // for a no-store request: its response is not stored, so it
+            // cannot be the one that refreshes the entry for the others.
+            if (freshness.expired_by_age && effective_max_age > 0 &&
+                !client.no_store) {
               uint32_t grace =
                   std::min(kRefreshGraceWindowSecs, effective_max_age);
               std::string slot_key;
@@ -8129,8 +8191,9 @@ static ngx_int_t ngx_http_pagespeed_init_process(ngx_cycle_t* cycle) {
   g_cache_generation = 0;
   // NOTE: Do NOT clear g_cache_gen_path — needed for generation detection.
   g_last_generation_check.store(0, std::memory_order_relaxed);
-  g_shared_config_mtime = 0;    // Force shared config re-read after fork.
-  ResetPersistentConnection();  // Close inherited fd from parent process.
+  g_shared_config_stamp = {};        // Force shared config re-read after fork.
+  g_shared_config_problems.Reset();  // Said in this process's log too.
+  ResetPersistentConnection();       // Close inherited fd from parent process.
   // Invalidate the inherited sendfile FD (do NOT close — parent still uses
   // it).  Open a fresh FD for this worker process immediately so sendfile
   // works even before CheckGenerationAndGetCache() triggers a full reopen
@@ -8169,8 +8232,9 @@ static void ngx_http_pagespeed_exit_process(ngx_cycle_t* cycle) {
   g_cache_generation = 0;
   g_cache_gen_path.clear();
   g_last_generation_check.store(0, std::memory_order_relaxed);
-  g_shared_config_mtime = 0;
+  g_shared_config_stamp = {};
   g_shared_config = SharedConfig{};
+  g_shared_config_source.clear();
   g_url_norm_config = pagespeed::UrlNormalizationConfig{};
   if (g_cache_sendfile_fd != NGX_INVALID_FILE) {
     ngx_close_file(g_cache_sendfile_fd);
@@ -8384,7 +8448,7 @@ static ngx_int_t ngx_http_pagespeed_init(ngx_conf_t* cf) {
 
   // Read the shared config early (once at startup) so the socket path, the
   // serve-side toggles and the URL-normalization config are live before the
-  // first request; the 1s mtime poll takes over from here.
+  // first request; the 1s poll takes over from here.
   {
     // Find a server conf with cache_path to derive the shared config path.
     ngx_http_conf_ctx_t* ctx_conf = static_cast<ngx_http_conf_ctx_t*>(cf->ctx);
@@ -8396,7 +8460,7 @@ static ngx_int_t ngx_http_pagespeed_init(ngx_conf_t* cf) {
             reinterpret_cast<const char*>(lc->cache_path.data),
             lc->cache_path.len);
         std::lock_guard<std::mutex> lock(g_cache_mutex);
-        g_shared_config = ReadSharedConfig(cache_path_sv, cf->log);
+        UpdateSharedConfig(cache_path_sv, /*new_configuration=*/true, cf->log);
         RebuildUrlNormConfig(cache_path_sv, g_shared_config);
         ApplyCacheDirGeneration(cache_path_sv, nullptr);
       }

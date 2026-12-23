@@ -49,8 +49,9 @@
 //                  carries a §3.5 permit (public / must-revalidate /
 //                  s-maxage), the requester carried a Cookie header and the
 //                  refreshed headers no longer satisfy the cookie rule for
-//                  the entry (cookie_cache_gate.h), or the 304 carried
-//                  Set-Cookie, which marks the exchange as personalized.
+//                  the entry (cookie_cache_gate.h), the requester sent
+//                  no-store, or the 304 carried Set-Cookie, which marks the
+//                  exchange as personalized.
 //                  Deliberately NOT kEvict:
 //                  §3.5 restricts storing the response to the AUTHENTICATED
 //                  request, not the anonymous entry that was already
@@ -122,6 +123,10 @@ struct RestampStorabilityInputs {
   CookieShareClass entry_class = CookieShareClass::kPage;
   // The 304 itself carried Set-Cookie.
   bool response_has_set_cookie = false;
+  // The request that triggered the revalidation carried `no-store`: nothing of
+  // its response may be stored (RFC 9111 §5.2.1.5), the refreshed headers and
+  // date included.  kSkipRestamp; the entry itself was lawfully stored.
+  bool request_no_store = false;
 };
 
 // Decide what to do with the stored entry once the 304's headers have been

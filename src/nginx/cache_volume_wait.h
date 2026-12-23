@@ -34,7 +34,9 @@
 // the next attempt says nothing about whether it opens, so only a successful
 // open (NoteOpened) or another state ends this one.
 //
-// Moving from one state to another is reported at once.
+// Moving from one state to another is reported at once, and so is another
+// reason for the same state (a damaged file that has become one with the wrong
+// permissions): what the operator has to do has changed.
 
 #include <chrono>
 #include <cstdint>
@@ -58,24 +60,26 @@ class CacheVolumeWait {
 
   // Records that the volume is cleanly not there at `now`.  Returns true when
   // the caller should log the wait: when it starts, and again every report
-  // interval while it lasts.
-  bool NoteNoVolume(Clock::time_point now) {
-    return Note(State::kWaiting, now);
+  // interval while it lasts.  `reason` is any number that tells one cause from
+  // another; a different one is reported at once.
+  bool NoteNoVolume(Clock::time_point now, int reason = 0) {
+    return Note(State::kWaiting, reason, now);
   }
 
   // Records that looking for the volume failed at `now`.  Returns true when
   // the caller should log the error: when looking starts to fail, and again
   // every report interval while it keeps failing.
   bool NoteCheckError(Clock::time_point now) {
-    return Note(State::kError, now);
+    return Note(State::kError, 0, now);
   }
 
   // Records that opening the volume failed at `now` (the time the attempt
   // ended, so a slow one is still followed by a full pause).  Returns true
   // when the caller should log the failure: when opens start to fail, and
-  // again every report interval while they keep failing.
-  bool NoteOpenFailed(Clock::time_point now) {
-    return Note(State::kOpenFailed, now);
+  // again every report interval while they keep failing.  `reason` is as for
+  // NoteNoVolume.
+  bool NoteOpenFailed(Clock::time_point now, int reason = 0) {
+    return Note(State::kOpenFailed, reason, now);
   }
 
   // Records that a volume was found, before it is opened.  Ends a wait or a
@@ -91,18 +95,18 @@ class CacheVolumeWait {
   void NoteOpened() { state_ = State::kIdle; }
 
   // True while waiting for the volume, failing to look for it or failing to
-  // open it: the module reports each itself, so the per-request open-failure
-  // lines stay quiet.
+  // open it.
   bool reporting() const { return state_ != State::kIdle; }
 
  private:
   enum class State : std::uint8_t { kIdle, kWaiting, kError, kOpenFailed };
 
-  bool Note(State state, Clock::time_point now) {
+  bool Note(State state, int reason, Clock::time_point now) {
     last_check_ = now;
-    const bool report =
-        state_ != state || now - last_report_ >= report_interval_;
+    const bool report = state_ != state || reason_ != reason ||
+                        now - last_report_ >= report_interval_;
     state_ = state;
+    reason_ = reason;
     if (report) {
       last_report_ = now;
     }
@@ -112,6 +116,7 @@ class CacheVolumeWait {
   const Clock::duration check_interval_;
   const Clock::duration report_interval_;
   State state_ = State::kIdle;
+  int reason_ = 0;
   Clock::time_point last_check_{};
   Clock::time_point last_report_{};
 };

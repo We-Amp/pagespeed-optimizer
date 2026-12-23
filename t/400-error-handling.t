@@ -189,7 +189,7 @@ location = /errlog {
 --- response_body_like eval
 ["^body\$", "^body\$", "^body\$",
  "cache-\\d+-[0-9a-f]{16}\\.vol</a>[^\\n]* 16\\r?\\n",
- "(?s)\\A(?:(?!failed to open cache).)*failed to open cache at /tmp/test-ps-400-damaged/cache\\.vol \\((?:(?!failed to open cache).)*\\z"]
+ "(?s)\\A(?:(?!failed to open cache).)*failed to open cache at /tmp/test-ps-400-damaged/cache\\.vol \\(the cache file is damaged: [^)]*\\)[^\\n]*Restart the optimizer(?:(?!failed to open cache).)*\\z"]
 --- no_error_log
 waiting for the optimizer to create the cache volume
 cannot look for the cache volume
@@ -230,6 +230,38 @@ h1{color:red}
 X-PageSpeed: HIT
 --- error_log
 failed to open cache at /tmp/test-ps-400-repair/cache.vol
+--- no_error_log
+[crit]
+[alert]
+
+
+
+=== TEST 7: a volume other users can access is refused, with the reason and the remedy
+The optimizer makes its volume private to its user and group. A file others can
+access is not used; the log line says so, gives the mode and says what to check.
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/test-ps-400-open/cache.vol;
+
+location /origin {
+    pagespeed off;
+    default_type text/css;
+    return 200 "body";
+}
+location /t {
+    proxy_pass http://127.0.0.1:$server_port/origin;
+    proxy_set_header Accept-Encoding "";
+}
+location = /errlog {
+    pagespeed off;
+    default_type text/plain;
+    alias logs/error.log;
+}
+--- request eval
+["GET /t", "GET /t", "GET /errlog"]
+--- response_body_like eval
+["^body\$", "^body\$",
+ "(?s)\\A(?:(?!failed to open cache).)*failed to open cache at /tmp/test-ps-400-open/cache\\.vol \\(the cache file cannot be used: [^\\n]*0666[^\\n]*Check that the web-server user(?:(?!failed to open cache).)*\\z"]
 --- no_error_log
 [crit]
 [alert]
