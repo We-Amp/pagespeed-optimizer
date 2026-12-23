@@ -159,7 +159,7 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    | --- | --- |
    | `NGINX Packaging` | nginx.org's nginx |
    | `Debian Nginx Maintainers`, `Ubuntu Developers`, `AlmaLinux`, `Red Hat, Inc.` or `Rocky Enterprise Software Foundation` | the distribution's own nginx |
-   | `no packages found matching nginx` or `package nginx is not installed` | no nginx package yet: follow the steps for the distribution's own nginx, which install it too |
+   | nothing, `no packages found matching nginx` or `package nginx is not installed` | no nginx package yet: follow the steps for the distribution's own nginx, which install it too |
 
    With any other name, or an nginx you built yourself, install neither
    package: [contact us](/contact/) for a matching build.
