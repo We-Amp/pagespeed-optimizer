@@ -156,8 +156,11 @@ test.describe('Link integrity', () => {
   });
 
   test('no form actions pointing to missing endpoints', async ({ page }) => {
+    // One test loads every page, so its time limit grows with their number.
+    test.setTimeout(Math.max(30_000, PAGES_TO_CHECK.length * 3_000));
     for (const pagePath of PAGES_TO_CHECK) {
-      await page.goto(pagePath);
+      // Only the form markup is read, so the page need not finish loading.
+      await page.goto(pagePath, { waitUntil: 'domcontentloaded' });
 
       const formActions = await page.$$eval('form[action]', (forms) =>
         forms
