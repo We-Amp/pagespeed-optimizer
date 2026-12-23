@@ -1,0 +1,54 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// ClosingBand: the yellow band that ends a guide with the install button and
+// one second action, as at the end of /features/. Place it after the article,
+// outside the reading column: it runs the full width of the page.
+//
+//   <ClosingBand event="cta_x_bottom" secondHref="/analyze/" secondLabel="Test a page" />
+
+import '../styles/product.css';
+import { FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
+import Button from './Button.astro';
+import CTAButton from './CTAButton.astro';
+import SectionHeading from './SectionHeading.astro';
+
+interface Props {
+  id?: string;
+  /** The two parts of the heading: the heavy one, then the light one. */
+  heavy?: string;
+  light?: string;
+  /** Analytics event of the install button. */
+  event: string;
+  secondHref: string;
+  secondLabel: string;
+  secondEvent?: string;
+}
+
+const {
+  id = 'try-it',
+  heavy = 'Try it',
+  light = 'on your own server',
+  event,
+  secondHref,
+  secondLabel,
+  secondEvent,
+} = Astro.props;
+---
+
+<section class="pd-band pd-yellow on-brand" data-closing-band>
+  <div class="site-frame">
+    <SectionHeading id={id} class="pd-h2">
+      <span class="pd-a">{heavy} </span>
+      <span class="pd-b">{light}</span>
+    </SectionHeading>
+    <p class="pd-lede">{FREE_TO_RUN_LINE}</p>
+    <div class="mt-8 flex flex-wrap gap-3">
+      <CTAButton event={event} />
+      <Button variant="secondary" href={secondHref} data-umami-event={secondEvent}>
+        {secondLabel}
+      </Button>
+    </div>
+  </div>
+</section>

@@ -23,6 +23,7 @@ import { SUPPORT_EMAIL } from '../data/product-facts.mjs';
 import { productRef } from '../data/software-jsonld';
 import own from '../data/own-agent-traffic.json';
 import Button from '../components/Button.astro';
+import ClosingBand from '../components/ClosingBand.astro';
 import CodeBlock from '../components/CodeBlock.astro';
 
 const title = 'Make your site readable for AI agents and crawlers';
@@ -672,6 +673,12 @@ const curlExample =
       </dl>
     </section>
   </article>
+
+  <ClosingBand
+    event="cta_agent_traffic_bottom"
+    secondHref="/ai-readability/"
+    secondLabel="Check a page"
+  />
 
   <script>
     import { parseFeed, series, summarize } from '../lib/crawler-cost/daily';
