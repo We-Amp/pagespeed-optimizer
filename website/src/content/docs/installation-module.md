@@ -232,7 +232,9 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    `include /etc/nginx/snippets/pagespeed_admin_restrict.conf;` inside the
    `server { }` block of `/etc/nginx/sites-enabled/default`, unless it is
    already there; on Enterprise Linux, create
-   `/etc/nginx/default.d/pagespeed.conf` containing that one line.
+   `/etc/nginx/default.d/pagespeed.conf` containing that one line; with nginx
+   from nginx.org's packages, add it inside the `server { }` block of
+   `/etc/nginx/conf.d/default.conf`.
 
    Stylesheets, scripts and SVG images are compressed without further
    settings, unless your configuration has its own `gzip_types` or a similar
