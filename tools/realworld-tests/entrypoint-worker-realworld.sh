@@ -44,6 +44,5 @@ exec factory_worker \
   --api-port 9882 \
   --api-bind 0.0.0.0 \
   --api-allow-remote \
-  --allow-private-urls \
   --svg-mode auto \
   --console-dir /opt/console

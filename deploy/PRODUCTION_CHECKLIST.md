@@ -78,7 +78,8 @@ Pre-flight checks before deploying mod_pagespeed in production.
   longer opens them, and neither does a new GET route in a later release
   unless it's deliberately added to the allow-list. Read-open exposes the
   cached-URL inventory, origin hosts, the cooldown table, and the live
-  stats/events streams (the log endpoint/stream stays token-only) -- only
+  stats/events streams (the log endpoint/stream stays token-only; query
+  values of URLs are hidden without the token) -- only
   turn it on behind a reverse proxy that authenticates, never directly on
   the open internet
 

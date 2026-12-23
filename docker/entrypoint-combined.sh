@@ -28,10 +28,12 @@ mkdir -p "$DATA_DIR"
 ps_prepare_data_dir "$DATA_DIR" "$DATA_DIR/cache.vol"
 ps_check_api_port "${PAGESPEED_API_PORT:-}"
 
-# --- Worker arguments (mirrors docker/entrypoint-worker.sh).
+# --- Worker arguments (mirrors docker/entrypoint-worker.sh, also in that the
+# first --cache-size is the image's default).
 WARGS=(
   --socket "$DATA_DIR/pagespeed.sock"
   --cache-path "$DATA_DIR/cache.vol"
+  --cache-size 536870912
   --cache-size "${CACHE_SIZE:-1073741824}"
   --max-connections "${PAGESPEED_MAX_CONNECTIONS:-128}"
   --log-format "${PAGESPEED_LOG_FORMAT:-json}"

@@ -22,9 +22,10 @@ class CpuBudgetTest : public ::testing::Test {
              ::testing::UnitTest::GetInstance()->current_test_info()->name()));
     std::filesystem::remove_all(dir_);
     std::filesystem::create_directories(dir_);
-    sources_.cgroup_v2_cpu_max = (dir_ / "cpu.max").string();
-    sources_.cgroup_v1_quota = (dir_ / "quota").string();
-    sources_.cgroup_v1_period = (dir_ / "period").string();
+    sources_.proc_self_cgroup = (dir_ / "self").string();
+    sources_.cgroup_v2_root = (dir_ / "v2").string();
+    sources_.cgroup_v1_roots = {(dir_ / "cpu").string(),
+                                (dir_ / "cpu,cpuacct").string()};
     sources_.cpu_count_override = 64;
   }
   void TearDown() override { std::filesystem::remove_all(dir_); }
@@ -32,10 +33,21 @@ class CpuBudgetTest : public ::testing::Test {
   void Write(const std::string& path, const std::string& text) {
     std::ofstream(path) << text << "\n";
   }
-  void V2(const std::string& text) { Write(sources_.cgroup_v2_cpu_max, text); }
-  void V1(const std::string& quota, const std::string& period) {
-    Write(sources_.cgroup_v1_quota, quota);
-    Write(sources_.cgroup_v1_period, period);
+  // The limit files of one cgroup; `cgroup` is "" for the root, or "/a/b".
+  void V2(const std::string& text, const std::string& cgroup = "") {
+    const std::string dir = sources_.cgroup_v2_root + cgroup;
+    std::filesystem::create_directories(dir);
+    Write(dir + "/cpu.max", text);
+  }
+  void V1(const std::string& quota, const std::string& period,
+          const std::string& cgroup = "", size_t root = 0) {
+    const std::string dir = sources_.cgroup_v1_roots[root] + cgroup;
+    std::filesystem::create_directories(dir);
+    Write(dir + "/cpu.cfs_quota_us", quota);
+    Write(dir + "/cpu.cfs_period_us", period);
+  }
+  void Self(const std::string& lines) {
+    Write(sources_.proc_self_cgroup, lines);
   }
 
   std::filesystem::path dir_;
@@ -51,6 +63,15 @@ TEST_F(CpuBudgetTest, MissingFilesAreUnlimited) {
 TEST_F(CpuBudgetTest, V2MaxIsUnlimited) {
   V2("max 100000");
   EXPECT_EQ(AvailableCpus(sources_).cpus, 64);
+}
+
+// Of a chain deeper than any real one, the outer levels still count.
+TEST_F(CpuBudgetTest, V2LimitNearTheTopOfAVeryDeepChain) {
+  std::string cgroup = "/limited";
+  for (int i = 0; i < 40; ++i) cgroup += "/d";
+  Self("0::" + cgroup);
+  V2("300000 100000", "/limited");
+  EXPECT_EQ(AvailableCpus(sources_).cpus, 3);
 }
 
 TEST_F(CpuBudgetTest, V2QuotaWholeCpus) {
@@ -75,6 +96,65 @@ TEST_F(CpuBudgetTest, V1Quota) {
 TEST_F(CpuBudgetTest, V1NegativeQuotaIsUnlimited) {
   V1("-1", "100000");
   EXPECT_EQ(AvailableCpus(sources_).cpus, 64);
+}
+
+// A systemd service with CPUQuota=300%.  The root cgroup of a host has no
+// cpu.max at all.
+TEST_F(CpuBudgetTest, V2QuotaOfTheServiceItself) {
+  Self("0::/system.slice/pagespeed-optimizer.service");
+  V2("max 100000", "/system.slice");
+  V2("300000 100000", "/system.slice/pagespeed-optimizer.service");
+  CpuBudget b = AvailableCpus(sources_);
+  EXPECT_EQ(b.cpus, 3);
+  EXPECT_STREQ(b.source, "cgroup v2 quota");
+}
+
+TEST_F(CpuBudgetTest, V2TightestQuotaOnTheWayUpWins) {
+  Self("0::/system.slice/pagespeed-optimizer.service");
+  V2("400000 100000", "/system.slice");
+  V2("800000 100000", "/system.slice/pagespeed-optimizer.service");
+  EXPECT_EQ(AvailableCpus(sources_).cpus, 4);
+  V2("200000 100000", "/system.slice/pagespeed-optimizer.service");
+  EXPECT_EQ(AvailableCpus(sources_).cpus, 2);
+}
+
+TEST_F(CpuBudgetTest, V2QuotaOfAnotherServiceIsNotOurs) {
+  Self("0::/system.slice/pagespeed-optimizer.service");
+  V2("100000 100000", "/system.slice/other.service");
+  EXPECT_EQ(AvailableCpus(sources_).cpus, 64);
+}
+
+// A container with the cgroup namespace of its host sees the host's path, and
+// its own cgroup mounted as the root.
+TEST_F(CpuBudgetTest, OwnPathThatIsNotMountedFallsBackToTheRoot) {
+  Self("0::/system.slice/docker-0123.scope");
+  V2("500000 100000");
+  EXPECT_EQ(AvailableCpus(sources_).cpus, 5);
+}
+
+TEST_F(CpuBudgetTest, PathOutsideTheNamespaceIsNotFollowed) {
+  Self("0::/../other.service");
+  V2("600000 100000");
+  V2("100000 100000", "/../other.service");
+  EXPECT_EQ(AvailableCpus(sources_).cpus, 6);
+}
+
+TEST_F(CpuBudgetTest, V1QuotaOfTheServiceItself) {
+  Self(
+      "5:cpuset:/set\n4:cpu,cpuacct:/system.slice/a.service\n"
+      "1:name=systemd:/system.slice/a.service");
+  V1("-1", "100000", "/system.slice", 1);
+  V1("700000", "100000", "/system.slice/a.service", 1);
+  V1("100000", "100000", "/set", 1);
+  CpuBudget b = AvailableCpus(sources_);
+  EXPECT_EQ(b.cpus, 7);
+  EXPECT_STREQ(b.source, "cgroup v1 quota");
+}
+
+TEST_F(CpuBudgetTest, MalformedOwnCgroupReadsTheRoot) {
+  Self("garbage\n0:\n::\n");
+  V2("900000 100000");
+  EXPECT_EQ(AvailableCpus(sources_).cpus, 9);
 }
 
 TEST_F(CpuBudgetTest, AffinitySmallerThanQuotaWins) {

@@ -11,7 +11,7 @@
 #
 # Environment variables (all optional, sensible defaults):
 #   DATA_DIR                          - Shared data directory (default: /data)
-#   CACHE_SIZE                        - Cache size in bytes (default: 1GB)
+#   CACHE_SIZE                        - Cache size in bytes, or with a unit: 512M, 2G (default: 1GB)
 #   PAGESPEED_MAX_CONNECTIONS         - Max concurrent connections (default: 128)
 #   PAGESPEED_LOG_FORMAT              - Log format: json|text (default: json)
 #   PAGESPEED_LOG_LEVEL               - Log level: debug|info|warning|error (default: info)
@@ -80,12 +80,16 @@
 #   PAGESPEED_HTML_MODE               - What the worker does with HTML:
 #                                       off|markdown-static|markdown-rendered|full
 #                                       (default: full)
-#   PAGESPEED_ALLOW_PRIVATE_URLS      - Allow RFC 1918 URLs (default: false)
+#   PAGESPEED_ALLOW_PRIVATE_URLS      - Deprecated and ignored
 #   PAGESPEED_NO_ASYNC_CSS            - Disable async CSS loading (default: false)
 #   PAGESPEED_ASYNC_CSS_MIN_COVERAGE  - Min critical/total CSS coverage to defer a
 #                                       stylesheet, 0-1 (default: 0.10; 0 = off)
 #   PAGESPEED_ASYNC_CSS_MIN_DEFERRED_BYTES - Always defer sheets below this size
 #                                       regardless of coverage (default: 15000)
+#   PAGESPEED_ENABLE_IMAGE_DIMENSIONS - Add width/height to images without either (default: false)
+#   PAGESPEED_ENABLE_SCRIPT_DEFERRAL  - Add defer to scripts that browser analysis saw idle
+#                                       before first paint (default: false). Needs
+#                                       PAGESPEED_ENABLE_BROWSER_ANALYSIS.
 #   PAGESPEED_PROACTIVE_IMAGE_VARIANTS - Generate all image formats eagerly (default: false)
 #   PAGESPEED_SVG_MODE                - SVG optimization mode: detect|preview|auto (default: detect)
 
@@ -130,10 +134,12 @@ mkdir -p "$DATA_DIR"
 ps_prepare_data_dir "$DATA_DIR" "$DATA_DIR/cache.vol"
 ps_check_api_port "${PAGESPEED_API_PORT:-}"
 
-# Build command line arguments.
+# Build command line arguments.  The first --cache-size is the image's default:
+# it stays in force when CACHE_SIZE holds a size no cache fits in.
 ARGS=(
     --socket "$DATA_DIR/pagespeed.sock"
     --cache-path "$DATA_DIR/cache.vol"
+    --cache-size 536870912
     --cache-size "${CACHE_SIZE:-1073741824}"
     --max-connections "${PAGESPEED_MAX_CONNECTIONS:-128}"
     --log-format "${PAGESPEED_LOG_FORMAT:-json}"

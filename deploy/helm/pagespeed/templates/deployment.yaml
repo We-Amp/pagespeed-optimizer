@@ -53,7 +53,7 @@ spec:
           imagePullPolicy: {{ .Values.worker.image.pullPolicy }}
           env:
             - name: CACHE_SIZE
-              value: {{ .Values.worker.cacheSize | quote }}
+              value: {{ include "pagespeed.cacheSize" . | quote }}
           volumeMounts:
             - name: shared
               mountPath: /data

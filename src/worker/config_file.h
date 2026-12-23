@@ -50,6 +50,15 @@ extern const char* const kRetiredLicensingKeyReason;
 extern const char* const kQualityCapMarginDeprecatedWarning;
 
 // Validates and applies JSON fields to a WorkerConfig.
+//
+// Image dimensions and script deferral were on by default up to 2.13, under the
+// names disable_image_dimensions and disable_script_deferral. Those names are
+// still read: true switches the feature off, false switches it on. The
+// enable_... name wins when both are given. One `false` does not count: the one
+// in a complete set of settings without the enable_... name. Up to 2.13 the
+// worker saved all settings when one of them was changed, so there `false` is
+// the old default and nobody's choice; it is skipped with a warning.
+//
 // Non-reloadable fields and retired licensing fields are rejected with a
 // reason.  Returns applied/rejected/warnings summary.
 ConfigApplyResult ApplyConfigJson(const nlohmann::json& body,

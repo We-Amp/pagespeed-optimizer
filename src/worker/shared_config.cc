@@ -311,6 +311,79 @@ SharedConfig ParseSharedConfig(std::string_view content) {
 // Maximum shared config file size (64 KB).
 static constexpr size_t kMaxSharedConfigSize = size_t{64} * 1024;
 
+namespace {
+
+// Whether `text` is a whole file of a version this build reads.
+SharedConfigProblem CheckSharedConfigText(std::string_view text) {
+  if (text.empty() || text.back() != '\n' ||
+      text.find('\0') != std::string_view::npos) {
+    return SharedConfigProblem::kIncomplete;
+  }
+  constexpr std::string_view kKey = "version=";
+  int version = 0;
+  for (size_t pos = 0; pos < text.size();) {
+    const size_t eol = text.find('\n', pos);
+    std::string_view line = text.substr(pos, eol - pos);
+    pos = eol + 1;
+    if (!line.starts_with(kKey)) continue;
+    line.remove_prefix(kKey.size());
+    if (line.ends_with('\r')) line.remove_suffix(1);
+    const char* const begin = line.data();
+    const char* const end = begin + line.size();
+    const auto [ptr, ec] = std::from_chars(begin, end, version);
+    if (ec == std::errc::result_out_of_range) {
+      return SharedConfigProblem::kNewerFormat;
+    }
+    if (ec != std::errc{} || ptr != end) {
+      return SharedConfigProblem::kIncomplete;
+    }
+    if (version > kSharedConfigVersion) {
+      return SharedConfigProblem::kNewerFormat;
+    }
+  }
+  return version > 0 ? SharedConfigProblem::kNone
+                     : SharedConfigProblem::kIncomplete;
+}
+
+}  // namespace
+
+SharedConfigProblem ReadSharedConfigText(const std::string& path,
+                                         std::string* text, int* error) {
+  text->clear();
+  *error = 0;
+  errno = 0;
+  std::ifstream f(path, std::ios::binary | std::ios::ate);
+  if (!f.is_open()) {
+    *error = errno;
+    return *error == ENOENT ? SharedConfigProblem::kMissing
+                            : SharedConfigProblem::kUnreadable;
+  }
+  const auto size = f.tellg();
+  if (size < 0) {
+    *error = errno;
+    return SharedConfigProblem::kUnreadable;
+  }
+  if (static_cast<size_t>(size) > kMaxSharedConfigSize) {
+    return SharedConfigProblem::kTooLarge;
+  }
+  f.seekg(0, std::ios::beg);
+  text->resize(static_cast<size_t>(size));
+  if (!f.read(text->data(), size)) {
+    *error = errno;
+    return SharedConfigProblem::kUnreadable;
+  }
+  return CheckSharedConfigText(*text);
+}
+
+std::optional<SharedConfig> LoadSharedConfigFile(const std::string& path) {
+  std::string text;
+  int error = 0;
+  if (ReadSharedConfigText(path, &text, &error) != SharedConfigProblem::kNone) {
+    return std::nullopt;
+  }
+  return ParseSharedConfig(text);
+}
+
 SharedConfig ReadSharedConfigFile(const std::string& path) {
   if (path.empty()) {
     return SharedConfig{};
