@@ -28,10 +28,18 @@ fi
 SITE=(--site_listen "0.0.0.0:${TEST_NGINX_SERVER_PORT:-${TEST_NGINX_PORT:-1984}}"
   --site_names 'localhost')
 
-for vol in /tmp/test-ps-003-1.vol /tmp/test-ps-003-2.vol /tmp/test-ps-003-3.vol; do
+for vol in /tmp/test-ps-003-1.vol /tmp/test-ps-003-2.vol /tmp/test-ps-003-3.vol \
+  /tmp/test-ps-003-4.vol; do
   # Drop leftovers from previous runs (the volume, its .gen stamp, .small
   # sibling, and Cyclone's fingerprint-named siblings) so every run starts
   # from a genuinely empty volume.
   rm -f "${vol}"* "${vol%.vol}"-*.vol
   "$SEED" "${SITE[@]}" --cache "$vol" --create_only
+done
+
+# TEST 4: both files have an optimized copy.
+for url in /app/pinned.css /app/plain.css; do
+  "$SEED" "${SITE[@]}" --cache /tmp/test-ps-003-4.vol --url "$url" \
+    --host localhost --scheme http --content "a{color:red}" \
+    --content_type css --mask 0x08
 done

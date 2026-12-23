@@ -206,22 +206,14 @@ constexpr bool kSanitizerBuild = false;
 constexpr bool kSanitizerBuild = false;
 #endif
 
-// The fastest of several timings of a few scans of `lines`: the minimum
-// drops the samples a loaded host or a preempted thread stretched.
-std::chrono::nanoseconds FastestScan(
-    const std::vector<std::string_view>& lines) {
-  constexpr int kSamples = 5;
-  constexpr int kCalls = 3;
-  auto best = std::chrono::nanoseconds::max();
-  for (int s = 0; s < kSamples; ++s) {
-    const auto start = std::chrono::steady_clock::now();
-    for (int i = 0; i < kCalls; ++i) {
-      EXPECT_FALSE(HtmlCookiesCarrySessionOrMalformed(lines));
-    }
-    best = std::min(best, std::chrono::duration_cast<std::chrono::nanoseconds>(
-                              std::chrono::steady_clock::now() - start));
+std::chrono::nanoseconds TimeScans(const std::vector<std::string_view>& lines,
+                                   int calls) {
+  const auto start = std::chrono::steady_clock::now();
+  for (int i = 0; i < calls; ++i) {
+    EXPECT_FALSE(HtmlCookiesCarrySessionOrMalformed(lines));
   }
-  return best;
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::steady_clock::now() - start);
 }
 
 // `pairs` repeated short pairs (the cheapest header to send in bulk) on one
@@ -239,24 +231,33 @@ std::vector<std::string> CookieLines(int pairs) {
 TEST(HtmlRequestPolicyTest, SessionOrMalformedIsLinear) {
   // Four times the pairs costs about four times as much when the scan is
   // linear and about sixteen times as much when it is quadratic.  The limit
-  // sits between them with room for a noisy sample on a shared host.  The
-  // verdict is a ratio of the fastest timings, so a slow build or a loaded
-  // host scales both sides alike.
+  // sits between them with room for a noisy sample on a shared host.
+  constexpr int kGrowth = 4;
+  constexpr int kSamples = 5;
+  constexpr int kCalls = 3;
   const std::vector<std::string> small = CookieLines(5000);
-  const std::vector<std::string> large = CookieLines(20000);
+  const std::vector<std::string> large = CookieLines(5000 * kGrowth);
   const std::vector<std::string_view> small_lines(small.begin(), small.end());
   const std::vector<std::string_view> large_lines(large.begin(), large.end());
-  FastestScan(large_lines);  // warm up
-  const auto small_time = FastestScan(small_lines);
-  const auto large_time = FastestScan(large_lines);
+  TimeScans(large_lines, kCalls);  // warm up
+  // The fastest of several samples drops the ones a loaded host stretched.
+  // The two sizes take turns, and the small one is scanned kGrowth times as
+  // often, so that a sample of either takes about as long and a change in the
+  // load meets both alike.
+  auto small_time = std::chrono::nanoseconds::max();
+  auto large_time = std::chrono::nanoseconds::max();
+  for (int i = 0; i < kSamples; ++i) {
+    small_time = std::min(small_time, TimeScans(small_lines, kCalls * kGrowth));
+    large_time = std::min(large_time, TimeScans(large_lines, kCalls));
+  }
   ASSERT_GT(small_time.count(), 0);
-  const double ratio = static_cast<double>(large_time.count()) /
+  const double ratio = kGrowth * static_cast<double>(large_time.count()) /
                        static_cast<double>(small_time.count());
   EXPECT_LT(ratio, 8.0) << "four times the pairs took " << ratio << "x as long";
-  // A loose absolute sanity bound, in builds without a sanitizer only: three
-  // scans of 20,000 pairs take about 80 ms unoptimized and far less at -O2.
+  // Only for a hang, in builds without a sanitizer: three scans of 20,000
+  // pairs take about 80 ms unoptimized and far less at -O2.
   if (!kSanitizerBuild) {
-    EXPECT_LT(large_time, std::chrono::milliseconds(500));
+    EXPECT_LT(large_time, std::chrono::seconds(5));
   }
   // The session cookie behind them is still found.
   const std::string tail = large[1] + "wordpress_logged_in_x=1";

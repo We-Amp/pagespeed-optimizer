@@ -81,3 +81,30 @@ GET /admin/dashboard
 admin
 --- no_error_log
 [error]
+
+
+=== TEST 4: a disallowed file is not served from an optimized copy
+A site that names a file with an integrity hash can disallow it, also after
+its optimized copy was stored.
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/test-ps-003-4.vol;
+pagespeed_disallow /app/pinned.css;
+
+location /origin {
+    pagespeed off;
+    default_type text/css;
+    return 200 "a { color: red }";
+}
+location /app/ {
+    proxy_pass http://127.0.0.1:$server_port/origin;
+    proxy_set_header Accept-Encoding "";
+}
+--- pipelined_requests eval
+["GET /app/pinned.css", "GET /app/plain.css"]
+--- response_body eval
+["a { color: red }", "a{color:red}"]
+--- response_headers eval
+["!X-PageSpeed", "X-PageSpeed: HIT"]
+--- no_error_log
+[error]
