@@ -1763,27 +1763,22 @@ another user, run `sudo usermod -a -G pagespeed <user>`.
 
 ## Configure nginx
 
-Add these lines to the `server` block of your site. Leave out the last two if you
-run without the worker.
+The configuration is the same as for the packaged module. Follow steps 4 to 6 of
+[the nginx install steps](https://modpagespeed.com/docs/installation-module/#native-nginx-module): the
+shared settings, turning the module on in your existing `server` blocks with the
+admin pages restricted, and the restart.
 
-```nginx
-pagespeed on;
-pagespeed FileCachePath /var/cache/ngx_pagespeed;
-pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
-pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
-```
+Three things differ for a module you built:
 
-Then restart nginx:
+- Create the restriction file for the admin pages by hand, as step 5 shows. The
+  ready-made `pagespeed_admin_localhost.conf` comes only with the package.
+- If your own `nginx.conf` does not include `conf.d/*.conf` in its `http` block,
+  put the lines of step 4 in that block.
+- If you run without the worker, leave out the `DaemonSocketPath` and
+  `DaemonVolumePath` lines.
 
-```bash
-sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx
-```
-
-The [install page](https://modpagespeed.com/docs/installation-module/#native-nginx-module) covers the
-settings shared by all server blocks and the admin console. Skip its package step
-for the module, and create the file that restricts the admin pages by hand. For
-the worker settings, see
-[Using the optimizer worker with nginx](https://modpagespeed.com/docs/installation-module/#using-the-optimizer-daemon-with-nginx).
+[Using the optimizer worker with nginx](https://modpagespeed.com/docs/installation-module/#using-the-optimizer-daemon-with-nginx)
+explains the worker settings.
 
 ## Check that it works
 
