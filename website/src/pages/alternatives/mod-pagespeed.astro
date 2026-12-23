@@ -266,8 +266,10 @@ const jsonLd = [
         Cyclone Cache shared with the optimizer worker.
       </p>
       <p>
-        An existing mod_pagespeed configuration carries over &mdash; swap the packages, keep the
-        config. The IIS package ships as a signed installer on the mod_pagespeed GitHub release.
+        The move is a package swap. Most directives carry over; the{' '}
+        <a href="/docs/upgrade/">upgrade guide</a>
+        lists the exceptions. The IIS package ships as a signed installer on the mod_pagespeed
+        GitHub release.
       </p>
 
       <CodeBlock
@@ -324,7 +326,7 @@ ModPagespeedFileCachePath /var/cache/mod_pagespeed`}
               Existing <code>mod_pagespeed</code> 1.13.35.2 deployment, want a patched, drop-in
               replacement
             </td>
-            <td>Native module &mdash; the directive surface and filter names carry over</td>
+            <td>Native module &mdash; most directives and the filter names carry over</td>
           </tr>
           <tr>
             <td>New container-native deployment, in front of any HTTP origin</td>
@@ -349,10 +351,10 @@ ModPagespeedFileCachePath /var/cache/mod_pagespeed`}
 
       <SectionHeading id="migration">Migration</SectionHeading>
       <p>
-        The current mod_pagespeed directive surface is the same as 1.13.35.2 &mdash; most installs
-        are a package swap, and the module reports a version mismatch with its worker loudly instead
-        of absorbing it. Container deployments configure the reverse proxy instead, which is a
-        smaller surface than an inline module. See{' '}
+        Most 1.13.35.2 directives carry over; the <a href="/docs/upgrade/">upgrade guide</a> lists
+        the exceptions. Most installs are a package swap, and the module reports a version mismatch
+        with its worker loudly instead of absorbing it. Container deployments configure the reverse
+        proxy instead, which is a smaller surface than an inline module. See{' '}
         <a href="/docs/getting-started/">getting started</a> for both install paths, and the{' '}
         <a href="/blog/mod-pagespeed-alternatives/">deeper comparison</a>
         for how it lines up against other tools.

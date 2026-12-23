@@ -5,7 +5,7 @@ description: 'Why nginx reports unknown directive "pagespeed": a Plesk update re
 order: 13.5
 group: 'Upgrade and migrate'
 datePublished: 2026-11-15
-lastUpdated: 2026-12-09
+lastUpdated: 2026-12-23
 faq:
   - q: 'Why does nginx report unknown directive "pagespeed" after updating Plesk?'
     a: 'Plesk Obsidian 18.0.79 (23 June 2026) removed the ngx_pagespeed module from its nginx. nginx stops with an unknown directive error when a configuration still contains pagespeed lines and the module that defines them is gone. Remove or comment out those lines.'
@@ -123,9 +123,9 @@ builds yourself, outside the panel's nginx, and you own that setup and its
 upgrades.
 
 If you are replacing another ngx_pagespeed build, see
-[Migrate from ngx_pagespeed](/docs/migrate-from-ngx-pagespeed/): your
-`pagespeed` directives carry over to the maintained module, except seven
-deprecated names. From 2.9.0 on, nginx accepts these names and logs
+[Migrate from ngx_pagespeed](/docs/migrate-from-ngx-pagespeed/): most
+`pagespeed` directives carry over to the maintained module, and that page lists
+the exceptions. Seven names are deprecated. From 2.9.0 on, nginx accepts them and logs
 `pagespeed <Name> is deprecated and has no effect`, as Apache does. Earlier
 releases fail `nginx -t` with `not recognized`.
 

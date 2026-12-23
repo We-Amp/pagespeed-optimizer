@@ -85,7 +85,7 @@ const jsonLd = [
       <p>
         mod_pagespeed runs inside nginx as a dynamic module: the ngx_pagespeed port, maintained and
         shipped as a signed package. It rewrites pages, optimizes images, CSS and JavaScript, and
-        caches the results. Your existing <code>pagespeed</code> directives carry over.
+        caches the results. Most existing <code>pagespeed</code> directives carry over.
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap gap-3">
@@ -225,7 +225,8 @@ server {
         The open-source ngx_pagespeed repository was marked read-only in 2025, and its sources no
         longer build cleanly against current nginx. Moving to the maintained module is a package
         swap: remove the old build and its <code>load_module</code> line, install{' '}
-        <code>{PKG_NGINX_MODULE}</code>, and keep your <code>pagespeed</code> directives.
+        <code>{PKG_NGINX_MODULE}</code>, and keep your <code>pagespeed</code> directives. Most carry
+        over; the <a href="/docs/upgrade/">upgrade guide</a> lists the exceptions.
       </p>
       <ul>
         <li>

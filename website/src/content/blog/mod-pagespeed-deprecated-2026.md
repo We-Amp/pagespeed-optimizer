@@ -5,10 +5,12 @@ date: 2026-05-20
 author: 'Otto van der Schaaf'
 tags: ['deprecation', 'migration', 'security']
 draft: false
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-23
 ---
 
 _Disclosure: I founded We-Amp, which develops mod_pagespeed._
+
+> **Update, 2026-12-23:** Most directives carry over to the current release, but not all. Before you upgrade, read the [settings to check](/docs/upgrade/#settings-to-check-after-upgrading); on Apache, also [check your `.htaccess` files](/docs/migrate-from-google-mod-pagespeed/#htaccess).
 
 Yes. `mod_pagespeed` is deprecated. The 1.13.35.2 binaries still install, but the project receives no maintenance and the dependency stack has not been patched in years. The maintained continuation is [mod_pagespeed 2](/), licensed under Apache-2.0, developed by We-Amp B.V.
 

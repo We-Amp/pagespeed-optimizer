@@ -99,7 +99,7 @@ const faqEntries = [
   },
   {
     q: 'Is the maintained version a drop-in replacement?',
-    a: 'The current mod_pagespeed keeps the same directives and the same filter names as the version you already run — 1.14 and 1.15 configurations carry over unchanged. The visible change is that the build system was migrated from gyp to Bazel, the cache backend was replaced, and the dependencies were brought current — not the directive surface.',
+    a: 'For most configurations, yes. The current mod_pagespeed keeps the same directives and the same filter names as the version you already run, and most 1.14 and 1.15 directives carry over; the upgrade guide lists the exceptions. Beyond that, the build system was migrated from gyp to Bazel, the cache backend was replaced, and the dependencies were brought current.',
   },
   {
     q: 'Were the security vulnerabilities fixed?',
@@ -209,8 +209,8 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
           prepared its last releases throughout the Google era and the Apache incubation, as an
           external committer on the project. After a two-year gap, active development resumed on
           2026-01-24. {releaseCadence} The maintained line is the current mod_pagespeed, an
-          open-source (Apache-2.0) drop-in continuation with the same directives and filter names.
-          It converges the 1.15 line and the from-scratch ModPageSpeed 2.0 rewrite (GA {V2_GA_DATE})
+          open-source (Apache-2.0) continuation with the same directives and filter names. It
+          converges the 1.15 line and the from-scratch ModPageSpeed 2.0 rewrite (GA {V2_GA_DATE})
           into one product.
         </p>
         <div class="mt-5 flex flex-wrap gap-3">
@@ -386,8 +386,8 @@ const toneClasses: Record<'neutral' | 'caution' | 'live', string> = {
           <p class="mt-1 text-2xl font-bold text-text-body">mod_pagespeed</p>
           <p class="mt-3 text-sm text-text-muted">
             The maintained continuation of the original module, {LICENSE_CLAUSE}. Same directives,
-            same filter names, so your existing configuration carries over. Runs on Apache and
-            nginx, with an optimizer worker that does its work in a separate process.
+            same filter names; most existing directives carry over. Runs on Apache and nginx, with
+            an optimizer worker that does its work in a separate process.
           </p>
           <p class="mt-4 text-sm">
             <a
@@ -501,10 +501,13 @@ server {
           Move off the archived build
         </SectionHeading>
         <p class="mt-3 text-text-body">
-          If you are running a frozen 2020-era build, the maintained mod_pagespeed is a drop-in
-          replacement: the directives are unchanged, and the dependency CVEs are cleared. It is{' '}
-          {LICENSE_CLAUSE} &mdash; install and run it freely. Support is what&rsquo;s for sale; the
-          software and its signed packages are the same for everyone.
+          If you are running a frozen 2020-era build, the maintained mod_pagespeed replaces it with
+          a package swap, and the dependency CVEs are cleared. Most directives carry over; the{' '}
+          <a href="/docs/upgrade/" class="text-interactive hover:text-interactive-hover underline">
+            upgrade guide
+          </a>{' '}
+          lists the exceptions. It is {LICENSE_CLAUSE} &mdash; install and run it freely. Support is
+          what&rsquo;s for sale; the software and its signed packages are the same for everyone.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
           <Button

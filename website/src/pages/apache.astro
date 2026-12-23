@@ -29,7 +29,7 @@ const pageDescription = `mod_pagespeed for Apache ${apacheVersions}: the signed 
 const faq = [
   {
     q: 'Is this the same mod_pagespeed Apache module?',
-    a: 'Yes. It keeps the ModPagespeed directives and the filter names, so an existing configuration carries over. It is built for Apache 2.4 and ships from the signed packages.modpagespeed.com repository.',
+    a: 'Yes. It keeps the ModPagespeed directives and the filter names, and most directives carry over; the upgrade guide lists the exceptions. It is built for Apache 2.4 and ships from the signed packages.modpagespeed.com repository.',
   },
   {
     q: 'Where is the configuration file?',
@@ -37,7 +37,7 @@ const faq = [
   },
   {
     q: 'Does it work with .htaccess?',
-    a: 'Yes. ModPagespeed directives are accepted in the server configuration, a VirtualHost, a Directory or Location block, and .htaccess.',
+    a: 'Yes, for most directives. The exceptions are server-level directives and, since 2.9.0, ModPagespeedMapOriginDomain, ModPagespeedMapProxyDomain and ModPagespeedCustomFetchHeader, which give a 500 error in .htaccess: set those in the server or virtual-host configuration. The configuration reference lists where each directive may appear.',
   },
   {
     q: 'Does it run on cPanel?',
@@ -87,7 +87,7 @@ const jsonLd = [
       <p>
         mod_pagespeed is an Apache module. It rewrites pages as Apache serves them, optimizes
         images, CSS and JavaScript, and caches the results. It installs from a signed package for
-        Apache {apacheVersions}, and the <code>ModPagespeed</code> directives you already use carry
+        Apache {apacheVersions}, and most <code>ModPagespeed</code> directives you already use carry
         over.
       </p>
     </Fragment>
@@ -166,9 +166,9 @@ sudo systemctl restart httpd`}
 </VirtualHost>`}
       />
       <p>
-        Directives also work in <code>&lt;Directory&gt;</code> and <code>&lt;Location&gt;</code>{' '}
-        blocks and in <code>.htaccess</code>. Every directive is in the{' '}
-        <a href="/docs/configuration/">configuration reference</a>, and every filter in the{' '}
+        Most directives also work in <code>&lt;Directory&gt;</code> and{' '}
+        <code>&lt;Location&gt;</code> blocks and in <code>.htaccess</code>. Every directive is in
+        the <a href="/docs/configuration/">configuration reference</a>, and every filter in the{' '}
         <a href="/docs/filters/">filter reference</a>.
       </p>
 
@@ -204,9 +204,15 @@ sudo systemctl restart httpd`}
       <p>
         The archived Google packages (<code>mod-pagespeed-stable</code> and{' '}
         <code>mod-pagespeed-beta</code>) stopped receiving updates, and their repository signing key
-        no longer verifies. The move is a package swap in one transaction, and your{' '}
-        <code>pagespeed.conf</code>, <code>.htaccess</code> files and <code>.pagespeed.</code>{' '}
-        resource URLs stay as they are.
+        no longer verifies. The move is a package swap in one transaction. Your{' '}
+        <code>pagespeed.conf</code> and <code>.pagespeed.</code> resource URLs stay, and most
+        directives carry over; the <a href="/docs/upgrade/">upgrade guide</a> lists the exceptions.
+        Before you restart Apache,{' '}
+        <a href="/docs/migrate-from-google-mod-pagespeed/#htaccess">
+          check your <code>.htaccess</code> files
+        </a>
+        : a few directives now give a 500 error there, and <code>configtest</code> does not read
+        those files.
       </p>
       <ul>
         <li>
