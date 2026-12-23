@@ -2405,14 +2405,14 @@ equivalent: `insert_dns_prefetch`.)
 
 Extracts the CSS rules used by above-the-fold content and inlines them
 in a `<style>` tag in `<head>`, so the browser can render the visible
-viewport without waiting for external stylesheets. Always-on under
-`pagespeed on;` (it is part of the HTML optimization pipeline disabled
-only by `--disable-html`). When [browser analysis](#browser-analysis)
-is enabled the critical set is derived from the CSS Coverage API at
-three viewport sizes; otherwise a heuristic computes it from cached
-stylesheet structure. Used together with [async CSS](#async-css) so the
-remaining stylesheets stop blocking render. (module equivalent:
-`prioritize_critical_css`.)
+viewport without waiting for external stylesheets. It needs
+[browser analysis](#browser-analysis), which is off by default: the critical
+set comes from the CSS Coverage API at three viewport sizes, and the block is
+used together with [async CSS](#async-css) so the remaining stylesheets stop
+blocking render. Without browser analysis a heuristic computes the critical
+set from cached stylesheet structure, but the stylesheets stay
+render-blocking and the `<style>` block is usually left out. (module
+equivalent: `prioritize_critical_css`.)
 
 :::caution[Critical-CSS inlining can break dark mode]
 Critical-CSS extraction analyses the page in its rendered state at extraction
@@ -2450,8 +2450,8 @@ fallback preserves the stylesheet for clients without JavaScript. The inlined
 critical CSS paints above the fold while the full sheet loads. Activates only
 for a page whose above-the-fold appearance has been confirmed unchanged with the
 stylesheet deferred, against the stylesheet it is currently serving; otherwise
-the stylesheet stays render-blocking and the above-the-fold CSS is still
-inlined. Toggleable via
+the stylesheet stays render-blocking and the above-the-fold CSS is usually
+not inlined. Toggleable via
 [`--no-async-css`](#--no-async-css); the coverage gate is tuned with
 [`--async-css-min-coverage`](#--async-css-min-coverage) and
 [`--async-css-min-deferred-bytes`](#--async-css-min-deferred-bytes). (module
