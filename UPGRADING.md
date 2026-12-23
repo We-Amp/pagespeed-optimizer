@@ -117,10 +117,10 @@ optimizer's cache directory moves with it: the default is now
   volume while the other is stopped.
 - **Screenshot and waterfall captures are removed.** They answered 504 for every
   page in 2.13. `POST /v1/capture/waterfall` and `POST /v1/capture/screenshot`
-  on the optimizer's own API now answer `410 Gone`, and a later release removes
-  the paths. The ASP.NET Core middleware no longer forwards them, so there they
-  reach your application, which normally answers `404`. The console's Waterfall
-  and Visual diff pages are gone. `--allow-private-urls` and
+  on the optimizer's own API now answer `410 Gone`. The ASP.NET Core
+  middleware no longer forwards them, so there they reach your application,
+  which normally answers `404`. The console's Waterfall and Visual diff pages
+  are gone. `--allow-private-urls` and
   `PAGESPEED_ALLOW_PRIVATE_URLS` are accepted and ignored with one warning;
   remove them from your configuration.
 
