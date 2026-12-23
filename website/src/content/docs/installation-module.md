@@ -199,8 +199,9 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    the package, or `nginx -t` fails.
 
    Then add the `pagespeed` and `include` lines below to each existing
-   `server` block that should be optimized (on Debian and Ubuntu,
-   `/etc/nginx/sites-available/default` or your site's own file), and keep
+   `server` block that should be optimized (your site's own file or, with the
+   distribution's own nginx on Debian and Ubuntu,
+   `/etc/nginx/sites-available/default`), and keep
    that block's `root` and `location` lines. A `server` block without a `root`
    serves nginx's built-in welcome page, not your site:
 
@@ -227,21 +228,24 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    ```
 
    Every `server` block where the module is on or in standby includes the
-   restriction file; a block with `pagespeed off;` needs none. This
-   applies to the stock default server too: on Debian and Ubuntu, add
+   restriction file; a block with `pagespeed off;` needs none.
+
+   This applies to the stock default server too. With the distribution's own
+   nginx: on Debian and Ubuntu, add
    `include /etc/nginx/snippets/pagespeed_admin_restrict.conf;` inside the
-   `server { }` block of `/etc/nginx/sites-enabled/default`, unless it is
-   already there; on Enterprise Linux, create
-   `/etc/nginx/default.d/pagespeed.conf` containing that one line; with nginx
-   from nginx.org's packages, add it inside the `server { }` block of
-   `/etc/nginx/conf.d/default.conf`.
+   `server { }` block of `/etc/nginx/sites-enabled/default`; on Enterprise
+   Linux, create
+   `/etc/nginx/default.d/pagespeed.conf` containing that one line. With
+   nginx.org's nginx, on any distribution: add the line inside the
+   `server { }` block of `/etc/nginx/conf.d/default.conf`. Skip this for a
+   stock server that already has the line.
 
    Stylesheets, scripts and SVG images are compressed without further
    settings, unless your configuration has its own `gzip_types` or a similar
    directive: see [Compression](#nginx-compression).
 
-   On Enterprise Linux the stock server in `/etc/nginx/nginx.conf` includes
-   `/etc/nginx/default.d/*.conf`; to turn the module on there, put
+   With the distribution's own nginx on Enterprise Linux, the stock server in
+   `/etc/nginx/nginx.conf` includes `/etc/nginx/default.d/*.conf`; to turn the module on there, put
    `pagespeed on;`, the `DaemonSocketPath` and `DaemonVolumePath` lines and the
    `include` line in `/etc/nginx/default.d/pagespeed.conf`. That stock server has no
    `default_server`, and `conf.d/*.conf` is included before it, so a server

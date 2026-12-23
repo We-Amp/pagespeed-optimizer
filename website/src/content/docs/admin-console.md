@@ -64,7 +64,7 @@ On nginx the console is off until you set a handler path: the module sets none b
 
 Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, the module is on in every `server` block, including the default server.
 
-The restriction file holds the four admin `location` lines of the example below, and a `server` block takes them in with one `include` line. From 2.5.2 the package installs it as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`; [step 5 of the nginx install](/docs/installation-module/#native-nginx-module) creates the same lines as `/etc/nginx/snippets/pagespeed_admin_restrict.conf`. Every `server` block where the module is on or in standby has these lines once: it either includes the restriction file or has the example's own `location` lines for those paths, never both. A block with `pagespeed off;` needs neither. The stock default server gets them too: with nginx from nginx.org's packages, add them inside the `server { }` block of `/etc/nginx/conf.d/default.conf`; the comment in the example names the file for the other packages.
+The restriction file holds the four admin `location` lines of the example below, and a `server` block takes them in with one `include` line. From 2.5.2 the package installs it as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`; [step 5 of the nginx install](/docs/installation-module/#native-nginx-module) creates the same lines as `/etc/nginx/snippets/pagespeed_admin_restrict.conf`. Every `server` block where the module is on or in standby has these lines once: it either includes the restriction file or has the example's own `location` lines for those paths, never both. A block with `pagespeed off;` needs neither. The stock default server gets them too. With the distribution's own nginx: on Debian and Ubuntu, add them inside the `server { }` block of `/etc/nginx/sites-enabled/default`; on Enterprise Linux, add them to `/etc/nginx/default.d/pagespeed.conf`. With nginx.org's nginx, on any distribution: add them inside the `server { }` block of `/etc/nginx/conf.d/default.conf`. Skip this for a stock server that already has them.
 
 If you followed the install steps, keep the lines of step 4 in `/etc/nginx/conf.d/pagespeed.conf`, including `pagespeed standby;`: the module then stays on only in the `server` blocks with `pagespeed on;`. Of the example's lines for `/etc/nginx/conf.d/pagespeed.conf`, add only `GlobalStatisticsPath`. In each `server` block that already includes the restriction file, your first site too, leave out the four admin `location` lines; add the `/ngx_pagespeed_global_statistics` line, and the `location` line of each other path you set in that block.
 
@@ -111,13 +111,14 @@ server {
 }
 
 # Every other server block has the blocks for the process-wide pages
-# too, the stock default server included: add them to
-# /etc/nginx/sites-enabled/default on Debian and Ubuntu, to
-# /etc/nginx/default.d/pagespeed.conf on Enterprise Linux, and, with
-# nginx from nginx.org's packages, inside the server block of
+# too, the stock default server included. With the distribution's own
+# nginx: on Debian and Ubuntu, add them inside the server { } block of
+# /etc/nginx/sites-enabled/default; on Enterprise Linux, add them to
+# /etc/nginx/default.d/pagespeed.conf. With nginx.org's nginx, on any
+# distribution: add them inside the server { } block of
 # /etc/nginx/conf.d/default.conf. In a block that already includes the
 # restriction file from the install steps, add only the
-# /ngx_pagespeed_global_statistics line.
+# /ngx_pagespeed_global_statistics line. Skip lines a block already has.
 server {
     listen 80;
     server_name <your-other-domain>;
