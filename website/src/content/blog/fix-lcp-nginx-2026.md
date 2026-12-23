@@ -6,7 +6,7 @@ author: 'Otto van der Schaaf'
 tags: ['core-web-vitals', 'lcp', 'nginx']
 draft: false
 product: '1.1'
-lastUpdated: 2026-12-13
+lastUpdated: 2026-12-23
 howTo:
   name: How to fix LCP on nginx
   description: Diagnose the nginx transport layer, route image and critical-CSS work through the ngx_pagespeed (mod_pagespeed 2) module, tune HTTP/2 and pre-compressed assets, then confirm the LCP win.
@@ -109,6 +109,8 @@ What you do at the nginx layer to stack additional wins:
 4. After 28 days, check Search Console → Core Web Vitals report. The URL group should move from "Needs improvement" to "Good". Watch field data, not just lab.
 
 ## The nginx snippet
+
+Add `ssl_certificate` and `ssl_certificate_key` lines for your own certificate, and leave out the two `brotli` lines unless the ngx_brotli module is installed.
 
 ```nginx
 # nginx — minimal config to address LCP, stack-agnostic

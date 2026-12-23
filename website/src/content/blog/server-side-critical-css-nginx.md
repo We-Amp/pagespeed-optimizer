@@ -2,7 +2,7 @@
 title: 'Server-side critical CSS for nginx, any backend'
 description: 'Extract and inline critical CSS at the nginx layer for any backend: PHP, Rails, Django, ASP.NET, Go. No WordPress plugin, headless browser or Node build.'
 date: 2026-05-20
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 author: 'Otto van der Schaaf'
 tags: ['critical-css', 'nginx', 'core-web-vitals', 'lcp']
 draft: false
@@ -127,6 +127,8 @@ Compose](/blog/run-with-docker-compose/) for the container path):
 
 ```nginx
 load_module /usr/lib/nginx/modules/ngx_pagespeed_module.so;
+
+events { worker_connections 1024; }
 
 http {
     server {

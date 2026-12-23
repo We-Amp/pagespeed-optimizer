@@ -5,7 +5,7 @@ date: 2026-02-10
 author: 'Otto van der Schaaf'
 tags: ['migration', 'guide', 'nginx']
 draft: false
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 product: '2.0'
 faq:
   - q: "Can I run the archived 1.13.x and 2.0 side by side?"
@@ -129,7 +129,7 @@ volumes:
 
 ### 3. Configure nginx
 
-Create your nginx configuration with the PageSpeed module:
+Create your nginx configuration with the PageSpeed module. The file replaces the image's whole `nginx.conf`, so add an `events { worker_connections 1024; }` line below `load_module`, and put the `server` block inside `http { include /etc/nginx/mime.types; ... }`:
 
 ```nginx
 load_module /usr/lib/nginx/modules/ngx_pagespeed_module.so;

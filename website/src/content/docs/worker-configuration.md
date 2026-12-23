@@ -309,6 +309,8 @@ manipulate scheme detection.
 # Upstream nginx (TLS termination)
 server {
     listen 443 ssl;
+    ssl_certificate     /etc/ssl/certs/example.com.pem;    # your certificate
+    ssl_certificate_key /etc/ssl/private/example.com.key;  # and its key
     location / {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass http://backend;
