@@ -100,12 +100,12 @@ http {
         location = /pagespeed_console               { allow 127.0.0.1; allow ::1; deny all; }
     }
 
-    # Every other server block serves the process-wide pages too and needs
-    # their blocks. That includes the stock default server: add them to
+    # Every other server block has the blocks for the process-wide pages
+    # too, the stock default server included: add them to
     # /etc/nginx/sites-enabled/default on Debian and Ubuntu, and to
-    # /etc/nginx/default.d/pagespeed.conf on Enterprise Linux. In a block that
-    # already includes the restriction file from the install steps, add only
-    # the /ngx_pagespeed_global_statistics line.
+    # /etc/nginx/default.d/pagespeed.conf on Enterprise Linux. In a block
+    # that already includes the restriction file from the install steps, add
+    # only the /ngx_pagespeed_global_statistics line.
     server {
         listen 80;
         server_name <your-other-domain>;
