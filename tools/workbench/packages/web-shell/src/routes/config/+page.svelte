@@ -22,10 +22,10 @@
     withoutFormerNames,
   } from '#lib/config-persistence.ts';
   import {
-    DEFAULT_VALUES,
     changedFields,
     optInWarnings,
   } from '#lib/config-presets.ts';
+  import { WORKER_DEFAULTS } from '#lib/worker-cli-flags.ts';
 
   // -- Context ---------------------------------------------------------------
 
@@ -73,8 +73,8 @@
 
   async function handleCopyCliFlags() {
     if (!config) return;
-    const flags = generateCliFlags(config, DEFAULT_VALUES);
-    const withoutFlag = settingsWithoutCliFlag(config, DEFAULT_VALUES);
+    const flags = generateCliFlags(config, WORKER_DEFAULTS);
+    const withoutFlag = settingsWithoutCliFlag(config, WORKER_DEFAULTS);
     clearTimeout(clipboardTimer);
     if (!flags && withoutFlag.length === 0) {
       clipboardSuccess = 'No settings differ from defaults.';

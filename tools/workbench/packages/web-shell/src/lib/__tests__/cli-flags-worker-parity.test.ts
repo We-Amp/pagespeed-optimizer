@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import type { ConfigResponse } from '@pagespeed/api-client';
 import { generateCliFlags, settingsWithoutCliFlag } from '../config-persistence';
-import { IGNORED_SETTINGS, WORKER_CLI_FLAGS } from '../worker-cli-flags';
+import { IGNORED_SETTINGS, WORKER_CLI_FLAGS, WORKER_DEFAULTS } from '../worker-cli-flags';
 
 const inRepo = (path: string): string =>
   fileURLToPath(import.meta.resolve(`../../../../../../../${path}`));
@@ -175,18 +175,43 @@ describe('CLI flags the worker accepts', () => {
     expect(left.filter(flagChanges)).toEqual([]);
   });
 
-  it('leaves out only a value that is the default of the worker', () => {
-    const defaults = new Map<string, string>(
-      reference
-        .parseConfigKeys(configFileCc, read('src/worker/worker.h'))
-        .map((k: { key: string; default: string }) => [k.key, k.default]),
+  it('compares with the defaults of the worker', () => {
+    const html = /kDefaultHtmlMode = HtmlMode::k(\w+)/.exec(
+      read('src/worker/html_mode.h'),
     );
-    for (const key of reportedKeys) {
+    const expected: Record<string, unknown> = {
+      html_mode: html?.[1].toLowerCase(),
+    };
+    for (const { key, type, default: value } of reference.parseConfigKeys(
+      configFileCc,
+      read('src/worker/worker.h'),
+    )) {
+      if (value === null || !reportedKeys.includes(key)) continue;
+      if (type === 'boolean') expected[key] = value === 'true';
+      else if (type === 'string') expected[key] = value;
+      else expected[key] = Math.fround(Number(value));
+    }
+    expect(WORKER_DEFAULTS).toEqual(expected);
+  });
+
+  it('writes nothing for a worker with its default settings', () => {
+    const config = {
+      ...WORKER_DEFAULTS,
+      disable_html: false,
+      disable_image_dimensions: true,
+      disable_script_deferral: true,
+    } as unknown as ConfigResponse;
+    expect(Object.keys(config).sort()).toEqual([...new Set(reportedKeys)].sort());
+    expect(generateCliFlags(config, WORKER_DEFAULTS)).toBe('');
+    expect(settingsWithoutCliFlag(config, WORKER_DEFAULTS)).toEqual([]);
+  });
+
+  it('leaves out only a value that is the default of the worker', () => {
+    for (const [key, value] of Object.entries(WORKER_DEFAULTS)) {
       const flag = WORKER_CLI_FLAGS[key];
-      // disable_html has no member of its own: html_mode decides.
-      if (typeof flag !== 'object' || key === 'disable_html') continue;
-      if (!flag.on) expect(defaults.get(key), key).toBe('true');
-      if (!flag.off) expect(defaults.get(key), key).toBe('false');
+      if (typeof flag !== 'object') continue;
+      if (!flag.on) expect(value, key).toBe(true);
+      if (!flag.off) expect(value, key).toBe(false);
     }
   });
 
