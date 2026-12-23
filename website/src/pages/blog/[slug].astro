@@ -321,7 +321,7 @@ const jsonLdProp = [jsonLd, howToJsonLd, faqJsonLd].filter(
         <section class="mt-12 border-t border-border pt-8">
           <SectionHeading
             id="read-next"
-            class="text-sm font-semibold uppercase tracking-wider text-text-annotation"
+            class="text-sm font-semibold text-text-annotation"
           >
             Read next
           </SectionHeading>
@@ -390,16 +390,12 @@ const jsonLdProp = [jsonLd, howToJsonLd, faqJsonLd].filter(
       justify-content: center;
       width: 40px;
       height: 40px;
-      border-radius: 10px;
-      border: 1px solid rgb(214 211 209 / 0.8);
-      background: rgb(255 255 255 / 0.78);
+      border: 2px solid var(--color-control-border);
+      background: var(--color-bg-elevated);
       color: var(--color-text-muted);
       cursor: pointer;
       font-size: 16px;
       line-height: 1;
-      -webkit-backdrop-filter: blur(4px);
-      backdrop-filter: blur(4px);
-      opacity: 0.75;
       transition:
         opacity 0.12s,
         color 0.12s;
@@ -412,12 +408,6 @@ const jsonLdProp = [jsonLd, howToJsonLd, faqJsonLd].filter(
       outline: 2px solid var(--color-focus-ring);
       outline-offset: 2px;
       opacity: 1;
-    }
-    /* Only the translucent chrome needs a dark override; the glyph colour
-       follows the theme tokens above. */
-    html.dark .cyc-zoom {
-      border-color: rgb(68 64 60 / 0.8);
-      background: rgb(28 25 23 / 0.78);
     }
     .cyc-lightbox {
       position: fixed;
@@ -433,17 +423,16 @@ const jsonLdProp = [jsonLd, howToJsonLd, faqJsonLd].filter(
       display: none;
     }
     /* Theme tokens, so the panel (and the currentColor charts it hosts)
-       follow the light/dark theme without per-theme overrides. */
+       follow the site's colours. */
     .cyc-lb-panel {
       position: relative;
       background: var(--color-bg-elevated);
       color: var(--color-text-body);
-      border-radius: 16px;
+      border: 2px solid var(--color-border-strong);
       padding: 28px 22px 18px;
       max-width: 96vw;
       max-height: 92vh;
       overflow: auto;
-      box-shadow: 0 24px 64px rgb(0 0 0 / 0.45);
     }
     .cyc-lb-panel svg {
       width: min(1200px, 88vw);

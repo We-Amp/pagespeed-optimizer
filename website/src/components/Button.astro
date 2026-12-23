@@ -3,20 +3,20 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
 // Button: the one button on the site. A link when it has an href, otherwise a
-// <button>. Styles are the .btn-* classes in global.css (Plex Mono label,
+// <button>. Styles are the .btn-* classes in global.css (pill, semibold label,
 // --radius-control, 44px target; 36px for size="sm").
 //
-//   primary          the one full cyan fill per viewport
+//   primary          the one full ink fill per viewport
 //   secondary        outlined, for the second action beside a primary
-//   ghost            text only, cyan
-//   inverse          the filled button on a cyan band (closing sections)
-//   inverse-outline  the outlined button on a cyan band, beside an inverse one
+//   ghost            text only
+//   inverse          the filled button on an ink band (closing sections)
+//   inverse-outline  the outlined button on an ink band, beside an inverse one
 //
 // Any other attribute (data-umami-event, target, rel, aria-*, id, type,
 // disabled) is passed through to the element.
 //
 // Do not hand-roll a button from utility classes: test/button-gate.test.ts
-// fails on a link or button that sets its own cyan fill.
+// fails on a link or button that sets its own ink fill.
 
 import type { HTMLAttributes } from 'astro/types';
 

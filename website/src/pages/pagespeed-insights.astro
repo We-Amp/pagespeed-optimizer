@@ -89,8 +89,7 @@ const auditExamples: Record<string, { slug: string; label: string }> = {
   'offscreen-images': { slug: 'lazyload_images', label: 'lazyload_images' },
 };
 
-const title = 'Fix Lighthouse and PageSpeed Insights audits on the server';
-const heading = 'Fix failing Lighthouse and PageSpeed Insights audits on the server';
+const title = 'Lighthouse optimization: fix failing audits on the server';
 const description =
   'Which Lighthouse and PageSpeed Insights audits mod_pagespeed fixes on the server, and which stay in your code: render-blocking CSS, images, caching.';
 
@@ -169,7 +168,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
   breadcrumbLeafName="PageSpeed Insights"
   {...articleLayoutProps(dates)}
 >
-  <PageHero id="psi" width="prose" eyebrow="Lighthouse audit reference" title={heading}>
+  <PageHero id="psi" width="prose" eyebrow="Lighthouse audit reference" title={title}>
     <Fragment slot="lede">
       <p>
         PageSpeed Insights runs the Lighthouse audits and reports which ones a page fails. Some of
@@ -266,7 +265,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
       <div class="mt-8 flex flex-wrap gap-3 text-xs">
         <span class="inline-flex items-center gap-2">
           <span
-            class={`inline-flex items-center rounded-md px-2 py-0.5 font-semibold uppercase tracking-wide ${coverageBadge.full.cls}`}
+            class={`inline-flex items-center rounded-md px-2 py-0.5 font-semibold ${coverageBadge.full.cls}`}
           >
             Auto-fix
           </span>
@@ -274,7 +273,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
         </span>
         <span class="inline-flex items-center gap-2">
           <span
-            class={`inline-flex items-center rounded-md px-2 py-0.5 font-semibold uppercase tracking-wide ${coverageBadge.partial.cls}`}
+            class={`inline-flex items-center rounded-md px-2 py-0.5 font-semibold ${coverageBadge.partial.cls}`}
           >
             Assistive
           </span>
@@ -282,7 +281,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
         </span>
         <span class="inline-flex items-center gap-2">
           <span
-            class={`inline-flex items-center rounded-md px-2 py-0.5 font-semibold uppercase tracking-wide ${coverageBadge.none.cls}`}
+            class={`inline-flex items-center rounded-md px-2 py-0.5 font-semibold ${coverageBadge.none.cls}`}
           >
             Client-side
           </span>
@@ -340,7 +339,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
                   </th>
                   <td class="px-3 py-4">
                     <span
-                      class={`inline-flex items-center rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${badge.cls}`}
+                      class={`inline-flex items-center rounded-md px-2 py-0.5 text-micro font-semibold ${badge.cls}`}
                     >
                       {badge.label}
                     </span>
@@ -403,7 +402,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
                 <div class="flex flex-wrap items-center gap-3">
                   <h3 class="font-semibold text-text-body">{nameFor(m)}</h3>
                   <span
-                    class={`inline-flex items-center rounded-md px-2 py-0.5 text-micro font-semibold uppercase tracking-wide ${coverageBadge.full.cls}`}
+                    class={`inline-flex items-center rounded-md px-2 py-0.5 text-micro font-semibold ${coverageBadge.full.cls}`}
                   >
                     Auto-fix
                   </span>
@@ -411,7 +410,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
                 <p class="mt-3 text-sm text-text-muted">{m.explanation}</p>
                 {m.snippet11 && (
                   <>
-                    <p class="mt-4 font-mono text-xs uppercase tracking-wide text-text-annotation">
+                    <p class="mt-4 font-mono text-xs text-text-annotation">
                       Module (named filters)
                     </p>
                     <CodeBlock lang="nginx" code={m.snippet11} class="mt-2" />
@@ -419,7 +418,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
                 )}
                 {m.snippet20 && (
                   <>
-                    <p class="mt-4 font-mono text-xs uppercase tracking-wide text-text-annotation">
+                    <p class="mt-4 font-mono text-xs text-text-annotation">
                       Optimizer worker (nginx)
                     </p>
                     <CodeBlock lang="nginx" code={m.snippet20} class="mt-2" />
@@ -535,7 +534,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
 
     <!-- See also -->
     <section class="mt-16 border-t border-border pt-8">
-      <p class="text-base font-semibold uppercase tracking-wide text-text-body">See also:</p>
+      <p class="text-base font-semibold text-text-body">See also:</p>
       <ul class="mt-4 space-y-2 text-sm">
         <li>
           <a href="/analyze/" class="text-interactive hover:text-interactive-hover underline">

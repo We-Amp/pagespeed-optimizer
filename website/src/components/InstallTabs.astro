@@ -66,31 +66,8 @@ const { name, groupLabel, copyLabel, platforms } = Astro.props;
         data-install-copy
         data-umami-event={platform.copyEvent}
       >
-        <svg
-          class="install-copy-idle"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-        </svg>
-        <svg
-          class="install-copy-done"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <polyline points="20 6 9 17 4 12" />
-        </svg>
+        <span class="install-copy-idle">Copy</span>
+        <span class="install-copy-done">Copied</span>
       </button>
     </div>
   ))}
@@ -135,9 +112,12 @@ const { name, groupLabel, copyLabel, platforms } = Astro.props;
 
 <style>
   .install-picker {
-    display: flex;
+    display: inline-flex;
     flex-wrap: wrap;
-    gap: 0.25rem;
+    gap: 2px;
+    padding: 2px;
+    border: 2px solid var(--color-control-border);
+    border-radius: 1.625rem;
   }
   /* The radio stays in the accessibility tree and in the tab order; only its
      box is hidden, the label is what the pointer hits. */
@@ -158,21 +138,24 @@ const { name, groupLabel, copyLabel, platforms } = Astro.props;
     align-items: center;
     justify-content: center;
     min-height: 2.75rem;
-    padding: 0 1rem;
+    padding: 0 1.25rem;
     border: 1px solid transparent;
     border-radius: var(--radius-chip);
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--color-text-muted);
+    font-weight: 600;
+    color: var(--color-text-body);
     cursor: pointer;
     transition:
       background-color 150ms ease,
       color 150ms ease;
   }
-  .install-tab:hover,
+  .install-tab:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
   .install-radio:checked + .install-tab {
-    background-color: var(--color-interactive-wash);
-    color: var(--color-interactive);
+    background-color: var(--color-interactive);
+    color: var(--color-on-accent);
+    text-decoration: none;
   }
   .install-radio:focus-visible + .install-tab {
     outline: 2px solid var(--color-focus-ring);
@@ -181,13 +164,10 @@ const { name, groupLabel, copyLabel, platforms } = Astro.props;
 
   .install-panel {
     display: none;
-    align-items: flex-start;
-    gap: 0.75rem;
+    align-items: stretch;
     margin-top: 0.75rem;
-    padding: 0.5rem 0.5rem 0.5rem 1rem;
-    background-color: var(--color-bg-recessed);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
+    border: 2px solid var(--color-border-strong);
+    background-color: var(--color-bg-elevated);
   }
   .install-tabs:has(.install-radio[data-index='0']:checked) .install-panel[data-index='0'],
   .install-tabs:has(.install-radio[data-index='1']:checked) .install-panel[data-index='1'],
@@ -198,12 +178,12 @@ const { name, groupLabel, copyLabel, platforms } = Astro.props;
   .install-command {
     flex: 1;
     min-width: 0;
-    /* Centers a one-line command on the 44px button beside it. */
-    padding: 0.6875rem 0;
+    padding: 0.875rem 1.125rem;
     font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    line-height: 1.65;
+    font-size: 0.9375rem;
+    line-height: 1.6;
     color: var(--color-text-body);
+    background: none;
     text-align: left;
     /* Wrap instead of scrolling: the copied text is the element's text, so a
        visual wrap never changes what lands on the clipboard. */
@@ -222,36 +202,25 @@ const { name, groupLabel, copyLabel, platforms } = Astro.props;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 2.75rem;
+    width: 4.75rem;
     min-height: 2.75rem;
-    padding: 0.5rem;
-    background-color: var(--color-bg-elevated);
-    color: var(--color-text-muted);
-    border: 1px solid var(--color-control-border);
-    border-radius: var(--radius-chip);
+    border-left: 2px solid var(--color-border-strong);
+    font-size: 0.9375rem;
+    font-weight: 600;
     cursor: pointer;
     /* Space is reserved from the first paint; the script reveals the button. */
     visibility: hidden;
-    transition:
-      background-color 150ms ease,
-      color 150ms ease,
-      border-color 150ms ease;
+    transition: background-color 150ms ease;
   }
   .install-tabs[data-copy-ready] .install-copy {
     visibility: visible;
   }
   .install-copy:hover {
-    background-color: var(--color-bg-secondary);
-    color: var(--color-text-body);
-    border-color: var(--color-border-strong);
+    background-color: var(--color-brand);
   }
   .install-copy:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
-  }
-  .install-copy svg {
-    width: 1rem;
-    height: 1rem;
+    outline: 3px solid var(--color-focus-ring);
+    outline-offset: -5px;
   }
   .install-copy-done,
   .install-copy[data-copied='true'] .install-copy-idle {
@@ -260,31 +229,28 @@ const { name, groupLabel, copyLabel, platforms } = Astro.props;
   .install-copy[data-copied='true'] .install-copy-done {
     display: block;
   }
-  .install-copy[data-copied='true'] {
-    background-color: var(--color-success-wash);
-    color: var(--color-success);
-    border-color: var(--color-success);
-  }
 
-  /* Narrow screens: the command gets the full width, so a package URL stays on
-     one line, and the copy button moves up beside the platform choices. */
-  @media (max-width: 480px) {
-    .install-tabs {
-      position: relative;
-    }
-    .install-picker {
-      padding-inline-end: 3.25rem;
+  /* Narrow screens: Copy is a tab above the box, as on the code blocks, so the
+     command gets the full width. */
+  @media (width < 40rem) {
+    .install-tab {
+      padding-inline: 0.875rem;
     }
     .install-panel {
-      padding: 0.25rem 0.75rem;
+      position: relative;
+      margin-top: 3.25rem;
     }
     .install-command {
-      font-size: 0.75rem;
+      padding: 0.75rem 0.875rem;
+      font-size: 0.875rem;
     }
     .install-copy {
       position: absolute;
-      top: 0;
-      right: 0;
+      right: -2px;
+      bottom: 100%;
+      min-height: 2.5rem;
+      border: 2px solid var(--color-border-strong);
+      border-bottom: 0;
     }
   }
 

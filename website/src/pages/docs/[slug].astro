@@ -501,18 +501,22 @@ const heading = doc.data.h1 ?? doc.data.title;
   </script>
   <style>
     /* Platform selector tabs: the same look as the install tabs on the home
-       and download pages (InstallTabs.astro). Dark-only tokens. */
+       and download pages (InstallTabs.astro). */
     .platform-tab {
       border-radius: var(--radius-chip);
     }
-    .platform-tab[aria-pressed='true'],
-    .platform-tab[aria-pressed='false']:hover {
-      background-color: var(--color-interactive-wash);
-      color: var(--color-interactive);
+    .platform-tab[aria-pressed='true'] {
+      background-color: var(--color-interactive);
+      color: var(--color-on-accent);
     }
-    .platform-tab[aria-pressed='false'] {
+    .platform-tab[aria-pressed='false'],
+    .platform-tab[aria-pressed='false']:hover {
       background-color: transparent;
-      color: var(--color-text-muted);
+      color: var(--color-text-body);
+    }
+    .platform-tab[aria-pressed='false']:hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
     }
     .platform-tab:focus-visible {
       outline: 2px solid var(--color-interactive);

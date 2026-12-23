@@ -22,7 +22,7 @@
 // message the user chose to send). No consent checkbox — that's the wrong basis
 // here and adds friction for a one-way note.
 //
-// Dark-only panel. The ONE solid cyan fill in the viewport
+// The panel. The ONE solid ink fill in the viewport
 // is the Send button (.btn-primary). Everything else is hairlines + mono labels.
 ---
 
@@ -38,7 +38,7 @@
     aria-label="Send us a quick message"
     title="Send us a quick message"
   >
-    {/* Message plate with one lit cyan transmit arrow — "send us a note". */}
+    {/* Message plate with a transmit arrow — "send us a note". */}
     <svg class="qm-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none">
       {/* readout plate */}
       <rect
@@ -69,7 +69,7 @@
         stroke-width="1.5"
         opacity="0.5"
       ></line>
-      {/* the one lit cyan element: a transmit arrow leaving the plate */}
+      {/* a transmit arrow leaving the plate */}
       <path
         class="qm-ico-send"
         d="M16 11h5M19 9l2 2-2 2"
@@ -90,7 +90,6 @@
     aria-labelledby="qm-title"
     hidden
   >
-    <div class="qm-tickrule" aria-hidden="true"></div>
 
     <div class="qm-head">
       <p id="qm-title" class="qm-eyebrow">
@@ -571,14 +570,9 @@
     width: 2.5rem;
     height: 2.5rem;
     border-radius: var(--radius-control);
-    background-color: var(--color-bg-recessed);
+    background-color: var(--color-bg-elevated);
     color: var(--color-text-body);
-    border: 1px solid var(--color-control-border);
-    /* finish, not shadow: inner hairline frame + specular top edge */
-    box-shadow:
-      inset 0 0 0 1px var(--color-border),
-      inset 0 1px 0 0 var(--color-specular),
-      0 2px 10px rgba(0, 0, 0, 0.35);
+    border: 2px solid var(--color-control-border);
     cursor: pointer;
     transition:
       color 120ms ease,
@@ -610,11 +604,8 @@
     bottom: calc(2.5rem + 0.75rem); /* sit above the launcher */
     width: min(360px, calc(100vw - 2rem));
     background-color: var(--color-bg-elevated);
-    border: 1px solid var(--color-border-strong);
+    border: 2px solid var(--color-border-strong);
     border-radius: var(--radius-card);
-    box-shadow:
-      inset 0 1px 0 0 var(--color-specular),
-      0 16px 48px rgba(0, 0, 0, 0.5);
     padding: 1rem 1rem 0.875rem;
     opacity: 0;
     transition: opacity 140ms ease;
@@ -623,33 +614,15 @@
     opacity: 1;
   }
 
-  /* chemin-de-fer tick rule along the top edge (oscilloscope-capture motif) */
-  .qm-tickrule {
-    position: absolute;
-    top: 0;
-    left: 0.75rem;
-    right: 0.75rem;
-    height: 1px;
-    background-image: repeating-linear-gradient(
-      to right,
-      var(--color-tick) 0,
-      var(--color-tick) 1px,
-      transparent 1px,
-      transparent 6px
-    );
-  }
-
   .qm-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
   .qm-eyebrow {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: var(--color-text-body);
     margin: 0;
   }
   .qm-close {
@@ -684,16 +657,16 @@
     color: var(--color-text-muted);
   }
 
-  /* ── Fields — engraved plates ────────────────────────────────────────── */
+  /* ── Fields ────────────────────────────────────────── */
   .qm-field {
     position: relative;
   }
   .qm-textarea,
   .qm-input {
     width: 100%;
-    background-color: var(--color-bg-recessed);
+    background-color: var(--color-bg-elevated);
     color: var(--color-text-body);
-    border: 1px solid var(--color-control-border);
+    border: 2px solid var(--color-control-border);
     border-radius: var(--radius-control);
     padding: 0.625rem 0.75rem;
     font-family: var(--font-sans);
@@ -701,7 +674,6 @@
     line-height: 1.45;
     outline: none;
     transition: border-color 120ms ease;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
   }
   .qm-textarea {
     resize: vertical;
@@ -722,9 +694,6 @@
   .qm-textarea:focus,
   .qm-input:focus {
     border-color: var(--color-interactive);
-    box-shadow:
-      inset 0 1px 2px rgba(0, 0, 0, 0.35),
-      0 0 0 2px color-mix(in srgb, var(--color-interactive) 35%, transparent);
   }
   .qm-textarea:focus-visible,
   .qm-input:focus-visible {
@@ -751,11 +720,9 @@
   .qm-label {
     display: block;
     margin-bottom: 0.25rem;
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-text-body);
   }
 
   /* ── Footer ──────────────────────────────────────────────────────────── */

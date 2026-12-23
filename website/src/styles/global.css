@@ -182,7 +182,7 @@
   grid-column: 2;
   grid-row: 2;
   align-self: center;
-  padding: 0 1rem 0 0;
+  padding: 0 1rem;
 }
 .code-block-line {
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -462,6 +462,8 @@ h1,
   --radius-sm: 0px;
   --radius-md: 0px;
   --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
 }
 
 /* The page frame: header, breadcrumb and footer share it, and the containers of
@@ -663,8 +665,6 @@ html[data-active-platform='iis'] [data-platform='iis'] {
   display: block;
   font-size: 0.75rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--color-text-muted);
   margin-bottom: 0.5rem;
 }
@@ -1107,6 +1107,11 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   .link-arrow:hover,
   .link-mark:hover {
     text-decoration-thickness: 3px;
+  }
+  /* A link that is a box (a tap area, a chip) keeps the underline; the marker
+     would fall at the bottom of the box, away from the text. */
+  main a:is([class~='inline-flex'], [class~='flex'], [class~='inline-block'], [class~='block']) {
+    background-image: none !important;
   }
   .link-arrow::after {
     /* The arrow is decoration: the second form gives it empty alternative
