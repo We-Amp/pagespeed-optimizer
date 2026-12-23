@@ -1371,11 +1371,12 @@ to reach its files — then for that server:
 
 - in-place optimization is off, and nginx serves every request normally;
 - nginx logs the reason. When nginx is not allowed to reach the optimizer's
-  files, the log does not name the `pagespeed` group: nginx repeats a warning
-  that the optimizer's cache volume "cannot be used yet" because the worker
-  "does not publish the size of its cache volume", once per attempt, and
-  nothing is optimized; after about six minutes it stops retrying and logs one
-  error. If the optimizer is running, add the nginx user to the `pagespeed`
+  files, the log says "permission denied" and names the `pagespeed` group. Each
+  attempt logs a warning, which nginx shows only with `error_log ... warn;`.
+  After about six minutes of requests it stops retrying and logs an error,
+  which the default log level does show. Releases up to 2.13.0 do not name the
+  group: they say that the worker "does not publish the size of its cache
+  volume". If the optimizer is running, add the nginx user to the `pagespeed`
   group (for example `sudo usermod -a -G pagespeed www-data`) and restart
   nginx;
 - when nginx refuses the optimizer at startup, the same reason appears once in
@@ -2182,6 +2183,14 @@ and `nginx.image.tag` keys are rejected:
 ```bash
 helm upgrade pagespeed weamp/pagespeed --reuse-values --set image.tag=2.13.0
 ```
+
+Coming from 2.13.0 or earlier, `--reuse-values` also keeps the worker's old
+memory limit of `1Gi`. The default is now `2Gi`: add
+`--set worker.resources.limits.memory=2Gi`, or upgrade with your values file.
+The chart also refuses a `worker.cacheSize` that is not smaller than
+`cache.sizeLimit`. `helm upgrade` then stops with an error and the running
+release stays as it is; set `cache.sizeLimit` to at least 1.5 times
+`worker.cacheSize`.
 
 The emptyDir cache is lost on pod restart. After an upgrade, the cache rebuilds
 as requests arrive -- the first few responses will be cache misses while the
@@ -3367,6 +3376,11 @@ image is the one image published as `:latest`:
 `docker pull ghcr.io/we-amp/pagespeed-combined:latest`, then recreate its
 container.
 
+To go back to 2.13.0, set the old tag and recreate the containers. No path
+changes, because the images keep the cache directly in `/data`. The cache starts
+empty. Settings saved in the console are in `/data/pagespeed.json`, which both
+versions use.
+
 ## Helm
 
 ```bash
@@ -3382,6 +3396,14 @@ and an nginx on different builds break the async-CSS loader:
 ```bash
 helm upgrade pagespeed weamp/pagespeed --reuse-values --set image.tag=2.13.0
 ```
+
+Coming from 2.13.0 or earlier, `--reuse-values` also keeps the worker's old
+memory limit of `1Gi`. The default is now `2Gi`: add
+`--set worker.resources.limits.memory=2Gi`, or upgrade with your values file.
+The chart also refuses a `worker.cacheSize` that is not smaller than
+`cache.sizeLimit`. `helm upgrade` then stops with an error and the running
+release stays as it is; set `cache.sizeLimit` to at least 1.5 times
+`worker.cacheSize`.
 
 The `emptyDir` cache is lost on pod restart and rebuilds as requests arrive.
 [Deploy with Helm](https://modpagespeed.com/docs/helm-deployment/) has the values.

@@ -282,6 +282,14 @@ and `nginx.image.tag` keys are rejected:
   </code>
 </pre>
 
+Coming from 2.13.0 or earlier, `--reuse-values` also keeps the worker's old
+memory limit of `1Gi`. The default is now `2Gi`: add
+`--set worker.resources.limits.memory=2Gi`, or upgrade with your values file.
+The chart also refuses a `worker.cacheSize` that is not smaller than
+`cache.sizeLimit`. `helm upgrade` then stops with an error and the running
+release stays as it is; set `cache.sizeLimit` to at least 1.5 times
+`worker.cacheSize`.
+
 The emptyDir cache is lost on pod restart. After an upgrade, the cache rebuilds
 as requests arrive -- the first few responses will be cache misses while the
 worker re-optimizes content. This is expected and resolves within minutes under
