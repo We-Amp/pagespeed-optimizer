@@ -151,10 +151,10 @@ sudo sed -i '1i include /usr/share/nginx/modules/*.conf;' /etc/nginx/nginx.conf`
         <code>Ubuntu Developers</code>, <code>AlmaLinux</code>, <code>Red Hat, Inc.</code> or{' '}
         <code>Rocky Enterprise Software Foundation</code>), you have{' '}
         <strong>the distribution's own nginx</strong>. If it shows no nginx package, run{' '}
-        <code>nginx -v</code>. If that still prints a version, or nginx is already running, install
-        neither package: see below the commands. Otherwise follow these steps too, which install the
-        distribution's own nginx. This package loads the module itself, so you add no{' '}
-        <code>load_module</code> line:
+        <code>sudo nginx -v</code> and <code>pgrep -x nginx</code>. If the first prints a version or
+        the second prints any number, install neither package: see below the commands. Otherwise
+        follow these steps too, which install the distribution's own nginx. This package loads the
+        module itself, so you add no <code>load_module</code> line:
       </p>
       <CodeBlock
         lang="bash"
