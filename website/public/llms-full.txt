@@ -3265,8 +3265,11 @@ the line everywhere it occurs to:
 pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
 ```
 
-`sudo grep -rn DaemonVolumePath /etc/nginx` finds the lines. Then restart nginx,
-and after that the optimizer, which frees the disk space of the old cache:
+If you come from a release before 2.5, the line has `v2` or `v1`; change that to
+`v4` as well. `sudo grep -rn DaemonVolumePath /etc/nginx` finds the lines.
+
+Then restart nginx, and after that the optimizer, which frees the disk space of
+the old cache:
 
 ```bash
 sudo nginx -t && sudo systemctl restart nginx

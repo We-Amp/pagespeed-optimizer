@@ -91,7 +91,8 @@ optimizer's cache directory moves with it: the default is now
   our installation guide has you write
   `pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;`. Change
   it to `pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;`
-  everywhere it occurs. An Apache install with the packaged
+  everywhere it occurs. If you come from a release before 2.5, the line has `v2`
+  or `v1`; change that to `v4` as well. An Apache install with the packaged
   `pagespeed_daemon.conf`, IIS, and nginx without that line need nothing. If your
   configuration names the cache path explicitly
   (`pagespeed_cache_path` or `pagespeed DaemonVolumePath` in nginx,
