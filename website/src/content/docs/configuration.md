@@ -193,6 +193,9 @@ pagespeed standby;
 
 On nginx, `pagespeed off;` is an alias for `unplugged`.
 
+In 2.13.0 with `DaemonHtmlCache on`, use `pagespeed standby;` instead of
+`pagespeed unplugged;` or `pagespeed off;`.
+
 </div>
 
 <!-- platform: apache -->
@@ -202,6 +205,9 @@ On nginx, `pagespeed off;` is an alias for `unplugged`.
 ```apache
 ModPagespeed standby
 ```
+
+In 2.13.0 with `DaemonHtmlCache on`, use `ModPagespeed off` instead of
+`ModPagespeed unplugged`.
 
 </div>
 
@@ -217,8 +223,8 @@ IIS reads only `on`, `off` and `unplugged` as one-word switches; set standby
 with `EnableRewriting`.
 
 On IIS, use `pagespeed off` instead of `pagespeed unplugged` in 2.13.0 and
-earlier. With `unplugged`, IIS can't serve the site, and other sites in the same
-application pool can be affected too. This is fixed in the next release.
+earlier. With `unplugged`, IIS can't serve the site. This is fixed in the next
+release.
 
 </div>
 
