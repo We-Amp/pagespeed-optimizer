@@ -9,6 +9,8 @@ This document covers upgrading to mod_pagespeed:
 - **From 2.13 or earlier 2.x:** the cache directory moves to `v4`, the cache
   starts empty, the old cache directories are now removed, and image dimensions
   and script deferral are off by default — see "Upgrading from 2.13" below.
+  On nginx with the optimizer, change `v3` to `v4` in the `DaemonVolumePath`
+  line of your nginx configuration.
   ASP.NET Core: if your `appsettings.json` started as a copy of the
   `BasicWebApp` sample, it has `"EnableImageDimensions": true` and the feature
   stays on. Remove the line unless you want it.
@@ -84,11 +86,18 @@ optimizer's cache directory moves with it: the default is now
   finds it. The old
   directory then stays, with that file and `pagespeed-shared.conf`. Keep the two
   together, or delete the whole directory.
-- **Repoint web-server configuration that names `v3`.** A default package
-  install needs nothing. If your configuration names the cache path explicitly
+- **Repoint web-server configuration that names `v3`. This includes most nginx
+  servers that use the optimizer.** The packages do not set the path on nginx:
+  our installation guide has you write
+  `pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;`. Change
+  it to `pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;`
+  everywhere it occurs. An Apache install with the packaged
+  `pagespeed_daemon.conf`, IIS, and nginx without that line need nothing. If your
+  configuration names the cache path explicitly
   (`pagespeed_cache_path` or `pagespeed DaemonVolumePath` in nginx,
   `ModPagespeedDaemonVolumePath` in Apache), change `.../v3/cache` to
-  `.../v4/cache` and restart the web server. Until then, the optimizer marks the
+  `.../v4/cache` and restart the web server, then `pagespeed-optimizer`, which
+  frees the disk space of the old cache. Until then, the optimizer marks the
   old directory as retired and a module that uses it serves without the
   optimizer's cache. The new nginx module logs one error that names the path to
   set, and `$pagespeed_cache_generation` reads `retired`.

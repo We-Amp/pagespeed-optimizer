@@ -37,6 +37,34 @@ one-time steps a release needs are listed under "Before you upgrade" in the
 
 ## Before you upgrade
 
+**nginx with the optimizer: one line to change for 2.14.0.** If you followed our
+installation guide, your nginx configuration contains this line:
+
+```nginx
+pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
+```
+
+The packages do not change your nginx configuration. After the upgrade, change
+the line everywhere it occurs to:
+
+```nginx
+pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
+```
+
+`sudo grep -rn DaemonVolumePath /etc/nginx` finds the lines. Then restart nginx,
+and after that the optimizer, which frees the disk space of the old cache:
+
+```bash
+sudo nginx -t && sudo systemctl restart nginx
+sudo systemctl restart pagespeed-optimizer
+```
+
+Until you do this, pages are served and rewritten as before, but images,
+stylesheets and scripts requested at their own address are not optimized. The
+nginx error log then says "in-place optimization is OFF" and names the new path.
+There is nothing to change on Apache with the packaged `pagespeed_daemon.conf`,
+on IIS, or on nginx without a `DaemonVolumePath` line.
+
 - **Read the release notes.** A release that changes the cache format starts
   the cache empty once: the new optimizer opens a new volume beside the old one
   and never reads the old one, so the first requests after the upgrade are
@@ -46,12 +74,12 @@ one-time steps a release needs are listed under "Before you upgrade" in the
 - **Check free space.** The new volume is opened before the old one is deleted,
   so the cache directory needs free space at least equal to the configured
   cache size on top of what the current volume occupies.
-- **Change a cache path you set yourself.** 2.14.0 moves the optimizer's cache
-  from `/var/cache/pagespeed-optimizer/v3` to `v4`. If your configuration names
-  `.../v3/cache` (`DaemonVolumePath` or `pagespeed_cache_path` in nginx,
-  `ModPagespeedDaemonVolumePath` in Apache), change it to `.../v4/cache` once
-  the new optimizer runs, then restart the web server. Until then the module
-  runs without the optimizer's cache.
+- **Other configurations that name the old cache path.** The same change, from
+  `.../v3/cache` to `.../v4/cache`, applies to `pagespeed_cache_path` in the
+  reverse-proxy nginx and to `ModPagespeedDaemonVolumePath` in an Apache
+  `pagespeed_daemon.conf` that you edited. Make it once the new optimizer runs,
+  then restart the web server. Until then the module runs without the
+  optimizer's cache.
 - **Pick a quiet hour** if your origin is sensitive to the refill.
 - **Plan to purge cached HTML in your CDN** once the upgrade is done. See
   [Hydrated pages](/docs/hydrated-pages/).
@@ -347,8 +375,8 @@ several releases, read every section between yours and the current one.
 
 - **Read [Before you upgrade](#before-you-upgrade) first.** Every cache starts
   empty once, and the old and the new cache files are on disk together for a
-  while. If your configuration names a `v3` cache path, change it after the new
-  optimizer has started.
+  while. On nginx with the optimizer, change `v3` to `v4` in the
+  `DaemonVolumePath` line after the upgrade.
 - **Behind a CDN or other shared cache, purge stylesheets, scripts and images.**
   Files that your pages name with an `integrity` hash, and files whose origin
   sends `Cache-Control: no-transform`, now keep their original bytes. A copy the
