@@ -349,10 +349,12 @@ The configuration is the same as for the packaged module. Follow steps 4 to 6 of
 shared settings, turning the module on in your existing `server` blocks with the
 admin pages restricted, and the restart.
 
-Three things differ for a module you built:
+Four things differ for a module you built:
 
 - Create the restriction file for the admin pages by hand, as step 5 shows. The
   ready-made `pagespeed_admin_localhost.conf` comes only with the package.
+- With nginx from nginx.org's packages, add the `include` line of step 5 inside
+  the `server { }` block of `/etc/nginx/conf.d/default.conf`.
 - If your own `nginx.conf` does not include `conf.d/*.conf` in its `http` block,
   put the lines of step 4 in that block.
 - If you run without the worker, leave out the `DaemonSocketPath` and
