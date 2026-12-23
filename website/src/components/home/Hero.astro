@@ -62,11 +62,11 @@ const measured = new Date(demoMetrics.generated_at).toLocaleDateString('en-GB', 
         </div>
         <div class="hm-proof">
           <figure>
-            <img src="/images/home/store-photos.webp" alt="Six product photos of the demo store: a T-shirt, headphones, a jacket, a power bank, a plant pot and a wallet" width="216" height="216" class="hm-sq" />
+            <img src="/images/home/store-photos.webp" alt="Six product photos of the demo store: a T-shirt, headphones, a jacket, a power bank, a plant pot and a wallet" width="216" height="216" fetchpriority="low" class="hm-sq" />
             <figcaption><b class="hm-fig-heavy">{sent}</b> as the application<br /> sends it</figcaption>
           </figure>
           <figure>
-            <img src="/images/home/store-photos.webp" alt="The same photos, drawn smaller by the same share as the bytes" width="120" height="120" class="hm-sq hm-sq-small" />
+            <img src="/images/home/store-photos.webp" alt="The same photos, drawn smaller by the same share as the bytes" width="120" height="120" fetchpriority="low" class="hm-sq hm-sq-small" />
             <figcaption><b class="hm-fig-light">{served}</b> as mod_pagespeed<br /> serves it</figcaption>
           </figure>
           <p class="hm-proof-note">

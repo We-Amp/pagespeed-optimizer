@@ -140,8 +140,6 @@ const jsonLdScripts = [...jsonLdEntries, breadcrumbJsonLd].filter(
     }
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex,follow" />}
-    <!-- Unscoped fallback first: browsers that ignore the media attribute still
-         get a theme color. Media-scoped overrides follow. -->
     <meta name="theme-color" content="#ffd91a" />
     <meta name="color-scheme" content="light" />
     <link
