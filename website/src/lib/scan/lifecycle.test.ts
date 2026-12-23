@@ -6,7 +6,7 @@ import { MODULE_PACKAGE_VERSION } from '../../data/product-facts.mjs';
 import { lifecycleSentence, parseVersion } from './lifecycle';
 
 const GOOGLE = (v: string) =>
-  `mod_pagespeed ${v}: this line no longer receives fixes. Move to the current release; configuration carries over.`;
+  `mod_pagespeed ${v}: this line no longer receives fixes. Move to the current release; most directives carry over.`;
 const NEWER = (v: string) =>
   `mod_pagespeed ${v}: a newer release is available. Update recommended.`;
 

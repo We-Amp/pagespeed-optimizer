@@ -4,11 +4,11 @@ description: 'Replace an open-source ngx_pagespeed build, compiled in or from a 
 order: 13
 group: 'Upgrade and migrate'
 menu: true
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 datePublished: 2026-10-08
 faq:
   - q: 'Do my pagespeed directives carry over from ngx_pagespeed?'
-    a: 'Yes. The native nginx module keeps the `pagespeed` directive surface and the classic filter names. Every directive loads; a handful of long-inert filters and experimental options are accepted and ignored with a warning, and four directives are new. Seven removed names (listed under Configuration compatibility) are accepted with a deprecation warning since 2.9.0 and do nothing; earlier releases refuse to start with them. Delete them.'
+    a: 'Most of them. The native nginx module keeps the `pagespeed` directive surface and the classic filter names. A few retired filters and experimental options are accepted and ignored with a warning, and four directives are new. An `ExperimentSpec` that sets options above directory scope now fails at load, and `MapProxyDomain` no longer forwards visitor cookies or credentials to the mapped host; the [upgrade guide](/docs/upgrade/#settings-to-check-after-upgrading) lists the other settings to check. Seven removed names (listed under Configuration compatibility) are accepted with a deprecation warning since 2.9.0 and do nothing; earlier releases refuse to start with them. Delete them.'
   - q: 'Why does nginx refuse to load the new module?'
     a: 'Each module build is pinned to the exact nginx version your distribution ships. An nginx from another repository, including the one a third-party ngx_pagespeed package was built against, has a different version string and nginx refuses the module. Run the stock nginx, or contact us for a matching build.'
 ---
@@ -17,9 +17,10 @@ The current mod_pagespeed continues the nginx port. If you run the open-source
 `ngx_pagespeed` today, whether you compiled it into nginx yourself or
 installed a third-party package build of it such as the GetPageSpeed packages,
 the move is a package swap: remove the old module, install the signed
-`nginx-module-pagespeed`, keep your `pagespeed` directives. The package loads
-the module itself, so after a restart the same configuration runs on a module
-built against current nginx and kept security-patched. For a fresh install
+`nginx-module-pagespeed`, keep your `pagespeed` directives. Most of them carry
+over; [Configuration compatibility](#configuration-compatibility) lists the
+exceptions. The package loads the module itself, so after a restart your site
+runs on a module built against current nginx and kept security-patched. For a fresh install
 rather than a move, start at [PageSpeed for nginx](/nginx/).
 
 ## Before you start
@@ -79,7 +80,9 @@ repository and set two directives; see
 
 | Directives and filters                                                                                                                                                                                                                             | Status in the current mod_pagespeed                                                                                                   |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `pagespeed on/off`, `RewriteLevel`, `EnableFilters`, `DisableFilters`, `ForbidFilters`, `Domain`, `MapOriginDomain`, `MapRewriteDomain`, `MapProxyDomain`, `LoadFromFile`, the admin and statistics paths, `FetchHttps`, `UseNativeFetcher` and the rest of the [configuration reference](/docs/configuration/) | Carry over unchanged                                                                                                          |
+| `pagespeed on/off`, `RewriteLevel`, `EnableFilters`, `DisableFilters`, `ForbidFilters`, `Domain`, `MapOriginDomain`, `MapRewriteDomain`, `LoadFromFile`, the admin and statistics paths, `FetchHttps`, `UseNativeFetcher` and the rest of the [configuration reference](/docs/configuration/), except the rows below | Carry over; check the [changed defaults](/docs/upgrade/#changed-defaults) for options you leave unset |
+| `MapProxyDomain` | Carries over, but no longer forwards visitor cookies, credentials or client-address headers to the mapped host. If that host relies on them, change that setup before you move |
+| `ExperimentSpec` | Accepts only options that can be set per directory. A spec that sets any other option now fails at load; set such options outside the `ExperimentSpec` |
 | `DistributeFetches`, `DistributedRewriteKey`, `DistributedRewriteServers`, `DistributedRewriteTimeoutMs`, `FileCacheCleanIntervalMs`, `FileCacheInodeLimit` and `MaxPrefetchJsElements` | Deprecated. From 2.9.0 on, nginx accepts these names and logs `pagespeed <Name> is deprecated and has no effect`, as Apache does. Earlier releases fail `nginx -t` with `not recognized`. Delete the lines; none has a replacement. The disk cache stays within `FileCacheSizeKb`. |
 | `FileCachePath`                                                                                                                                                                                                                                    | Accepted; the module keeps its Cyclone volume under it                                                                        |
 | `ShardDomain`                                                                                                                                                                                                                                      | Works, logs a deprecation warning: sharding hurts with HTTP/2 and HTTP/3. Remove it                                           |
@@ -90,7 +93,7 @@ repository and set two directives; see
 | `insert_ga`, `AnalyticsID`                                                                                                                                                                                                                         | Deprecated with a warning: Universal Analytics stopped processing hits in 2023                                                |
 | `DaemonSocketPath`, `DaemonVolumePath`, `DaemonApiSocketPath`, `DaemonServeStoredEncodings`                                                                                                                                                        | New: hand in-place optimization to the optimizer worker                                                                       |
 
-Two behaviours differ from ngx_pagespeed even where the directives carry over: a request's PageSpeed query parameters, headers and cookies enable core filters only unless you configure a `RequestOptionOverride` token or `AllowAllRequestOptions on` (so `?PageSpeedFilters=+debug` needs one of them; see [Request options](/docs/configuration/#request-options)), and the module answers its own URLs only for the request as the client sent it, not after an internal redirect (see [Module URLs, internal redirects and off](/docs/installation-module/#nginx-internal-redirects)). Apart from the seven deprecated names above, no directive was renamed. Run `sudo nginx -t` before you restart: it prints every deprecation warning and stops at the first directive it rejects. The `.pagespeed.` resource URLs, the `X-Page-Speed`
+These behaviours differ from ngx_pagespeed even where the directives carry over: a request's PageSpeed query parameters, headers and cookies enable core filters only unless you configure a `RequestOptionOverride` token or `AllowAllRequestOptions on` (so `?PageSpeedFilters=+debug` needs one of them; see [Request options](/docs/configuration/#request-options)), a request's `PageSpeed=on` no longer turns the module on where the configuration turns it off, and the module answers its own URLs only for the request as the client sent it, not after an internal redirect (see [Module URLs, internal redirects and off](/docs/installation-module/#nginx-internal-redirects)). The upgrade guide has the full list of [settings to check](/docs/upgrade/#settings-to-check-after-upgrading) and of [options that load with a warning](/docs/upgrade/#options-that-load-with-a-warning). Apart from the seven deprecated names above, no directive was renamed. Run `sudo nginx -t` before you restart: it prints every deprecation warning and stops at the first directive it rejects. The `.pagespeed.` resource URLs, the `X-Page-Speed`
 header and the beacon paths are unchanged, so existing CDN rules keep working.
 
 ## The cache
