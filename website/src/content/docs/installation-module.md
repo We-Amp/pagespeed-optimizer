@@ -164,7 +164,7 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    | --- | --- |
    | `NGINX Packaging` | nginx.org's nginx |
    | `Debian Nginx Maintainers`, `Ubuntu Developers`, `AlmaLinux`, `Red Hat, Inc.` or `Rocky Enterprise Software Foundation` | the distribution's own nginx |
-   | nothing, or `package nginx is not installed` | no nginx package. Run `sudo nginx -v` and `pgrep -x nginx`. If the first prints a version or the second prints any number, install neither package: see below the table. Otherwise follow the steps for the distribution's own nginx, which install it too |
+   | nothing, or `package nginx is not installed` | no nginx package. Run `nginx -v`, `sudo nginx -v` and `pgrep -x nginx`. If either of the first two prints a version or the third prints any number, install neither package: see below the table. Otherwise follow the steps for the distribution's own nginx, which install it too |
 
    With any other name, or an nginx from another vendor, install neither
    package: [contact us](/contact/) for a matching build. For an nginx you built yourself,
@@ -320,6 +320,9 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    `default_server`, and `conf.d/*.conf` is included before it, so a server
    you add in `conf.d` that listens on the same port becomes the default
    server.
+
+   Go on with step 5 before you test or restart nginx: until then `nginx -t`
+   reports that `FileCachePath` must be set.
 
 5. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
    the stock `nginx.conf` of every supported distribution includes
