@@ -165,7 +165,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     ],
     confidence: 'high',
     explanation:
-      'LCP is usually a hero image or above-the-fold text. mod_pagespeed transcodes the LCP image to WebP, resizes it, and removes render-blocking CSS via critical-CSS inlining.',
+      'LCP is usually a hero image or above-the-fold text. mod_pagespeed transcodes the LCP image to WebP and can resize it. With critical CSS turned on, it also removes render-blocking CSS.',
     caveats:
       'If LCP is a video poster, a background-image set by JavaScript, or a font-rendered headline, image filters cannot help directly.',
     availableIn: ['1.1', '2.0'],
@@ -679,7 +679,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     filters: ['resize_images', 'resize_rendered_image_dimensions', 'responsive_images'],
     confidence: 'high',
     explanation:
-      'mod_pagespeed resizes images to the rendered dimensions and can generate a `srcset` for multiple resolutions. The optimizer worker generates viewport-tagged variants (Mobile/Tablet/Desktop, 1x/2x density) keyed off the request capability mask instead of using `srcset`.',
+      'mod_pagespeed can resize images to the rendered dimensions and generate a `srcset` for multiple resolutions. The optimizer worker generates viewport-tagged variants (Mobile/Tablet/Desktop, 1x/2x density) keyed off the request capability mask instead of using `srcset`.',
     caveats:
       'By default the module resizes an image only to the width and height in its markup; `resize_rendered_image_dimensions` and `responsive_images` are off by default. Test them first: `responsive_images` changes the `<img>` markup and may interact with framework-rendered image components.',
     lighthouse13Title: 'Improve image delivery',

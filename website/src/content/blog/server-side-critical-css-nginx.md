@@ -8,6 +8,8 @@ tags: ['critical-css', 'nginx', 'core-web-vitals', 'lcp']
 draft: false
 ---
 
+> **Update, 2026-12-23:** Since 2.8.0, the worker behind nginx normally adds the critical CSS block only with browser analysis turned on ([how critical CSS is applied](/docs/worker-configuration/#critical-css)).
+
 The two most-recommended ways to ship critical CSS in 2026 are
 [WP Rocket](https://wp-rocket.me/) (WordPress plugin) and
 [criticalcss.com](https://criticalcss.com/) (SaaS that runs headless

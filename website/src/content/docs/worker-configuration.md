@@ -2405,7 +2405,8 @@ equivalent: `insert_dns_prefetch`.)
 
 Extracts the CSS rules used by above-the-fold content and inlines them
 in a `<style>` tag in `<head>`, so the browser can render the visible
-viewport without waiting for external stylesheets. It needs
+viewport without waiting for external stylesheets. In the Docker and Helm
+reverse proxy it needs
 [browser analysis](#browser-analysis), which is off by default: the critical
 set comes from the CSS Coverage API at three viewport sizes, and the block is
 used together with [async CSS](#async-css) so the remaining stylesheets stop

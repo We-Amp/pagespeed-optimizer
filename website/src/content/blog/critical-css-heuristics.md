@@ -6,8 +6,10 @@ author: 'Otto van der Schaaf'
 tags: ['critical-css', 'css', 'performance', 'headless-chrome', 'core-web-vitals', 'deep-dive']
 draft: false
 product: '2.0'
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 ---
+
+> **Update, 2026-12-23:** Since 2.8.0, the worker behind nginx normally adds the critical CSS block only with browser analysis turned on ([how critical CSS is applied](/docs/worker-configuration/#critical-css)). The ASP.NET Core middleware still adds the heuristic block by default.
 
 ## Two ways to find the critical CSS
 
@@ -15,7 +17,7 @@ Critical CSS -- the minimal set of styles needed to render above-the-fold conten
 
 There are two ways to answer that. You can render the page in a real browser and watch which rules apply to visible elements. Or you can read the HTML and CSS statically and reason about structure. The first is more precise. The second is faster by three orders of magnitude and needs no external process.
 
-The optimizer worker ships both. Heuristics are the always-on default: every page gets critical CSS extracted in single-digit milliseconds with no dependencies. Headless Chrome is opt-in, runs off the request path and caches its results per template. It also decides whether the stylesheet can be deferred: until it has checked a page, the stylesheet stays render-blocking and the critical CSS is usually left out of the HTML. This post covers how each path works, and how they fit together.
+The optimizer worker ships both. The heuristic runs on every page and needs no browser, but behind nginx its result reaches the page only in a few cases. Headless Chrome is opt-in, runs off the request path and caches its results per template. It decides whether the stylesheet can be deferred: until it has checked a page, the stylesheet stays render-blocking and the critical CSS is usually left out of the HTML. This post covers how each path works, and how they fit together.
 
 ## Why headless Chrome can't sit on the request path
 

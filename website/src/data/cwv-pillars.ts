@@ -159,7 +159,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         heading: 'Inline critical CSS to remove the render-blocking chain',
-        body: 'This attacks element render delay. The optimizer worker extracts heuristic <a href="/blog/critical-css-heuristics/">critical CSS</a> &mdash; it scans the HTML and matches selectors against the DOM (first 300 body elements; fixed-position elements; header/nav/hero patterns; <code>html</code>/<code>body</code>/<code>:root</code>/universal selectors) &mdash; then injects the result as a <code>&lt;style&gt;</code> tag before <code>&lt;/head&gt;</code>, removing render-blocking stylesheet requests. The module does the same via <code>prioritize_critical_css</code>. The worker needs <code>--enable-browser-analysis</code> for this, which is off by default: until it has checked a page, the stylesheets still block and the <code>&lt;style&gt;</code> block is usually left out.',
+        body: 'This attacks element render delay. With browser analysis turned on (<code>--enable-browser-analysis</code>, off by default), the optimizer worker behind the Docker and Helm reverse proxy measures which rules the top of the page uses, puts this <a href="/blog/critical-css-heuristics/">critical CSS</a> in a <code>&lt;style&gt;</code> tag before <code>&lt;/head&gt;</code> and loads the full stylesheet without blocking. Until it has checked a page, the stylesheets still block and the <code>&lt;style&gt;</code> block is usually left out. In the module, <code>prioritize_critical_css</code> does this job; it is a filter you turn on.',
         layer: 'server',
       },
       {
@@ -217,7 +217,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         href: '/blog/critical-css-heuristics/',
-        text: 'Critical CSS without a headless browser',
+        text: 'How critical CSS extraction works',
         note: 'the mechanism behind the render-delay fix above',
       },
       {
@@ -291,7 +291,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         heading: 'Stabilize early layout with inlined critical CSS',
-        body: '<p>A render-blocking stylesheet chain leaves a window where the browser paints unstyled or partially-styled content, then re-lays it out when the CSS lands: a flash-of-unstyled-content shift on top of the font and image ones. The optimizer worker\'s <a href="/blog/critical-css-heuristics/">heuristic critical CSS extraction</a> scans the HTML, matches selectors against the above-the-fold DOM, and injects the result as a <code>&lt;style&gt;</code> tag before <code>&lt;/head&gt;</code>, so above-the-fold styling is available without waiting on an external stylesheet. That needs browser analysis, which is off by default; without it the block is usually left out. In the module this is <code>prioritize_critical_css</code>, which shrinks the FOUC window during which layout-affecting CSS and font swaps arrive.</p>',
+        body: '<p>A render-blocking stylesheet chain leaves a window where the browser paints unstyled or partially-styled content, then re-lays it out when the CSS lands: a flash-of-unstyled-content shift on top of the font and image ones. With browser analysis turned on (off by default), the optimizer worker behind the Docker and Helm reverse proxy puts the rules the top of the page needs, the <a href="/blog/critical-css-heuristics/">critical CSS</a>, in a <code>&lt;style&gt;</code> tag before <code>&lt;/head&gt;</code>, so above-the-fold styling is available without waiting on an external stylesheet. In the module this is <code>prioritize_critical_css</code>, which shrinks the FOUC window during which layout-affecting CSS and font swaps arrive.</p>',
         layer: 'server',
       },
       {
@@ -349,8 +349,8 @@ export const pillars: CwvPillar[] = [
       },
       {
         href: '/blog/critical-css-heuristics/',
-        text: 'Critical CSS without a headless browser',
-        note: 'the heuristic behind the early-layout stabilization above',
+        text: 'How critical CSS extraction works',
+        note: 'the mechanism behind the early-layout stabilization above',
       },
       {
         href: '/features/',
