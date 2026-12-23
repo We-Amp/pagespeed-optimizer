@@ -3,7 +3,7 @@ title: 'mod_pagespeed admin console'
 description: 'mod_pagespeed admin console: alerts, statistics, cache inspection, message history and config, with setup and access control for nginx, Apache and IIS.'
 order: 52
 group: 'Operate'
-lastUpdated: 2026-12-22
+lastUpdated: 2026-12-23
 ---
 
 :::tip[Live console]
@@ -94,8 +94,9 @@ http {
         location = /pagespeed_console               { allow 127.0.0.1; allow ::1; deny all; }
     }
 
-    # Every other server block, including the default server, serves the
-    # process-wide pages too and needs their blocks.
+    # Every other server block serves the process-wide pages too and needs
+    # their blocks. That includes the default server: on Debian and Ubuntu,
+    # add them to /etc/nginx/sites-enabled/default as well.
     server {
         listen 80;
         server_name <your-other-domain>;
@@ -305,6 +306,8 @@ Statistics are enabled by default and required for features like image rewrite c
 
 <div data-platform="nginx" data-platform-label="nginx">
 
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `UsePerVHostStatistics` in a `server` block.
+
 ```nginx
 pagespeed Statistics on;
 pagespeed UsePerVHostStatistics on;
@@ -481,6 +484,8 @@ The Logs page shows the recent log messages the module keeps in memory. Set the 
 <!-- platform: nginx -->
 
 <div data-platform="nginx" data-platform-label="nginx">
+
+Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. In a `server` block the module ignores it and nginx logs a warning.
 
 ```nginx
 pagespeed MessageBufferSize 100000;

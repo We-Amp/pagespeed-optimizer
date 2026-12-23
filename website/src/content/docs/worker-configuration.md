@@ -434,6 +434,8 @@ Three variables expose the result, as this nginx worker last saw it:
 | `$pagespeed_cache_generation_module`    | The module's generation                           |
 | `$pagespeed_cache_generation_optimizer` | The worker's published generation (empty if none) |
 
+Put `log_format` in the `http` block and the `location` in a `server` block:
+
 ```nginx
 log_format pagespeed_gen '$remote_addr "$request" $status '
                          'cache_generation=$pagespeed_cache_generation';
