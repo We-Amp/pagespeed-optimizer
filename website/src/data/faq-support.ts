@@ -14,7 +14,7 @@ const link = (href: string, text: string) =>
 export const faqSupport: FaqEntry[] = [
   {
     q: 'How do security updates reach me?',
-    a: `Security fixes ship as regular releases through the channel you installed from, and the ${link('/docs/release-notes/', 'release notes')} list them under Security. Every release from 2.6.0 on carries its SPDX SBOM and VEX document, and both are also in the source tree.`,
+    a: `Everyone gets security fixes at the same time. Security fixes ship as regular releases through the channel you installed from, and the ${link('/docs/release-notes/', 'release notes')} list them under Security. Every release from 2.6.0 on carries its SPDX SBOM and VEX document, and both are also in the source tree.`,
   },
   {
     q: 'What is signed today?',
