@@ -3,6 +3,7 @@
 
 import { test, expect } from '@playwright/test';
 import metrics from '../src/data/demo-metrics.json' with { type: 'json' };
+import { layoutWidth, sidewaysOverflow } from './helpers/layout-width';
 
 test.describe('Demo page', () => {
   test.beforeEach(async ({ page }) => {
@@ -136,8 +137,7 @@ test.describe('Demo page fits', () => {
       await page.evaluate(() => document.fonts.ready);
       for (const { id } of metrics.sites) {
         await page.locator(`#tab-${id}`).click();
-        const wide = await page.evaluate(() => document.documentElement.scrollWidth);
-        expect(wide, id).toBeLessThanOrEqual(width);
+        expect(await sidewaysOverflow(page), id).toBeLessThanOrEqual(0);
         // The page clips its bands, so look at the tables and figures too.
         const over = await page
           .locator(
@@ -145,7 +145,7 @@ test.describe('Demo page fits', () => {
           )
           .evaluateAll(
             (els, w) => els.filter((e) => e.getBoundingClientRect().right > w).length,
-            width,
+            await layoutWidth(page),
           );
         expect(over, id).toBe(0);
       }

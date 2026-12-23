@@ -3,6 +3,7 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import { PSI_HOME_AUDITS, psiAuditName } from '../src/data/psi-mps-mapping';
+import { layoutWidth, sidewaysOverflow } from './helpers/layout-width';
 
 const HEADLINE = 'mod_pagespeed, the PageSpeed module for nginx and Apache';
 
@@ -112,10 +113,8 @@ test.describe('the "As sent / As served" switch', () => {
       expect(new Set(sent.weights)).toEqual(new Set([900]));
       expect(sent.height).toBe(served.height);
       expect(sent.hero).toBe(served.hero);
-      expect(sent.right).toBeLessThanOrEqual(width);
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
-      ).toBeLessThanOrEqual(0);
+      expect(sent.right).toBeLessThanOrEqual(await layoutWidth(page));
+      expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
     });
   }
 

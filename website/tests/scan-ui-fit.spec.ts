@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
+import { sidewaysOverflow } from './helpers/layout-width';
 import { stubUmami, trackedEvents } from './helpers/umami';
 
 // What a scan result offers depends on where the site runs. A site on a hosted
@@ -297,11 +298,7 @@ test.describe('scan result on a hosted platform', () => {
       await runScan(page);
       await open(page, 'airead');
       // No horizontal scrolling at this width.
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-        ),
-      ).toBe(true);
+      expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
       const results = await new AxeBuilder({ page })
         .include('[data-scan-results]')
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

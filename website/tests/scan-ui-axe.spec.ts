@@ -3,6 +3,7 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { sidewaysOverflow } from './helpers/layout-width';
 import { mockScan, startScan } from './helpers/scan-mock';
 
 // axe-core (WCAG 2.2 AA) over the rendered scan result with a mocked scanner:
@@ -74,11 +75,7 @@ for (const path of ['/analyze/', '/ai-readability/'] as const) {
         await expect(page.locator('[data-scan-results]')).toContainText('AI agents and crawlers.');
         await expect(page.locator('[data-scan-lead]')).toBeHidden();
         expect(await findings(page), 'confirmation').toEqual([]);
-        expect(
-          await page.evaluate(
-            () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-          ),
-        ).toBe(true);
+        expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
       });
     }
   }
@@ -104,11 +101,7 @@ for (const path of ['/analyze/', '/ai-readability/'] as const) {
         await expect(page.locator(`[data-scan-panel="${id}"]`)).toBeVisible();
         expect(await findings(page), `${id} panel open`).toEqual([]);
       }
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-        ),
-      ).toBe(true);
+      expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
     });
   }
 }
