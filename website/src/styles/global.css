@@ -398,6 +398,44 @@ h1,
 .prose table td[align='left'] {
   text-align: left;
 }
+/* A wide table as a list on a phone: each row a block, each cell on its own
+   line with its column name in front (data-label). The header row stays in
+   the accessibility tree; the generated labels are not read out. */
+@media (width < 48rem) {
+  .table-stack,
+  .table-stack :is(tbody, tr, th, td) {
+    display: block;
+  }
+  .table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .table-stack tbody tr {
+    padding-block: 0.875rem;
+  }
+  .table-stack tbody :is(th, td) {
+    padding: 0;
+  }
+  .table-stack td[data-label] {
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr);
+    column-gap: 0.75rem;
+    align-items: baseline;
+    padding-top: 0.375rem;
+  }
+  .table-stack td[data-label]::before {
+    content: attr(data-label);
+    content: attr(data-label) / '';
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--color-text-annotation);
+  }
+}
 
 /* ============================================================================
    Site visual identity: one light theme. Yellow and white grounds, warm ink
