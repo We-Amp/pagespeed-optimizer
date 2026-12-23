@@ -13,7 +13,7 @@ faq:
   - q: 'How do I verify mod_pagespeed is working?'
     a: 'Request a page twice with GET (`curl -s -o /dev/null -D -`). The native module adds `X-Mod-Pagespeed` (Apache) or `X-Page-Speed` (nginx and IIS) to the responses it handles, with the generic value `on` by default. The Docker reverse proxy and the ASP.NET Core middleware answer `X-PageSpeed: MISS` first and `X-PageSpeed: HIT` when the response comes from the cache; the optimized variant follows once the worker has written it.'
   - q: 'Does the native nginx module need the optimizer worker?'
-    a: 'It runs without it, on its own filters only; the install path installs the worker too. Install the `pagespeed-optimizer` package first, then `nginx-module-pagespeed`, and set `pagespeed DaemonSocketPath` and `pagespeed DaemonVolumePath` in the server block so the module hands in-place optimization to the worker. The Apache packages install that wiring for you.'
+    a: 'It runs without it, on its own filters only; the install path installs the worker too. Install the `pagespeed-optimizer` and `nginx-module-pagespeed` packages, in either order, and set `pagespeed DaemonSocketPath` and `pagespeed DaemonVolumePath` in the server block so the module hands in-place optimization to the worker. The Apache packages install that wiring for you.'
   - q: 'What are the prerequisites?'
     a: 'For the native module: Debian 12 or 13, Ubuntu 22.04, 24.04 or 26.04, or RHEL, AlmaLinux or Rocky 9 or 10, with Apache 2.4 or newer or the stock nginx of the distribution. For Docker: Docker 24 or newer; nginx ships inside the image. For IIS: Windows Server 2016 or later. For ASP.NET Core: .NET 8 or .NET 10.'
   - q: 'What is safe cache mode and why is it the default?'
@@ -63,21 +63,37 @@ line that says `pagespeed-optimizer` describe the same process.
 
 ## Quickstart: Apache or nginx module
 
+Add the signed repository. The script detects apt or dnf:
+
 ```bash
-# 1. Add the signed repository; the script detects apt or dnf
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
-# 2. Install the module (apt-get on Debian/Ubuntu, dnf on Enterprise Linux)
-sudo apt-get install mod-pagespeed             # Apache: also installs pagespeed-optimizer
-sudo apt-get install pagespeed-optimizer       # nginx: the worker first,
-sudo apt-get install nginx-module-pagespeed    #   then the module
-# 3. Restart the web server
-sudo systemctl restart apache2                 # httpd on Enterprise Linux
-sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx
+```
+
+Then follow the steps for your web server. On Enterprise Linux, use
+`dnf install` in place of `apt-get install`; the package names are the same.
+
+### Apache {#quickstart-apache}
+
+```bash
+sudo apt-get install mod-pagespeed    # also installs pagespeed-optimizer
+sudo systemctl restart apache2        # httpd on Enterprise Linux
 ```
 
 Apache starts optimizing from the first requests: the package enables the module, its default
-`pagespeed.conf`, and the configuration that points it at the worker. On nginx,
-the package loads the module itself (through `/etc/nginx/modules-enabled/` on
+`pagespeed.conf`, and the configuration that points it at the worker. Now
+[verify](#verify-it-works). The
+[Apache install steps](/docs/installation-module/#native-apache-module) have the
+details, and [the Apache page](/apache/) is a short summary.
+
+### nginx {#quickstart-nginx}
+
+```bash
+sudo apt-get install pagespeed-optimizer
+sudo apt-get install nginx-module-pagespeed
+sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx
+```
+
+The package loads the module itself (through `/etc/nginx/modules-enabled/` on
 Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so do not
 add a `load_module` line: nginx refuses to load the module twice.
 `sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules`
@@ -104,8 +120,7 @@ another user, run `sudo usermod -a -G pagespeed <user>` and restart nginx. The
 [nginx install steps](/docs/installation-module/#native-nginx-module) are the
 full path: the shared settings for every server block, the admin console (nginx
 serves none until you set its path) and its access restriction, and the check
-that the worker is in use. Short per-server summaries: [Apache](/apache/),
-[nginx](/nginx/).
+that the worker is in use. Short summary: [the nginx page](/nginx/).
 
 ## Quickstart: Docker reverse proxy
 
@@ -131,8 +146,22 @@ Windows Server host, then `iisreset`. Running the MSI takes every IIS site on
 the server down for the duration; plan a maintenance window (details on
 [Install on IIS](/docs/install-iis/#install-the-module)). The installer
 registers the module as a native HTTP module and creates the default cache
-directory. Then
-[verify](#verify-it-works). Running IISpeed on that host? Save its
+directory.
+
+A site is optimized only when its own root folder holds a `pagespeed.config`.
+The installer puts one in the Default Web Site root, unless it finds IISpeed
+configuration. For every other site, create the file with these two lines:
+
+```text
+pagespeed on
+pagespeed FileCachePath %ProgramData%\We-Amp\PageSpeed\Cache
+```
+
+After a fresh install of 2.13.0, open a page on each optimized site and run
+`iisreset` once more, so that the disk cache is used. Then
+[verify](#verify-it-works).
+
+Running IISpeed on that host? Save its
 configuration files, then uninstall it first: the two register the same handler.
 The uninstall deletes IISpeed's server-level file, so put that one back before
 you run the MSI. The [IIS install guide](/docs/install-iis/)
@@ -236,7 +265,7 @@ recommended mode while you validate your setup. See
 - [Monitoring](/docs/monitoring/): health, metrics and what to alert on
 - [Troubleshooting](/docs/troubleshooting/): common issues and diagnostics
 
-Since 2.5.0 every artifact of a release carries the release number (the Helm
-chart keeps its own chart version, and the Sidecar package is versioned on its
-own); the [version map](/docs/release-notes/#version-map) lists them per
+Since 2.5.0 every artifact of a release carries the release number, and since
+2.6.0 the Sidecar package does too. Only the Helm chart keeps its own chart
+version. The [version map](/docs/release-notes/#version-map) lists them per
 release.
