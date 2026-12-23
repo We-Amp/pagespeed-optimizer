@@ -323,18 +323,26 @@ h1,
      breaks inside the word only when it cannot fit a line of its own. */
   overflow-wrap: anywhere;
 }
+
+/* The filter topic pages (/docs/filters/<name>/) carry the same filter names
+   in inline <code> outside .prose — the lede, the facts list, the risks
+   paragraph — so they need the identical wrapping rule there. */
+[data-filter-topic] :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
 /* In a table `anywhere` lets a column shrink to a few characters, which
    splits a short name over three lines while other columns have room. From
-   tablet width up, the first column (the name a reference table is looked up
-   by) uses `break-word`: it wraps the same way but keeps the whole name as
-   the column's minimum width. The other columns still shrink, so the table
-   keeps fitting its box; on a phone every column does. A phone has no room
-   for a long name as a minimum width, so there a two-column table (a name and
-   its description) gives the name column a 7rem floor instead: a short name
-   such as a state or a field stays whole, a longer one still breaks inside
-   the word rather than pushing the table wider than its box. */
+   tablet width up every cell uses `break-word`, as tables outside .prose do:
+   it wraps the same way but keeps the whole word as the column's minimum
+   width. A table whose longest names do not fit side by side scrolls inside
+   its own box, never the page. A phone has no room for a long name as a
+   minimum width, so there every column still shrinks, and a two-column table
+   (a name and its description) gives the name column a 7rem floor instead: a
+   short name such as a state or a field stays whole, a longer one still
+   breaks inside the word rather than pushing the table wider than its box. */
 @media (width >= 48rem) {
-  .prose :is(td, th):first-child code {
+  .prose :is(td, th) code {
     overflow-wrap: break-word;
   }
 }
@@ -345,13 +353,6 @@ h1,
   .prose table:not(:has(:is(td, th):nth-child(3))) :is(td, th):first-child {
     min-width: 7rem;
   }
-}
-
-/* The filter topic pages (/docs/filters/<name>/) carry the same filter names
-   in inline <code> outside .prose — the lede, the facts list, the risks
-   paragraph — so they need the identical wrapping rule there. */
-[data-filter-topic] :not(pre) > code {
-  overflow-wrap: anywhere;
 }
 
 .prose :not(pre) > code::before,

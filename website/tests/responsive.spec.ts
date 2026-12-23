@@ -96,6 +96,44 @@ test.describe('Reference-table names stay whole on phones', () => {
   }
 });
 
+test.describe('Table values stay whole on desktop', () => {
+  // Every column but the first used to shrink below its longest word, so
+  // values such as "10240000" and "statistics" broke in the middle.
+  for (const path of [
+    '/docs/aspnet-getting-started/',
+    '/docs/admin-console/',
+    '/blog/sentinel-cache-keys-and-103-early-hints/',
+    '/docs/filters/recompress_images/',
+  ]) {
+    test(`${path}: no word in a table's code breaks at 1280px`, async ({ page }) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto(path);
+      const { words, split } = await page.evaluate(() => {
+        const split: string[] = [];
+        let words = 0;
+        for (const code of document.querySelectorAll('.prose :is(td, th) code')) {
+          const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const node = walker.currentNode as Text;
+            for (const m of node.data.matchAll(/\w+/g)) {
+              const range = document.createRange();
+              range.setStart(node, m.index);
+              range.setEnd(node, m.index + m[0].length);
+              words++;
+              const lines = new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top)));
+              if (lines.size > 1) split.push(m[0]);
+            }
+          }
+        }
+        return { words, split };
+      });
+      expect(words).toBeGreaterThan(0);
+      expect(split).toEqual([]);
+      expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
 // Docs pages must not scroll horizontally on narrow screens. Long
 // unbreakable tokens (filter names, flags, URLs) and the "#" hint drawn
 // after article headings used to push these pages past the viewport;
@@ -240,6 +278,9 @@ test.describe('No sideways scroll at 320px', () => {
     '/docs/',
     '/docs/getting-started/',
     '/docs/configuration/',
+    '/docs/admin-console/',
+    '/docs/aspnet-getting-started/',
+    '/blog/sentinel-cache-keys-and-103-early-hints/',
     '/examples/',
     '/examples/combine_css/',
     '/blog/',
