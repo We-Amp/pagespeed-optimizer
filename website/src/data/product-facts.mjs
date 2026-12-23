@@ -399,6 +399,9 @@ export const PKG_OPTIMIZER = 'pagespeed-optimizer'; // the optimizer worker
 // homepage quick-start shows. Bump it when new module packages are published;
 // test/sync/module-package-version.test.ts compares it with the live index.
 export const MODULE_PACKAGE_VERSION = '2.13.0';
+// The release whose fresh IIS install needs a second iisreset. A fixed fact
+// about that release: do not bump it. install-iis.md says the same.
+export const IIS_SECOND_RESET_VERSION = '2.13.0';
 
 // --- NuGet packages ---------------------------------------------------------
 export const PKG_ASPNETCORE = 'WeAmp.PageSpeed.AspNetCore'; // the ASP.NET Core middleware
