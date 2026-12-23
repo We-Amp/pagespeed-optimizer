@@ -306,20 +306,32 @@ const autoFixCount = featured.filter((m) => psiServerFix(m) === 'full').length;
         role="region"
         aria-labelledby="psi-map-caption"
       >
-        <table class="w-full border-collapse text-sm">
+        <table role="table" class="table-stack w-full border-collapse text-sm">
           <caption id="psi-map-caption" class="sr-only">
             Lighthouse audits and how mod_pagespeed addresses each, with coverage and the filter
             that applies
           </caption>
           <thead>
-            <tr class="border-b border-border">
-              <th scope="col" class="py-3 pr-4 text-left font-semibold text-text-body">
+            <tr role="row" class="border-b border-border">
+              <th
+                scope="col"
+                role="columnheader"
+                class="py-3 pr-4 text-left font-semibold text-text-body"
+              >
                 Audit
               </th>
-              <th scope="col" class="px-3 py-3 text-left font-semibold text-text-body">
+              <th
+                scope="col"
+                role="columnheader"
+                class="px-3 py-3 text-left font-semibold text-text-body"
+              >
                 Coverage
               </th>
-              <th scope="col" class="px-3 py-3 text-left font-semibold text-text-body">
+              <th
+                scope="col"
+                role="columnheader"
+                class="px-3 py-3 text-left font-semibold text-text-body"
+              >
                 What mod_pagespeed does
               </th>
             </tr>
@@ -329,8 +341,12 @@ const autoFixCount = featured.filter((m) => psiServerFix(m) === 'full').length;
               const badge = coverageBadge[psiServerFix(m)];
               const ex = auditExamples[m.auditId];
               return (
-                <tr id={anchorFor(m)} class="border-b border-border align-top">
-                  <th scope="row" class="py-4 pr-4 text-left font-medium text-text-body">
+                <tr id={anchorFor(m)} role="row" class="border-b border-border align-top">
+                  <th
+                    scope="row"
+                    role="rowheader"
+                    class="py-4 pr-4 text-left font-medium text-text-body"
+                  >
                     {nameFor(m)}
                     {lighthouse13NameFor(m) && (
                       <span class="mt-1 block text-xs font-normal text-text-muted">
@@ -348,14 +364,14 @@ const autoFixCount = featured.filter((m) => psiServerFix(m) === 'full').length;
                       </span>
                     )}
                   </th>
-                  <td class="px-3 py-4">
+                  <td role="cell" class="px-3 py-4">
                     <span
                       class={`inline-flex items-center rounded-md px-2 py-0.5 text-micro font-semibold ${badge.cls}`}
                     >
                       {badge.label}
                     </span>
                   </td>
-                  <td class="px-3 py-4 text-text-muted">
+                  <td role="cell" class="px-3 py-4 text-text-muted">
                     {m.explanation}
                     {m.caveats && (
                       <span class="mt-2 block text-xs text-text-annotation">

@@ -928,8 +928,32 @@
   }
 }
 @media (width < 40rem) {
+  /* The two sizes stay on the first screen: the license note goes below them. */
+  .hm-hero-row {
+    flex-flow: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .hm-hero-text {
+    display: contents;
+  }
+  .hm-proof {
+    margin-top: 2.25rem;
+  }
+  .hm-note-license {
+    order: 1;
+    margin-top: 1.5rem;
+  }
   .hm-code .code-lang {
     font-size: 1rem;
+  }
+  /* The whole markup shows, the optimized file name included. */
+  .hm-markup .hm-code > pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .hm-actions .hm-door {
+    margin-inline-start: 0;
   }
 }
 @media (width >= 40rem) {

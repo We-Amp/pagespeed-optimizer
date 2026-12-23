@@ -13,6 +13,8 @@ faq:
     a: 'Each module build is pinned to the exact nginx version your distribution ships. An nginx from another repository, including the one a third-party ngx_pagespeed package was built against, has a different version string and nginx refuses the module. Run the stock nginx, or contact us for a matching build.'
 ---
 
+Already backed up? Go to the [steps](#steps).
+
 The current mod_pagespeed continues the nginx port. If you run the open-source
 `ngx_pagespeed` today, whether you compiled it into nginx yourself or
 installed a third-party package build of it such as the GetPageSpeed packages,
@@ -25,13 +27,45 @@ rather than a move, start at [PageSpeed for nginx](/nginx/).
 
 ## Before you start
 
-Record what you run, and keep a copy of the old module to roll back to:
+Record what you run, and keep what you need to go back: the nginx configuration, the old module file, and the nginx version that module was built for. nginx refuses a module built for another version, so a rollback needs all three. Apart from the `systemctl` commands and the reinstall of a third-party package, the backup and rollback commands were checked in clean Debian 12 and AlmaLinux 9 containers with the distribution's nginx package.
+
+Record what runs today (the same on every distribution):
 
 ```bash
-nginx -V 2>&1 | grep -o 'ngx_pagespeed[^ ]*'                   # compiled in, or
-ls /usr/lib/nginx/modules/ngx_pagespeed*.so                     # a dynamic module
-curl -I http://localhost/ | grep X-Page-Speed                   # present when the module is active
-sudo cp /usr/lib/nginx/modules/ngx_pagespeed_module.so{,.bak}   # if dynamic
+# the nginx version; write it down
+sudo nginx -v
+# prints a line when nginx itself was built with ngx_pagespeed
+sudo nginx -V 2>&1 | grep -o 'ngx_pagespeed[^ ]*'
+# the header is present when the module is active
+curl -I http://localhost/ | grep X-Page-Speed
+```
+
+Back up on Debian and Ubuntu:
+
+```bash
+sudo mkdir -p /root/ngx-pagespeed-backup
+sudo cp -a /etc/nginx /root/ngx-pagespeed-backup/etc-nginx
+# the old dynamic module, if there is one
+sudo cp -a /usr/lib/nginx/modules/ngx_pagespeed*.so /root/ngx-pagespeed-backup/
+```
+
+Back up on Enterprise Linux: AlmaLinux, RHEL and Rocky:
+
+```bash
+sudo mkdir -p /root/ngx-pagespeed-backup
+sudo cp -a /etc/nginx /root/ngx-pagespeed-backup/etc-nginx
+# the old dynamic module, if there is one
+sudo cp -a /usr/lib64/nginx/modules/ngx_pagespeed*.so /root/ngx-pagespeed-backup/
+```
+
+If `sudo nginx -V` shows a `--conf-path` outside `/etc/nginx`, back up that directory instead.
+
+If the module is compiled into nginx, there is no module file. Keep the nginx binary itself:
+
+```bash
+# where the nginx binary is; write it down
+sudo sh -c 'command -v nginx'
+sudo cp -a "$(sudo sh -c 'command -v nginx')" /root/ngx-pagespeed-backup/nginx-binary
 ```
 
 **Mind the nginx version.** Each `nginx-module-pagespeed` build is pinned to
@@ -72,9 +106,7 @@ decide whether to move nginx back to the distribution package too; otherwise
    if you want it to carry the module version. [Is it working?](/docs/is-it-working/) has
    the other checks.
 
-To add the optimizer worker, install `pagespeed-optimizer` from the same
-repository and set two directives; see
-[Using the optimizer worker with nginx](/docs/installation-module/#using-the-optimizer-daemon-with-nginx).
+The nginx package recommends the `pagespeed-optimizer` worker, so apt and dnf install it along with the module by default. nginx uses the worker only after you set `pagespeed DaemonSocketPath` and `pagespeed DaemonVolumePath`; see [Using the optimizer worker with nginx](/docs/installation-module/#using-the-optimizer-daemon-with-nginx).
 
 ## Configuration compatibility
 
@@ -107,14 +139,62 @@ for a while; leave the Cyclone volume beside them alone.
 
 ## Roll back
 
-Restore the old module file, or the old nginx package, and restart nginx:
+A rollback puts back the old module and the nginx version it was built for. If you moved nginx to the distribution's package for this migration, nginx has to go back as well: the old module does not load into another nginx version. The steps use the backup from [Before you start](#before-you-start).
+
+1. **Stop nginx and remove the new module.** `apt-mark manual nginx` and `--noautoremove` keep nginx installed when the module package brought it in.
+
+   ```bash
+   sudo systemctl stop nginx
+   # Debian / Ubuntu
+   sudo apt-mark manual nginx
+   sudo apt-get remove nginx-module-pagespeed
+   # AlmaLinux / RHEL / Rocky
+   sudo dnf remove --noautoremove nginx-module-pagespeed
+   ```
+
+   Remove `pagespeed-optimizer` too if nothing else on the server uses it.
+
+2. **Put the old configuration back.** This also undoes every other change made in `/etc/nginx` since the backup; the current files stay in `/etc/nginx.new`. It removes the `DaemonSocketPath` and `DaemonVolumePath` directives as well, which the old module does not know. Restore to the directory you backed up from; the commands use `/etc/nginx`.
+
+   ```bash
+   sudo mv /etc/nginx /etc/nginx.new
+   sudo cp -a /root/ngx-pagespeed-backup/etc-nginx /etc/nginx
+   ```
+
+3. **Put back the nginx the old module was built for.** That is the version you wrote down before you started. Reinstall that nginx package from the repository it came from, or, for a compiled-in module, put the saved binary back:
+
+   ```bash
+   sudo cp -a /root/ngx-pagespeed-backup/nginx-binary <the path you wrote down>
+   ```
+
+   With a compiled-in module, skip step 4.
+
+4. **Restore the old module file and its `load_module` line.**
+
+   ```bash
+   # Debian / Ubuntu
+   sudo mkdir -p /usr/lib/nginx/modules
+   sudo sh -c 'cp -a /root/ngx-pagespeed-backup/ngx_pagespeed*.so /usr/lib/nginx/modules/'
+   # AlmaLinux / RHEL / Rocky
+   sudo sh -c 'cp -a /root/ngx-pagespeed-backup/ngx_pagespeed*.so /usr/lib64/nginx/modules/'
+   ```
+
+   The `load_module` line you removed in step 3 of the migration comes back with the restored `/etc/nginx` if it was there; if the check below shows no line, add it at the top of `/etc/nginx/nginx.conf`. On Enterprise Linux a line in `/usr/share/nginx/modules` is not in the backup. Check that exactly one line loads the module:
+
+   ```bash
+   sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules
+   ```
+
+5. **Test and start:** `sudo nginx -t && sudo systemctl start nginx`.
+
+If the old module came from a third-party package, run the steps in the same order: step 1, then step 2 to restore the saved configuration. Before step 3, enable the old repository again if you disabled it, and disable ours: the old package can have the same name, `nginx-module-pagespeed`, and with both repositories enabled the package manager can install our module again. On Debian and Ubuntu, remove our list file; with dnf, leave our repository out of the install command. Then reinstall the old nginx and module packages from the old repository.
 
 ```bash
-sudo systemctl stop nginx
-sudo cp /usr/lib/nginx/modules/ngx_pagespeed_module.so.bak /usr/lib/nginx/modules/ngx_pagespeed_module.so
-sudo systemctl start nginx
+# Debian / Ubuntu
+sudo rm /etc/apt/sources.list.d/modpagespeed.list
+sudo apt-get update
+# AlmaLinux / RHEL / Rocky
+sudo dnf install --disablerepo=modpagespeed nginx-module-pagespeed
 ```
 
-A third-party package rolls back by reinstalling it from its own repository;
-remove `nginx-module-pagespeed` first so the two do not both claim the module
-path.
+Step 4 restores the saved module file and checks the `load_module` line, and step 5 tests the configuration and starts nginx. [Uninstall and rollback](/docs/uninstall/) covers removing the packages for every server; it does not replace the steps above.

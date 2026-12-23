@@ -10,6 +10,8 @@
 // a fixed line height and no wrapping, so switching moves nothing.
 import Button from '../Button.astro';
 import demoMetrics from '../../data/demo-metrics.json';
+import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
+import { LATEST_RELEASE, LATEST_RELEASE_DATE } from '../../data/release-cadence.mjs';
 
 const lines = [['mod_pagespeed,'], ['the', 'PageSpeed'], ['module', 'for', 'nginx'], ['and', 'Apache']];
 let word = 0;
@@ -50,14 +52,16 @@ const measured = new Date(demoMetrics.generated_at).toLocaleDateString('en-GB', 
       <div class="hm-hero-row">
         <div class="hm-hero-text">
           <p class="hm-lede">
-            It can convert images to AVIF and WebP, minify CSS and JavaScript and inline critical CSS
-            on your own server: the work Lighthouse and PageSpeed Insights audits ask for.
+            It makes your pages smaller and faster to load, on the server you already run, with no
+            change to your application code. mod_pagespeed recompresses images, serves WebP to browsers
+            that accept it, and minifies CSS and JavaScript.
           </p>
           <div class="hm-actions">
             <Button href="/download/" class="btn-lg" data-umami-event="cta_home_install">Install</Button>
             <Button href="/docs/upgrade/" variant="secondary" class="btn-lg" data-umami-event="cta_home_upgrade">Upgrade from 1.x</Button>
             <a href="/analyze/" class="link-mark hm-door" data-umami-event="cta_home_analyze">Test a page</a>
           </div>
+          <p class="hm-note hm-note-license">{FREE_TO_RUN_LINE} Maintained by <a href="/mod-pagespeed-still-maintained/" class="link-mark">We-Amp</a>. Version <a href="/docs/release-notes/" class="link-mark">{LATEST_RELEASE}</a> was released on {LATEST_RELEASE_DATE}.</p>
           <p class="hm-note">For coding agents: <a href="/recipes/README.md" class="link-mark">install recipes</a></p>
         </div>
         <div class="hm-proof">

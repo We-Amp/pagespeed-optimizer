@@ -790,7 +790,7 @@ test.describe('next steps and share', () => {
     await runScan(page);
     const next = page.locator('[data-scan-next]');
     // The sample answers as Apache: the install button goes to the Apache page.
-    const install = next.getByRole('link', { name: /Install the Apache module/ });
+    const install = next.getByRole('link', { name: /Install on Apache/ });
     await expect(install).toHaveAttribute('data-umami-event', 'airead-cta-optimize');
     await expect(install).toHaveAttribute('data-umami-event-route', 'apache');
     await expect(install).toHaveAttribute('href', '/apache/#install');
@@ -886,7 +886,7 @@ test.describe('next steps and share', () => {
             evidence: [{ signal: 'header', id: 'server-nginx' }],
           },
         },
-        'Install the nginx module',
+        'Install on nginx',
         '/nginx/#install',
         'nginx',
       ],
@@ -920,7 +920,7 @@ test.describe('next steps and share', () => {
             delivery: { cdn: 'cloudflare', server: 'cloudflare' },
           },
         },
-        'Download & run',
+        'Install',
         '/download/#install',
         'download',
       ],
@@ -930,7 +930,7 @@ test.describe('next steps and share', () => {
       await mock(page, { report: { ...base, report: { ...base.report, ...patch } } });
       await runScan(page);
       const install = page.locator('[data-scan-next] [data-scan-cta="download"]');
-      await expect(install).toHaveText(`${label} →`);
+      await expect(install).toHaveText(label);
       await expect(install).toHaveAttribute('href', href);
       await expect(install).toHaveAttribute('data-umami-event', 'airead-cta-optimize');
       await expect(install).toHaveAttribute('data-umami-event-route', route);
@@ -954,7 +954,7 @@ test.describe('next steps and share', () => {
     await mock(page);
     await runScan(page, '/analyze/');
     const next = page.locator('[data-scan-next]');
-    await expect(next.getByRole('link', { name: /Install the Apache module/ })).toHaveAttribute(
+    await expect(next.getByRole('link', { name: /Install on Apache/ })).toHaveAttribute(
       'data-umami-event',
       'psi-result-install-cta',
     );

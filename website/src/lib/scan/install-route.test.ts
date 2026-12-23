@@ -119,10 +119,10 @@ describe('installRouteFor', () => {
     expect(INSTALL_ROUTES.nginx).toEqual({
       id: 'nginx',
       href: '/nginx/#install',
-      label: 'Install the nginx module',
+      label: 'Install on nginx',
       reason: 'Your site answers as nginx, so this goes to the nginx install steps.',
     });
-    expect(INSTALL_ROUTES.apache.label).toBe('Install the Apache module');
+    expect(INSTALL_ROUTES.apache.label).toBe('Install on Apache');
     expect(INSTALL_ROUTES.iis.label).toBe('Install on IIS');
     expect(INSTALL_ROUTES.iis.reason).toBe(
       'Your site answers as IIS, so this goes to the IIS install steps.',

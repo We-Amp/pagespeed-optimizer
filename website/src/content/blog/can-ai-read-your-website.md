@@ -1,7 +1,7 @@
 ---
 title: 'Can AI read your website? We tested the top 1,000 sites'
-seoTitle: 'How AI reads websites, and how to make yours readable'
-description: 'Most AI crawlers read raw HTML and skip JavaScript. In the top 1,000 sites, 40% showed them a near-empty page. Test yours and fix it with server rendering.'
+seoTitle: 'Can AI read your website? We tested the top 1,000 sites'
+description: 'Most AI crawlers read raw HTML and skip JavaScript. In our test of the top 1,000 sites, 40% showed them a near-empty page. See the results and check yours.'
 date: 2026-05-28
 lastUpdated: 2026-12-03
 author: 'Otto van der Schaaf'

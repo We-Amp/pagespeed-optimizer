@@ -29,13 +29,13 @@ export const INSTALL_ROUTES: Readonly<Record<InstallRouteId, InstallRoute>> = Ob
   nginx: {
     id: 'nginx',
     href: '/nginx/#install',
-    label: 'Install the nginx module',
+    label: 'Install on nginx',
     reason: answersAs('nginx'),
   },
   apache: {
     id: 'apache',
     href: '/apache/#install',
-    label: 'Install the Apache module',
+    label: 'Install on Apache',
     reason: answersAs('Apache'),
   },
   iis: { id: 'iis', href: '/iis/#install', label: 'Install on IIS', reason: answersAs('IIS') },
@@ -46,7 +46,7 @@ export const INSTALL_ROUTES: Readonly<Record<InstallRouteId, InstallRoute>> = Ob
     reason:
       'Your page carries a WordPress generator tag, so this goes to the WordPress plugin steps.',
   },
-  download: { id: 'download', href: '/download/#install', label: 'Download & run', reason: '' },
+  download: { id: 'download', href: '/download/#install', label: 'Install', reason: '' },
 });
 
 type Report = Record<string, unknown> | null | undefined;
