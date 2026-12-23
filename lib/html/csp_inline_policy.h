@@ -3,8 +3,7 @@
 
 // This helper evaluates a CSP string; it does not care where the string came
 // from. The worker feeds it both <meta http-equiv> policies and the origin's
-// response-header policies (read from the URL's headers sidecar). Also
-// deferred: gating InjectAsyncCssLoader's external <script> on script-src.
+// response-header policies (read from the URL's headers sidecar).
 
 // PageSpeed 2.0 - CSP inline-injection policy helper
 //

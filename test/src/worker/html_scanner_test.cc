@@ -2875,6 +2875,43 @@ TEST(HtmlScannerTest, TooManyCandidateBasesFailTheScan) {
 
 // More pin keys than one page may register (pinned URLs times the bases
 // each may resolve against) fail the scan rather than pin only some.
+// The "integrity" member of an import map names modules with their hashes.
+TEST(HtmlScannerTest, CollectsImportMapIntegrity) {
+  const auto pins = [](const std::string& map, const std::string& type) {
+    HtmlScanner scanner;
+    const HtmlScanResult result = scanner.Scan(
+        "http://example.com/", "<html><head><script type=\"" + type + "\">" +
+                                   map + "</script></head></html>");
+    EXPECT_TRUE(result.success);
+    return result.integrity_pinned_urls;
+  };
+  const std::string map =
+      R"({"imports":{"a":"/a.js"},"integrity":{"/a.js":"sha384-x"}})";
+  EXPECT_EQ(std::vector<std::string>{"/a.js"}, pins(map, "importmap"));
+  EXPECT_EQ(std::vector<std::string>{"/a.js"}, pins(map, " ImportMap "));
+  EXPECT_TRUE(pins(map, "application/json").empty());
+  EXPECT_EQ(std::vector<std::string>{"/a.js"},
+            pins(R"({"\u0069ntegrity":{"\/a.js":"x"}})", "importmap"));
+  for (const char* ignored : {"", "x", "[]", R"({"integrity":["/a.js"]})",
+                              R"({"integrity":{"/a.js":"x"},})",
+                              R"({"imports":{"integrity":"/a.js"}})"}) {
+    EXPECT_TRUE(pins(ignored, "importmap").empty()) << ignored;
+  }
+  EXPECT_TRUE(pins(std::string(500000, '['), "importmap").empty());
+}
+
+TEST(HtmlScannerTest, AnImportMapThatIsTooLongFailsTheScan) {
+  HtmlScanner scanner;
+  const HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<script src=/b.js integrity=x></script><script type=importmap>" +
+          std::string(1024 * 1024, ' ') +
+          R"({"integrity":{"/a.js":"x"}}</script>)");
+  EXPECT_FALSE(result.success);
+  EXPECT_TRUE(result.import_map_too_long);
+  EXPECT_EQ(std::vector<std::string>{"/b.js"}, result.integrity_pinned_urls);
+}
+
 TEST(HtmlScannerTest, TooManyIntegrityPinsFailTheScan) {
   auto scripts = [](size_t n) {
     std::string html;

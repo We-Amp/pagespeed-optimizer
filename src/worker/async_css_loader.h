@@ -136,12 +136,10 @@ inline constexpr std::array<char, kPathBufLen> kPathBuf = MakePathBuf();
 // needs `'unsafe-inline'`/`'unsafe-hashes'`). So this loader is no worse than,
 // and usually better than, the inline-onload swap. Caveat: under a nonce +
 // `strict-dynamic` (or hash/nonce-only) CSP, host allowlists including 'self'
-// are ignored, so this external loader is blocked just as inline handlers are;
-// deferred sheets stay at rel="preload" (they download, but nothing consumes
-// them) and the <noscript> copy does not help JS-enabled clients. Same
-// never-applies outcome as before, reached by a different route: the sheet is
-// now fetched-but-unused rather than fetched-as-print. Sites on such policies
-// should disable this (--no-async-css).
+// are ignored, so this external loader is blocked just as inline handlers are,
+// and a deferred sheet would never be applied. HtmlTransformFilter therefore
+// defers nothing on a page whose policies block the loader
+// (CspAllowsAsyncCssLoader).
 //
 // The string_view spans the buffer EXCLUDING the trailing '\0', but the byte at
 // .data()[size()] is that '\0', so .data() is a valid C string.

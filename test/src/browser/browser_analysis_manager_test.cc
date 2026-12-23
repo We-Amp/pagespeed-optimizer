@@ -117,10 +117,6 @@ TEST_F(BrowserAnalysisManagerTest, DefaultQueueEmpty) {
   EXPECT_EQ(0u, mgr_->queue_depth());
 }
 
-TEST_F(BrowserAnalysisManagerTest, CdpClientNullWhenChromeNotRunning) {
-  EXPECT_EQ(nullptr, mgr_->cdp_client());
-}
-
 TEST_F(BrowserAnalysisManagerTest, StatsInitiallyZero) {
   const auto& s = mgr_->stats();
   EXPECT_EQ(0u, s.profiles_generated.load());

@@ -28,7 +28,7 @@ class PageSpeedCache;
 struct HtmlTransformConfig {
   bool enable_critical_css = true;
   bool enable_lazy_load = true;
-  bool enable_image_dimensions = true;
+  bool enable_image_dimensions = false;  // opt-in
   bool enable_lcp_preload = true;
   bool enable_preconnect_injection = true;
   bool enable_font_preload = false;       // opt-in
@@ -184,10 +184,6 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   // Returns true if critical CSS was successfully injected.
   bool critical_css_injected() const { return critical_css_injected_; }
 
-  // Check if an attribute value is a valid pixel dimension (not
-  // percentage, not zero, not empty).
-  static bool IsValidPixelDimension(const char* value);
-
   // Check if a URL scheme is safe for preload injection.
   // Returns true only for https://, http://, or path-absolute (/) URLs.
   // Rejects javascript:, data:, protocol-relative (//), etc.
@@ -254,7 +250,9 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   // Apply loading="lazy" or fetchpriority="high" to img/iframe.
   void ApplyLazyLoad(net_instaweb::HtmlElement* element);
 
-  // Inject width/height on img elements missing dimensions.
+  // Inject width/height on an <img> that has neither and whose rendered size
+  // the file in its src decides (not one with a style attribute or a srcset,
+  // in a <picture>, or filled in by a lazy loader).
   void ApplyImageDimensions(net_instaweb::HtmlElement* element);
 
   // Inject <link rel="preload" as="image"> for LCP candidate.
@@ -303,8 +301,16 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   // point the filter is driven from, so the nodes are still rewritable.
   void RevertAsyncCss();
 
-  // Add defer to scripts identified as safe to defer.
-  void ApplyScriptDeferral(net_instaweb::HtmlElement* element);
+  // Script deferral keeps the order the page's scripts run in. `defer` moves a
+  // script behind every script that runs while the page is parsed, and behind
+  // the author's own deferred and module scripts that precede it. So only a
+  // script with none of the former after it and none of the latter before it is
+  // deferred: in practice the last ones of the page. Called for each <script>
+  // in document order; ApplyScriptDeferral marks what is left at the end.
+  // Nothing on the page is deferred when script_deferral_unsafe_ is set.
+  void TrackScriptForDeferral(net_instaweb::HtmlElement* element);
+  bool IsProposedForDeferral(std::string_view src) const;
+  void ApplyScriptDeferral();
 
   // Detect a <meta http-equiv="Content-Security-Policy" content="..."> tag and
   // accumulate its policy into meta_csps_. Enforcing metas only:
@@ -318,6 +324,13 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
 
   // As above, for an inline <script> (speculation rules).
   bool MetaCspAllowsInlineScript() const;
+
+  // The page's own origin, "scheme://host[:port]".
+  std::string PageOrigin() const;
+
+  // Every policy seen so far, header and <meta>, lets the external async CSS
+  // loader load. Without it a deferred stylesheet would never be applied.
+  bool CspAllowsAsyncCssLoader() const;
 
   net_instaweb::HtmlParse* parser_;
   HtmlTransformConfig config_;
@@ -385,6 +398,13 @@ class HtmlTransformFilter : public net_instaweb::EmptyHtmlFilter {
   std::vector<std::string> speculation_urls_;
   bool speculation_rules_injected_ = false;
   std::vector<std::string> defer_scripts_;
+  // See TrackScriptForDeferral.
+  std::vector<net_instaweb::HtmlElement*> deferrable_scripts_;
+  bool author_deferred_script_seen_ = false;
+  // The page has script that runs at a moment the markup does not tell and may
+  // use any other script: an `async` one, an event handler attribute or a
+  // javascript: URL.
+  bool script_deferral_unsafe_ = false;
   std::vector<std::string> font_urls_;
   bool font_preload_injected_ = false;
   std::string font_preload_origin_;

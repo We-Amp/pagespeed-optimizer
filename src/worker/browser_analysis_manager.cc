@@ -2426,11 +2426,6 @@ bool BrowserAnalysisManager::chrome_running() const {
   return chrome_ && chrome_->running();
 }
 
-CdpClient* BrowserAnalysisManager::cdp_client() const {
-  if (!chrome_ || !chrome_->running()) return nullptr;
-  return chrome_->cdp_client();
-}
-
 size_t BrowserAnalysisManager::queue_depth() const { return queue_.size(); }
 
 std::string BrowserAnalysisManager::StatusJson() const {

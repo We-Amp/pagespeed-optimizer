@@ -32,6 +32,8 @@
 #include "lib/html/html_name.h"
 #include "lib/html/html_node.h"
 #include "lib/html/html_parse.h"
+#include "nlohmann/json.hpp"
+#include "src/worker/sheet_charset.h"
 
 namespace pagespeed {
 
@@ -708,6 +710,39 @@ std::string SheetIdentity(const DocumentBase& base, std::string_view href) {
   return absl::StrCat(host, NormalizeCacheUrl(path, UrlNormalizationConfig{}));
 }
 
+// The longest import map that is read.
+constexpr size_t kMaxImportMapBytes = size_t{1} * 1024 * 1024;
+
+bool IsImportMapType(std::string_view type) {
+  return absl::EqualsIgnoreCase(absl::StripAsciiWhitespace(type), "importmap");
+}
+
+// Keeps no more than what shows that the map is too long.
+void AppendImportMap(std::string_view text, std::string* map) {
+  map->append(text.substr(0, kMaxImportMapBytes + 1 - map->size()));
+}
+
+// Adds the URLs that the "integrity" member of an import map names. Browsers
+// check the modules they load from these URLs against its hashes, as with an
+// integrity attribute. A map that is no valid JSON has no effect in browsers
+// and none here. Returns false when the map is too long to be read.
+bool AddImportMapPins(std::string_view text, HtmlScanResult* result) {
+  if (text.size() > kMaxImportMapBytes) {
+    result->import_map_too_long = true;
+    return false;
+  }
+  const nlohmann::json map = nlohmann::json::parse(
+      text.begin(), text.end(), nullptr, false /* allow_exceptions */);
+  if (!map.is_object()) return true;
+  const auto integrity = map.find("integrity");
+  if (integrity == map.end() || !integrity->is_object()) return true;
+  for (const auto& [url, hash] : integrity->items()) {
+    if (result->integrity_pinned_urls.size() > kMaxIntegrityPinsPerPage) break;
+    if (!url.empty()) result->integrity_pinned_urls.push_back(url);
+  }
+  return true;
+}
+
 // Internal filter that collects element information during parsing.
 // This extends EmptyHtmlFilter to track elements as they are encountered.
 class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
@@ -1028,6 +1063,9 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     }
     if (keyword == net_instaweb::HtmlName::kScript && !worker_injected) {
       StartScript(element);
+      const char* type = element->AttributeValue(net_instaweb::HtmlName::kType);
+      in_import_map_ = type != nullptr && IsImportMapType(type);
+      import_map_.clear();
     }
 
     // SRI: collect URLs referenced with an integrity attribute (browsers
@@ -1109,6 +1147,22 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     // is not known (noscript_base), and its href is a candidate. It is not
     // adopted, so a later <base href> still is, as in a browser that runs
     // scripts.
+    if (keyword == net_instaweb::HtmlName::kMeta &&
+        result_->meta_charset.empty()) {
+      const char* charset =
+          element->AttributeValue(net_instaweb::HtmlName::kCharset);
+      const char* content =
+          element->AttributeValue(net_instaweb::HtmlName::kContent);
+      if (charset != nullptr) {
+        result_->meta_charset = CanonicalCharsetInText(charset);
+      } else if (content != nullptr &&
+                 AttrValueEquals(element->AttributeValue(
+                                     net_instaweb::HtmlName::kHttpEquiv),
+                                 "content-type")) {
+        result_->meta_charset =
+            CanonicalCharsetInText(CharsetOfContentType(content));
+      }
+    }
     if (base_order_.NoteStartTag(element)) {
       result_->base_order_unknown = true;
     } else if (base_order_.ForeignBaseIsUnknown(element)) {
@@ -1508,6 +1562,11 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     }
     if (element->keyword() == net_instaweb::HtmlName::kScript) {
       FinishScript();
+      if (in_import_map_) {
+        in_import_map_ = false;
+        static_cast<void>(AddImportMapPins(import_map_, result_));
+        import_map_.clear();
+      }
     }
 
     // Track when we exit <body>
@@ -1615,6 +1674,7 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
         !absl::StripAsciiWhitespace(characters->contents()).empty()) {
       result_->noscript_affects_render = true;
     }
+    if (in_import_map_) AppendImportMap(characters->contents(), &import_map_);
     if (script_capture_) {
       std::string_view text = characters->contents();
       if (script_text_.size() + text.size() <= kMaxScriptTextBytes) {
@@ -1827,24 +1887,6 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
     result_->stylesheet_sources.push_back(std::move(source));
   }
 
-  // True for a script type a browser runs as classic JavaScript: empty, or one
-  // of the JavaScript MIME types (parameters ignored).
-  static bool IsJavaScriptMimeType(std::string_view type) {
-    std::string_view t = absl::StripAsciiWhitespace(type);
-    t = absl::StripAsciiWhitespace(t.substr(0, t.find(';')));
-    if (t.empty()) return true;
-    for (std::string_view js :
-         {"text/javascript", "application/javascript", "text/ecmascript",
-          "application/ecmascript", "application/x-javascript",
-          "application/x-ecmascript", "text/x-javascript", "text/x-ecmascript",
-          "text/jscript", "text/livescript", "text/javascript1.0",
-          "text/javascript1.1", "text/javascript1.2", "text/javascript1.3",
-          "text/javascript1.4", "text/javascript1.5"}) {
-      if (net_instaweb::StringCaseEqual(t, js)) return true;
-    }
-    return false;
-  }
-
   // True when the space-separated token list `rel` has `token`
   // (case-insensitive).
   static bool RelHasToken(std::string_view rel, std::string_view token) {
@@ -1906,6 +1948,9 @@ class ElementCollectorFilter : public net_instaweb::EmptyHtmlFilter {
   // The inline <script> being read by StartScript / FinishScript.
   static constexpr size_t kMaxScriptTextBytes = size_t{1} * 1024 * 1024;
   bool script_capture_{false};
+  // The text of an open <script type="importmap">.
+  bool in_import_map_{false};
+  std::string import_map_;
   bool script_text_overflow_{false};
   std::string script_text_;
 
@@ -2296,6 +2341,26 @@ class UnscannedTagSweep {
         }
         continue;
       }
+      if (is_script && attrs.type.has_value() && IsImportMapType(*attrs.type)) {
+        // Up to the end tag, or what may be one.
+        size_t text = pos < html_.size() ? pos + 1 : pos;
+        size_t end = text;
+        while (end < html_.size() &&
+               !absl::StartsWithIgnoreCase(html_.substr(end), "</script")) {
+          ++end;
+        }
+        const size_t map_bytes = end - text;
+        result->swept_bytes += map_bytes;
+        if (map_bytes > budget_) return false;
+        budget_ -= map_bytes;
+        std::string map;
+        AppendImportMap(html_.substr(text, map_bytes), &map);
+        if (!AddImportMapPins(map, result)) return false;
+        if (result->integrity_pinned_urls.size() > kMaxIntegrityPinsPerPage) {
+          return false;
+        }
+        continue;
+      }
       if (!attrs.integrity) continue;
       const std::optional<std::string_view>& url =
           is_link ? attrs.href : attrs.src;
@@ -2320,6 +2385,7 @@ class UnscannedTagSweep {
     bool integrity = false;
     std::optional<std::string_view> href;
     std::optional<std::string_view> src;
+    std::optional<std::string_view> type;
   };
 
   static bool IsTagSpace(char c) {
@@ -2371,7 +2437,7 @@ class UnscannedTagSweep {
           value = html_.substr(start, i - start);
         }
       }
-      // Only the three names the sweep reads are kept (no allocation for
+      // Only the names the sweep reads are kept (no allocation for
       // the others); the first of a repeated name wins.
       if (absl::EqualsIgnoreCase(attr_name, "integrity")) {
         attrs->integrity = true;
@@ -2379,6 +2445,8 @@ class UnscannedTagSweep {
         if (!attrs->href.has_value()) attrs->href = value;
       } else if (absl::EqualsIgnoreCase(attr_name, "src")) {
         if (!attrs->src.has_value()) attrs->src = value;
+      } else if (absl::EqualsIgnoreCase(attr_name, "type")) {
+        if (!attrs->type.has_value()) attrs->type = value;
       }
     }
     *pos = i;
@@ -2856,6 +2924,22 @@ bool IsUnlikelyLcpImage(const net_instaweb::HtmlElement& element) {
   return IsInvisibleElement(element);
 }
 
+bool IsJavaScriptMimeType(std::string_view type) {
+  std::string_view t = absl::StripAsciiWhitespace(type);
+  t = absl::StripAsciiWhitespace(t.substr(0, t.find(';')));
+  if (t.empty()) return true;
+  for (std::string_view js :
+       {"text/javascript", "application/javascript", "text/ecmascript",
+        "application/ecmascript", "application/x-javascript",
+        "application/x-ecmascript", "text/x-javascript", "text/x-ecmascript",
+        "text/jscript", "text/livescript", "text/javascript1.0",
+        "text/javascript1.1", "text/javascript1.2", "text/javascript1.3",
+        "text/javascript1.4", "text/javascript1.5"}) {
+    if (net_instaweb::StringCaseEqual(t, js)) return true;
+  }
+  return false;
+}
+
 bool HasLazySourceAttribute(const net_instaweb::HtmlElement& element) {
   for (auto it = element.attributes().begin(); it != element.attributes().end();
        ++it) {
@@ -2970,6 +3054,7 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html,
                                  std::string_view page_scheme,
                                  std::string_view page_host) {
   HtmlScanResult result;
+  result.utf8_byte_order_mark = html.starts_with("\xEF\xBB\xBF");
 
   // Create parser with a discarding message handler (the vendored
   // canonical kernel actively uses its MessageHandler).
@@ -3015,6 +3100,12 @@ HtmlScanResult HtmlScanner::Scan(std::string_view url, std::string_view html,
     result.error_message =
         "too much markup to sweep for integrity references past the point "
         "the parse passed through";
+    return result;
+  }
+
+  if (result.import_map_too_long) {
+    result.success = false;
+    result.error_message = "an import map is too long to be read";
     return result;
   }
 

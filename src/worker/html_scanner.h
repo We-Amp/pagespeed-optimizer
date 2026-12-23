@@ -243,6 +243,10 @@ bool MayExceedPhoneViewport(const net_instaweb::HtmlElement& element);
 // high-priority fetch slot.
 bool IsUnlikelyLcpImage(const net_instaweb::HtmlElement& element);
 
+// True for a script type a browser runs as classic JavaScript: empty, or one of
+// the JavaScript MIME types (parameters ignored).
+bool IsJavaScriptMimeType(std::string_view type);
+
 // True when the element carries a `data-*` attribute naming the source a lazy
 // loader will fill in: any `data-*src*` (data-src, data-srcset, data-lazy-src,
 // data-bg-src, ...), data-original or data-lazy. Attribute names only; the
@@ -383,6 +387,8 @@ struct HtmlScanResult {
   // excluded from text-variant optimization.  Collected from <script src>
   // and any <link href> (stylesheet, preload, modulepreload).
   std::vector<std::string> integrity_pinned_urls;
+  // An import map was not read, so files it names with a hash are not known.
+  bool import_map_too_long{false};
 
   // Raw src attributes (unresolved) of <script src> elements, in document
   // order.  Feeds the analysis resource map (analysis_resource_map.cc).
@@ -422,6 +428,13 @@ struct HtmlScanResult {
   static constexpr size_t kMaxFontPreloadHrefs = 16;
   std::vector<std::string> font_preload_hrefs;
   size_t font_preload_count = 0;
+
+  // The character encoding the page itself names: its UTF-8 byte order mark,
+  // and the canonical name in its first <meta charset> or <meta http-equiv=
+  // content-type> ("" without one).  The Content-Type header stands between
+  // the two and is not known here.
+  bool utf8_byte_order_mark = false;
+  std::string meta_charset;
 
   // True when the document carries an author <base href> — the analysis
   // pipeline must not inject a second base element.

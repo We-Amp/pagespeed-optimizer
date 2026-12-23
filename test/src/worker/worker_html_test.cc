@@ -382,7 +382,7 @@ TEST_F(WorkerTest, HtmlNotificationNoTransformsApplicable) {
   config.cache_path = cache_path_;
   config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
   config.disable_lazy_load = true;
-  config.disable_image_dimensions = true;
+  config.enable_image_dimensions = false;
   config.disable_lcp_preload = true;
   config.disable_preconnect_injection = true;
   config.enable_speculation_rules = false;

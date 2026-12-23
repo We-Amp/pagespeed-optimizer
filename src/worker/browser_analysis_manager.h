@@ -246,10 +246,6 @@ class BrowserAnalysisManager {
   bool chrome_running() const;
   size_t queue_depth() const;
 
-  // Get the CDP client for direct browser interaction (e.g., capture
-  // endpoints).  Returns nullptr when Chrome is not running.
-  CdpClient* cdp_client() const;
-
   // Get the loop this manager runs on.
   uv_loop_t* loop() const { return loop_; }
 

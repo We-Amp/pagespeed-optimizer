@@ -35,7 +35,7 @@ struct ScriptInfo {
   bool is_module = false;                  // type="module"
   float coverage_at_fcp = 0.0f;            // Fraction of bytes executed at FCP
   float coverage_at_load = 0.0f;           // Fraction executed at load
-  bool has_document_write = false;         // Uses document.write()
+  bool has_document_write = false;         // MayCallDocumentWrite of its text
   bool modifies_dom_before_paint = false;  // Not yet implemented (always false)
   // The V8 profiler reported this script with total_bytes > 0.  A script the
   // browser never fetched/compiled (blocked fetch, resolution failure) stays
@@ -107,6 +107,11 @@ class ScriptCoverageAnalyzer {
   // Classify a script's deferral advice based on its properties.
   // Exposed as a static method for unit testing without CDP.
   static DeferralAdvice Classify(const ScriptInfo& info);
+
+  // Whether a script's text may call document.write or writeln, under any name
+  // the document has there: `d.write(`, `document["write"]`. Another object's
+  // write counts too; that only costs a deferral.
+  static bool MayCallDocumentWrite(std::string_view script);
 
  private:
   struct Session;

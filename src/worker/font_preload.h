@@ -147,9 +147,16 @@ std::optional<std::vector<UnicodeRangeInterval>> ParseUnicodeRange(
 // scheme-source and a matching host-source without a path allow it; a list
 // whose only possible match is a source this does not read with certainty
 // (a host-source with a path) counts as blocking, as do a `sandbox`
-// directive without allow-same-origin and an origin that does not parse.
+// directive without allow-same-origin and, for a policy that has such a list,
+// an origin that does not parse.
 bool FontPreloadAllowedByCsps(const std::vector<std::string>& csps,
                               std::string_view origin);
+
+// The same for a <script src> without a nonce on the page's own origin:
+// script-src-elem, else script-src, else default-src. 'strict-dynamic' and a
+// `sandbox` directive without allow-scripts count as blocking.
+bool SameOriginScriptAllowedByCsps(const std::vector<std::string>& csps,
+                                   std::string_view origin);
 
 }  // namespace pagespeed
 
