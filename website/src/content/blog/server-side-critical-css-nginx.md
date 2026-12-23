@@ -328,7 +328,7 @@ side-by-side comparison.
 The native nginx module pairs with the worker for CSS, JavaScript and image
 variants; the worker's critical CSS needs the reverse-proxy deployment. The
 packaged install for the native nginx module is the fastest. Install the
-worker first, as its own command, then the module:
+worker and the module, in either order:
 
 ```bash
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
@@ -336,9 +336,7 @@ sudo apt-get install pagespeed-optimizer
 sudo apt-get install nginx-module-pagespeed
 ```
 
-Keep the two installs separate commands, worker first: the module package adds
-the nginx user to the worker's `pagespeed` group only if that group already
-exists. The [nginx install steps](/docs/installation-module/#native-nginx-module)
+The [nginx install steps](/docs/installation-module/#native-nginx-module)
 have the configuration that points the module at the worker.
 
 For the ASP.NET Core middleware:
