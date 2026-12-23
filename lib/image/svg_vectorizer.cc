@@ -5,6 +5,7 @@
 
 #include "lib/image/svg_vectorizer.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -14,6 +15,14 @@
 #include "lib/image/vtracer_ffi.h"
 
 namespace pagespeed {
+
+namespace {
+
+// VTracer treats channel values that differ by one step as the same color. With
+// one significant bit that merges every color, black and white included.
+constexpr int kMinFixedColorPrecision = 2;
+
+}  // namespace
 
 namespace detail {
 
@@ -62,9 +71,14 @@ SvgVectorizeResult VectorizeImage(const uint8_t* pixels, uint32_t width,
   }
   result.actual_colors = preprocessed.actual_colors;
 
-  // Determine adaptive color precision.
-  int color_precision = detail::AdaptiveColorPrecision(
-      preprocessed.actual_colors, config.color_precision);
+  // Determine the color precision: the configured value when it is fixed,
+  // otherwise adapted to the number of colors.
+  const int color_precision =
+      config.fixed_color_precision
+          ? std::clamp(config.color_precision, kMinFixedColorPrecision, 8)
+          : detail::AdaptiveColorPrecision(preprocessed.actual_colors,
+                                           config.color_precision);
+  result.color_precision = color_precision;
 
   // Step (c): Call VTracer FFI.
   // PreprocessPixels always outputs RGBA (4 channels).

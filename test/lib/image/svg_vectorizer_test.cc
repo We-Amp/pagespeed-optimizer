@@ -196,6 +196,49 @@ TEST(SvgVectorizerTest, AdaptiveColorPrecisionLowColors) {
   ASSERT_TRUE(result.success) << result.error_message;
   // Single color image should have very few actual colors.
   EXPECT_LE(result.actual_colors, 16);
+  EXPECT_EQ(result.color_precision, 4);
+}
+
+// Helper: two opaque gray blocks side by side.
+std::vector<uint8_t> MakeTwoGrays(uint32_t block, uint8_t left, uint8_t right) {
+  std::vector<uint8_t> pixels;
+  pixels.reserve(static_cast<size_t>(block) * block * 2 * 4);
+  for (uint32_t y = 0; y < block; ++y) {
+    for (uint32_t x = 0; x < block * 2; ++x) {
+      const uint8_t gray = x < block ? left : right;
+      pixels.insert(pixels.end(), {gray, gray, gray, 255});
+    }
+  }
+  return pixels;
+}
+
+TEST(SvgVectorizerTest, FixedColorPrecisionIsNotAdapted) {
+  // Two close grays: the adaptive choice merges them, a fixed 8 keeps both.
+  auto pixels = MakeTwoGrays(24, 100, 110);
+  SvgVectorizerConfig config;
+  config.color_precision = 8;
+
+  auto adaptive = VectorizeImage(pixels.data(), 48, 24, 4, config);
+  ASSERT_TRUE(adaptive.success) << adaptive.error_message;
+  EXPECT_EQ(adaptive.color_precision, 4);
+  EXPECT_EQ(adaptive.path_count, 1u);
+
+  config.fixed_color_precision = true;
+  auto fixed = VectorizeImage(pixels.data(), 48, 24, 4, config);
+  ASSERT_TRUE(fixed.success) << fixed.error_message;
+  EXPECT_EQ(fixed.color_precision, 8);
+  EXPECT_EQ(fixed.path_count, 2u);
+}
+
+TEST(SvgVectorizerTest, FixedColorPrecisionOneKeepsBlackAndWhiteApart) {
+  auto pixels = MakeTwoGrays(24, 0, 255);
+  SvgVectorizerConfig config;
+  config.color_precision = 1;
+  config.fixed_color_precision = true;
+  auto result = VectorizeImage(pixels.data(), 48, 24, 4, config);
+  ASSERT_TRUE(result.success) << result.error_message;
+  EXPECT_EQ(result.color_precision, 2);
+  EXPECT_EQ(result.path_count, 2u);
 }
 
 // -----------------------------------------------------------------

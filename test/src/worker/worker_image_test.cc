@@ -38,6 +38,7 @@
 #include "src/worker/worker.h"
 #include "test/lib/image/oversized_image_stubs.h"
 #include "test/test_util/pipe_client.h"
+#include "test/test_util/png_image.h"
 #include "test/test_util/tcp_client.h"
 #include "test/test_util/worker_quiescence.h"
 
@@ -874,6 +875,90 @@ TEST_F(WorkerTest, ImageSvgCandidacyEvaluationDetectMode) {
 
   worker.Shutdown();
   worker_thread.join();
+}
+
+TEST_F(WorkerTest, ImageSvgFixedColorPrecisionReachesTheVectorizer) {
+  // A fixed svg_color_precision must change the stored SVG; 0 stays adaptive.
+  // Two gray halves with light noise: the noise keeps the raster variants
+  // larger than the SVG, so the SVG passes the size gate. Precision 2 merges
+  // the halves, the adaptive choice does not.
+  constexpr uint32_t kSide = 256;
+  std::vector<uint8_t> rgba;
+  rgba.reserve(static_cast<size_t>(kSide) * kSide * 4);
+  uint32_t noise = 1;
+  for (uint32_t y = 0; y < kSide; ++y) {
+    for (uint32_t x = 0; x < kSide; ++x) {
+      noise = noise * 1103515245u + 12345u;
+      const auto gray = static_cast<uint8_t>((x < kSide / 2 ? 96 : 144) +
+                                             ((noise >> 16) & 7));
+      rgba.insert(rgba.end(), {gray, gray, gray, 255});
+    }
+  }
+  const std::vector<uint8_t> encoded = test::EncodePng(rgba, kSide, kSide);
+  const std::string png(encoded.begin(), encoded.end());
+  ASSERT_FALSE(png.empty());
+
+  auto vectorize = [&](int precision) {
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_;
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+    config.svg_mode = SvgMode::kAuto;
+    config.svg_candidacy_threshold = 1;
+    config.svg_max_pixels = 1000000;
+    config.svg_max_paths = 10000;
+    config.svg_color_precision = precision;
+    config.proactive_viewport_variants = false;
+    config.proactive_savedata_variants = false;
+    config.proactive_density_variants = false;
+
+    NullMessageHandler handler;
+    Worker worker(config, &handler);
+    EXPECT_TRUE(worker.Initialize());
+    const std::string url =
+        "http://example.com/icon-precision-" + std::to_string(precision);
+    AlternateMetadata meta;
+    meta.content_type = ContentType::kImage;
+    meta.origin_content_type = "image/png";
+    CacheOriginalWithMeta(worker.cache(), url, png, meta);
+
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CacheNotification notification;
+    notification.url = url;
+    notification.scheme = "https";
+    notification.content_type = ContentType::kImage;
+    notification.capability_mask =
+        CapabilityMask(CapabilityMask::ImageFormat::kWebP,
+                       CapabilityMask::Viewport::kDesktop,
+                       CapabilityMask::PixelDensity::k1x,
+                       CapabilityMask::SaveData::kOff,
+                       CapabilityMask::TransferEncoding::kIdentity)
+            .Encode();
+    SendNotification(notification);
+    // The SVG is written after every raster variant, so wait for the whole item.
+    WaitForNotificationRetiredWithVariant(worker);
+    std::string svg = ReadVariant(
+        worker.cache(), url,
+        CapabilityMask(CapabilityMask::ImageFormat::kSvg,
+                       CapabilityMask::Viewport::kDesktop,
+                       CapabilityMask::PixelDensity::k1x,
+                       CapabilityMask::SaveData::kOff,
+                       CapabilityMask::TransferEncoding::kIdentity));
+    EXPECT_EQ(worker.stats().svg_written.load(), 1u)
+        << "rejected " << worker.stats().svg_candidates_rejected.load()
+        << ", vectorized " << worker.stats().svg_vectorized.load()
+        << ", over the size gate " << worker.stats().svg_size_rejected.load();
+    worker.Shutdown();
+    worker_thread.join();
+    return svg;
+  };
+
+  const std::string adaptive = vectorize(0);
+  const std::string fixed = vectorize(2);
+  ASSERT_FALSE(adaptive.empty());
+  ASSERT_FALSE(fixed.empty());
+  EXPECT_NE(adaptive, fixed);
 }
 
 TEST_F(WorkerTest, ImageSvgAutoModeVectorizesAndWrites) {
