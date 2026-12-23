@@ -113,3 +113,23 @@ for (const path of ['/analyze/', '/ai-readability/']) {
     });
   });
 }
+
+test('the home page form takes an address without https:// to /analyze/', async ({ page }) => {
+  const calls = await trackBackends(page);
+  await page.goto('/');
+  const field = page.locator('#home-url');
+  await field.fill('example.com');
+  await field.press('Enter');
+  await page.waitForURL('**/analyze/?url=example.com');
+  await expect(page.locator('form[data-scan-box] input[name="url"]')).toHaveValue('example.com');
+  await expect.poll(() => calls.scan).toBe(1);
+});
+
+test('an empty home page form ends in "Enter a URL" on /analyze/', async ({ page }) => {
+  const calls = await trackBackends(page);
+  await page.goto('/');
+  await page.locator('#home-url').press('Enter');
+  await page.waitForURL('**/analyze/?url=');
+  await expect(page.locator('form[data-scan-box]')).toContainText(/Enter a URL/i);
+  expect(calls.scan).toBe(0);
+});

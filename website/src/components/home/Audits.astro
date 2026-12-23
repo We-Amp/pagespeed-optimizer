@@ -22,7 +22,8 @@ const step = (i: number, from: number, to: number) =>
         <div class="hm-col">
           <p class="hm-lede">
             PageSpeed Insights runs the Lighthouse audits. mod_pagespeed handles {count} common ones
-            without a change to your markup:
+            without a change to your markup. Some of the filters are off until you
+            <a href="/docs/filters/" class="link-mark">turn them on</a>:
           </p>
           <ul class="hm-audits">
             {PSI_HOME_AUDITS.map((m, i) => (
@@ -34,7 +35,7 @@ const step = (i: number, from: number, to: number) =>
             <a href="/pagespeed-optimization/" class="link-mark hm-door">PageSpeed optimization guide</a>
           </p>
         </div>
-        <form class="hm-form" action="/analyze/" method="get">
+        <form class="hm-form" action="/analyze/" method="get" novalidate>
           <label for="home-url">Page address</label>
           <input id="home-url" name="url" type="url" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="https://" required />
           <Button type="submit" class="btn-lg" data-umami-event="cta_home_test_page">Test a page</Button>
