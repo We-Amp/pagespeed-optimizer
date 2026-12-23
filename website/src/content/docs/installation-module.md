@@ -115,8 +115,8 @@ request path, and the module serves the variant that fits each client. The
 module's own filters also work without the worker: leave out step 2 and the
 `DaemonSocketPath` and `DaemonVolumePath` lines in step 5 to run it alone. The
 module package only recommends the worker, so also skip the recommended
-package (`sudo apt-get install --no-install-recommends nginx-module-pagespeed`
-or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
+package: in step 3, add `--no-install-recommends` after `apt-get install`, or
+`--setopt=install_weak_deps=False` after `dnf install`.
 
 1. **Add the repository.**
 
@@ -141,16 +141,76 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    another user, add that user yourself:
    `sudo usermod -a -G pagespeed <user>`.
 
-3. **Install the module.**
+3. <a id="which-nginx"></a>**See which nginx you have, then install the module.**
+   Your distribution's nginx and nginx.org's nginx take different module
+   packages. This command prints the version of your nginx and who packaged it:
 
    ```bash
-   sudo apt-get install nginx-module-pagespeed   # Debian/Ubuntu
-   sudo dnf install nginx-module-pagespeed       # AlmaLinux/RHEL/Rocky
+   # Debian/Ubuntu
+   dpkg-query -W -f '${Version}  ${Maintainer}\n' nginx
    ```
 
-   The package loads the module itself (through `/etc/nginx/modules-enabled/`
+   ```bash
+   # AlmaLinux/RHEL/Rocky
+   rpm -q --qf '%{VERSION}-%{RELEASE}  %{VENDOR}\n' nginx
+   ```
+
+   | The output names | You have |
+   | --- | --- |
+   | `NGINX Packaging` | nginx.org's nginx |
+   | `Debian Nginx Maintainers`, `Ubuntu Developers`, `AlmaLinux`, `Red Hat, Inc.` or `Rocky Enterprise Software Foundation` | the distribution's own nginx |
+   | `no packages found matching nginx` or `package nginx is not installed` | no nginx package yet: follow the steps for the distribution's own nginx, which install it too |
+
+   With any other name, or an nginx you built yourself, install neither
+   package: [contact us](/contact/) for a matching build.
+
+   **With nginx.org's nginx**, the package is `nginx-module-pagespeed-nginxorg`.
+   It is built for nginx.org's stable nginx, 1.30.9, on Debian 13, Ubuntu 24.04
+   and Enterprise Linux 9 (amd64). There is no package for a newer version or
+   for mainline.
+
+   ```bash
+   # Debian 13, Ubuntu 24.04
+   sudo apt-get install nginx-module-pagespeed-nginxorg
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky 9
+   sudo dnf install nginx-module-pagespeed-nginxorg
+   ```
+
+   nginx.org's `nginx.conf` does not load the module by itself. Add one
+   `include` line at the top of `/etc/nginx/nginx.conf`, once:
+
+   ```bash
+   # Debian 13, Ubuntu 24.04
+   sudo sed -i '1i include /etc/nginx/modules-enabled/*.conf;' /etc/nginx/nginx.conf
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky 9
+   sudo sed -i '1i include /usr/share/nginx/modules/*.conf;' /etc/nginx/nginx.conf
+   ```
+
+   **With the distribution's own nginx**, the package is
+   `nginx-module-pagespeed`:
+
+   ```bash
+   # Debian/Ubuntu
+   sudo apt-get install nginx-module-pagespeed
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky
+   sudo dnf install nginx-module-pagespeed
+   ```
+
+   This package loads the module itself (through `/etc/nginx/modules-enabled/`
    on Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so
-   add no `load_module` line.
+   add no `include` or `load_module` line.
+
+   If `apt-get` or `dnf` proposes to downgrade or remove nginx, answer no: the
+   package does not match your nginx.
 
 4. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
    the stock `nginx.conf` of every supported distribution includes
@@ -185,7 +245,7 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    EOF
    ```
 
-   From 2.5.2, the `nginx-module-pagespeed` package installs the same four
+   From 2.5.2, the module package installs the same four
    `location` lines as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`,
    so you can include that file instead of creating the one above. The file
    is not included anywhere on its own: add
@@ -316,7 +376,7 @@ are gone from your configuration too (otherwise nginx stops with
 [unknown directive "pagespeed"](/docs/nginx-unknown-directive-pagespeed/)).
 
 **On a Debian or Ubuntu host** that runs nginx.org's repository, install the
-package as in the steps above, with the other package name:
+package as in [step 3 above](#which-nginx):
 `sudo apt-get install nginx-module-pagespeed-nginxorg`. It takes the newest
 build and, when nginx.org carries it, the nginx that build is for.
 

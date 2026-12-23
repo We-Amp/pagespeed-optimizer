@@ -478,13 +478,17 @@ details, and [the Apache page](https://modpagespeed.com/apache/) is a short summ
 
 ### Install on nginx
 
+First [see which nginx you have](https://modpagespeed.com/docs/installation-module/#which-nginx). The
+commands below are for the distribution's own nginx. With nginx.org's nginx, use
+the package name and the extra `include` line from that step instead.
+
 ```bash
 sudo apt-get install pagespeed-optimizer
 sudo apt-get install nginx-module-pagespeed
 sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx
 ```
 
-The package loads the module itself (through `/etc/nginx/modules-enabled/` on
+This package loads the module itself (through `/etc/nginx/modules-enabled/` on
 Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so do not
 add a `load_module` line: nginx refuses to load the module twice.
 `sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules`
@@ -955,8 +959,8 @@ request path, and the module serves the variant that fits each client. The
 module's own filters also work without the worker: leave out step 2 and the
 `DaemonSocketPath` and `DaemonVolumePath` lines in step 5 to run it alone. The
 module package only recommends the worker, so also skip the recommended
-package (`sudo apt-get install --no-install-recommends nginx-module-pagespeed`
-or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
+package: in step 3, add `--no-install-recommends` after `apt-get install`, or
+`--setopt=install_weak_deps=False` after `dnf install`.
 
 1. **Add the repository.**
 
@@ -981,16 +985,76 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    another user, add that user yourself:
    `sudo usermod -a -G pagespeed <user>`.
 
-3. **Install the module.**
+3. **See which nginx you have, then install the module.**
+   Your distribution's nginx and nginx.org's nginx take different module
+   packages. This command prints the version of your nginx and who packaged it:
 
    ```bash
-   sudo apt-get install nginx-module-pagespeed   # Debian/Ubuntu
-   sudo dnf install nginx-module-pagespeed       # AlmaLinux/RHEL/Rocky
+   # Debian/Ubuntu
+   dpkg-query -W -f '${Version}  ${Maintainer}\n' nginx
    ```
 
-   The package loads the module itself (through `/etc/nginx/modules-enabled/`
+   ```bash
+   # AlmaLinux/RHEL/Rocky
+   rpm -q --qf '%{VERSION}-%{RELEASE}  %{VENDOR}\n' nginx
+   ```
+
+   | The output names | You have |
+   | --- | --- |
+   | `NGINX Packaging` | nginx.org's nginx |
+   | `Debian Nginx Maintainers`, `Ubuntu Developers`, `AlmaLinux`, `Red Hat, Inc.` or `Rocky Enterprise Software Foundation` | the distribution's own nginx |
+   | `no packages found matching nginx` or `package nginx is not installed` | no nginx package yet: follow the steps for the distribution's own nginx, which install it too |
+
+   With any other name, or an nginx you built yourself, install neither
+   package: [contact us](https://modpagespeed.com/contact/) for a matching build.
+
+   **With nginx.org's nginx**, the package is `nginx-module-pagespeed-nginxorg`.
+   It is built for nginx.org's stable nginx, 1.30.9, on Debian 13, Ubuntu 24.04
+   and Enterprise Linux 9 (amd64). There is no package for a newer version or
+   for mainline.
+
+   ```bash
+   # Debian 13, Ubuntu 24.04
+   sudo apt-get install nginx-module-pagespeed-nginxorg
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky 9
+   sudo dnf install nginx-module-pagespeed-nginxorg
+   ```
+
+   nginx.org's `nginx.conf` does not load the module by itself. Add one
+   `include` line at the top of `/etc/nginx/nginx.conf`, once:
+
+   ```bash
+   # Debian 13, Ubuntu 24.04
+   sudo sed -i '1i include /etc/nginx/modules-enabled/*.conf;' /etc/nginx/nginx.conf
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky 9
+   sudo sed -i '1i include /usr/share/nginx/modules/*.conf;' /etc/nginx/nginx.conf
+   ```
+
+   **With the distribution's own nginx**, the package is
+   `nginx-module-pagespeed`:
+
+   ```bash
+   # Debian/Ubuntu
+   sudo apt-get install nginx-module-pagespeed
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky
+   sudo dnf install nginx-module-pagespeed
+   ```
+
+   This package loads the module itself (through `/etc/nginx/modules-enabled/`
    on Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so
-   add no `load_module` line.
+   add no `include` or `load_module` line.
+
+   If `apt-get` or `dnf` proposes to downgrade or remove nginx, answer no: the
+   package does not match your nginx.
 
 4. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
    the stock `nginx.conf` of every supported distribution includes
@@ -1025,7 +1089,7 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    EOF
    ```
 
-   From 2.5.2, the `nginx-module-pagespeed` package installs the same four
+   From 2.5.2, the module package installs the same four
    `location` lines as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`,
    so you can include that file instead of creating the one above. The file
    is not included anywhere on its own: add
@@ -1039,8 +1103,9 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    the package, or `nginx -t` fails.
 
    Then add the `pagespeed` and `include` lines below to each existing
-   `server` block that should be optimized (on Debian and Ubuntu,
-   `/etc/nginx/sites-available/default` or your site's own file), and keep
+   `server` block that should be optimized (your site's own file or, with the
+   distribution's own nginx on Debian and Ubuntu,
+   `/etc/nginx/sites-available/default`), and keep
    that block's `root` and `location` lines. A `server` block without a `root`
    serves nginx's built-in welcome page, not your site:
 
@@ -1067,21 +1132,24 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    ```
 
    Every `server` block where the module is on or in standby includes the
-   restriction file; a block with `pagespeed off;` needs none. This
-   applies to the stock default server too: on Debian and Ubuntu, add
+   restriction file; a block with `pagespeed off;` needs none.
+
+   This applies to the stock default server too. With the distribution's own
+   nginx: on Debian and Ubuntu, add
    `include /etc/nginx/snippets/pagespeed_admin_restrict.conf;` inside the
-   `server { }` block of `/etc/nginx/sites-enabled/default`, unless it is
-   already there; on Enterprise Linux, create
-   `/etc/nginx/default.d/pagespeed.conf` containing that one line; with nginx
-   from nginx.org's packages, add it inside the `server { }` block of
-   `/etc/nginx/conf.d/default.conf`.
+   `server { }` block of `/etc/nginx/sites-enabled/default`; on Enterprise
+   Linux, create
+   `/etc/nginx/default.d/pagespeed.conf` containing that one line. With
+   nginx.org's nginx, on any distribution: add the line inside the
+   `server { }` block of `/etc/nginx/conf.d/default.conf`. Skip this for a
+   stock server that already has the line.
 
    Stylesheets, scripts and SVG images are compressed without further
    settings, unless your configuration has its own `gzip_types` or a similar
    directive: see [Compression](https://modpagespeed.com/docs/installation-module/#nginx-compression).
 
-   On Enterprise Linux the stock server in `/etc/nginx/nginx.conf` includes
-   `/etc/nginx/default.d/*.conf`; to turn the module on there, put
+   With the distribution's own nginx on Enterprise Linux, the stock server in
+   `/etc/nginx/nginx.conf` includes `/etc/nginx/default.d/*.conf`; to turn the module on there, put
    `pagespeed on;`, the `DaemonSocketPath` and `DaemonVolumePath` lines and the
    `include` line in `/etc/nginx/default.d/pagespeed.conf`. That stock server has no
    `default_server`, and `conf.d/*.conf` is included before it, so a server
@@ -1152,7 +1220,7 @@ are gone from your configuration too (otherwise nginx stops with
 [unknown directive "pagespeed"](https://modpagespeed.com/docs/nginx-unknown-directive-pagespeed/)).
 
 **On a Debian or Ubuntu host** that runs nginx.org's repository, install the
-package as in the steps above, with the other package name:
+package as in [step 3 above](https://modpagespeed.com/docs/installation-module/#which-nginx):
 `sudo apt-get install nginx-module-pagespeed-nginxorg`. It takes the newest
 build and, when nginx.org carries it, the nginx that build is for.
 
@@ -4523,7 +4591,10 @@ decide whether to move nginx back to the distribution package too; otherwise
    cannot pick the old build again; for a compiled-in module, plan to replace
    the nginx binary with the distribution's. Leave your `pagespeed` directives
    in place.
-2. **Install the signed module:**
+2. **Install the signed module.** First
+   [see which nginx you have](https://modpagespeed.com/docs/installation-module/#which-nginx). The commands
+   below are for the distribution's own nginx. With nginx.org's nginx, use the
+   package name and the extra `include` line from that step instead.
 
    ```bash
    curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
@@ -5154,6 +5225,10 @@ valid. It does not read `.htaccess` files, which is why the block looks at them
 first.
 
 ## nginx
+
+First [see which nginx you have](https://modpagespeed.com/docs/installation-module/#which-nginx). The
+commands below are for the distribution's own nginx. With nginx.org's nginx, use
+the package name and the extra `include` line from that step instead.
 
 ```bash
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh &&
@@ -20535,7 +20610,7 @@ On nginx the console is off until you set a handler path: the module sets none b
 
 Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, the module is on in every `server` block, including the default server.
 
-The restriction file holds the four admin `location` lines of the example below, and a `server` block takes them in with one `include` line. From 2.5.2 the package installs it as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`; [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) creates the same lines as `/etc/nginx/snippets/pagespeed_admin_restrict.conf`. Every `server` block where the module is on or in standby has these lines once: it either includes the restriction file or has the example's own `location` lines for those paths, never both. A block with `pagespeed off;` needs neither. The stock default server gets them too: with nginx from nginx.org's packages, add them inside the `server { }` block of `/etc/nginx/conf.d/default.conf`; the comment in the example names the file for the other packages.
+The restriction file holds the four admin `location` lines of the example below, and a `server` block takes them in with one `include` line. From 2.5.2 the package installs it as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`; [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) creates the same lines as `/etc/nginx/snippets/pagespeed_admin_restrict.conf`. Every `server` block where the module is on or in standby has these lines once: it either includes the restriction file or has the example's own `location` lines for those paths, never both. A block with `pagespeed off;` needs neither. The stock default server gets them too. With the distribution's own nginx: on Debian and Ubuntu, add them inside the `server { }` block of `/etc/nginx/sites-enabled/default`; on Enterprise Linux, add them to `/etc/nginx/default.d/pagespeed.conf`. With nginx.org's nginx, on any distribution: add them inside the `server { }` block of `/etc/nginx/conf.d/default.conf`. Skip this for a stock server that already has them.
 
 If you followed the install steps, keep the lines of step 4 in `/etc/nginx/conf.d/pagespeed.conf`, including `pagespeed standby;`: the module then stays on only in the `server` blocks with `pagespeed on;`. Of the example's lines for `/etc/nginx/conf.d/pagespeed.conf`, add only `GlobalStatisticsPath`. In each `server` block that already includes the restriction file, your first site too, leave out the four admin `location` lines; add the `/ngx_pagespeed_global_statistics` line, and the `location` line of each other path you set in that block.
 
@@ -20582,13 +20657,14 @@ server {
 }
 
 # Every other server block has the blocks for the process-wide pages
-# too, the stock default server included: add them to
-# /etc/nginx/sites-enabled/default on Debian and Ubuntu, to
-# /etc/nginx/default.d/pagespeed.conf on Enterprise Linux, and, with
-# nginx from nginx.org's packages, inside the server block of
+# too, the stock default server included. With the distribution's own
+# nginx: on Debian and Ubuntu, add them inside the server { } block of
+# /etc/nginx/sites-enabled/default; on Enterprise Linux, add them to
+# /etc/nginx/default.d/pagespeed.conf. With nginx.org's nginx, on any
+# distribution: add them inside the server { } block of
 # /etc/nginx/conf.d/default.conf. In a block that already includes the
 # restriction file from the install steps, add only the
-# /ngx_pagespeed_global_statistics line.
+# /ngx_pagespeed_global_statistics line. Skip lines a block already has.
 server {
     listen 80;
     server_name <your-other-domain>;
