@@ -247,7 +247,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [Software license](https://modpagespeed.com/license/): mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production.
 - [Security](https://modpagespeed.com/security/): Security policy: how to report a vulnerability, the threat model, supply-chain security and the safe harbor for researchers.
 - [About We-Amp](https://modpagespeed.com/about/): The team and company behind mod_pagespeed, the project lineage, and how to get in touch.
-- [Contact](https://modpagespeed.com/contact/): Setup help, paid support, the hosting partner program, consulting and IISpeed license transfers; usually replies within one business day (CET). Security disclosure has its own channel.
+- [Contact](https://modpagespeed.com/contact/): Setup help, paid support, the hosting partner program, consulting and IISpeed license transfers. Security disclosure has its own channel.
 - [Is mod_pagespeed still maintained?](https://modpagespeed.com/mod-pagespeed-still-maintained/): Yes: who maintains it, what shipped, and how the archived open-source module and ngx_pagespeed move to the current product.
 - [Blog](https://modpagespeed.com/blog/): Engineering posts and Core Web Vitals fix guides; each post keeps the version strings of its day.
 - [Terms](https://modpagespeed.com/terms/): Terms of service.

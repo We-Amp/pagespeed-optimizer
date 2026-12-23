@@ -260,10 +260,7 @@ const STATES: State[] = [
       await page.fill('input[name="email"]', 'reviewer@example.com');
       await page.click('form[data-scan-lead] button[type="submit"]');
       await expect(
-        page.getByText(
-          'Sent. We usually reply to reviewer@example.com within one business day (CET).',
-          { exact: true },
-        ),
+        page.getByText('Sent. Our reply goes to reviewer@example.com.', { exact: true }),
       ).toBeVisible();
       expect(mocks.calls.contact).toBe(1);
       await shot('submitted', { fullPage: true });
