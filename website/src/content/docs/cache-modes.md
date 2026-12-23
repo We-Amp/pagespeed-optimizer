@@ -28,19 +28,26 @@ serves `.pagespeed.` resources with a `max-age` of one year.
 | ----------------- | ------------------------------- | --------------------------------------------- |
 | **CSS / JS**      | `max-age=300, must-revalidate`  | `public, max-age=86400, stale-if-error=86400` |
 | **Images**        | `max-age=1800, must-revalidate` | `public, max-age=86400, stale-if-error=86400` |
-| **HTML**          | `no-cache`                      | `no-cache`                                    |
+| **HTML**          | `no-cache` by default           | `no-cache` by default                         |
 | **Recovery time** | 5–30 minutes                    | Up to 24 hours (or CDN purge)                 |
 | **SWR synthesis** | Suppressed                      | Allowed                                       |
 | **`immutable`**   | Stripped                        | Stripped                                      |
 
 In the nginx module, the 300 and 1800 second lifetimes apply when the origin
 sends no `Cache-Control` header. When the origin sends one, its `max-age` is
-used, capped at `pagespeed_max_age` (default 86400), and an HTML response with
-an origin `Cache-Control` gets that `max-age` instead of `no-cache`. Safe mode
+used, capped at `pagespeed_max_age` (default 86400). Safe mode
 always adds `must-revalidate`. Aggressive mode adds `public` only when the
 origin sent it, and adds `stale-while-revalidate` unless `pagespeed_synthesize_swr`
 is off. The ASP.NET Core middleware uses the fixed values in the table and does
 not synthesize `stale-while-revalidate`.
+
+A page from the cache of the nginx module is sent with a `max-age` instead of
+`no-cache` when it has a lifetime: the `max-age` the origin sent, or the value of
+[`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_age)
+when the origin sent no `Cache-Control`. With `pagespeed_html_max_age 300;` that
+is `must-revalidate, max-age=300` in safe mode. Browsers and shared caches can
+then reuse the page for that time without asking your server. The ASP.NET Core
+middleware always sends `no-cache` with a page from its cache.
 
 Aggressive mode lets downstream caches serve optimized content without
 revalidation for the full TTL. This matches typical production CDN-backed
@@ -49,7 +56,7 @@ broken output.
 
 ## Safe mode (default)
 
-Safe mode adds `must-revalidate` to all non-HTML responses and uses short
+Safe mode adds `must-revalidate` to every response with a `max-age` and uses short
 max-age values. After the TTL expires, downstream caches **must** revalidate
 with the origin — they cannot serve stale content.
 
@@ -57,7 +64,8 @@ This means:
 
 - With the default lifetimes, broken CSS self-corrects within 5 minutes and
   broken images within 30 minutes.
-- HTML is always fresh (revalidated on every request).
+- Browsers ask your server for HTML on every visit, unless the origin or
+  `pagespeed_html_max_age` gives it a lifetime.
 - If the origin is unreachable after TTL expiry, caches return 504 rather than
   serving stale content. This is intentional — a visible error is better than
   silently serving corrupted content.
@@ -136,7 +144,7 @@ max-age value. The safety mechanism is `must-revalidate`, not the TTL.
 | `CacheMode`          | string | `Safe`                           | `Safe` or `Aggressive`.                          |
 | `CssMaxAgeSeconds`   | int    | 300 (safe) / 86400 (aggressive)  | Max-age for CSS and JS cache hits.               |
 | `ImageMaxAgeSeconds` | int    | 1800 (safe) / 86400 (aggressive) | Max-age for image cache hits.                    |
-| `HtmlMaxAgeSeconds`  | int    | 0                                | Max-age for HTML cache hits. 0 means `no-cache`. |
+| `HtmlMaxAgeSeconds`  | int    | 0                                | Not used. HTML always gets `no-cache`.           |
 
 ## What about `immutable`?
 

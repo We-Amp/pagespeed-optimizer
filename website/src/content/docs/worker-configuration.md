@@ -8,7 +8,7 @@ navLabel: 'Worker configuration'
 lastUpdated: 2026-12-23
 faq:
   - q: 'What is the difference between safe and aggressive cache modes?'
-    a: 'Safe mode adds `must-revalidate` to non-HTML responses, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML always gets `no-cache` in both modes.'
+    a: 'Safe mode adds `must-revalidate` to responses with a `max-age`, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML gets `no-cache` in both modes, unless the origin or `pagespeed_html_max_age` gives it a lifetime.'
   - q: 'How do I disable PageSpeed for specific URLs?'
     a: 'Use `pagespeed off` inside a `location` block to disable the module for that path, or `pagespeed_disallow` to skip individual URL patterns (prefix, suffix, or substring) while keeping the module active elsewhere.'
   - q: 'How do I share the cache file between nginx and the worker?'
@@ -212,8 +212,9 @@ that aggressive mode advertises to downstream caches.
 - **Context:** http, server, location
 
 Default `max-age` in seconds for HTML the origin serves without a
-`Cache-Control` header. `0` keeps such HTML uncached; set it to opt an origin
-into [HTML caching](#html-caching).
+`Cache-Control` header, for [HTML caching](#html-caching). A page from the cache
+is sent with this `max-age`, so browsers and shared caches can reuse it for that
+time without asking your server. With `0` it is sent with `no-cache`.
 
 #### pagespeed_css_max_age {#pagespeed_css_max_age}
 
@@ -347,10 +348,12 @@ the line above; nginx accepts one `pagespeed_cache_mode` line per block:
 pagespeed_cache_mode aggressive;
 ```
 
-In safe mode, `must-revalidate` is added to all non-HTML responses, SWR
+In safe mode, `must-revalidate` is added to every response with a `max-age`, SWR
 synthesis is suppressed, and `immutable` is stripped from transformed content.
 In aggressive mode, `public` and `stale-if-error=86400` are added, and SWR
-synthesis is allowed. HTML always gets `no-cache` in both modes. The per-type
+synthesis is allowed. HTML gets `no-cache` in both modes, unless the origin or
+[`pagespeed_html_max_age`](#pagespeed_html_max_age) gives it a lifetime: a page
+from the cache is then sent with that `max-age`. The per-type
 defaults of [`pagespeed_css_max_age`](#pagespeed_css_max_age) and
 [`pagespeed_image_max_age`](#pagespeed_image_max_age) follow the mode. See
 [Cache modes](/docs/cache-modes/) for the full reference.
@@ -2536,8 +2539,8 @@ slow origin TTFB on repeat visits. The first request to a URL still
 hits origin, and the origin's `Cache-Control` headers decide whether
 HTML is eligible. `no-store` is always respected (the response
 is not cached at all). For origins that send no `Cache-Control` on
-HTML, set [`pagespeed_html_max_age N;`](#pagespeed_html_max_age) to
-opt that origin in; for origins that do send `Cache-Control: public,
+HTML, [`pagespeed_html_max_age N;`](#pagespeed_html_max_age) sets the
+lifetime; for origins that do send `Cache-Control: public,
 max-age=N`, HTML caching honours the origin's max-age (capped by
 [`pagespeed_max_age`](#pagespeed_max_age)).
 
@@ -2552,9 +2555,11 @@ origin, so signed-in visitors and shoppers see their own page. Analytics
 cookies such as `_ga` or `_fbp` are not session cookies: a request carrying
 only those is still served a page marked `public` or `s-maxage`.
 
-The `Cache-Control` header on the optimized HTML response is always
-`no-cache` regardless of cache mode, so downstream browsers and CDNs
-revalidate on every navigation. Conditional revalidation
+A page from the cache is sent with the `max-age` of its lifetime: the one the
+origin sent, or `pagespeed_html_max_age`. Browsers and CDNs can reuse it for that
+time without asking your server, so choose a value you can accept for a page that
+has changed. A page without a lifetime is sent with `no-cache`, so they
+revalidate it on every navigation. Conditional revalidation
 ([`pagespeed_conditional_revalidation on`](#pagespeed_conditional_revalidation),
 the default) keeps that cheap by answering with `304 Not Modified` when
 the cached body still matches. HTML caching runs in the optimizer worker; the

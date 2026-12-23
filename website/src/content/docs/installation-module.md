@@ -646,11 +646,12 @@ to reach its files — then for that server:
 
 - in-place optimization is off, and nginx serves every request normally;
 - nginx logs the reason. When nginx is not allowed to reach the optimizer's
-  files, the log does not name the `pagespeed` group: nginx repeats a warning
-  that the optimizer's cache volume "cannot be used yet" because the worker
-  "does not publish the size of its cache volume", once per attempt, and
-  nothing is optimized; after about six minutes it stops retrying and logs one
-  error. If the optimizer is running, add the nginx user to the `pagespeed`
+  files, the log says "permission denied" and names the `pagespeed` group. Each
+  attempt logs a warning, which nginx shows only with `error_log ... warn;`.
+  After about six minutes of requests it stops retrying and logs an error,
+  which the default log level does show. Releases up to 2.13.0 do not name the
+  group: they say that the worker "does not publish the size of its cache
+  volume". If the optimizer is running, add the nginx user to the `pagespeed`
   group (for example `sudo usermod -a -G pagespeed www-data`) and restart
   nginx;
 - when nginx refuses the optimizer at startup, the same reason appears once in

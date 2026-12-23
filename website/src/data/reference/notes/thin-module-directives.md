@@ -95,8 +95,9 @@ that aggressive mode advertises to downstream caches.
 ## pagespeed_html_max_age
 
 Default `max-age` in seconds for HTML the origin serves without a
-`Cache-Control` header. `0` keeps such HTML uncached; set it to opt an origin
-into [HTML caching](#html-caching).
+`Cache-Control` header, for [HTML caching](#html-caching). A page from the cache
+is sent with this `max-age`, so browsers and shared caches can reuse it for that
+time without asking your server. With `0` it is sent with `no-cache`.
 
 ## pagespeed_css_max_age
 
@@ -200,10 +201,12 @@ the line above; nginx accepts one `pagespeed_cache_mode` line per block:
 pagespeed_cache_mode aggressive;
 ```
 
-In safe mode, `must-revalidate` is added to all non-HTML responses, SWR
+In safe mode, `must-revalidate` is added to every response with a `max-age`, SWR
 synthesis is suppressed, and `immutable` is stripped from transformed content.
 In aggressive mode, `public` and `stale-if-error=86400` are added, and SWR
-synthesis is allowed. HTML always gets `no-cache` in both modes. The per-type
+synthesis is allowed. HTML gets `no-cache` in both modes, unless the origin or
+[`pagespeed_html_max_age`](#pagespeed_html_max_age) gives it a lifetime: a page
+from the cache is then sent with that `max-age`. The per-type
 defaults of [`pagespeed_css_max_age`](#pagespeed_css_max_age) and
 [`pagespeed_image_max_age`](#pagespeed_image_max_age) follow the mode. See
 [Cache modes](/docs/cache-modes/) for the full reference.

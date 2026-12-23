@@ -153,6 +153,11 @@ image is the one image published as `:latest`:
 `docker pull ghcr.io/we-amp/pagespeed-combined:latest`, then recreate its
 container.
 
+To go back to 2.13.0, set the old tag and recreate the containers. No path
+changes, because the images keep the cache directly in `/data`. The cache starts
+empty. Settings saved in the console are in `/data/pagespeed.json`, which both
+versions use.
+
 ## Helm
 
 ```bash
@@ -171,6 +176,14 @@ and an nginx on different builds break the async-CSS loader:
     <ImageTag line="2.1" />
   </code>
 </pre>
+
+Coming from 2.13.0 or earlier, `--reuse-values` also keeps the worker's old
+memory limit of `1Gi`. The default is now `2Gi`: add
+`--set worker.resources.limits.memory=2Gi`, or upgrade with your values file.
+The chart also refuses a `worker.cacheSize` that is not smaller than
+`cache.sizeLimit`. `helm upgrade` then stops with an error and the running
+release stays as it is; set `cache.sizeLimit` to at least 1.5 times
+`worker.cacheSize`.
 
 The `emptyDir` cache is lost on pod restart and rebuilds as requests arrive.
 [Deploy with Helm](/docs/helm-deployment/) has the values.
