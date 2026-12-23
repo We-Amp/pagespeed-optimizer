@@ -55,7 +55,7 @@ const agentFeatures: Array<{
     schemaName: 'Web Bot Auth crawler verification (experimental, observe-only, off by default)',
     title: 'Know who is asking',
     status:
-      'Experimental, observe-only, off by default. Runs in the nginx module or the optimizer worker.',
+      'Experimental, observe-only, off by default. Runs in the nginx module or the Docker reverse proxy.',
     body: 'Web Bot Auth checks the signatures AI crawlers attach to their requests and labels each request with a verified identity. It counts and labels; it never blocks.',
     href: '/docs/web-bot-auth/',
     label: 'Verify AI crawlers with Web Bot Auth',
@@ -65,7 +65,7 @@ const agentFeatures: Array<{
     schemaName: 'RSL license capability tokens (experimental, off by default)',
     title: 'State your terms',
     status: 'Experimental, off by default.',
-    body: 'Validate RSL license capability tokens and answer 401, 402 or pass at your origin, and send a Content Signals policy with the Markdown variant. Runs in the nginx module or the optimizer worker.',
+    body: 'Validate RSL license capability tokens and answer 401, 402 or pass at your origin, and send a Content Signals policy with the Markdown variant. Runs in the nginx module or the Docker reverse proxy.',
     href: '/docs/rsl-cap/',
     label: 'Validate RSL license capability tokens',
   },
@@ -209,8 +209,9 @@ const jsonLd = {
     </SectionHeading>
     <p class="mt-2 max-w-[45rem] text-prose">
       These are experimental and off by default: turn each one on with its own setting, in staging
-      first. Not every build has all four: Web Bot Auth and RSL token checks are in the nginx module
-      and the optimizer worker.
+      first. Not every install has all four. Web Bot Auth and RSL token checks run in nginx: in the
+      nginx module and in the Docker reverse proxy. The IIS module and the ASP.NET Core middleware
+      have neither.
     </p>
     <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
       {agentFeatures.map((feature) => (
