@@ -550,9 +550,8 @@ pagespeed on
 pagespeed FileCachePath %ProgramData%\We-Amp\PageSpeed\Cache
 ```
 
-After a fresh install of a release before 2.14.0, also open a page on each
-optimized site and run `iisreset` once more, so that the disk cache is used. From
-2.14.0 on that is not needed. Then [verify](https://modpagespeed.com/docs/getting-started/#verify-it-works).
+After a fresh install, open a page on each optimized site and run `iisreset`
+once more, so that the disk cache is used. Then [verify](https://modpagespeed.com/docs/getting-started/#verify-it-works).
 
 Running IISpeed on that host? Save its
 configuration files, then uninstall it first: the two register the same handler.
@@ -20416,6 +20415,8 @@ Set the handler paths you want, then restrict each of them with nginx `location`
 
 ```nginx
 http {
+    pagespeed FileCachePath /var/cache/ngx_pagespeed;
+
     # Process-wide pages: set here, served by every server block.
     pagespeed GlobalAdminPath /pagespeed_global_admin;
     pagespeed GlobalStatisticsPath /ngx_pagespeed_global_statistics;
@@ -20445,8 +20446,9 @@ http {
     }
 
     # Every other server block serves the process-wide pages too and needs
-    # their blocks. That includes the default server: on Debian and Ubuntu,
-    # add them to /etc/nginx/sites-enabled/default as well.
+    # their blocks. That includes the stock default server: add them to
+    # /etc/nginx/sites-enabled/default on Debian and Ubuntu, and to a file
+    # in /etc/nginx/default.d/ on Enterprise Linux.
     server {
         listen 80;
         server_name <your-other-domain>;
@@ -20458,6 +20460,7 @@ http {
 }
 ```
 
+- **The console must not be reachable without the restriction.** Before you reload nginx, check that every `server` block has the blocks for each path it serves, the stock default server included.
 - **An admin path and every page below it are one unit for access control.** Give its `=` and `^~` blocks the same rule, and add no `location` blocks for single pages below an admin path. `StatisticsPath` is a separate, smaller page, but it also answers `?config` (the configuration), `?cache`, `?histograms` and `?graphs`, so restrict it the same way as the admin path.
 - **Set handler paths without a trailing slash.** A path set as `/x/` serves `/x/` and the pages below it, not `/x`, and takes one `location ^~ /x/` block.
 - **Spell each path exactly as in its directive.** Matching is case-sensitive on both sides: nginx never case-folds a path, and the module selects its handlers by exact comparison too.
@@ -35820,12 +35823,21 @@ pagespeed EnableFilters combine_css
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters combine_css
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters combine_css;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters combine_css
 ```
 
@@ -36056,12 +36068,21 @@ pagespeed EnableFilters combine_javascript
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters combine_javascript
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters combine_javascript;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters combine_javascript
 ```
 
@@ -36192,12 +36213,21 @@ pagespeed EnableFilters convert_gif_to_png
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters convert_gif_to_png
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters convert_gif_to_png;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters convert_gif_to_png
 ```
 
@@ -36432,12 +36462,21 @@ pagespeed EnableFilters convert_jpeg_to_webp
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters convert_jpeg_to_webp
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters convert_jpeg_to_webp;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters convert_jpeg_to_webp
 ```
 
@@ -36566,12 +36605,21 @@ pagespeed EnableFilters convert_png_to_jpeg
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters convert_png_to_jpeg
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters convert_png_to_jpeg;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters convert_png_to_jpeg
 ```
 
@@ -36924,12 +36972,21 @@ pagespeed EnableFilters convert_to_webp_lossless
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters convert_to_webp_lossless
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters convert_to_webp_lossless;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters convert_to_webp_lossless
 ```
 
@@ -37376,12 +37433,21 @@ pagespeed EnableFilters inline_css
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters inline_css
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters inline_css;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters inline_css
 ```
 
@@ -37603,12 +37669,21 @@ pagespeed EnableFilters inline_images
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters inline_images
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters inline_images;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters inline_images
 ```
 
@@ -37733,12 +37808,21 @@ pagespeed EnableFilters inline_javascript
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters inline_javascript
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters inline_javascript;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters inline_javascript
 ```
 
@@ -39162,12 +39246,21 @@ pagespeed EnableFilters recompress_jpeg
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters recompress_jpeg
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters recompress_jpeg;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters recompress_jpeg
 ```
 
@@ -39270,12 +39363,21 @@ pagespeed EnableFilters recompress_png
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters recompress_png
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters recompress_png;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters recompress_png
 ```
 
@@ -39378,12 +39480,21 @@ pagespeed EnableFilters recompress_webp
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters recompress_webp
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters recompress_webp;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters recompress_webp
 ```
 
@@ -39599,12 +39710,21 @@ pagespeed EnableFilters resize_images
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters resize_images
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters resize_images;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters resize_images
 ```
 
@@ -39851,12 +39971,21 @@ pagespeed EnableFilters rewrite_css
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters rewrite_css
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters rewrite_css;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters rewrite_css
 ```
 
@@ -39971,12 +40100,21 @@ pagespeed EnableFilters rewrite_javascript_external
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters rewrite_javascript_external
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters rewrite_javascript_external;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters rewrite_javascript_external
 ```
 
@@ -40075,12 +40213,21 @@ pagespeed EnableFilters rewrite_javascript_inline
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters rewrite_javascript_inline
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters rewrite_javascript_inline;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters rewrite_javascript_inline
 ```
 
@@ -40414,12 +40561,21 @@ pagespeed EnableFilters extend_cache
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters extend_cache
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters extend_cache;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters extend_cache
 ```
 
@@ -40552,12 +40708,21 @@ pagespeed EnableFilters recompress_images
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters recompress_images
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters recompress_images;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters recompress_images
 ```
 
@@ -40725,12 +40890,21 @@ pagespeed EnableFilters rewrite_images
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters rewrite_images
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters rewrite_images;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters rewrite_images
 ```
 
@@ -40867,12 +41041,21 @@ pagespeed EnableFilters rewrite_javascript
 
 It is on by default under CoreFilters; to turn it off:
 
-```text
-# Apache
+**Apache**
+
+```apache
 ModPagespeedDisableFilters rewrite_javascript
-# nginx
+```
+
+**nginx**
+
+```nginx
 pagespeed DisableFilters rewrite_javascript;
-# IIS (pagespeed.config)
+```
+
+**IIS (pagespeed.config)**
+
+```text
 pagespeed DisableFilters rewrite_javascript
 ```
 
