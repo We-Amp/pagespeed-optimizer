@@ -33,7 +33,7 @@ const reviewedLabel = new Date(`${reviewed}T00:00:00Z`).toLocaleDateString('en-G
 
 const title = 'PageSpeed optimization: seven steps, and which to automate';
 const description =
-  'Page speed optimization in seven steps, measuring first and last. A table shows which image, CSS, JavaScript and caching fixes a web server can apply.';
+  'Page speed optimization in seven steps, measuring first and last, with a table of the fixes a web server module can apply on nginx, Apache and IIS.';
 const h1 = 'PageSpeed optimization: what to fix, and what a server can do for you';
 
 const filter = (name: string) => {
@@ -465,10 +465,10 @@ const badgeBase =
   <PageHero id="psopt" width="prose" eyebrow="Guide" title={h1}>
     <Fragment slot="lede">
       <p>
-        PageSpeed optimization starts with a measurement and ends with another. In between come
-        server response time, images, CSS and JavaScript, caching and third-party scripts. This
-        guide has seven steps and marks which of them a web server can do for you and which stay in
-        your code.
+        PageSpeed optimization is the work of making pages load, render and respond faster, as
+        measured by Lighthouse lab tests and Core Web Vitals field data. It covers server response
+        time, images, CSS and JavaScript, caching and third-party scripts. This guide has seven
+        steps and marks which of them a web server can do for you and which stay in your code.
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
