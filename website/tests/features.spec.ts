@@ -2,6 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 import { test, expect } from '@playwright/test';
+import { layoutWidth, sidewaysOverflow } from './helpers/layout-width';
 
 // Anchors that other pages, sites and bookmarks use.
 const ANCHORS = [
@@ -61,14 +62,13 @@ test.describe('Features page', () => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/features/');
       await page.evaluate(() => document.fonts.ready);
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
-      expect(wide).toBeLessThanOrEqual(width);
+      expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
       const over = await page
         .locator('main :is(p, dt, dd, li, table, h2, h3, .pd-num, .pd-chip)')
         .evaluateAll(
           (els, w) =>
             els.filter((e) => e.getBoundingClientRect().right > w).map((e) => e.textContent),
-          width,
+          await layoutWidth(page),
         );
       expect(over).toEqual([]);
     });

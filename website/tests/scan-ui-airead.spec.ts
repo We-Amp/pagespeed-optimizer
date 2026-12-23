@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
+import { sidewaysOverflow } from './helpers/layout-width';
 import { mockScan, reportBody, startScan, type Fixture } from './helpers/scan-mock';
 
 // The AI readability panel. The scanner and PageSpeed Insights are mocked;
@@ -190,12 +191,11 @@ test.describe('AI readability panel', () => {
         overflowY: cs.overflowY,
         maxHeight: parseFloat(cs.maxHeight),
         lineHeight: parseFloat(cs.lineHeight),
-        pageScroll: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       };
     });
     expect(box.overflowY).toBe('auto');
     expect(box.maxHeight / box.lineHeight).toBeLessThanOrEqual(16.01);
-    expect(box.pageScroll).toBe(false);
+    expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
   });
 
   test('the cut blocks are absent', async ({ page }) => {
@@ -437,11 +437,7 @@ test.describe('ungraded warnings', () => {
       await expect(page.locator('[data-scan-tile="airead"] [data-scan-value]')).toHaveText(
         'Grade C · 64/100',
       );
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-        ),
-      ).toBe(true);
+      expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
       await group.scrollIntoViewIfNeeded();
       await group.screenshot({ path: info.outputPath(`warnings-${width}.png`) });
     });

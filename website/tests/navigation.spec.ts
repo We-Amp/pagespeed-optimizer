@@ -2,6 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 import { test, expect } from '@playwright/test';
+import { layoutWidth, sidewaysOverflow } from './helpers/layout-width';
 
 test.describe('Navigation', () => {
   test('header logo links to home page', async ({ page }) => {
@@ -225,12 +226,9 @@ test.describe('Navigation', () => {
       const box = await page.locator('.nav-dropdown-panel:visible .nav-panel-box').boundingBox();
       expect(box).not.toBeNull();
       expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(await layoutWidth(page));
       expect(box!.y + box!.height).toBeLessThanOrEqual(800);
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow).toBeLessThanOrEqual(0);
+      expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
     });
   }
 

@@ -2,6 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 import { test, expect } from '@playwright/test';
+import { sidewaysOverflow } from './helpers/layout-width';
 
 test.describe('Responsive layout', () => {
   test('desktop: header nav links visible, hamburger hidden', async ({ page }) => {
@@ -189,10 +190,7 @@ test.describe('Docs pages fit narrow viewports', () => {
       await page.setViewportSize({ width, height: 844 });
       for (const path of narrowDocPages) {
         await page.goto(path);
-        // Compare with the width we set, not innerWidth: mobile emulation
-        // widens innerWidth to fit overflowing content, so it can never fail.
-        const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-        expect(scrollWidth, `${path} at ${width}`).toBeLessThanOrEqual(width);
+        expect(await sidewaysOverflow(page), `${path} at ${width}`).toBeLessThanOrEqual(0);
       }
     });
   }
@@ -200,8 +198,7 @@ test.describe('Docs pages fit narrow viewports', () => {
   test('/docs/http-api/ has no horizontal scroll at 360px', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 844 });
     await page.goto('/docs/http-api/');
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(scrollWidth).toBeLessThanOrEqual(360);
+    expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
   });
 
   // The page is not .prose, so the global long-token wrapping rule does not
@@ -211,12 +208,24 @@ test.describe('Docs pages fit narrow viewports', () => {
   test('/ai-crawler-cost/ has no horizontal scroll at 320px', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 844 });
     await page.goto('/ai-crawler-cost/');
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(scrollWidth).toBeLessThanOrEqual(320);
+    expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
   });
 });
 
 test.describe('No sideways scroll at 320px', () => {
+  // The room kept for a scrollbar must not hide a small overflow from the check.
+  test('the check sees an overflow of 5 px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto('/contact/');
+    expect(await sidewaysOverflow(page)).toBe(0);
+    await page.evaluate(() => {
+      const wide = document.createElement('div');
+      wide.style.cssText = 'width: calc(100% + 5px); height: 1px';
+      document.body.append(wide);
+    });
+    expect(await sidewaysOverflow(page)).toBe(5);
+  });
+
   // A long unbreakable token (a directive or filter name in a title, a command
   // line in a code block) must wrap or scroll inside its own box; it must never
   // make the whole page wider than a small phone.
@@ -237,6 +246,12 @@ test.describe('No sideways scroll at 320px', () => {
     '/blog/fix-cls-nginx-2026/',
     '/alternatives/',
     '/alternatives/cloudflare-apo/',
+    '/alternatives/iispeed/',
+    '/alternatives/imgix/',
+    '/alternatives/ngx-pagespeed/',
+    '/analyze/',
+    '/examples/trim_urls/',
+    '/hosting-partners/',
     '/ai-readability/hosted-builders/',
     // A static file under public/; the dev server only serves it by file name.
     '/data/web-bot-auth-2026-10-19/index.html',
@@ -246,8 +261,7 @@ test.describe('No sideways scroll at 320px', () => {
       await page.setViewportSize({ width: 320, height: 740 });
       const res = await page.goto(path);
       expect(res?.status()).toBe(200);
-      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-      expect(scrollWidth).toBeLessThanOrEqual(320);
+      expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
     });
   }
 });
