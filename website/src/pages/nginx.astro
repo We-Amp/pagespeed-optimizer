@@ -187,8 +187,11 @@ server {
       />
       <p>
         Every <code>server</code> block with <code>pagespeed on</code> serves the admin console, so
-        keep the <code>include</code> line: it limits the admin pages to localhost. The package
-        installs that file from 2.5.2; on an older package, create it as in the{' '}
+        keep the <code>include</code> line: it limits the admin pages to localhost. On a host with
+        more than one site, every <code>server</code> block where the module is on or in standby
+        must include it, also the sites you do not optimize; a block with{' '}
+        <code>pagespeed off;</code> needs none. The package installs that file from 2.5.2; on an
+        older package, create it as in the{' '}
         <a href="/docs/installation-module/#native-nginx-module">module installation guide</a>.
       </p>
       <p>

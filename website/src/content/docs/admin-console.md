@@ -61,7 +61,7 @@ The console opens on the Overview page by default; the other pages are reached f
 
 On nginx the console is off until you set a handler path: the module sets none by default, so `/pagespeed_global_admin` answers like any other URL after a fresh install. The [nginx install steps](/docs/installation-module/#native-nginx-module) turn the global console on with its restriction; this section covers every handler path.
 
-Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block, and a path set in the `http` block is served by **every** `server` block in which the module is on. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, that is every `server` block, including the default server. Each `server` block that serves a path needs its restriction; a path set inside one `server` block needs it in that block only. The example below sets `FileCachePath` in the `http` block, so it turns the module on for every site on the host; to keep it off elsewhere, add `pagespeed standby;` there and `pagespeed on;` in the `server` blocks you want optimized.
+Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block, and a path set in the `http` block is served by **every** `server` block in which the module is on. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, that is every `server` block, including the default server. Each `server` block that serves a path needs its restriction; a path set inside one `server` block needs it in that block only. The example below sets `FileCachePath` in the `http` block, so it turns the module on for every site on the host; to keep it off elsewhere, add `pagespeed off;` there and `pagespeed on;` in the `server` blocks you want optimized. Every `server` block where the module is on or in standby must include the restriction; a block with `pagespeed off;` needs none.
 
 ```nginx
 http {
@@ -99,7 +99,9 @@ http {
     # Every other server block serves the process-wide pages too and needs
     # their blocks. That includes the stock default server: add them to
     # /etc/nginx/sites-enabled/default on Debian and Ubuntu, and to a file
-    # in /etc/nginx/default.d/ on Enterprise Linux.
+    # in /etc/nginx/default.d/ on Enterprise Linux. A block that already
+    # includes the restriction file from the install steps needs only the
+    # /ngx_pagespeed_global_statistics line.
     server {
         listen 80;
         server_name <your-other-domain>;

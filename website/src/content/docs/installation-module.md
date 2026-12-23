@@ -218,6 +218,10 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    }
    ```
 
+   On a host with more than one site, every `server` block where the module is
+   on or in standby must include the restriction, also the sites you do not
+   optimize; a block with `pagespeed off;` needs none.
+
    On Enterprise Linux the stock server in `/etc/nginx/nginx.conf` includes
    `/etc/nginx/default.d/*.conf`; to turn the module on there, put
    `pagespeed on;`, the `DaemonSocketPath` and `DaemonVolumePath` lines and the
