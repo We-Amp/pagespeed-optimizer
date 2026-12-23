@@ -15,7 +15,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import type { ConfigResponse } from '@pagespeed/api-client';
-import { generateCliFlags } from '../config-persistence';
+import { generateCliFlags, settingsWithoutCliFlag } from '../config-persistence';
+import { IGNORED_SETTINGS, WORKER_CLI_FLAGS } from '../worker-cli-flags';
 
 const inRepo = (path: string): string =>
   fileURLToPath(import.meta.resolve(`../../../../../../../${path}`));
@@ -155,6 +156,48 @@ describe('CLI flags the worker accepts', () => {
           expect(assigned.map((m) => m.to)).toContain(String(former ? !value : value));
         }
       }
+    }
+  });
+
+  it('names exactly the settings no flag can change', () => {
+    const flagChanges = (key: string) =>
+      [...branches.values()].some((body) =>
+        new RegExp(`config\\.(browser_analysis\\.)?${key}\\b`).test(body),
+      );
+    const reported = Object.fromEntries(reportedKeys.map((key) => [key, 7]));
+    const left = settingsWithoutCliFlag(reported as unknown as ConfigResponse, {});
+    expect(left.sort()).toEqual([
+      'avif_speed',
+      'cache_mode',
+      'enable_font_preload',
+      'no_quality_cap',
+    ]);
+    expect(left.filter(flagChanges)).toEqual([]);
+  });
+
+  it('leaves out only a value that is the default of the worker', () => {
+    const defaults = new Map<string, string>(
+      reference
+        .parseConfigKeys(configFileCc, read('src/worker/worker.h'))
+        .map((k: { key: string; default: string }) => [k.key, k.default]),
+    );
+    for (const key of reportedKeys) {
+      const flag = WORKER_CLI_FLAGS[key];
+      // disable_html has no member of its own: html_mode decides.
+      if (typeof flag !== 'object' || key === 'disable_html') continue;
+      if (!flag.on) expect(defaults.get(key), key).toBe('true');
+      if (!flag.off) expect(defaults.get(key), key).toBe('false');
+    }
+  });
+
+  it('skips only settings the worker calls ignored', () => {
+    const help: Array<{ name: string; description: string }> =
+      reference.parseWorkerUsage(mainCc);
+    for (const key of IGNORED_SETTINGS) {
+      const name = key.replace('enable_', 'no_').replaceAll('_', '-');
+      const flag = help.find((f) => f.name === `--${name}`);
+      if (flag) expect(flag.description).toMatch(/deprecated and ignored/i);
+      else expect(configFileCc).toContain(`${key} is deprecated and ignored`);
     }
   });
 
