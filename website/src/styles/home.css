@@ -415,6 +415,14 @@
   line-height: 1.02;
   letter-spacing: -0.025em;
 }
+/* The link's own # mark sits beside the last line, not on a line of its own. */
+.hm-h2-split .heading-link {
+  display: block;
+  position: relative;
+}
+.hm-h2-split .heading-link::after {
+  position: absolute;
+}
 .hm-h2-split span {
   display: block;
   max-width: 56.25rem;
