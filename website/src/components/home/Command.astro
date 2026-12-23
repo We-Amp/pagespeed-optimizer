@@ -22,4 +22,4 @@ for (const m of marks) {
 }
 parts.push({ text: rest, mark: false });
 ---
-<figure class="code-block hm-code"><div class="code-head">{label && <span class="code-lang">{label}</span>}</div><pre tabindex="0" role="region" aria-label={label ?? 'Command'}><code>{parts.map((p) => p.mark ? <mark>{p.text}</mark> : p.text)}</code></pre></figure>
+<figure class="code-block hm-code"><div class="code-head">{label && <span class="code-lang">{label}</span>}</div><pre tabindex="0" role="group" aria-label={label ?? 'Command'}><code>{parts.map((p) => p.mark ? <mark>{p.text}</mark> : p.text)}</code></pre></figure>

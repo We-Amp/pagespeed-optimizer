@@ -135,7 +135,7 @@ export function initLeadForm(state: ScanState) {
     input.name = 'topic';
     input.value = chip.id;
     input.checked = chip.selected;
-    input.className = 'h-4 w-4 accent-[var(--color-interactive)]';
+    input.className = 'h-6 w-6 shrink-0 accent-[var(--color-interactive)]';
     input.addEventListener('change', () => {
       touched = true;
       onTopicsChange();

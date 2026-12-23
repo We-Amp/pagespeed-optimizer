@@ -27,7 +27,7 @@
     font-weight 300ms ease,
     font-stretch 300ms ease;
 }
-/* Nine even steps: 900 at 125% to 200 at 62%. */
+/* Eight words, eight even steps down from 900 at 125%. */
 .w1 {
   font-weight: 900;
   font-stretch: 125%;
@@ -59,10 +59,6 @@
 .w8 {
   font-weight: 287;
   font-stretch: 70%;
-}
-.w9 {
-  font-weight: 200;
-  font-stretch: 62%;
 }
 .hm-head:has(input[value='sent']:checked) .w {
   font-weight: 900;
@@ -741,10 +737,6 @@
   .w8 {
     font-weight: 375;
     font-stretch: 65%;
-  }
-  .w9 {
-    font-weight: 300;
-    font-stretch: 62%;
   }
   /* No room for the switch, and no room for the heavy headline. */
   .hm-switch {

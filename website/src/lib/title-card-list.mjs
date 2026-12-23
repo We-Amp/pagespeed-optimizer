@@ -172,7 +172,7 @@ export const PAGE_CARDS = [
     name: 'pages/pagespeed-insights',
     path: '/pagespeed-insights/',
     eyebrow: 'Lighthouse audit reference',
-    title: 'Fix failing Lighthouse and PageSpeed Insights audits on the server',
+    title: 'Lighthouse optimization: fix failing audits on the server',
   },
   {
     name: 'pages/pagespeed-optimization',

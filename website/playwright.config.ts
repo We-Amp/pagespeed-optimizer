@@ -98,7 +98,6 @@ export default defineConfig({
             use: {
               ...devices['Desktop Chrome'],
               viewport: { width: 1280, height: 800 },
-              colorScheme: 'dark' as const,
               contextOptions: { reducedMotion: 'reduce' as const },
               screenshot: 'off' as const,
             },

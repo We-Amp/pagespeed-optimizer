@@ -1,79 +1,64 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+import { PSI_HOME_AUDITS, psiAuditName } from '../src/data/psi-mps-mapping';
+
+const HEADLINE = 'mod_pagespeed, the PageSpeed module for nginx and Apache';
+
+// The heading's height, and the right edge of its widest line.
+const headline = (page: Page) =>
+  page.evaluate(() => {
+    const h1 = document.querySelector<HTMLElement>('main h1')!;
+    const words = [...h1.querySelectorAll('.w')].map((w) => w.getBoundingClientRect().right);
+    return {
+      height: h1.offsetHeight,
+      hero: h1.closest('section')!.offsetHeight,
+      right: Math.max(...words),
+      weights: [...h1.querySelectorAll('.w')].map((w) => Number(getComputedStyle(w).fontWeight)),
+    };
+  });
 
 test.describe('Landing page', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
   });
 
-  test('renders hero section with headline', async ({ page }) => {
-    const h1 = page.locator('main h1').first();
-    await expect(h1).toContainText('Lighthouse 56 to 90 on our demo store.');
-    await expect(h1).toContainText('On your own servers.');
+  test('the headline names the product and the servers', async ({ page }) => {
+    await expect(page.locator('main h1')).toHaveText(HEADLINE);
   });
 
-  test('hero CTA buttons link correctly', async ({ page }) => {
-    // Primary CTA names the action the click delivers ("Download & run") instead
-    // of promising a trial start that actually happens in the admin console post-install.
+  test('the hero buttons lead to install, upgrade and the page test', async ({ page }) => {
     const hero = page.locator('main section').first();
-    const startTrial = hero.locator('a:has-text("Download")').first();
-    await expect(startTrial).toHaveAttribute('href', '/download/');
-
-    const seeDemo = hero.locator('a:has-text("See the demo")').first();
-    await expect(seeDemo).toHaveAttribute('href', '/demo/');
+    const link = (name: string) => hero.getByRole('link', { name, exact: true });
+    await expect(link('Install')).toHaveAttribute('href', '/download/');
+    await expect(link('Upgrade from 1.x')).toHaveAttribute('href', '/docs/upgrade/');
+    await expect(link('Test a page')).toHaveAttribute('href', '/analyze/');
+    await expect(link('install recipes')).toHaveAttribute('href', '/recipes/README.md');
   });
 
-  test('feature cards are visible (6 cards)', async ({ page }) => {
-    await expect(
-      page.locator('h3:has-text("WebP, AVIF and resized variants, up to 37 per image")'),
-    ).toBeVisible();
-    await expect(page.locator('h3:has-text("Critical CSS inlined in the head")')).toBeVisible();
-    await expect(
-      page.locator('h3:has-text("Cache hits are a pointer, not a pipeline")'),
-    ).toBeVisible();
-    await expect(page.locator('h3:has-text("Self-hosted by design")')).toBeVisible();
-    await expect(page.locator('h3:has-text("Deliberately conservative")')).toBeVisible();
-    await expect(page.locator('h3:has-text("The right bytes for every client")')).toBeVisible();
-  });
-
-  test('how-it-works section renders 3 steps', async ({ page }) => {
-    await expect(
-      page.locator('h2:has-text("Install it, turn on filters, check the headers")'),
-    ).toBeVisible();
-    await expect(page.locator('h3:has-text("Install")')).toBeVisible();
-    await expect(page.locator('h3:has-text("Tell it what to optimize")')).toBeVisible();
-    await expect(page.locator('h3:has-text("Check the response headers")')).toBeVisible();
-  });
-
-  test('bottom CTA section is visible', async ({ page }) => {
-    // Bottom CTA: "Download & run" plus the analyzer, and a link to support pricing.
-    // The band's full-cyan background is retired (one cyan fill per viewport);
-    // the CTA now lives in a card-featured panel labelled by #s-cta.
-    const ctaSection = page.locator('section[aria-labelledby="s-cta"]');
-    await expect(ctaSection.locator('h2')).toBeVisible();
-    await expect(ctaSection.locator('a:has-text("Download")')).toHaveAttribute(
-      'href',
-      '/download/',
-    );
-    await expect(ctaSection.locator('a:has-text("Test a page")')).toHaveAttribute(
-      'href',
-      '/analyze/',
-    );
-    await expect(ctaSection.locator('a:has-text("Support pricing")')).toHaveAttribute(
-      'href',
-      '/pricing/',
-    );
-  });
-
-  test('all CTA links have valid hrefs', async ({ page }) => {
-    const ctaLinks = page.locator('main a[href^="/"]');
-    const hrefs = await ctaLinks.evaluateAll((els) => els.map((el) => el.getAttribute('href')));
-    for (const href of hrefs) {
-      expect(href).toBeTruthy();
-      expect(href).toMatch(/^\//);
+  test('lists the named audits, each linked to the audit map', async ({ page }) => {
+    const items = page.locator('section[aria-labelledby="lighthouse-audits"] li a');
+    await expect(items).toHaveText(PSI_HOME_AUDITS.map((m) => psiAuditName(m)));
+    for (const a of await items.all()) {
+      await expect(a).toHaveAttribute('href', /^\/pagespeed-insights\/#/);
     }
+  });
+
+  test('the page test sends the address to the analyzer', async ({ page }) => {
+    const form = page.locator('main form');
+    await expect(form).toHaveAttribute('action', '/analyze/');
+    const input = page.getByLabel('Page address');
+    await expect(input).toHaveAttribute('name', 'url');
+    await expect(input).toHaveAttribute('type', 'url');
+  });
+
+  test('all page links have valid hrefs', async ({ page }) => {
+    const hrefs = await page
+      .locator('main a[href^="/"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('href')));
+    expect(hrefs.length).toBeGreaterThan(20);
+    for (const href of hrefs) expect(href).toMatch(/^\/[a-z]/);
   });
 
   test('page has correct title', async ({ page }) => {
@@ -85,19 +70,92 @@ test.describe('Landing page', () => {
     await expect(desc).toHaveAttribute('content', /maintained again/i);
   });
 
-  test('running-on-our-own-sites section shows the live console', async ({ page }) => {
+  test('the console section shows a dated picture and links to the console', async ({ page }) => {
     const section = page.locator('section[data-live-console]');
-    await expect(section.locator('h2')).toHaveText('Running on our own sites');
-    // The console Overview is shown as readouts (no screenshot), titled as a
-    // dated snapshot, with the "public on purpose" note in the caption.
-    await expect(section.locator('img')).toHaveCount(0);
-    const panel = section.locator('[data-ui="readout-panel"]');
-    await expect(panel.locator('[data-ui="readout"]')).toHaveCount(3);
-    await expect(panel).toContainText('1.53 MB');
-    await expect(panel).toContainText('Snapshot · admin console · November 2026');
-    await expect(panel).toContainText('18 of 24');
-    await expect(panel.locator('figcaption')).toContainText('public on purpose');
-    const link = section.locator('a[href="https://we-amp.com/pagespeed_global_admin/"]');
-    await expect(link).toHaveText('Open the live console');
+    await expect(section.locator('h2')).toContainText('the admin console is public');
+    await expect(section.locator('img')).toHaveAttribute('alt', /admin console/);
+    // The caption carries the date and says where the savings come from.
+    await expect(section).toContainText('22 December 2026');
+    await expect(section).toContainText('come from our demo host');
+    await expect(section.getByRole('link', { name: 'Open the console' })).toHaveAttribute(
+      'href',
+      'https://we-amp.com/pagespeed_global_admin/',
+    );
+  });
+
+  test('help is two groups and one address', async ({ page }) => {
+    const main = page.locator('main');
+    for (const group of ['mod-pagespeed-discuss', 'ngx-pagespeed-discuss']) {
+      await expect(main.getByRole('link', { name: group })).toHaveAttribute(
+        'href',
+        `https://groups.google.com/g/${group}`,
+      );
+    }
+    await expect(main.locator('a[href="mailto:info@modpagespeed.com"]')).toHaveCount(1);
+  });
+});
+
+test.describe('the "As sent / As served" switch', () => {
+  for (const width of [768, 1024, 1440]) {
+    test(`moves nothing and fits at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      const served = await headline(page);
+      expect(served.weights[0]).toBe(900);
+      expect(served.weights.at(-1)).toBe(287);
+
+      await page.getByRole('radio', { name: 'As sent' }).check({ force: true });
+      const sent = await headline(page);
+      expect(new Set(sent.weights)).toEqual(new Set([900]));
+      expect(sent.height).toBe(served.height);
+      expect(sent.hero).toBe(served.hero);
+      expect(sent.right).toBeLessThanOrEqual(width);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      ).toBeLessThanOrEqual(0);
+    });
+  }
+
+  test('works from the keyboard', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('radio', { name: 'As served' }).focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('radio', { name: 'As sent' })).toBeChecked();
+    await expect(page.locator('main h1 .w8')).toHaveCSS('font-weight', '900');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('main h1 .w8')).toHaveCSS('font-weight', '287');
+  });
+
+  test('does not animate under reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const duration = await page
+      .locator('main h1 .w8')
+      .evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration));
+    expect(duration).toBeLessThan(0.001);
+  });
+});
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('opens as served, and both pickers work', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('radio', { name: 'As served' })).toBeChecked();
+    await expect(page.locator('main h1 .w8')).toHaveCSS('font-weight', '287');
+
+    const install = page.locator('section[aria-labelledby="install"]');
+    const lists = install.locator('ol');
+    await expect(lists).toHaveCount(4);
+    await expect(lists.filter({ visible: true })).toHaveCount(1);
+    await expect(lists.filter({ visible: true })).toContainText(
+      'sudo apt-get install nginx-module-pagespeed',
+    );
+    await install.getByText('Apache', { exact: true }).click();
+    await install.getByText('AlmaLinux and RHEL', { exact: true }).click();
+    await expect(lists.filter({ visible: true })).toHaveCount(1);
+    await expect(lists.filter({ visible: true })).toContainText('sudo dnf install mod-pagespeed');
   });
 });

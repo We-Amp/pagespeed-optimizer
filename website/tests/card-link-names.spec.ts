@@ -63,6 +63,6 @@ test('keyboard focus on a card link rings the whole card', async ({ page }) => {
   await page.keyboard.press('Tab');
   await expect(link).toBeFocused();
   await expect(card).toHaveCSS('outline-style', 'solid');
-  await expect(card).toHaveCSS('outline-width', '2px');
+  await expect(card).toHaveCSS('outline-width', '3px');
   await expect(link).toHaveCSS('outline-style', 'none');
 });

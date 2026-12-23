@@ -59,7 +59,9 @@ test.describe('No downloads (P0 regression)', () => {
     for (const href of unique) {
       const response = await page.request.get(href!);
       const contentType = response.headers()['content-type'] ?? '';
-      expect.soft(contentType, `${href} should return HTML`).toMatch(/text\/html/);
+      // The recipes for coding agents are Markdown, shown as text.
+      const expected = href!.endsWith('.md') ? /text\/(markdown|plain)/ : /text\/html/;
+      expect.soft(contentType, `${href} should be a page`).toMatch(expected);
     }
   });
 

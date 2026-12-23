@@ -124,10 +124,11 @@ test.describe('Accessibility', () => {
     await expect(toggle).toHaveAttribute('aria-label', /billing/i);
   });
 
-  test('mobile menu button has aria-label', async ({ page }) => {
+  test('mobile menu button is named by its text', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     const btn = page.locator('#mobile-menu-btn');
-    await expect(btn).toHaveAttribute('aria-label', /menu/i);
+    await expect(btn).toHaveAccessibleName('Menu');
   });
 
   test('page has lang attribute on <html>', async ({ page }) => {
@@ -340,7 +341,7 @@ test.describe('Accessibility', () => {
     test('the chosen install platform is filled, and its focus ring stands out', async ({
       page,
     }) => {
-      await page.goto('/');
+      await page.goto('/download/');
       const picker = page.locator('[data-install-tabs]').first();
       const selected = picker.locator('.install-radio:checked + .install-tab');
       const other = picker.locator('.install-radio:not(:checked) + .install-tab').first();
@@ -386,10 +387,8 @@ test.describe('Accessibility', () => {
   // WCAG 2.2 AA axe-core scan on all buyer-facing pages.
   for (const pagePath of PAGES_FOR_AXE_SCAN) {
     test(`axe-core WCAG 2.2 AA scan: ${pagePath}`, async ({ page }) => {
-      // Scan the resting colours. The telemetry strip fades a value in once
-      // when the live reading arrives; axe would otherwise measure contrast
-      // mid-fade, depending on timing. Reduced motion removes that fade, so
-      // the scan measures the resting state.
+      // Scan the resting colours: reduced motion removes every fade, which axe
+      // could otherwise measure half way.
       await page.emulateMedia({ reducedMotion: 'reduce' });
 
       // The dev server can reload a page once after its first visit

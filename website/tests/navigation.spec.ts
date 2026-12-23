@@ -10,10 +10,12 @@ test.describe('Navigation', () => {
     await expect(page).toHaveURL('/');
   });
 
-  test('header nav: Blog and Contact are direct links; Docs is a dropdown', async ({ page }) => {
+  test('header nav: Upgrade and Blog are direct links; the rest are dropdowns', async ({
+    page,
+  }) => {
     const directLinks = [
+      { label: 'Upgrade', href: '/docs/upgrade/' },
       { label: 'Blog', href: '/blog/' },
-      { label: 'Contact', href: '/contact/' },
     ];
     for (const link of directLinks) {
       await page.goto('/');
@@ -22,7 +24,7 @@ test.describe('Navigation', () => {
     }
     await page.goto('/');
     const groups = await page.locator('header nav button.nav-dropdown-btn').allInnerTexts();
-    expect(groups.map((g) => g.trim())).toEqual(['Docs', 'Tools', 'Support', 'Product']);
+    expect(groups.map((g) => g.trim())).toEqual(['Docs', 'Free tools', 'Product']);
     // Rule packs left the top level; it lives in the Product menu.
     await expect(page.locator('header nav .lg\\:flex > a:has-text("Rule packs")')).toHaveCount(0);
   });
@@ -107,14 +109,6 @@ test.describe('Navigation', () => {
     );
   });
 
-  test('phone menu opens Support on the pricing page', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/pricing/');
-    await page.locator('#mobile-menu-btn').click();
-    await expect(page.locator('#mobile-menu details[open]')).toHaveCount(1);
-    await expect(page.locator('#mobile-menu details[open] a[href="/pricing/"]')).toBeVisible();
-  });
-
   test('Product dropdown holds Rule packs and Platform', async ({ page }) => {
     await page.goto('/');
     await page.locator('header nav button.nav-dropdown-btn:has-text("Product")').click();
@@ -192,12 +186,12 @@ test.describe('Navigation', () => {
     const menu = page.locator('#mobile-menu');
     const groups = menu.locator(':scope > details');
     expect((await groups.locator(':scope > summary').allInnerTexts()).map((t) => t.trim())).toEqual(
-      ['DOCS', 'TOOLS', 'SUPPORT', 'PRODUCT'],
+      ['Docs', 'Free tools', 'Product'],
     );
     await expect(menu.locator('details[open]')).toHaveCount(0);
-    // Download first; GitHub last; no top-level Pricing row.
+    // Upgrade, Blog and GitHub are rows; Install stays in the bar above.
     const rows = menu.locator(':scope > a');
-    await expect(rows.nth(0)).toHaveAttribute('href', '/download/');
+    await expect(rows.nth(0)).toHaveAttribute('href', '/docs/upgrade/');
     await expect(menu.locator(':scope > a[href="/pricing/"]')).toHaveCount(0);
     await expect(rows.last()).toHaveAttribute('href', 'https://github.com/We-Amp/mod_pagespeed');
     // The closed menu fits a phone screen without scrolling.
@@ -220,7 +214,7 @@ test.describe('Navigation', () => {
     await page.locator('#mobile-menu-btn').click();
     const open = page.locator('#mobile-menu details[open]');
     await expect(open).toHaveCount(1);
-    await expect(open.locator('summary')).toContainText('Tools');
+    await expect(open.locator('summary')).toContainText('Free tools');
   });
 
   for (const width of [1024, 1280, 1440]) {
@@ -283,7 +277,9 @@ test.describe('Navigation', () => {
     await page.goto('/');
     await page.locator('header nav button.nav-dropdown-btn:has-text("Tools")').click();
     const panel = page.locator('.nav-dropdown-panel:visible');
-    const labels = (await panel.locator('a span.text-sm').allInnerTexts()).map((t) => t.trim());
+    const labels = (await panel.locator('a > span:first-child').allInnerTexts()).map((t) =>
+      t.trim(),
+    );
     expect(labels).toEqual([
       'AI readability checker',
       'PageSpeed analyzer',
@@ -311,73 +307,14 @@ test.describe('Navigation', () => {
     ).toHaveCount(1);
   });
 
-  test('Support dropdown carries the plans, pricing and three offers as commercial CTAs', async ({
-    page,
-  }) => {
+  test('support, pricing and contact are in the footer, not in the header', async ({ page }) => {
     await page.goto('/');
-    await page.locator('header nav button.nav-dropdown-btn:has-text("Support")').click();
-    const panel = page.locator('.nav-dropdown-panel:visible');
-    const expected = [
-      { href: '/support/', label: 'Support plans', offer: 'support' },
-      { href: '/pricing/', label: 'Pricing', offer: 'pricing' },
-      { href: '/support/#hardened-builds', label: 'Signed artifacts', offer: 'hardened' },
-      { href: '/hosting-partners/', label: 'Hosting partners', offer: 'hosting' },
-      { href: 'https://we-amp.com/consulting/', label: 'Consulting', offer: 'consulting' },
-    ];
-    await expect(panel.locator('a')).toHaveCount(expected.length);
-    for (const item of expected) {
-      const a = panel.locator(`a[href="${item.href}"]`);
-      await expect(a).toContainText(item.label);
-      await expect(a).toHaveAttribute('data-umami-event', 'cta_commercial');
-      await expect(a).toHaveAttribute('data-umami-event-offer', item.offer);
-      await expect(a).toHaveAttribute('data-umami-event-surface', 'nav');
+    for (const href of ['/support/', '/pricing/', '/contact/']) {
+      await expect(page.locator(`header a[href="${href}"]`), href).toHaveCount(0);
+      await expect(page.locator(`footer a[href="${href}"]`).first(), href).toBeVisible();
     }
-    // Pricing sits directly under the plans and reports its own position.
-    const pricing = panel.locator('a').nth(1);
-    await expect(pricing).toHaveAttribute('href', '/pricing/');
-    await expect(pricing).toContainText('Prices for the three support tiers');
-    await expect(pricing).toHaveAttribute('data-umami-event-position', 'nav_support_pricing');
-    await panel.locator('a[href="/support/"]').click();
-    await expect(page).toHaveURL('/support/');
-  });
-
-  test('header has no Pricing link; Pricing stays in the Support menu; Sponsor stays in the footer and on the home page', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-    await expect(
-      page.locator('header nav a[data-umami-event-position="header_pricing"]'),
-    ).toHaveCount(0);
-    // No Pricing link anywhere in the header outside the Support dropdown and the phone menu.
-    await expect(
-      page.locator('header a[href="/pricing/"]:not(.nav-dropdown-panel *):not(#mobile-menu *)'),
-    ).toHaveCount(0);
-    await page.locator('header nav button.nav-dropdown-btn:has-text("Support")').click();
-    await expect(page.locator('.nav-dropdown-panel:visible a[href="/pricing/"]')).toHaveAttribute(
-      'data-umami-event-position',
-      'nav_support_pricing',
-    );
     await expect(page.locator('header a[href*="github.com/sponsors"]')).toHaveCount(0);
     await expect(page.locator('footer a[href="https://github.com/sponsors/We-Amp"]')).toBeVisible();
-    await expect(page.locator('main a[href="https://github.com/sponsors/We-Amp"]')).toBeVisible();
-  });
-
-  test('the phone menu has no top-level Pricing row; Pricing is under Support', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/');
-    await page.locator('#mobile-menu-btn').click();
-    const mobileMenu = page.locator('#mobile-menu');
-    await expect(mobileMenu).toBeVisible();
-    await expect(
-      mobileMenu.locator('a[data-umami-event-position="header_pricing_mobile"]'),
-    ).toHaveCount(0);
-    await expect(mobileMenu.locator('a[href="/pricing/"]')).toHaveCount(1);
-    await expect(mobileMenu.locator('a[href="/pricing/"]')).toBeHidden();
-    await mobileMenu.locator('summary', { hasText: 'Support' }).click();
-    await expect(mobileMenu.locator('a[href="/pricing/"]')).toBeVisible();
   });
 
   test('header has no separate Message entry; the floating launcher stays', async ({ page }) => {
@@ -397,7 +334,7 @@ test.describe('Navigation', () => {
   test('active nav link is highlighted for current page', async ({ page }) => {
     await page.goto('/blog/');
     const desktopNav = page.locator('header nav .lg\\:flex > a[href="/blog/"]').first();
-    await expect(desktopNav).toHaveClass(/text-interactive/);
+    await expect(desktopNav).toHaveClass(/nav-item-active/);
     await expect(desktopNav).toHaveAttribute('aria-current', 'page');
   });
 
@@ -628,32 +565,17 @@ test.describe('Navigation', () => {
     const mobileMenu = page.locator('#mobile-menu');
     await expect(mobileMenu).toBeVisible();
 
-    // Same groups as the desktop nav; the Support group keeps its commercial
-    // events (position tagged for mobile).
-    // The menu has no top-level Pricing row and no Sponsor entry.
+    // Same groups as the desktop nav; no Sponsor entry.
     await expect(mobileMenu.locator('a[href*="github.com/sponsors"]')).toHaveCount(0);
     await expect(mobileMenu.locator('a').last()).toHaveAttribute(
       'href',
       'https://github.com/We-Amp/mod_pagespeed',
     );
-    await mobileMenu.locator('summary', { hasText: 'Support' }).click();
-    const support = mobileMenu.locator('a[href="/support/"]');
-    await expect(support).toHaveAttribute('data-umami-event', 'cta_commercial');
-    await expect(support).toHaveAttribute('data-umami-event-position', 'support_plans_mobile');
-    for (const href of [
-      '/support/#hardened-builds',
-      '/hosting-partners/',
-      'https://we-amp.com/consulting/',
-    ]) {
-      await expect(mobileMenu.locator(`a[href="${href}"]`), href).toBeVisible();
-    }
 
-    // The download button is the first link of the menu.
-    await expect(mobileMenu.locator('a').first()).toHaveAttribute('href', '/download/');
-    await expect(mobileMenu.locator('a').first()).toHaveAttribute(
-      'data-umami-event',
-      'cta_nav_download_mobile',
-    );
+    // The install button stays in the bar while the menu is open.
+    const install = page.locator('header a[data-umami-event="cta_nav_download_mobile"]');
+    await expect(install).toBeVisible();
+    await expect(install).toHaveAttribute('href', '/download/');
 
     // Tools start collapsed behind their label and open on a tap.
     const tools = mobileMenu.locator('details', { hasText: 'Tools' });
@@ -715,7 +637,6 @@ test.describe('Navigation', () => {
 
     await expect(page.locator('main')).toHaveAttribute('inert', '');
     await expect(page.locator('footer[data-site-footer]')).toHaveAttribute('inert', '');
-    await expect(page.locator('[data-ui="telemetry-strip"]')).toHaveAttribute('inert', '');
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe(
       'hidden',
     );
@@ -732,7 +653,6 @@ test.describe('Navigation', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('main')).not.toHaveAttribute('inert', '');
     await expect(page.locator('footer[data-site-footer]')).not.toHaveAttribute('inert', '');
-    await expect(page.locator('[data-ui="telemetry-strip"]')).not.toHaveAttribute('inert', '');
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe(
       'hidden',
     );
@@ -788,7 +708,7 @@ test.describe('Site search', () => {
     page,
   }) => {
     await page.goto('/');
-    const button = page.locator('header button[data-search-open]:has-text("Search")');
+    const button = page.locator('header button[data-search-open]:has-text("Search"):visible');
     await expect(button).toBeVisible();
     await expect(button).toHaveAttribute('aria-haspopup', 'dialog');
     const dialog = page.locator('dialog#site-search');
@@ -820,10 +740,11 @@ test.describe('Site search', () => {
     await expect(dialog).toBeHidden();
   });
 
-  test('mobile header has an icon-only search button', async ({ page }) => {
+  test('the phone menu starts with search', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/');
-    const button = page.locator('header button[data-search-open][aria-label="Search"]');
+    await page.locator('#mobile-menu-btn').click();
+    const button = page.locator('#mobile-menu button[data-search-open]');
     await expect(button).toBeVisible();
     await button.click();
     await expect(page.locator('dialog#site-search')).toBeVisible();

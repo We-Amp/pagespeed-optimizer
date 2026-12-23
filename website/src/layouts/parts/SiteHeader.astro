@@ -245,7 +245,7 @@ const downloadCurrent =
               aria-controls="mobile-menu"
             >
               <span id="menu-icon-open">Menu</span>
-              <span id="menu-icon-close" class="hidden">Close</span>
+              <span id="menu-icon-close" class="hidden">Close<span class="sr-only"> menu</span></span>
             </Button>
           </div>
         </div>
@@ -429,7 +429,7 @@ const downloadCurrent =
         #mobile-menu-btn {
           padding-inline: 0.625rem;
         }
-        .lg\\:hidden > a.nav-install {
+        a.nav-install {
           display: none;
         }
       }

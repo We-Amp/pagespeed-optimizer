@@ -29,8 +29,6 @@ test.describe('/terms/ page', () => {
 
   test('displays the current terms version identifier', async ({ page }) => {
     await page.goto('/terms/');
-    // Scoped to main: the telemetry strip shows a capture date (2026-10-..)
-    // until its live value replaces it, which also matches a bare '2026-10'.
     await expect(page.locator('main').getByText(`Version ${TERMS_VERSION_WEB}`)).toBeVisible();
   });
 

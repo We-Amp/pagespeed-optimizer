@@ -33,17 +33,13 @@ test.describe('Responsive layout', () => {
     await page.locator('#mobile-menu-btn').click();
     await expect(menu).toBeVisible();
 
-    // Contact is a row of its own; the groups open on a tap. Pricing is not a
-    // top-level row: it sits inside the closed Support group.
-    await expect(menu.locator(':scope > a[href="/pricing/"]')).toHaveCount(0);
-    await expect(menu.locator('a[href="/pricing/"]')).toBeHidden();
-    await expect(menu.locator('a[href="/contact/"]')).toBeVisible();
+    // Upgrade is a row of its own; the groups open on a tap.
+    await expect(menu.locator(':scope > a[href="/docs/upgrade/"]')).toBeVisible();
     await expect(menu.locator('a[href="/docs/"]')).toBeHidden();
     await menu.locator('summary', { hasText: 'Docs' }).click();
     await expect(menu.locator('a[href="/docs/"]')).toBeVisible();
-    await menu.locator('summary', { hasText: 'Support' }).click();
-    await expect(menu.locator('a[href="/support/"]').first()).toBeVisible();
-    await expect(menu.locator('a[href="/pricing/"]')).toBeVisible();
+    await menu.locator('summary', { hasText: 'Free tools' }).click();
+    await expect(menu.locator('a[href="/analyze/"]')).toBeVisible();
   });
 
   test('pricing cards are visible on mobile', async ({ page }) => {
@@ -115,11 +111,11 @@ const narrowDocPages = [
   '/docs/filters/resize_rendered_image_dimensions/',
 ];
 
-// Footer and top-strip links are spaced so a thumb can hit them: rows of at
-// least 28 px, the two icon links 44 px square, the newsletter consent row
-// 44 px, and the telemetry state link at least 24 px.
+// Footer links are spaced so a thumb can hit them: rows of at
+// least 28 px, the two icon links 44 px square, and the newsletter consent
+// row 44 px.
 test.describe('Phone tap targets in the page chrome', () => {
-  test('footer links, icons, consent row and telemetry link at 360px', async ({ page }) => {
+  test('footer links, icons and consent row at 360px', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto('/pricing/');
     const rows = await page
@@ -140,10 +136,6 @@ test.describe('Phone tap targets in the page chrome', () => {
       .boundingBox();
     expect(consent).not.toBeNull();
     expect(Math.round(consent!.height)).toBeGreaterThanOrEqual(44);
-
-    const state = await page.locator('a.t-state-link').boundingBox();
-    expect(state).not.toBeNull();
-    expect(Math.round(state!.height)).toBeGreaterThanOrEqual(24);
   });
 });
 

@@ -51,10 +51,10 @@ test('the footer groups keep their grid layout', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   const nav = page.locator('footer[data-site-footer] nav[aria-label="Footer"]');
-  // The groups sit side by side in one row at this width, as before.
+  // The groups sit side by side in one row at this width, under the brand row.
   const tops = await nav
     .locator(':scope > div.grid > div')
-    .evaluateAll((els) => els.slice(0, 3).map((el) => Math.round(el.getBoundingClientRect().top)));
+    .evaluateAll((els) => els.slice(1, 4).map((el) => Math.round(el.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
 });
 
