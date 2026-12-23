@@ -29,7 +29,7 @@
 // --allow-same-build lifts the last rule for one purpose only: shooting one
 // build twice to measure render noise.
 //
-// Determinism (shots): dark colour scheme, reduced motion, animations
+// Determinism (shots): reduced motion, animations
 // disabled, device scale factor 1, fixed Date, UTC, a fresh browser context
 // (empty storage) per page, every request to another origin refused, fonts
 // awaited, lazy images forced to load, animations inside SVG images switched
@@ -613,7 +613,6 @@ async function shootOne(browser, origin, path, viewport, masks, file, timeout) {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     deviceScaleFactor: 1,
-    colorScheme: 'dark',
     reducedMotion: 'reduce',
     locale: 'en-US',
     timezoneId: 'UTC',

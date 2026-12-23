@@ -5,6 +5,7 @@
 // Home: what changes on a page. One photo of the live rewrite_images example,
 // before and after, its byte counts as the event; then the markup it came
 // from and the markup it became. The byte counts are read from the two files.
+import SectionHeading from '../SectionHeading.astro';
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Command from './Command.astro';
@@ -15,9 +16,9 @@ const before = bytes('1.0/doc/images/puzzle_original.jpg');
 const after = bytes('images/home/puzzle-served.webp');
 ---
 
-  <section class="hm-section" aria-labelledby="s-changes">
+  <section class="hm-section" aria-labelledby="what-changes">
     <div class="site-frame">
-      <h2 id="s-changes" class="hm-h2 hm-s1">What changes on a page</h2>
+      <SectionHeading id="what-changes" class="hm-h2 hm-s1">What changes on a page</SectionHeading>
       <div class="hm-photos">
         <figure>
           <figcaption>

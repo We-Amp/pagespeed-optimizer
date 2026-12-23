@@ -3,6 +3,8 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
 // Home: the upgrade band, one row per place people come from.
+import SectionHeading from '../SectionHeading.astro';
+
 const from = [
   ['From ngx_pagespeed', '/docs/migrate-from-ngx-pagespeed/'],
   ['From mod_pagespeed 1.15', '/docs/migrate-from-1-15/'],
@@ -11,10 +13,10 @@ const from = [
 ];
 ---
 
-  <section class="hm-upgrade on-brand" aria-labelledby="s-upgrade">
+  <section class="hm-upgrade on-brand" aria-labelledby="upgrade">
     <div class="site-frame">
       <div class="hm-split hm-split-end">
-        <h2 id="s-upgrade">Upgrading from 1.x or ngx_pagespeed</h2>
+        <SectionHeading id="upgrade">Upgrading from 1.x or ngx_pagespeed</SectionHeading>
         <p class="hm-lede">Most pagespeed directives carry over; read the <a href="/docs/upgrade/" class="link-mark">upgrade guide</a> first.</p>
       </div>
       <ul class="hm-from">

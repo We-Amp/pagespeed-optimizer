@@ -5,6 +5,7 @@
 // Home: install and turn on, in four steps, for nginx or Apache on
 // Debian/Ubuntu or AlmaLinux/RHEL. The two pickers are radio groups; CSS in
 // src/pages/index.astro shows the matching steps, so they need no script.
+import SectionHeading from '../SectionHeading.astro';
 import Command from './Command.astro';
 
 // The install commands, one per platform: the package repository line, then
@@ -54,9 +55,9 @@ const also = [
 ];
 ---
 
-  <section class="hm-section hm-install" aria-labelledby="s-install">
+  <section class="hm-section hm-install" aria-labelledby="install">
     <div class="site-frame">
-      <h2 id="s-install" class="hm-h2 hm-s3">Install</h2>
+      <SectionHeading id="install" class="hm-h2 hm-s3">Install</SectionHeading>
       <div class="hm-pickers">
         <fieldset class="seg">
           <legend class="sr-only">Server</legend>
