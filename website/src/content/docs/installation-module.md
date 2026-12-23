@@ -262,7 +262,10 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    `server` block that should be optimized (your site's own file or, with the
    distribution's own nginx on Debian and Ubuntu,
    `/etc/nginx/sites-available/default`), and keep
-   that block's `root` and `location` lines. A `server` block without a `root`
+   that block's `root` and `location` lines. Skip the `include` line where a
+   block already has it, as `pagespeed_admin_restrict.conf` or as the package's
+   `pagespeed_admin_localhost.conf`: a block includes one of the two, never
+   both. A `server` block without a `root`
    serves nginx's built-in welcome page, not your site:
 
    ```nginx
