@@ -1416,21 +1416,26 @@ nginx changes.
 The build script has one target per distribution. It builds for `x86_64` and
 `arm64` and stops on any other processor.
 
-| Server                    | Target     | Container image      | Stock nginx |
-| ------------------------- | ---------- | -------------------- | ----------- |
-| Debian 12                 | `bookworm` | `debian:12`          | 1.22.1      |
-| Debian 13                 | `trixie`   | `debian:13`          | 1.26.3      |
-| Ubuntu 22.04              | `jammy`    | named in the source  | 1.18.0      |
-| Ubuntu 24.04              | `noble`    | `ubuntu:24.04`       | 1.24.0      |
-| Ubuntu 26.04              | `resolute` | `ubuntu:26.04`       | 1.28.3      |
-| AlmaLinux, RHEL, Rocky 9  | `el9`      | `almalinux:9`        | 1.20.1      |
-| AlmaLinux, RHEL, Rocky 10 | `el10`     | `almalinux:10`       | 1.26.3      |
+| Server and stock nginx                  | Target     | Image                     |
+| --------------------------------------- | ---------- | ------------------------- |
+| Debian 12, nginx 1.22.1                 | `bookworm` | `debian:12`               |
+| Debian 13, nginx 1.26.3                 | `trixie`   | `debian:13`               |
+| Ubuntu 22.04, nginx 1.18.0              | `jammy`    | [see below](https://modpagespeed.com/docs/build-from-source/#ubuntu-2204) |
+| Ubuntu 24.04, nginx 1.24.0              | `noble`    | `ubuntu:24.04`            |
+| Ubuntu 26.04, nginx 1.28.3              | `resolute` | `ubuntu:26.04`            |
+| AlmaLinux, RHEL, Rocky 9, nginx 1.20.1  | `el9`      | `almalinux:9`             |
+| AlmaLinux, RHEL, Rocky 10, nginx 1.26.3 | `el10`     | `almalinux:10`            |
 
 The released packages are built with this script for the stock nginx versions in
 the table, and for nginx.org's nginx 1.30.9 on Debian 13, Ubuntu 24.04 and
 Enterprise Linux 9 (`x86_64`).
 
-These combinations are untested:
+The steps on this page were run on 23 December 2026 with the 2.13.0 source, on
+`x86_64`, for the stock nginx of Ubuntu 24.04 and 22.04 and for nginx.org's nginx
+1.30.9 on Debian 13. Not run: a server with systemd (the worker service and the
+`systemctl` commands), Enterprise Linux, and updating and removing the module.
+
+No released package covers these combinations, and they are untested:
 
 - any other nginx version, including nginx.org's mainline
 - nginx.org's nginx on `arm64`
@@ -1466,6 +1471,29 @@ You need a Linux machine with the same processor type as the server, and on it:
 - Docker
 - `curl`, `tar`, `sha256sum`, `gpg` and `gpgv`
 - about 1.5 GB of memory for each processor core the build uses, plus 2 GB
+- about 5.5 GB of free disk space
+
+On Ubuntu 24.04, these packages add what a minimal system lacks:
+
+```bash
+sudo apt-get install curl gpg docker.io
+```
+
+The package names were not tested on Debian or Enterprise Linux.
+
+The `docker` commands on this page need `sudo` in front of them, or a user who is
+a member of the `docker` group.
+
+**What the build used.** Measured on 23 December 2026 for 2.13.0, on one `x86_64`
+machine with the build limited to 16 processor cores:
+
+- a little over 7 minutes for the build
+- at most 8.3 GiB of memory, including the file cache; the rule above is on the
+  safe side
+- about 5.5 GB of disk space
+- 0.8 to 1 GB of downloads, including the source archive and the container image
+
+With fewer cores the build takes longer.
 
 The script installs the compilers and libraries inside the container, with `apt`
 or `dnf`, and downloads the nginx source. The container needs internet access.
@@ -1612,14 +1640,22 @@ The script ends with `Built ABI-correct module for`, the target and the file
 name. The module is then in the current directory. Keep the `-o` option in the
 command: without it, the file stays inside the container and is lost.
 
+The log shows many compiler warnings, about 2,000 lines of them. They are
+expected, and so is the warning `could not confirm embedded nginx version`.
+
+The build leaves files owned by root in the source directory. To delete that
+directory later, use `sudo`.
+
 ## Install the module file
 
 1. Copy the module to nginx's module directory on the server. Replace `noble`
    with your target.
 
-   On Debian and Ubuntu:
+   On Debian and Ubuntu, create the directory first, because most releases do not
+   have it:
 
    ```bash
+   sudo mkdir -p /usr/lib/nginx/modules
    sudo install -m 644 ngx_pagespeed_module_noble.so /usr/lib/nginx/modules/ngx_pagespeed_module.so
    ```
 
@@ -1756,7 +1792,7 @@ sudo nginx -t && sudo systemctl restart nginx
 [Uninstall](https://modpagespeed.com/docs/uninstall/) covers the worker package and the cache
 directories that stay behind.
 
-## Get help
+## Help with a build
 
 Ask in the
 [mod-pagespeed-discuss](https://groups.google.com/g/mod-pagespeed-discuss) or
