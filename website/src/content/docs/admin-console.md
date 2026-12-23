@@ -64,58 +64,65 @@ On nginx the console is off until you set a handler path: the module sets none b
 
 Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, the module is on in every `server` block, including the default server.
 
-Every `server` block where the module is on or in standby includes the restriction file; a block with `pagespeed off;` needs none.
+The restriction file holds the four admin `location` lines of the example below, and a `server` block takes them in with one `include` line. From 2.5.2 the package installs it as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`; [step 5 of the nginx install](/docs/installation-module/#native-nginx-module) creates the same lines as `/etc/nginx/snippets/pagespeed_admin_restrict.conf`. Every `server` block where the module is on or in standby includes the restriction file; a block with `pagespeed off;` needs none.
+
+If you followed the install steps, keep the lines of step 4 in `/etc/nginx/conf.d/pagespeed.conf`, including `pagespeed standby;`: the module then stays on only in the `server` blocks with `pagespeed on;`. From the `http` lines below, add only `GlobalStatisticsPath`. In each `server` block that already includes the restriction file, your first site too, leave out the four admin `location` lines; add the `/ngx_pagespeed_global_statistics` line, and the `location` line of each other path you set in that block.
+
+If you did not follow the install steps, put the three `pagespeed` lines at the top of the example in `/etc/nginx/conf.d/pagespeed.conf`, which nginx reads inside its `http` block. Add the lines inside each `server` block of the example, except `listen` and `server_name`, to the `server` block that site already has. The example writes out the lines of the restriction file; do not include the file in the same block.
 
 This example turns the module on for every site on the host:
 
 ```nginx
-http {
-    # A cache path here turns the module on in every server block, so for
-    # every site on this host.
-    pagespeed FileCachePath /var/cache/ngx_pagespeed;
+# In /etc/nginx/conf.d/pagespeed.conf: the three lines up to the first
+# server block.
+# A cache path here turns the module on in every server block, so for
+# every site on this host.
+pagespeed FileCachePath /var/cache/ngx_pagespeed;
 
-    # Process-wide pages: set in the http block.
-    pagespeed GlobalAdminPath /pagespeed_global_admin;
-    pagespeed GlobalStatisticsPath /ngx_pagespeed_global_statistics;
+# Process-wide pages: set in the http block.
+pagespeed GlobalAdminPath /pagespeed_global_admin;
+pagespeed GlobalStatisticsPath /ngx_pagespeed_global_statistics;
 
-    server {
-        listen 80;
-        server_name <your-domain>;
+# Your site: add these lines to its existing server block.
+server {
+    listen 80;
+    server_name <your-domain>;
 
-        pagespeed AdminPath /pagespeed_admin;
-        pagespeed StatisticsPath /ngx_pagespeed_statistics;
-        pagespeed MessagesPath /ngx_pagespeed_message;
-        pagespeed ConsolePath /pagespeed_console;
+    pagespeed AdminPath /pagespeed_admin;
+    pagespeed StatisticsPath /ngx_pagespeed_statistics;
+    pagespeed MessagesPath /ngx_pagespeed_message;
+    pagespeed ConsolePath /pagespeed_console;
 
-        # Allow localhost only; widen explicitly for ops access
-        # (for example `allow 10.0.0.0/8;` before `deny all;`).
-        # An admin path takes two blocks: `=` covers the page itself and
-        # `^~` every page below it, ahead of any regular-expression location.
-        location =  /pagespeed_admin         { allow 127.0.0.1; allow ::1; deny all; }
-        location ^~ /pagespeed_admin/        { allow 127.0.0.1; allow ::1; deny all; }
-        location =  /pagespeed_global_admin  { allow 127.0.0.1; allow ::1; deny all; }
-        location ^~ /pagespeed_global_admin/ { allow 127.0.0.1; allow ::1; deny all; }
-        # The other handler paths have no pages below them: one `=` block each.
-        location = /ngx_pagespeed_statistics        { allow 127.0.0.1; allow ::1; deny all; }
-        location = /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
-        location = /ngx_pagespeed_message           { allow 127.0.0.1; allow ::1; deny all; }
-        location = /pagespeed_console               { allow 127.0.0.1; allow ::1; deny all; }
-    }
+    # Allow localhost only; widen explicitly for ops access
+    # (for example `allow 10.0.0.0/8;` before `deny all;`).
+    # An admin path takes two blocks: `=` covers the page itself and
+    # `^~` every page below it, ahead of any regular-expression location.
+    # Leave out these four lines if this block already includes the
+    # restriction file from the install steps.
+    location =  /pagespeed_admin         { allow 127.0.0.1; allow ::1; deny all; }
+    location ^~ /pagespeed_admin/        { allow 127.0.0.1; allow ::1; deny all; }
+    location =  /pagespeed_global_admin  { allow 127.0.0.1; allow ::1; deny all; }
+    location ^~ /pagespeed_global_admin/ { allow 127.0.0.1; allow ::1; deny all; }
+    # The other handler paths have no pages below them: one `=` block each.
+    location = /ngx_pagespeed_statistics        { allow 127.0.0.1; allow ::1; deny all; }
+    location = /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
+    location = /ngx_pagespeed_message           { allow 127.0.0.1; allow ::1; deny all; }
+    location = /pagespeed_console               { allow 127.0.0.1; allow ::1; deny all; }
+}
 
-    # Every other server block has the blocks for the process-wide pages
-    # too, the stock default server included: add them to
-    # /etc/nginx/sites-enabled/default on Debian and Ubuntu, and to
-    # /etc/nginx/default.d/pagespeed.conf on Enterprise Linux. A block that already
-    # includes the restriction file from the install steps needs only the
-    # /ngx_pagespeed_global_statistics line.
-    server {
-        listen 80;
-        server_name <your-other-domain>;
+# Every other server block has the blocks for the process-wide pages
+# too, the stock default server included: add them to
+# /etc/nginx/sites-enabled/default on Debian and Ubuntu, and to
+# /etc/nginx/default.d/pagespeed.conf on Enterprise Linux. In a block
+# that already includes the restriction file from the install steps, add
+# only the /ngx_pagespeed_global_statistics line.
+server {
+    listen 80;
+    server_name <your-other-domain>;
 
-        location =  /pagespeed_global_admin         { allow 127.0.0.1; allow ::1; deny all; }
-        location ^~ /pagespeed_global_admin/        { allow 127.0.0.1; allow ::1; deny all; }
-        location =  /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
-    }
+    location =  /pagespeed_global_admin         { allow 127.0.0.1; allow ::1; deny all; }
+    location ^~ /pagespeed_global_admin/        { allow 127.0.0.1; allow ::1; deny all; }
+    location =  /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
 }
 ```
 
