@@ -22,10 +22,14 @@
   display: block;
   white-space: nowrap;
 }
-.hm-h1 .w {
-  transition:
-    font-weight 300ms ease,
-    font-stretch 300ms ease;
+/* Only where the switch is shown: a window made narrower takes the narrow
+   headline at once, not after 300 ms of a line that does not fit. */
+@media (width >= 48rem) {
+  .hm-h1 .w {
+    transition:
+      font-weight 300ms ease,
+      font-stretch 300ms ease;
+  }
 }
 /* Eight words, eight even steps down from 900 at 125%. */
 .w1 {

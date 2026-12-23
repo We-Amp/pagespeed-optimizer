@@ -36,7 +36,7 @@ if (!BUILT) {
 // then the site sheet (BaseLayout.*.css), then page styles, except on pages
 // whose inline styles Astro hoists above the sheet (the alternatives hub).
 const EXPECTED: Record<string, string> = {
-  '': 'S S L:BaseLayout S L:index',
+  '': 'S S L:BaseLayout L:index',
   'docs/getting-started/': 'S S L:BaseLayout S',
   'pricing/': 'S S L:BaseLayout',
   'alternatives/': 'S S L:BaseLayout',
