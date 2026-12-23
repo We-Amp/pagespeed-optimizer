@@ -213,14 +213,20 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
        # The optimizer worker: its notification socket and its cache volume.
        pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
        pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
-       # Every server block with `pagespeed on` serves the admin console.
+       include /etc/nginx/snippets/pagespeed_admin_restrict.conf;
+   }
+
+   # Another site on the same host, in standby.
+   server {
+       listen 80;
+       server_name <your-other-domain>;
+
        include /etc/nginx/snippets/pagespeed_admin_restrict.conf;
    }
    ```
 
-   On a host with more than one site, every `server` block where the module is
-   on or in standby must include the restriction, also the sites you do not
-   optimize; a block with `pagespeed off;` needs none.
+   Every `server` block where the module is on or in standby includes the
+   restriction file; a block with `pagespeed off;` needs none.
 
    On Enterprise Linux the stock server in `/etc/nginx/nginx.conf` includes
    `/etc/nginx/default.d/*.conf`; to turn the module on there, put
