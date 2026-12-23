@@ -100,9 +100,10 @@ Put your saved file back at
 `%ProgramData%\We-Amp\PageSpeed\pagespeed.config` and the `pagespeed.config` in
 the IIS default web root, normally `C:\inetpub\wwwroot`, but only if the
 installer made them and you have not changed them. If you put your settings in
-them, keep them: the module reads them. Run `iisreset`. If you later
-use Repair on the module, remove both files again. No saved copy? Restore the
-file from a backup of the server.
+them, keep them: the module reads them. Run `iisreset`. With 2.13.0, open a page
+on each optimized site and run `iisreset` once more, so that the disk cache is
+used. If you later use Repair on the module, remove both files again. No saved
+copy? Restore the file from a backup of the server.
 
 ## Common stumbles
 
