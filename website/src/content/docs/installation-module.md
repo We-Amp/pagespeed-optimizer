@@ -276,12 +276,15 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    block already has it, as `pagespeed_admin_restrict.conf` or as the package's
    `pagespeed_admin_localhost.conf`: a block includes one of the two, never
    both. A `server` block without a `root`
-   serves nginx's built-in welcome page, not your site:
+   does not serve your site: the distribution's own nginx answers with its welcome
+   page, nginx.org's nginx with a 404:
 
    ```nginx
    server {
        listen 80;
        server_name <your-domain>;
+       # nginx's welcome page; use your site's own root here.
+       root /usr/share/nginx/html;
 
        pagespeed on;
        # The optimizer worker: its notification socket and its cache volume.
