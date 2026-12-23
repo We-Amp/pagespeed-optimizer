@@ -209,6 +209,40 @@ const jsonLd = await productWebPageJsonLd({
         copyLabel="Copy install command"
         platforms={installPlatforms}
       />
+      <nav
+        aria-label="Other ways to install"
+        class="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-small text-text-muted"
+      >
+        <span>Not on Apache or nginx?</span>
+        <a
+          href="#iis"
+          aria-label="IIS, further down this page"
+          class="tap-area text-text-body underline"
+        >
+          IIS
+        </a>
+        <a
+          href="#aspnet-core"
+          aria-label="ASP.NET Core, further down this page"
+          class="tap-area text-text-body underline"
+        >
+          ASP.NET Core
+        </a>
+        <a
+          href="#helm"
+          aria-label="Helm, further down this page"
+          class="tap-area text-text-body underline"
+        >
+          Helm
+        </a>
+        <a
+          href="#wordpress"
+          aria-label="WordPress, further down this page"
+          class="tap-area text-text-body underline"
+        >
+          WordPress
+        </a>
+      </nav>
     </div>
     <p class="lede mt-8 max-w-2xl">
       {LICENSE_CLAUSE_CAP} — free to install and run, in development and in production.
