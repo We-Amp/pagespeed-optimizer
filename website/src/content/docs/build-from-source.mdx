@@ -1,6 +1,6 @@
 ---
 title: 'Build the nginx module from source'
-seoTitle: 'Build the PageSpeed nginx module (ngx_pagespeed) from source'
+seoTitle: 'Build the mod_pagespeed nginx module from source'
 description: 'Build the mod_pagespeed nginx module from the signed release source for your exact nginx version, then load it, configure it and check that it works.'
 order: 3.5
 group: 'Install'
@@ -25,8 +25,8 @@ nginx of the supported Debian, Ubuntu and Enterprise Linux releases, and for
 nginx.org's stable nginx on some of them. The
 [compatibility table](/docs/installation-module/#nginx-compatibility) lists each
 one, and [Install the module](/docs/installation-module/#native-nginx-module)
-has the steps. A package loads the module for you and is updated with the rest
-of the system.
+has the steps. A package brings its own `load_module` line and is updated with
+the rest of the system.
 
 **Build from source when no package matches the nginx you run.** Examples are
 nginx.org's mainline, an older nginx.org release, or an nginx you compiled
@@ -54,13 +54,16 @@ Enterprise Linux 9 (`x86_64`).
 
 The steps on this page were run on 23 December 2026 with the 2.13.0 source, on
 `x86_64`, for the stock nginx of Ubuntu 24.04 and 22.04 and for nginx.org's nginx
-1.30.9 on Debian 13. Not run: a server with systemd (the worker service and the
+1.30.9 on Debian 13, with 16 for `BAZEL_CPUS` and `MAKE_JOBS`. Not run: a server with systemd (the worker service and the
 `systemctl` commands), Enterprise Linux, and updating and removing the module.
 
 No released package covers these combinations, and they are untested:
 
 - any other nginx version, including nginx.org's mainline
+- nginx.org's nginx 1.30.9 on Debian 12, Ubuntu 22.04, Ubuntu 26.04 and
+  Enterprise Linux 10
 - nginx.org's nginx on `arm64`
+- an nginx you compiled yourself, at any version
 - Enterprise Linux 10 on `arm64`
 
 Other distributions have no target in the script. It also has no option for an
@@ -74,8 +77,9 @@ nginx source tree with your own patches.
   be too. It does not relax the version check. The script uses its own set of
   configure arguments and does not read yours.
 - **Source.** A distribution can patch its nginx without changing the version
-  number. For Ubuntu and Enterprise Linux the script therefore fetches the
-  distribution's own nginx source.
+  number. The script therefore fetches Ubuntu's own nginx source for Ubuntu, and
+  AlmaLinux's for Enterprise Linux. On RHEL and Rocky Linux, check that your
+  nginx has the version AlmaLinux offers; this was not tested.
 
 Look at the version and the configure arguments of your nginx:
 
@@ -98,6 +102,7 @@ You need a Linux machine with the same processor type as the server, and on it:
 On Ubuntu 24.04, these packages add what a minimal system lacks:
 
 ```bash
+sudo apt-get update
 sudo apt-get install curl gpg docker.io
 ```
 
@@ -184,7 +189,7 @@ Pick the one case that fits your nginx. In each command, `BAZEL_CPUS` and
 ### Your distribution's nginx
 
 Update nginx on the server first, because on Ubuntu and Enterprise Linux the
-script builds for the newest nginx the distribution offers.
+script builds for the newest nginx that Ubuntu or AlmaLinux offers.
 
 This example is for Ubuntu 24.04. For another distribution, replace
 `ubuntu:24.04` with the image and both occurrences of `noble` with the target
@@ -295,7 +300,8 @@ directory later, use `sudo`.
    shows.
 
 2. Load it. Add one line at the top of `/etc/nginx/nginx.conf`, outside the
-   `http` block, with the path you used in step 1:
+   `http` block, with the path you used in step 1. If you compiled nginx yourself,
+   use the file that `nginx -V` shows after `--conf-path`.
 
    ```nginx
    load_module /usr/lib/nginx/modules/ngx_pagespeed_module.so;
@@ -338,8 +344,11 @@ without it.
    sudo dnf install pagespeed-optimizer
    ```
 
-Use a module and a worker of the same release. The package adds the nginx user to
-the `pagespeed` group when that user is `www-data`, `nginx` or `apache`. For
+The module and the worker are versioned separately, so their version numbers can
+differ. Install the worker the repository currently offers, and update the two
+together, as the
+[install page](/docs/installation-module/#using-the-optimizer-daemon-with-nginx)
+says. The package adds the nginx user to the `pagespeed` group when that user is `www-data`, `nginx` or `apache`. For
 another user, run `sudo usermod -a -G pagespeed <user>`.
 
 ## Configure nginx
