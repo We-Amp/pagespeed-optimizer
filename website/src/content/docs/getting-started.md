@@ -72,7 +72,7 @@ curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
 Then follow the steps for your web server. On Enterprise Linux, use
 `dnf install` in place of `apt-get install`; the package names are the same.
 
-### Apache {#quickstart-apache}
+### Install on Apache {#quickstart-apache}
 
 ```bash
 sudo apt-get install mod-pagespeed    # also installs pagespeed-optimizer
@@ -85,7 +85,7 @@ Apache starts optimizing from the first requests: the package enables the module
 [Apache install steps](/docs/installation-module/#native-apache-module) have the
 details, and [the Apache page](/apache/) is a short summary.
 
-### nginx {#quickstart-nginx}
+### Install on nginx {#quickstart-nginx}
 
 ```bash
 sudo apt-get install pagespeed-optimizer
