@@ -365,6 +365,8 @@ TEST_F(ReclaimOldCacheDirTest, RemovesEverythingTheDaemonWrote) {
        {std::string("cache-9-0123456789abcdef"), std::string("cache.gen"),
         std::string("cache.gen.tmp"), std::string(".pagespeed-serve-stats"),
         std::string("pagespeed-hosts.conf"),
+        std::string("pagespeed-integrity-pins.conf"),
+        std::string("pagespeed-integrity-pins.conf.tmp"),
         std::string("pagespeed-sites.conf"),
         std::string("pagespeed-rslcap-keys.conf"),
         std::string("pagespeed-webbotauth-keys.conf"),
