@@ -58,6 +58,8 @@ requests are dropped. Plan a maintenance window.
    IIS as a native HTTP module and creates the default cache directory at
    `%ProgramData%\We-Amp\PageSpeed\Cache`.
 4. Run `iisreset`.
+5. After a fresh install of 2.13.0: open a page on each optimized site and run
+   `iisreset` once more, so that the disk cache is used.
 
 The module reads `pagespeed.config`. A site is optimized only when its own
 physical root holds one; the server-level file at

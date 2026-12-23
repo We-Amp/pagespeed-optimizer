@@ -57,7 +57,9 @@ requests are dropped. Plan a maintenance window.
    [download page](/download/) and run it, then `iisreset`. The installer
    registers the module as a native HTTP module and creates the default cache
    directory at `%ProgramData%\We-Amp\PageSpeed\Cache`.
-   [Install on IIS](/docs/install-iis/) has the requirements.
+   [Install on IIS](/docs/install-iis/) has the requirements. After a fresh
+   install of 2.13.0, open a page on each optimized site and run `iisreset`
+   once more, so that the disk cache is used.
 4. **Check that the configuration is read.** The module reads the server-level
    file you put back and the per-site IISpeed files. In each place it looks, it
    prefers `pagespeed.config` over `iiswebspeed.config`. At the server level it
