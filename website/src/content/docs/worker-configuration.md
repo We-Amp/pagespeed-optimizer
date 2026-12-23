@@ -295,9 +295,17 @@ server {
 
 Controls how `Cache-Control` headers are assembled on optimized responses.
 
+Safe mode, the default, uses short TTLs and `must-revalidate`:
+
 ```nginx
-pagespeed_cache_mode safe;        # default: short TTLs, must-revalidate
-pagespeed_cache_mode aggressive;  # long TTLs, public, stale-if-error
+pagespeed_cache_mode safe;
+```
+
+Aggressive mode uses long TTLs, `public` and `stale-if-error`. Set it instead of
+the line above; nginx accepts one `pagespeed_cache_mode` line per block:
+
+```nginx
+pagespeed_cache_mode aggressive;
 ```
 
 In safe mode, `must-revalidate` is added to all non-HTML responses, SWR
@@ -381,6 +389,8 @@ Three variables expose the result, as this nginx worker last saw it:
 | `$pagespeed_cache_generation`           | `match`, `mismatch` or `unknown`                  |
 | `$pagespeed_cache_generation_module`    | The module's generation                           |
 | `$pagespeed_cache_generation_optimizer` | The worker's published generation (empty if none) |
+
+Put `log_format` in the `http` block and the `location` in a `server` block:
 
 ```nginx
 log_format pagespeed_gen '$remote_addr "$request" $status '

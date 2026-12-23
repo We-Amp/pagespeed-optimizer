@@ -5,7 +5,7 @@ order: 23
 group: 'Configure'
 menu: true
 navLabel: 'Cache modes'
-lastUpdated: 2026-11-19
+lastUpdated: 2026-12-23
 ---
 
 mod_pagespeed transforms your origin's content — optimizing images, minifying
@@ -85,9 +85,17 @@ Switch to aggressive mode when:
 
 ### nginx
 
+Safe mode is the default:
+
 ```nginx
-pagespeed_cache_mode safe;        # default
-pagespeed_cache_mode aggressive;  # opt-in
+pagespeed_cache_mode safe;
+```
+
+To opt in to aggressive mode, use this line instead. nginx accepts one
+`pagespeed_cache_mode` line per block:
+
+```nginx
+pagespeed_cache_mode aggressive;
 ```
 
 **Context:** `http`, `server`, `location`
@@ -380,6 +388,8 @@ The shared memory metadata cache allows all processes on a server to share small
 <!-- platform: nginx -->
 
 <div data-platform="nginx" data-platform-label="nginx">
+
+Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects it in a `server` block. With any `pagespeed` line in the `http` block, nginx does not start unless every `server` block has a `FileCachePath`, so set `pagespeed standby;` and `pagespeed FileCachePath` in the `http` block too, as in step 4 of the [nginx install steps](/docs/installation-module/#native-nginx-module). With `standby` there, a site without its own `pagespeed on;` is not optimized.
 
 ```nginx
 pagespeed DefaultSharedMemoryCacheKB 100000;
@@ -708,6 +718,8 @@ These directives control how mod_pagespeed fetches resources from your origin an
 <!-- platform: nginx -->
 
 <div data-platform="nginx" data-platform-label="nginx">
+
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `FetchWithGzip` in a `server` block; the other lines work there too. With any `pagespeed` line in the `http` block, nginx does not start unless every `server` block has a `FileCachePath`, so set `pagespeed standby;` and `pagespeed FileCachePath` in the `http` block too, as in step 4 of the [nginx install steps](/docs/installation-module/#native-nginx-module). With `standby` there, a site without its own `pagespeed on;` is not optimized.
 
 ```nginx
 pagespeed FetcherTimeOutMs 10000;

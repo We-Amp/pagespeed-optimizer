@@ -33,19 +33,18 @@ and dnf check every package against the repository key.
 ```bash
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
 sudo apt-get install -s nginx-module-pagespeed | grep '^Inst'   # Debian / Ubuntu: what would change
-# The optimizer worker first, as its own command; then the module.
+# The optimizer worker and the module, in either order.
 sudo apt-get install -y pagespeed-optimizer                     # Debian / Ubuntu
 sudo apt-get install -y nginx-module-pagespeed                  # Debian / Ubuntu
 sudo dnf install -y pagespeed-optimizer                         # AlmaLinux / RHEL / Rocky
 sudo dnf install -y nginx-module-pagespeed                      # AlmaLinux / RHEL / Rocky
 ```
 
-Never install the two in one command: the module package adds the nginx user
-to the worker's `pagespeed` group only if that group exists when its install
-script runs, and in one transaction dnf runs the module's script first. If the
-module went in first or alongside, run `sudo usermod -a -G pagespeed www-data`
-(Debian / Ubuntu) or `sudo usermod -a -G pagespeed nginx` (AlmaLinux / RHEL /
-Rocky) and restart nginx. The worker package needs systemd; in a container use
+The install order does not matter: the packages add the nginx user (`www-data`
+on Debian / Ubuntu, `nginx` on AlmaLinux / RHEL / Rocky) to the worker's
+`pagespeed` group, whichever goes in first. The restart in step 3 applies the
+membership. If nginx runs as another user, run
+`sudo usermod -a -G pagespeed <user>` before that restart. The worker package needs systemd; in a container use
 https://modpagespeed.com/recipes/docker.md.
 
 The module requires the exact nginx version it was built for. If the

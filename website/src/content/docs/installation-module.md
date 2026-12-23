@@ -11,7 +11,7 @@ faq:
   - q: 'Is there a native nginx module for mod_pagespeed?'
     a: 'Yes. The native Apache and nginx module ships from the signed packages.modpagespeed.com repository — the same channel mod_pagespeed 1.15 uses.'
   - q: 'How do I run mod_pagespeed on nginx today?'
-    a: 'Two options. Install the native nginx module — a dynamic module from the signed packages.modpagespeed.com repository, built for Debian and Ubuntu on amd64 and arm64 and pinned to each distribution stock nginx (1.18 to 1.28). Or put the Docker / nginx reverse proxy in front of your origin. Install the optimizer worker (pagespeed-optimizer) first, then the module, and set pagespeed DaemonSocketPath and pagespeed DaemonVolumePath in the server block so the module hands in-place optimization to the worker; the module also runs without the worker, on its own filters only.'
+    a: 'Two options. Install the native nginx module — a dynamic module from the signed packages.modpagespeed.com repository, built for Debian and Ubuntu on amd64 and arm64 and pinned to each distribution stock nginx (1.18 to 1.28). Or put the Docker / nginx reverse proxy in front of your origin. Install the optimizer worker (pagespeed-optimizer) and the module, in either order, and set pagespeed DaemonSocketPath and pagespeed DaemonVolumePath in the server block so the module hands in-place optimization to the worker; the module also runs without the worker, on its own filters only.'
 ---
 
 mod_pagespeed ships a native module for Apache and nginx. You have three
@@ -124,7 +124,7 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
    ```
 
-2. **Install the optimizer worker, before the module.**
+2. **Install the optimizer worker.**
 
    ```bash
    sudo apt-get install pagespeed-optimizer   # Debian/Ubuntu
@@ -213,15 +213,30 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
        # The optimizer worker: its notification socket and its cache volume.
        pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
        pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
-       # Every server block with `pagespeed on` serves the admin console.
+       include /etc/nginx/snippets/pagespeed_admin_restrict.conf;
+   }
+
+   # Another site on the same host, in standby.
+   server {
+       listen 80;
+       server_name <your-other-domain>;
+
        include /etc/nginx/snippets/pagespeed_admin_restrict.conf;
    }
    ```
 
+   Every `server` block where the module is on or in standby includes the
+   restriction file; a block with `pagespeed off;` needs none. This
+   applies to the stock default server too: on Debian and Ubuntu, add
+   `include /etc/nginx/snippets/pagespeed_admin_restrict.conf;` inside the
+   `server { }` block of `/etc/nginx/sites-enabled/default`, unless it is
+   already there; on Enterprise Linux, create
+   `/etc/nginx/default.d/pagespeed.conf` containing that one line.
+
    On Enterprise Linux the stock server in `/etc/nginx/nginx.conf` includes
    `/etc/nginx/default.d/*.conf`; to turn the module on there, put
    `pagespeed on;`, the `DaemonSocketPath` and `DaemonVolumePath` lines and the
-   `include` line in a file in that directory. That stock server has no
+   `include` line in `/etc/nginx/default.d/pagespeed.conf`. That stock server has no
    `default_server`, and `conf.d/*.conf` is included before it, so a server
    you add in `conf.d` that listens on the same port becomes the default
    server.

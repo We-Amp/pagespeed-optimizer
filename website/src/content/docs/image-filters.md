@@ -4,7 +4,7 @@ seoTitle: 'PageSpeed image optimization filters: WebP, AVIF, lazy load'
 description: 'Image filters in mod_pagespeed for Apache, nginx and IIS: recompression, WebP and opt-in AVIF conversion, resizing, lazy loading and responsive images.'
 order: 43
 group: 'Filters'
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 ---
 
 ## Overview
@@ -397,6 +397,8 @@ ModPagespeedAvifTimeoutMs 5000
 ```
 
 **nginx:**
+
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. With any `pagespeed` line in the `http` block, nginx does not start unless every `server` block has a `FileCachePath`, so set `pagespeed standby;` and `pagespeed FileCachePath` in the `http` block too, as in step 4 of the [nginx install steps](/docs/installation-module/#native-nginx-module). With `standby` there, a site without its own `pagespeed on;` is not optimized.
 
 ```nginx
 pagespeed AvifRecompressionQuality 60;
@@ -886,6 +888,8 @@ ModPagespeedImageMaxRewritesAtOnce 8
 ```
 
 **nginx:**
+
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `ImageMaxRewritesAtOnce` in a `server` block; the other lines work there too. With any `pagespeed` line in the `http` block, nginx does not start unless every `server` block has a `FileCachePath`, so set `pagespeed standby;` and `pagespeed FileCachePath` in the `http` block too, as in step 4 of the [nginx install steps](/docs/installation-module/#native-nginx-module). With `standby` there, a site without its own `pagespeed on;` is not optimized.
 
 ```nginx
 pagespeed ImageRecompressionQuality 85;

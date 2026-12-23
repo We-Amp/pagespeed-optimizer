@@ -14,6 +14,7 @@ import {
   type AuditMapping,
   type Coverage,
 } from '../data/psi-mps-mapping';
+import { PACKAGE_NGINX_BASE } from '../data/nginx-base-config';
 import { MAX_VARIANTS, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
@@ -129,7 +130,7 @@ const faqEntries = [
   },
   {
     q: 'How do I eliminate render-blocking resources?',
-    a: 'A render-blocking resource is a stylesheet or script in the &lt;head&gt; that the browser must fetch and parse before it paints. mod_pagespeed extracts the above-the-fold CSS rules, inlines them, defers the rest, and inlines small scripts, so the first paint no longer waits on the external stylesheet chain. This is an auto-fix in the audit map: prioritize_critical_css plus inline_css and inline_javascript.',
+    a: 'A render-blocking resource is a stylesheet or script in the &lt;head&gt; that the browser must fetch and parse before it paints. mod_pagespeed extracts the above-the-fold CSS rules, inlines them, defers the rest, and inlines small scripts, so the first paint no longer waits on the external stylesheet chain. This is an auto-fix in the audit map: prioritize_critical_css plus inline_css and inline_javascript. In the Docker images, critical CSS also needs browser analysis, which is off by default.',
   },
   {
     q: 'How do I serve images in next-gen formats?',
@@ -396,26 +397,45 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
       </SectionHeading>
       <p class="mt-4 text-text-body">
         For the audits mod_pagespeed fixes outright, here is the configuration that turns each on
-        and a link to the rewritten output. The module exposes each optimization as a named filter
-        directive; the optimizer worker has no filter directives — image transcoding, CSS/JS
-        minification and
+        and a link to the rewritten output. On a package install each optimization is a named
+        filter. The Docker images have no filter directives: image transcoding and CSS/JS
+        minification run from the master switch.{' '}
         <a
           href="/blog/server-side-critical-css-nginx/"
           class="text-interactive hover:text-interactive-hover underline"
         >
-          critical-CSS extraction
+          Critical-CSS extraction
         </a>{' '}
-        run from the master switch, so the snippet is the same minimal block. The package lines go
-        into the configuration from the{' '}
+        also needs{' '}
         <a
-          href="/docs/installation-module/"
+          href="/docs/browser-analysis/#enabling-browser-analysis"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          browser analysis
+        </a>
+        , which is off by default.
+      </p>
+      <p class="mt-4 text-text-body">
+        Package install lines go in your <code>server</code> block, below the base configuration
+        from the{' '}
+        <a
+          href="/docs/getting-started/#quickstart-nginx"
           class="text-interactive hover:text-interactive-hover underline"
         >
           install guide
+        </a>{' '}
+        shown here. The Docker image already has <code>pagespeed on;</code> and the cache path in
+        the <code>server</code> block of its{' '}
+        <a
+          href="/docs/installation-docker/#nginx-configuration"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          <code>nginx.conf</code>
         </a>
-        . The Docker image lines work only in the Docker images' nginx; a package-installed nginx
-        rejects <code>pagespeed_cache_path</code>.
+        , so a card shows only the line to add there. Neither nginx accepts the other's directives.
       </p>
+      <p class="mt-4 font-mono text-xs text-text-annotation">Package install: base configuration</p>
+      <CodeBlock lang="nginx" code={PACKAGE_NGINX_BASE} class="mt-2" />
 
       <div class="mt-8 space-y-8">
         {featured
@@ -439,13 +459,34 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
                     <CodeBlock lang="nginx" code={m.snippet11} class="mt-2" />
                   </>
                 )}
-                {m.snippet20 && (
+                {m.availableIn.includes('2.0') && (
                   <>
                     <p class="mt-4 font-mono text-xs text-text-annotation">
                       Docker image (pagespeed-nginx)
                     </p>
-                    <CodeBlock lang="nginx" code={m.snippet20} class="mt-2" />
+                    {m.snippet20 ? (
+                      <CodeBlock lang="nginx" code={m.snippet20} class="mt-2" />
+                    ) : (
+                      <p class="mt-2 text-sm text-text-muted">
+                        Nothing to add to <code>nginx.conf</code>.
+                      </p>
+                    )}
                   </>
+                )}
+                {m.workerEnv && (
+                  <p class="mt-3 text-sm text-text-muted">
+                    {m.workerEnv.what} is off by default in the Docker images. To switch it on, set{' '}
+                    <code class="break-words">{m.workerEnv.setting}</code> in the environment of the
+                    worker container. Under Docker's default settings it does not start without the
+                    seccomp profile described under{' '}
+                    <a
+                      href="/docs/browser-analysis/#sandbox"
+                      class="text-interactive hover:text-interactive-hover underline"
+                    >
+                      Sandbox
+                    </a>
+                    .
+                  </p>
                 )}
                 {ex && (
                   <p class="mt-4 text-sm">

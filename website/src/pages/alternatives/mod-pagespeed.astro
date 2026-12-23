@@ -232,11 +232,10 @@ const jsonLd = [
         AVIF, viewport sizes, pixel densities, save-data, plus SVG for eligible images), and writes
         them back. The module serves cache hits from that memory-mapped file. On the deb and rpm
         channels the two install and upgrade together as a matching pair, and the Apache packages
-        install the configuration that points the module at the worker. The nginx module package
-        does not pull the worker in: install
-        <code>pagespeed-optimizer</code> first, then point the native nginx module at it with two
-        directives (<a href="/docs/installation-module/#native-nginx-module">nginx install steps</a>
-        ).
+        install the configuration that points the module at the worker. On nginx, install
+        <code>pagespeed-optimizer</code> beside the module, in either order, and point the native
+        nginx module at it with two directives, as the
+        <a href="/docs/installation-module/#native-nginx-module">nginx install steps</a> show.
       </p>
       <p>
         The optimization libraries underneath are the same ones mod_pagespeed proved at scale; the
