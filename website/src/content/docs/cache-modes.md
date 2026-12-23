@@ -85,9 +85,17 @@ Switch to aggressive mode when:
 
 ### nginx
 
+Safe mode is the default:
+
 ```nginx
-pagespeed_cache_mode safe;        # default
-pagespeed_cache_mode aggressive;  # opt-in
+pagespeed_cache_mode safe;
+```
+
+To opt in to aggressive mode, use this line instead. nginx accepts one
+`pagespeed_cache_mode` line per block:
+
+```nginx
+pagespeed_cache_mode aggressive;
 ```
 
 **Context:** `http`, `server`, `location`
