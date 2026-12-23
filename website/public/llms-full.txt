@@ -42,6 +42,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 ## Install
 
 - [Install the module on Apache and nginx](https://modpagespeed.com/docs/installation-module/): Install the native mod_pagespeed module for Apache and nginx from the signed package repository: distributions, nginx compatibility, worker pairing.
+- [Build the nginx module from source](https://modpagespeed.com/docs/build-from-source/): Build the mod_pagespeed nginx module from the signed release source for your exact nginx version, then load it, configure it and check that it works.
 - [Install with Docker](https://modpagespeed.com/docs/installation-docker/): Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone Cache. A one-container quick try, then a production stack.
 - [Deploy with Helm](https://modpagespeed.com/docs/helm-deployment/): Install mod_pagespeed on Kubernetes with the official Helm chart: a two-container pod (module + optimizer worker), values, autoscaling and upgrades.
 - [cPanel / EasyApache 4](https://modpagespeed.com/docs/cpanel/): Install, uninstall and maintain mod_pagespeed on cPanel / EasyApache 4: the signed EA4 RPM, WHM setup, the cpanel/elevate runbook and ea-apache24 updates.
@@ -454,21 +455,41 @@ Installing with a coding agent? [Install with a coding agent](https://modpagespe
 
 ## Quickstart: Apache or nginx module
 
+Add the signed repository. The script detects apt or dnf:
+
 ```bash
-# 1. Add the signed repository; the script detects apt or dnf
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
-# 2. Install the module (apt-get on Debian/Ubuntu, dnf on Enterprise Linux)
-sudo apt-get install mod-pagespeed             # Apache: also installs pagespeed-optimizer
-sudo apt-get install pagespeed-optimizer       # nginx: the worker first,
-sudo apt-get install nginx-module-pagespeed    #   then the module
-# 3. Restart the web server
-sudo systemctl restart apache2                 # httpd on Enterprise Linux
-sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx
+```
+
+Then follow the steps for your web server. On Enterprise Linux, use
+`dnf install` in place of `apt-get install`; the package names are the same.
+
+### Install on Apache
+
+```bash
+sudo apt-get install mod-pagespeed    # also installs pagespeed-optimizer
+sudo systemctl restart apache2        # httpd on Enterprise Linux
 ```
 
 Apache starts optimizing from the first requests: the package enables the module, its default
-`pagespeed.conf`, and the configuration that points it at the worker. On nginx,
-the package loads the module itself (through `/etc/nginx/modules-enabled/` on
+`pagespeed.conf`, and the configuration that points it at the worker. Now
+[verify](https://modpagespeed.com/docs/getting-started/#verify-it-works). The
+[Apache install steps](https://modpagespeed.com/docs/installation-module/#native-apache-module) have the
+details, and [the Apache page](https://modpagespeed.com/apache/) is a short summary.
+
+### Install on nginx
+
+First [see which nginx you have](https://modpagespeed.com/docs/installation-module/#which-nginx). The
+commands below are for the distribution's own nginx. With nginx.org's nginx, use
+the package name and the extra `include` line from that step instead.
+
+```bash
+sudo apt-get install pagespeed-optimizer
+sudo apt-get install nginx-module-pagespeed
+sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx
+```
+
+This package loads the module itself (through `/etc/nginx/modules-enabled/` on
 Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so do not
 add a `load_module` line: nginx refuses to load the module twice.
 `sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules`
@@ -497,8 +518,7 @@ another user, run `sudo usermod -a -G pagespeed <user>` and restart nginx. The
 [nginx install steps](https://modpagespeed.com/docs/installation-module/#native-nginx-module) are the
 full path: the shared settings for every server block, the admin console (nginx
 serves none until you set its path) and its access restriction, and the check
-that the worker is in use. Short per-server summaries: [Apache](https://modpagespeed.com/apache/),
-[nginx](https://modpagespeed.com/nginx/).
+that the worker is in use. Short summary: [the nginx page](https://modpagespeed.com/nginx/).
 
 ## Quickstart: Docker reverse proxy
 
@@ -524,8 +544,21 @@ Windows Server host, then `iisreset`. Running the MSI takes every IIS site on
 the server down for the duration; plan a maintenance window (details on
 [Install on IIS](https://modpagespeed.com/docs/install-iis/#install-the-module)). The installer
 registers the module as a native HTTP module and creates the default cache
-directory. Then
-[verify](https://modpagespeed.com/docs/getting-started/#verify-it-works). Running IISpeed on that host? Save its
+directory.
+
+A site is optimized only when its own root folder holds a `pagespeed.config`.
+The installer puts one in the Default Web Site root, unless it finds IISpeed
+configuration. For every other site, create the file with these two lines:
+
+```text
+pagespeed on
+pagespeed FileCachePath %ProgramData%\We-Amp\PageSpeed\Cache
+```
+
+After a fresh install of 2.13.0: open a page on each optimized site and run
+`iisreset` once more, so that the disk cache is used. Then [verify](https://modpagespeed.com/docs/getting-started/#verify-it-works).
+
+Running IISpeed on that host? Save its
 configuration files, then uninstall it first: the two register the same handler.
 The uninstall deletes IISpeed's server-level file, so put that one back before
 you run the MSI. The [IIS install guide](https://modpagespeed.com/docs/install-iis/)
@@ -627,9 +660,9 @@ recommended mode while you validate your setup. See
 - [Monitoring](https://modpagespeed.com/docs/monitoring/): health, metrics and what to alert on
 - [Troubleshooting](https://modpagespeed.com/docs/troubleshooting/): common issues and diagnostics
 
-Since 2.5.0 every artifact of a release carries the release number (the Helm
-chart keeps its own chart version, and the Sidecar package is versioned on its
-own); the [version map](https://modpagespeed.com/docs/release-notes/#version-map) lists them per
+Since 2.5.0 every artifact of a release carries the release number, and since
+2.6.0 the Sidecar package does too. Only the Helm chart keeps its own chart
+version. The [version map](https://modpagespeed.com/docs/release-notes/#version-map) lists them per
 release.
 
 ## Frequently asked questions
@@ -644,7 +677,7 @@ Request a page twice with GET (`curl -s -o /dev/null -D -`). The native module a
 
 ### Does the native nginx module need the optimizer worker?
 
-It runs without it, on its own filters only; the install path installs the worker too. Install the `pagespeed-optimizer` package first, then `nginx-module-pagespeed`, and set `pagespeed DaemonSocketPath` and `pagespeed DaemonVolumePath` in the server block so the module hands in-place optimization to the worker. The Apache packages install that wiring for you.
+It runs without it, on its own filters only; the install path installs the worker too. Install the `pagespeed-optimizer` and `nginx-module-pagespeed` packages, in either order, and set `pagespeed DaemonSocketPath` and `pagespeed DaemonVolumePath` in the server block so the module hands in-place optimization to the worker. The Apache packages install that wiring for you.
 
 ### What are the prerequisites?
 
@@ -894,6 +927,9 @@ rule, for example with `RewriteCond %{REQUEST_URI} !\.pagespeed\.` before a
 
 ## Native nginx module
 
+First [see which nginx you have](https://modpagespeed.com/docs/installation-module/#which-nginx): your distribution's nginx and
+nginx.org's nginx take different module packages.
+
 The signed repository at `packages.modpagespeed.com` ships the native nginx
 module (`nginx-module-pagespeed`) — the same channel mod_pagespeed 1.15 uses —
 for Debian and Ubuntu on amd64 and arm64, and for AlmaLinux, RHEL and Rocky 9
@@ -925,10 +961,10 @@ paired, the module records each eligible CSS, JavaScript and image response
 into the worker's cache, the worker builds the optimized variants off the
 request path, and the module serves the variant that fits each client. The
 module's own filters also work without the worker: leave out step 2 and the
-`DaemonSocketPath` and `DaemonVolumePath` lines in step 5 to run it alone. The
+`DaemonSocketPath` and `DaemonVolumePath` lines in step 4 to run it alone. The
 module package only recommends the worker, so also skip the recommended
-package (`sudo apt-get install --no-install-recommends nginx-module-pagespeed`
-or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
+package: in step 3, add `--no-install-recommends` after `apt-get install`, or
+`--setopt=install_weak_deps=False` after `dnf install`.
 
 1. **Add the repository.**
 
@@ -936,7 +972,7 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
    ```
 
-2. **Install the optimizer worker, before the module.**
+2. **Install the optimizer worker.**
 
    ```bash
    sudo apt-get install pagespeed-optimizer   # Debian/Ubuntu
@@ -953,35 +989,100 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    another user, add that user yourself:
    `sudo usermod -a -G pagespeed <user>`.
 
-3. **Install the module.**
+3. **See which nginx you have, then install the module.**
+   Your distribution's nginx and nginx.org's nginx take different module
+   packages. This command prints one line for each nginx package you have, with
+   its version and who packaged it:
 
    ```bash
-   sudo apt-get install nginx-module-pagespeed   # Debian/Ubuntu
-   sudo dnf install nginx-module-pagespeed       # AlmaLinux/RHEL/Rocky
+   # Debian/Ubuntu
+   dpkg-query -W -f '${db:Status-Status}  ${Package}  ${Version}  ${Maintainer}\n' \
+     nginx nginx-core nginx-full nginx-light nginx-extras 2>/dev/null | grep '^installed'
    ```
 
-   The package loads the module itself (through `/etc/nginx/modules-enabled/`
+   ```bash
+   # AlmaLinux/RHEL/Rocky
+   rpm -q --qf '%{VERSION}-%{RELEASE}  %{VENDOR}\n' nginx
+   ```
+
+   | The output names | You have |
+   | --- | --- |
+   | `NGINX Packaging` | nginx.org's nginx |
+   | `Debian Nginx Maintainers`, `Ubuntu Developers`, `AlmaLinux`, `Red Hat, Inc.` or `Rocky Enterprise Software Foundation` | the distribution's own nginx |
+   | nothing, or `package nginx is not installed` | no nginx package. Run `nginx -v`, `sudo nginx -v` and `pgrep -x nginx`. If either of the first two prints a version or the third prints any number, install neither package: see below the table. Otherwise follow the steps for the distribution's own nginx, which install it too |
+
+   With any other name, or an nginx from another vendor, install neither
+   package: [contact us](https://modpagespeed.com/contact/) for a matching build. For an nginx you built yourself,
+   [build the module from source](https://modpagespeed.com/docs/build-from-source/) or contact us.
+
+   **With nginx.org's nginx**, the package is `nginx-module-pagespeed-nginxorg`.
+   It is built for nginx.org's stable nginx, 1.30.9, on Debian 13, Ubuntu 24.04
+   and Enterprise Linux 9, for amd64 (also called x86_64). There is no package
+   for another nginx.org version (mainline included), another system or arm64
+   (also called aarch64). In those
+   cases install neither package:
+   [build the module from source](https://modpagespeed.com/docs/build-from-source/) or
+   [contact us](https://modpagespeed.com/contact/).
+
+   ```bash
+   # Debian 13, Ubuntu 24.04
+   sudo apt-get install nginx-module-pagespeed-nginxorg
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky 9
+   sudo dnf install nginx-module-pagespeed-nginxorg
+   ```
+
+   nginx.org's `nginx.conf` does not load the module by itself. It needs one
+   `include` line at the top of `/etc/nginx/nginx.conf`, once. This command
+   prints the line if it is already there:
+
+   ```bash
+   # Debian 13, Ubuntu 24.04
+   grep -n '^ *include /etc/nginx/modules-enabled/' /etc/nginx/nginx.conf
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky 9
+   grep -n '^ *include /usr/share/nginx/modules/' /etc/nginx/nginx.conf
+   ```
+
+   If it prints nothing, add the line:
+
+   ```bash
+   # Debian 13, Ubuntu 24.04
+   sudo sed -i '1i include /etc/nginx/modules-enabled/*.conf;' /etc/nginx/nginx.conf
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky 9
+   sudo sed -i '1i include /usr/share/nginx/modules/*.conf;' /etc/nginx/nginx.conf
+   ```
+
+   **With the distribution's own nginx**, the package is
+   `nginx-module-pagespeed`:
+
+   ```bash
+   # Debian/Ubuntu
+   sudo apt-get install nginx-module-pagespeed
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky
+   sudo dnf install nginx-module-pagespeed
+   ```
+
+   This package loads the module itself (through `/etc/nginx/modules-enabled/`
    on Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so
-   add no `load_module` line.
+   add no `include` or `load_module` line.
 
-4. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
-   the stock `nginx.conf` of every supported distribution includes
-   `conf.d/*.conf` inside its `http` block:
+   If `apt-get` or `dnf` offers to downgrade or remove nginx, answer no.
+   `apt-get` may also stop with a message that the package depends on another
+   nginx version. In each of these cases the package does not match your nginx:
+   go back to the check at the start of this step.
 
-   ```nginx
-   # Off in every server block that does not turn it on.
-   pagespeed standby;
-   pagespeed FileCachePath /var/cache/ngx_pagespeed;
-   # The admin console; step 5 restricts it.
-   pagespeed GlobalAdminPath /pagespeed_global_admin;
-   ```
-
-   `GlobalAdminPath` can only be set in the `http` block, and a
-   `FileCachePath` there covers every server block. Leave out
-   `pagespeed standby;` and the module is on in every server block, including
-   the default server.
-
-5. **Turn it on for your site.** Create the restriction for the admin pages,
+4. **Turn it on for your site.** Create the restriction for the admin pages,
    `/etc/nginx/snippets/pagespeed_admin_restrict.conf` (localhost only; add,
    for example, `allow 10.0.0.0/8;` before `deny all;` for your operations
    network). Create the directory if it is missing:
@@ -997,12 +1098,12 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    EOF
    ```
 
-   From 2.5.2, the `nginx-module-pagespeed` package installs the same four
+   From 2.5.2, the module package installs the same four
    `location` lines as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`,
    so you can include that file instead of creating the one above. The file
    is not included anywhere on its own: add
    `include /etc/nginx/snippets/pagespeed_admin_localhost.conf;` to each
-   `server {}` block that serves the admin pages. It is a conffile on Debian
+   `server {}` block where the module is on or in standby. It is a conffile on Debian
    and Ubuntu and `%config(noreplace)` on Enterprise Linux, so your edits
    survive upgrades. A copy you made earlier at
    `/etc/nginx/snippets/pagespeed_admin_restrict.conf` is left alone. Include
@@ -1011,36 +1112,84 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    the package, or `nginx -t` fails.
 
    Then add the `pagespeed` and `include` lines below to each existing
-   `server` block that should be optimized (on Debian and Ubuntu,
-   `/etc/nginx/sites-available/default` or your site's own file), and keep
-   that block's `root` and `location` lines. A `server` block without a `root`
-   serves nginx's built-in welcome page, not your site:
+   `server` block that should be optimized (your site's own file or, with the
+   distribution's own nginx on Debian and Ubuntu,
+   `/etc/nginx/sites-available/default`), and keep
+   that block's `root` and `location` lines. Skip the `include` line where a
+   block already has it, as `pagespeed_admin_restrict.conf` or as the package's
+   `pagespeed_admin_localhost.conf`: a block includes one of the two, never
+   both. A `server` block without a `root`
+   does not serve your site: the distribution's own nginx answers with its welcome
+   page, nginx.org's nginx with a 404:
 
    ```nginx
    server {
        listen 80;
        server_name <your-domain>;
+       # nginx's welcome page; use your site's own root here.
+       root /usr/share/nginx/html;
 
        pagespeed on;
        # The optimizer worker: its notification socket and its cache volume.
        pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
        pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
-       # Every server block with `pagespeed on` serves the admin console.
+       # The admin console restriction.
+       include /etc/nginx/snippets/pagespeed_admin_restrict.conf;
+   }
+
+   # Another site on the same host, not optimized.
+   server {
+       listen 80;
+       server_name <your-other-domain>;
+
        include /etc/nginx/snippets/pagespeed_admin_restrict.conf;
    }
    ```
+
+   Every `server` block where the module is on or in standby includes the
+   restriction file; a block with `pagespeed off;` needs none.
+
+   This applies to the stock default server too. With the distribution's own
+   nginx: on Debian and Ubuntu, add
+   `include /etc/nginx/snippets/pagespeed_admin_restrict.conf;` inside the
+   `server { }` block of `/etc/nginx/sites-enabled/default`; on Enterprise
+   Linux, create
+   `/etc/nginx/default.d/pagespeed.conf` containing that one line. With
+   nginx.org's nginx, on any distribution: add the line inside the
+   `server { }` block of `/etc/nginx/conf.d/default.conf`. Skip this for a
+   stock server that already has the line.
 
    Stylesheets, scripts and SVG images are compressed without further
    settings, unless your configuration has its own `gzip_types` or a similar
    directive: see [Compression](https://modpagespeed.com/docs/installation-module/#nginx-compression).
 
-   On Enterprise Linux the stock server in `/etc/nginx/nginx.conf` includes
-   `/etc/nginx/default.d/*.conf`; to turn the module on there, put
+   With the distribution's own nginx on Enterprise Linux, the stock server in
+   `/etc/nginx/nginx.conf` includes `/etc/nginx/default.d/*.conf`; to turn the module on there, put
    `pagespeed on;`, the `DaemonSocketPath` and `DaemonVolumePath` lines and the
-   `include` line in a file in that directory. That stock server has no
+   `include` line in `/etc/nginx/default.d/pagespeed.conf`. That stock server has no
    `default_server`, and `conf.d/*.conf` is included before it, so a server
    you add in `conf.d` that listens on the same port becomes the default
    server.
+
+   Go on with step 5 before you test or restart nginx: until then `nginx -t`
+   reports that `FileCachePath` must be set.
+
+5. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
+   the stock `nginx.conf` of every supported distribution includes
+   `conf.d/*.conf` inside its `http` block:
+
+   ```nginx
+   # Off in every server block that does not turn it on.
+   pagespeed standby;
+   pagespeed FileCachePath /var/cache/ngx_pagespeed;
+   # The admin console; step 4 restricts it.
+   pagespeed GlobalAdminPath /pagespeed_global_admin;
+   ```
+
+   `GlobalAdminPath` can only be set in the `http` block, and a
+   `FileCachePath` there covers every server block. Leave out
+   `pagespeed standby;` and the module is on in every server block, including
+   the default server.
 
 6. **Restart nginx.**
 
@@ -1088,6 +1237,10 @@ that come from compiling the old module from source.
 
 ### nginx.org's nginx and the nginx Docker image
 
+On a Debian, Ubuntu or Enterprise Linux host, first
+[add the package repository](https://modpagespeed.com/docs/installation-module/#add-the-repository) (step 1 above) and
+[see which nginx you have](https://modpagespeed.com/docs/installation-module/#which-nginx) (step 3 above).
+
 The `nginx-module-pagespeed-nginxorg` package is the same native module, built
 for nginx.org's stable nginx on Debian 13 and Ubuntu 24.04 and on Enterprise
 Linux 9, amd64 (x86_64) only. Each build is pinned to one nginx version, which
@@ -1096,25 +1249,26 @@ the package requires `nginx = 2:1.30.9`), so it must match the nginx you run,
 and it cannot be installed alongside `nginx-module-pagespeed`. There is no
 build for nginx.org's mainline, and none for Enterprise Linux 10.
 
-nginx.org's `nginx.conf` does not read the module directory, so add its
-include at the top of `/etc/nginx/nginx.conf`:
+nginx.org's `nginx.conf` does not read the module directory, so its include
+must be at the top of `/etc/nginx/nginx.conf`, once:
 `include /etc/nginx/modules-enabled/*.conf;` on Debian and Ubuntu (Enterprise
-Linux below).
-The package ships its `load_module` line there and takes it away when removed,
+Linux below). [Step 3 above](https://modpagespeed.com/docs/installation-module/#which-nginx) has the commands: one shows whether
+the line is already there, the other adds it.
+The package ships its `load_module` line in that directory and takes it away when removed,
 so removing the package leaves nginx able to start once the `pagespeed` lines
 are gone from your configuration too (otherwise nginx stops with
 [unknown directive "pagespeed"](https://modpagespeed.com/docs/nginx-unknown-directive-pagespeed/)).
 
 **On a Debian or Ubuntu host** that runs nginx.org's repository, install the
-package as in the steps above, with the other package name:
+package as in [step 3 above](https://modpagespeed.com/docs/installation-module/#which-nginx):
 `sudo apt-get install nginx-module-pagespeed-nginxorg`. It takes the newest
 build and, when nginx.org carries it, the nginx that build is for.
 
 **On AlmaLinux, Rocky Linux or RHEL 9** with nginx.org's repository, install
 the package with dnf:
-`sudo dnf install nginx-module-pagespeed-nginxorg`, and add
-`include /usr/share/nginx/modules/*.conf;` at the top of
-`/etc/nginx/nginx.conf`. The package installs a dnf plugin that keeps a plain
+`sudo dnf install nginx-module-pagespeed-nginxorg`. The line
+`include /usr/share/nginx/modules/*.conf;` must be at the top of
+`/etc/nginx/nginx.conf`, once: step 3 above has the commands. The package installs a dnf plugin that keeps a plain
 `dnf update` working while nginx.org is ahead of the matching build: it holds
 nginx back until that build is available, and `dnf check-update` still lists
 the pending nginx. To take an nginx security fix first, run
@@ -1152,7 +1306,10 @@ RUN apt-get update && apt-get install -y curl ca-certificates gnupg \
  && mkdir -p /var/cache/ngx_pagespeed && chown nginx /var/cache/ngx_pagespeed
 ```
 
-Then set the shared settings as in step 4 above.
+Then follow steps 4 and 5 above: turn the module on for your site with the
+restriction file, and set the shared settings. Without the optimizer worker
+running in the container, leave out the `DaemonSocketPath` and
+`DaemonVolumePath` lines.
 
 **When nginx moves.** A new nginx version needs a matching module package,
 which follows nginx.org's stable releases. Until it is available, `apt upgrade`
@@ -1276,7 +1433,8 @@ nginx refuses to load a module built for a different version, and
 `--with-compat` does not relax that check, so the native module follows your
 distribution's nginx package, or nginx.org's stable with the
 [separate package](https://modpagespeed.com/docs/installation-module/#nginxorgs-nginx-and-the-nginx-docker-image). Running an
-nginx we do not package? [Contact us](https://modpagespeed.com/contact/) for a matching pinned build. Debian 11
+nginx we do not package? [Build the module from source](https://modpagespeed.com/docs/build-from-source/)
+for your version, or [contact us](https://modpagespeed.com/contact/) for a matching pinned build. Debian 11
 (bullseye) is end of life and no longer supported: upgrade to Debian 12 or later.
 
 ## Using the optimizer worker with nginx
@@ -1317,8 +1475,8 @@ optimization works exactly as before.
 Add the `pagespeed` lines below to each existing `server` block that should
 use the optimizer (on Debian and Ubuntu, `/etc/nginx/sites-available/default`
 or your site's own file), and keep that block's `root` and `location` lines.
-A `server` block without a `root` serves nginx's built-in welcome page, not
-your site:
+A `server` block without a `root` does not serve your site: the distribution's
+own nginx answers with its welcome page, nginx.org's nginx with a 404:
 
 ```nginx
 server {
@@ -1338,7 +1496,7 @@ server {
   own `gzip_types`, it must name stylesheets, scripts and SVG images; see
   [Compression](https://modpagespeed.com/docs/installation-module/#nginx-compression).
 - `FileCachePath` works in either place: in the `server` block as above, or
-  once in the `http` block as in [step 4](https://modpagespeed.com/docs/installation-module/#native-nginx-module), which then
+  once in the `http` block as in [step 5](https://modpagespeed.com/docs/installation-module/#native-nginx-module), which then
   covers every server block.
 - Set the two together. With only one of them set, in-place optimization is
   off and the error log says that both are needed.
@@ -1445,12 +1603,438 @@ Yes. The native Apache and nginx module ships from the signed packages.modpagesp
 
 ### How do I run mod_pagespeed on nginx today?
 
-Two options. Install the native nginx module — a dynamic module from the signed packages.modpagespeed.com repository, built for Debian and Ubuntu on amd64 and arm64 and pinned to each distribution stock nginx (1.18 to 1.28). Or put the Docker / nginx reverse proxy in front of your origin. Install the optimizer worker (pagespeed-optimizer) first, then the module, and set pagespeed DaemonSocketPath and pagespeed DaemonVolumePath in the server block so the module hands in-place optimization to the worker; the module also runs without the worker, on its own filters only.
+Two options. Install the native nginx module — a dynamic module from the signed packages.modpagespeed.com repository, built for Debian and Ubuntu on amd64 and arm64 and pinned to each distribution stock nginx (1.18 to 1.28). Or put the Docker / nginx reverse proxy in front of your origin. Install the optimizer worker (pagespeed-optimizer) and the module, in either order, and set pagespeed DaemonSocketPath and pagespeed DaemonVolumePath in the server block so the module hands in-place optimization to the worker; the module also runs without the worker, on its own filters only.
 
 
 ## Background reading
 
 - [nginx image optimization module: automatic WebP, opt-in AVIF](https://modpagespeed.com/blog/nginx-image-optimization-module/): What the native nginx module does with images: WebP by default, AVIF as one opt-in switch.
+
+---
+
+# Build the nginx module from source
+
+Build the mod_pagespeed nginx module from the signed release source for your exact nginx version, then load it, configure it and check that it works.
+
+Canonical URL: https://modpagespeed.com/docs/build-from-source/
+
+This page builds the mod_pagespeed nginx module, formerly known as
+ngx_pagespeed, from the source of release 2.13.0. The result is
+one file, `ngx_pagespeed_module.so`, that nginx loads as a dynamic module. The
+build runs in a container of the Linux distribution your server uses, so the
+compilers stay off the server.
+
+## Package or source
+
+**Use a package when there is one for your nginx.** Packages exist for the stock
+nginx of the supported Debian, Ubuntu and Enterprise Linux releases, and for
+nginx.org's stable nginx on some of them. The
+[compatibility table](https://modpagespeed.com/docs/installation-module/#nginx-compatibility) lists each
+one, and [Install the module](https://modpagespeed.com/docs/installation-module/#native-nginx-module)
+has the steps. A package brings its own `load_module` line and is updated with
+the rest of the system.
+
+**Build from source when no package matches the nginx you run.** Examples are
+nginx.org's mainline, an older nginx.org release, or an nginx you compiled
+yourself from an nginx.org release. You then rebuild the module each time that
+nginx changes.
+
+## What the source supports
+
+The build script has one target per distribution. It builds for `x86_64` and
+`arm64` and stops on any other processor.
+
+| Server and stock nginx                  | Target     | Image                     |
+| --------------------------------------- | ---------- | ------------------------- |
+| Debian 12, nginx 1.22.1                 | `bookworm` | `debian:12`               |
+| Debian 13, nginx 1.26.3                 | `trixie`   | `debian:13`               |
+| Ubuntu 22.04, nginx 1.18.0              | `jammy`    | [see below](https://modpagespeed.com/docs/build-from-source/#ubuntu-2204) |
+| Ubuntu 24.04, nginx 1.24.0              | `noble`    | `ubuntu:24.04`            |
+| Ubuntu 26.04, nginx 1.28.3              | `resolute` | `ubuntu:26.04`            |
+| AlmaLinux, RHEL, Rocky 9, nginx 1.20.1  | `el9`      | `almalinux:9`             |
+| AlmaLinux, RHEL, Rocky 10, nginx 1.26.3 | `el10`     | `almalinux:10`            |
+
+The released packages are built with this script for the stock nginx versions in
+the table, and for nginx.org's nginx 1.30.9 on Debian 13, Ubuntu 24.04 and
+Enterprise Linux 9 (`x86_64`).
+
+The steps on this page were run on 23 December 2026 with the 2.13.0 source, on
+`x86_64`, for the stock nginx of Ubuntu 24.04 and 22.04 and for nginx.org's nginx
+1.30.9 on Debian 13, with 16 for `BAZEL_CPUS` and `MAKE_JOBS`. Not run: a server with systemd (the worker service and the
+`systemctl` commands), Enterprise Linux, and updating and removing the module.
+
+No released package covers these combinations, and they are untested:
+
+- any other nginx version, including nginx.org's mainline
+- nginx.org's nginx 1.30.9 on Debian 12, Ubuntu 22.04, Ubuntu 26.04 and
+  Enterprise Linux 10
+- nginx.org's nginx on `arm64`
+- an nginx you compiled yourself, at any version
+- Enterprise Linux 10 on `arm64`
+
+Other distributions have no target in the script. It also has no option for an
+nginx source tree with your own patches.
+
+### The module must match your nginx
+
+- **Version.** nginx loads a dynamic module only when it was built for exactly
+  the same nginx version.
+- **`--with-compat`.** The module is built with this option, and your nginx must
+  be too. It does not relax the version check. The script uses its own set of
+  configure arguments and does not read yours.
+- **Source.** A distribution can patch its nginx without changing the version
+  number. The script therefore fetches Ubuntu's own nginx source for Ubuntu, and
+  AlmaLinux's for Enterprise Linux. On RHEL and Rocky Linux, check that your
+  nginx has the version AlmaLinux offers; this was not tested.
+
+Look at the version and the configure arguments of your nginx:
+
+```bash
+nginx -V
+```
+
+Continue if the output contains `--with-compat`. If you compiled nginx yourself
+without it, rebuild nginx with that option first.
+
+## Before you start
+
+You need a Linux machine with the same processor type as the server, and on it:
+
+- Docker
+- `curl`, `tar`, `sha256sum`, `gpg` and `gpgv`
+- about 1.5 GB of memory for each processor core the build uses, plus 2 GB
+- about 5.5 GB of free disk space
+
+On Ubuntu 24.04, these packages add what a minimal system lacks:
+
+```bash
+sudo apt-get update
+sudo apt-get install curl gpg docker.io
+```
+
+The package names were not tested on Debian or Enterprise Linux.
+
+The `docker` commands on this page need `sudo` in front of them, or a user who is
+a member of the `docker` group.
+
+**What the build used.** Measured on 23 December 2026 for 2.13.0, on one `x86_64`
+machine with the build limited to 16 processor cores:
+
+- a little over 7 minutes for the build
+- at most 8.3 GiB of memory, including the file cache; the rule above is on the
+  safe side
+- about 5.5 GB of disk space
+- 0.8 to 1 GB of downloads, including the source archive and the container image
+
+With fewer cores the build takes longer.
+
+The script installs the compilers and libraries inside the container, with `apt`
+or `dnf`, and downloads the nginx source. The container needs internet access.
+
+If a mod_pagespeed nginx package is installed on the server, remove it first:
+nginx refuses to load the module twice. [Uninstall](https://modpagespeed.com/docs/uninstall/#apache-and-nginx-packages)
+has the commands.
+
+## Get the source and verify it
+
+### Download the release
+
+Download the source archive of the release, its checksum list and the signature
+of that list. The archive is about 470 MB and contains the third-party source
+code the build needs.
+
+```bash
+curl -fsSLO https://github.com/We-Amp/mod_pagespeed/releases/download/module-v2.13.0/mod_pagespeed-2.13.0.tar.gz
+curl -fsSLO https://github.com/We-Amp/mod_pagespeed/releases/download/module-v2.13.0/SHA256SUMS
+curl -fsSLO https://github.com/We-Amp/mod_pagespeed/releases/download/module-v2.13.0/SHA256SUMS.asc
+```
+
+### Check the signing key
+
+Download the release signing key and show its fingerprint.
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/We-Amp/mod_pagespeed/master/RELEASE-SIGNING-KEY.asc
+gpg --show-keys --with-fingerprint RELEASE-SIGNING-KEY.asc
+```
+
+Compare it with the release key fingerprint on the
+[support page](https://modpagespeed.com/support/#verify-what-you-install-today). Stop if they differ.
+
+### Check the archive
+
+Check the signature first, then the archive.
+
+```bash
+gpg --dearmor < RELEASE-SIGNING-KEY.asc > release.gpg
+gpgv --keyring ./release.gpg SHA256SUMS.asc SHA256SUMS && sha256sum --check --ignore-missing SHA256SUMS
+```
+
+Continue when `gpgv` reports a good signature and `sha256sum` prints `OK` for
+the archive.
+
+### Unpack it
+
+Unpack the archive and enter its directory. Run the build commands below from
+there.
+
+```bash
+tar -xzf mod_pagespeed-2.13.0.tar.gz
+cd mod_pagespeed-2.13.0
+```
+
+## Build the module
+
+Pick the one case that fits your nginx. In each command, `BAZEL_CPUS` and
+`MAKE_JOBS` set how many cores the build uses; change `4` to suit the machine.
+
+### Your distribution's nginx
+
+Update nginx on the server first, because on Ubuntu and Enterprise Linux the
+script builds for the newest nginx that Ubuntu or AlmaLinux offers.
+
+This example is for Ubuntu 24.04. For another distribution, replace
+`ubuntu:24.04` with the image and both occurrences of `noble` with the target
+from the [table](https://modpagespeed.com/docs/build-from-source/#what-the-source-supports).
+
+```bash
+docker run --rm --init \
+  -e HOME=/workspace -e BAZEL_CPUS=4 -e MAKE_JOBS=4 \
+  -v "$PWD":/workspace -w /workspace \
+  ubuntu:24.04 \
+  ./install/nginx/build_module_in_container.sh noble \
+  -o /workspace/ngx_pagespeed_module_noble.so
+```
+
+### Ubuntu 22.04
+
+Ubuntu 22.04 builds in an image that already holds the newer compilers the source
+needs. The source names the exact image, and the first line below reads it.
+
+```bash
+IMAGE="$(bash tools/ci/toolchain_image.sh ref jammy)"
+docker run --rm --init \
+  -e HOME=/workspace -e BAZEL_CPUS=4 -e MAKE_JOBS=4 \
+  -v "$PWD":/workspace -w /workspace \
+  "$IMAGE" \
+  ./install/nginx/build_module_in_container.sh jammy \
+  -o /workspace/ngx_pagespeed_module_jammy.so
+```
+
+### nginx.org's nginx, or one you compiled
+
+1. Set the version that `nginx -V` printed. Replace `1.30.9` with yours.
+
+   ```bash
+   NGINX_VERSION=1.30.9
+   ```
+
+2. Download that release and its signature from nginx.org.
+
+   ```bash
+   curl -fsSLO "https://nginx.org/download/nginx-$NGINX_VERSION.tar.gz"
+   curl -fsSLO "https://nginx.org/download/nginx-$NGINX_VERSION.tar.gz.asc"
+   ```
+
+3. Check the signature against the nginx.org signing keys that come with the
+   mod_pagespeed source. Continue only if `gpgv` reports a good signature.
+
+   ```bash
+   gpg --dearmor < tools/ci/nginx-org-source-signers.asc > nginx-signers.gpg
+   gpgv --keyring ./nginx-signers.gpg "nginx-$NGINX_VERSION.tar.gz.asc" "nginx-$NGINX_VERSION.tar.gz"
+   ```
+
+4. Record the checksum. The script downloads the archive again and compares it.
+
+   ```bash
+   NGINX_SHA256="$(sha256sum "nginx-$NGINX_VERSION.tar.gz" | cut -d' ' -f1)"
+   ```
+
+5. Build. This example is for Debian 13; change the image and the target as
+   above. `NGX_SRC_MODE_OVERRIDE=vanilla` selects the nginx.org source. Without
+   it, the Ubuntu and Enterprise Linux targets ignore your version and build for
+   the distribution's nginx.
+
+   ```bash
+   docker run --rm --init \
+     -e HOME=/workspace -e BAZEL_CPUS=4 -e MAKE_JOBS=4 \
+     -e NGINX_SRC_VERSION="$NGINX_VERSION" \
+     -e NGINX_SRC_SHA256="$NGINX_SHA256" \
+     -e NGX_SRC_MODE_OVERRIDE=vanilla \
+     -v "$PWD":/workspace -w /workspace \
+     debian:13 \
+     ./install/nginx/build_module_in_container.sh trixie \
+     -o /workspace/ngx_pagespeed_module_trixie.so
+   ```
+
+### When the build is done
+
+The script ends with `Built ABI-correct module for`, the target and the file
+name. The module is then in the current directory. Keep the `-o` option in the
+command: without it, the file stays inside the container and is lost.
+
+The log shows many compiler warnings, about 2,000 lines of them. They are
+expected, and so is the warning `could not confirm embedded nginx version`.
+
+The build leaves files owned by root in the source directory. To delete that
+directory later, use `sudo`.
+
+## Install the module file
+
+1. Copy the module to nginx's module directory on the server. Replace `noble`
+   with your target.
+
+   On Debian and Ubuntu, create the directory first, because most releases do not
+   have it:
+
+   ```bash
+   sudo mkdir -p /usr/lib/nginx/modules
+   sudo install -m 644 ngx_pagespeed_module_noble.so /usr/lib/nginx/modules/ngx_pagespeed_module.so
+   ```
+
+   On AlmaLinux, RHEL and Rocky Linux:
+
+   ```bash
+   sudo install -m 644 ngx_pagespeed_module_el9.so /usr/lib64/nginx/modules/ngx_pagespeed_module.so
+   ```
+
+   If you compiled nginx yourself, use the `--modules-path` that `nginx -V`
+   shows.
+
+2. Load it. Add one line at the top of `/etc/nginx/nginx.conf`, outside the
+   `http` block, with the path you used in step 1. If you compiled nginx yourself,
+   use the file that `nginx -V` shows after `--conf-path`.
+
+   ```nginx
+   load_module /usr/lib/nginx/modules/ngx_pagespeed_module.so;
+   ```
+
+3. Test the configuration.
+
+   ```bash
+   sudo nginx -t
+   ```
+
+If nginx reports `version ... instead of ...`, the module was built for another
+nginx version. If it reports `is not binary compatible`, your nginx was built
+without `--with-compat`.
+
+## Install the optimizer worker
+
+A module you build yourself uses the same optimizer worker as the packaged one.
+The worker builds optimized images, CSS and JavaScript outside the request, and
+comes as the package `pagespeed-optimizer`. The module's own filters also work
+without it.
+
+1. Add the signed package repository.
+
+   ```bash
+   curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
+   ```
+
+2. Install the worker.
+
+   On Debian and Ubuntu:
+
+   ```bash
+   sudo apt-get install pagespeed-optimizer
+   ```
+
+   On AlmaLinux, RHEL and Rocky Linux:
+
+   ```bash
+   sudo dnf install pagespeed-optimizer
+   ```
+
+The module and the worker are versioned separately, so their version numbers can
+differ. Install the worker the repository currently offers, and update the two
+together, as the
+[install page](https://modpagespeed.com/docs/installation-module/#using-the-optimizer-daemon-with-nginx)
+says. The package adds the nginx user to the `pagespeed` group when that user is `www-data`, `nginx` or `apache`. For
+another user, run `sudo usermod -a -G pagespeed <user>`.
+
+## Configure nginx
+
+The configuration is the same as for the packaged module. Follow steps 4 to 6 of
+[the nginx install steps](https://modpagespeed.com/docs/installation-module/#native-nginx-module): turning
+the module on in your existing `server` blocks with the admin pages restricted,
+the shared settings, and the restart.
+
+Four things differ for a module you built:
+
+- Create the restriction file for the admin pages by hand, as step 4 shows. The
+  ready-made `pagespeed_admin_localhost.conf` comes only with the package.
+- With nginx from nginx.org's packages, add the `include` line of step 4 inside
+  the `server { }` block of `/etc/nginx/conf.d/default.conf`; with an nginx you
+  compiled yourself, add it inside every `server { }` block of your `nginx.conf`
+  where the module is on or in standby.
+- If your own `nginx.conf` does not include `conf.d/*.conf` in its `http` block,
+  put the lines of step 5 in that block.
+- If you run without the worker, leave out the `DaemonSocketPath` and
+  `DaemonVolumePath` lines.
+
+[Using the optimizer worker with nginx](https://modpagespeed.com/docs/installation-module/#using-the-optimizer-daemon-with-nginx)
+explains the worker settings.
+
+## Check that it works
+
+Run this on the server, with your own domain:
+
+```bash
+curl -s -o /dev/null -D - -H 'Host: <your-domain>' http://127.0.0.1/ | grep -i '^x-page-speed'
+```
+
+It prints `X-Page-Speed: on`. [Is it working?](https://modpagespeed.com/docs/is-it-working/) has further
+checks. If nginx stops with `unknown directive "pagespeed"`, the `load_module`
+line is missing: see
+[that error](https://modpagespeed.com/docs/nginx-unknown-directive-pagespeed/#other-causes).
+
+Look in the nginx error log as well. The message `nginx ABI mismatch detected`
+means that the module was built from different nginx source than the nginx you
+run. The module then passes pages through without optimizing them. Rebuild it for
+your current nginx.
+
+## Update
+
+Build the module again in two cases:
+
+- **nginx changes.** This includes an update from your distribution that keeps
+  the version number. After an nginx update with a new version number, nginx does
+  not start with the old module.
+- **A new mod_pagespeed release comes out.** Start from the new source archive,
+  and update the `pagespeed-optimizer` package at the same time. The
+  [upgrade guide](https://modpagespeed.com/docs/upgrade/) lists what changes in each release.
+
+Copy the new file over the old one, then test and restart. A reload is not
+enough.
+
+```bash
+sudo nginx -t && sudo systemctl restart nginx
+```
+
+## Remove
+
+1. Remove every `pagespeed` directive and the `load_module` line from your nginx
+   configuration.
+
+2. Test and restart nginx.
+
+   ```bash
+   sudo nginx -t && sudo systemctl restart nginx
+   ```
+
+3. Delete `ngx_pagespeed_module.so` from the module directory.
+
+[Uninstall](https://modpagespeed.com/docs/uninstall/) covers the worker package and the cache
+directories that stay behind.
+
+## Help with a build
+
+Ask in the
+[mod-pagespeed-discuss](https://groups.google.com/g/mod-pagespeed-discuss) or
+[ngx-pagespeed-discuss](https://groups.google.com/g/ngx-pagespeed-discuss)
+group. For paid help with a build, write to
+[info@modpagespeed.com](mailto:info@modpagespeed.com).
 
 ---
 
@@ -2196,6 +2780,25 @@ The emptyDir cache is lost on pod restart. After an upgrade, the cache rebuilds
 as requests arrive -- the first few responses will be cache misses while the
 worker re-optimizes content. This is expected and resolves within minutes under
 normal traffic.
+
+Settings saved in the console are in the same `emptyDir`, so every new pod starts
+without them. To keep a setting, pass it as a [worker flag](https://modpagespeed.com/docs/worker-configuration/#config-file-keys)
+in `worker.extraArgs`, with the flag and its value as two list items:
+
+```yaml
+worker:
+  extraArgs:
+    - --webp-quality
+    - '80'
+```
+
+With the flag and its value in one item, such as `--webp-quality=80` or
+`--webp-quality 80`, the worker refuses to start and its container keeps
+restarting, while `helm upgrade` without `--wait` still reports the release as
+deployed. `--reuse-values` keeps your `extraArgs`. After a restart, a flag in
+`extraArgs` wins over the same setting saved in the console. Cache mode, font
+preload and turning off the quality cap have no flag: set them again in the
+console.
 
 ## Uninstalling
 
@@ -3408,6 +4011,25 @@ release stays as it is; set `cache.sizeLimit` to at least 1.5 times
 The `emptyDir` cache is lost on pod restart and rebuilds as requests arrive.
 [Deploy with Helm](https://modpagespeed.com/docs/helm-deployment/) has the values.
 
+Settings saved in the console are in the same `emptyDir`, so every new pod starts
+without them. To keep a setting, pass it as a [worker flag](https://modpagespeed.com/docs/worker-configuration/#config-file-keys)
+in `worker.extraArgs`, with the flag and its value as two list items:
+
+```yaml
+worker:
+  extraArgs:
+    - --webp-quality
+    - '80'
+```
+
+With the flag and its value in one item, such as `--webp-quality=80` or
+`--webp-quality 80`, the worker refuses to start and its container keeps
+restarting, while `helm upgrade` without `--wait` still reports the release as
+deployed. `--reuse-values` keeps your `extraArgs`. After a restart, a flag in
+`extraArgs` wins over the same setting saved in the console. Cache mode, font
+preload and turning off the quality cap have no flag: set them again in the
+console.
+
 ## IIS
 
 > **Maintenance window**
@@ -4499,7 +5121,10 @@ decide whether to move nginx back to the distribution package too; otherwise
    cannot pick the old build again; for a compiled-in module, plan to replace
    the nginx binary with the distribution's. Leave your `pagespeed` directives
    in place.
-2. **Install the signed module:**
+2. **Install the signed module.** First
+   [see which nginx you have](https://modpagespeed.com/docs/installation-module/#which-nginx). The commands
+   below are for the distribution's own nginx. With nginx.org's nginx, use the
+   package name and the extra `include` line from that step instead.
 
    ```bash
    curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
@@ -5130,6 +5755,10 @@ valid. It does not read `.htaccess` files, which is why the block looks at them
 first.
 
 ## nginx
+
+First [see which nginx you have](https://modpagespeed.com/docs/installation-module/#which-nginx). The
+commands below are for the distribution's own nginx. With nginx.org's nginx, use
+the package name and the extra `include` line from that step instead.
 
 ```bash
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh &&
@@ -10044,6 +10673,8 @@ other value falls back to connection-level detection.
 # Upstream nginx (TLS termination)
 server {
     listen 443 ssl;
+    ssl_certificate     /etc/ssl/certs/example.com.pem;    # your certificate
+    ssl_certificate_key /etc/ssl/private/example.com.key;  # and its key
     location / {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass http://backend;
@@ -10067,9 +10698,17 @@ server {
 
 Controls how `Cache-Control` headers are assembled on optimized responses.
 
+Safe mode, the default, uses short TTLs and `must-revalidate`:
+
 ```nginx
-pagespeed_cache_mode safe;        # default: short TTLs, must-revalidate
-pagespeed_cache_mode aggressive;  # long TTLs, public, stale-if-error
+pagespeed_cache_mode safe;
+```
+
+Aggressive mode uses long TTLs, `public` and `stale-if-error`. Set it instead of
+the line above; nginx accepts one `pagespeed_cache_mode` line per block:
+
+```nginx
+pagespeed_cache_mode aggressive;
 ```
 
 In safe mode, `must-revalidate` is added to every response with a `max-age`, SWR
@@ -10162,6 +10801,8 @@ Three variables expose the result, as this nginx worker last saw it:
 | `$pagespeed_cache_generation`           | `match`, `mismatch`, `retired` or `unknown`       |
 | `$pagespeed_cache_generation_module`    | The module's generation                           |
 | `$pagespeed_cache_generation_optimizer` | The worker's published generation (empty if none) |
+
+Put `log_format` in the `http` block and the `location` in a `server` block:
 
 ```nginx
 log_format pagespeed_gen '$remote_addr "$request" $status '
@@ -13131,9 +13772,17 @@ Switch to aggressive mode when:
 
 ### nginx
 
+Safe mode is the default:
+
 ```nginx
-pagespeed_cache_mode safe;        # default
-pagespeed_cache_mode aggressive;  # opt-in
+pagespeed_cache_mode safe;
+```
+
+To opt in to aggressive mode, use this line instead. nginx accepts one
+`pagespeed_cache_mode` line per block:
+
+```nginx
+pagespeed_cache_mode aggressive;
 ```
 
 **Context:** `http`, `server`, `location`
@@ -13406,6 +14055,8 @@ The shared memory metadata cache allows all processes on a server to share small
 <!-- platform: nginx -->
 
 **nginx**
+
+Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects it in a `server` block. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed DefaultSharedMemoryCacheKB 100000;
@@ -13809,6 +14460,8 @@ These directives control how mod_pagespeed fetches resources from your origin an
 <!-- platform: nginx -->
 
 **nginx**
+
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `FetchWithGzip` in a `server` block; the other lines work there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed FetcherTimeOutMs 10000;
@@ -14799,6 +15452,8 @@ When image optimization or image inlining is on (both are in the default `CoreFi
 The class does not cover two more inputs, and both are on by default. Images get a lower quality for mobile browsers (JPEG 70 and WebP 70, against 85 and 80) and for requests that send `Save-Data: on` (50 for both), and the image URLs in the HTML differ accordingly. With a key on the class alone, a desktop visitor could get the copy made for a phone. The module settings above turn both off by setting those qualities to `-1`, which means "the same as the base quality". The module then drops `Save-Data` from `Vary`, and the class is the only client-dependent input. If you want the lower qualities, give phones and `Save-Data` requests their own classes instead, using the same rules the module applies.
 
 ## nginx proxy_cache
+
+Create the parent directory of the cache first, with `sudo mkdir -p /var/cache/nginx`. On Debian and Ubuntu, leave out the `gzip on;` line: the stock `nginx.conf` already has it, and nginx rejects a second one.
 
 ```nginx
 http {
@@ -16674,13 +17329,13 @@ See [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) for th
 
 | Filter                                                                    | Core                 | OFB | Description                                                   | Safe          |
 | ------------------------------------------------------------------------- | -------------------- | --- | ------------------------------------------------------------- | ------------- |
-| [`rewrite_images`](https://modpagespeed.com/docs/image-filters/#rewrite_images)                                       | Yes                  | -   | Master filter; enables recompress, resize, inline sub-filters | Yes           |
-| [`recompress_images`](https://modpagespeed.com/docs/image-filters/#recompress_images)                                 | via `rewrite_images` | Yes | Recompress and convert images (lossy re-encode)               | Yes           |
-| [`recompress_jpeg`](https://modpagespeed.com/docs/image-filters/#recompress_images)                                   | via `rewrite_images` | Yes | Recompress JPEG images                                        | Yes           |
+| [`rewrite_images`](https://modpagespeed.com/docs/image-filters/#rewrite_images)                                       | Yes                  | -   | Master filter; enables recompress, resize, inline sub-filters | Yes, known issue: [turned photos](https://modpagespeed.com/docs/troubleshooting/#turned-photos) |
+| [`recompress_images`](https://modpagespeed.com/docs/image-filters/#recompress_images)                                 | via `rewrite_images` | Yes | Recompress and convert images (lossy re-encode)               | Yes, known issue: [turned photos](https://modpagespeed.com/docs/troubleshooting/#turned-photos) |
+| [`recompress_jpeg`](https://modpagespeed.com/docs/image-filters/#recompress_images)                                   | via `rewrite_images` | Yes | Recompress JPEG images                                        | Yes, known issue: [turned photos](https://modpagespeed.com/docs/troubleshooting/#turned-photos) |
 | [`recompress_png`](https://modpagespeed.com/docs/image-filters/#recompress_images)                                    | via `rewrite_images` | Yes | Recompress PNG images                                         | Yes           |
 | [`recompress_webp`](https://modpagespeed.com/docs/image-filters/#recompress_images)                                   | via `rewrite_images` | Yes | Recompress WebP images                                        | Yes           |
 | [`convert_jpeg_to_progressive`](https://modpagespeed.com/docs/image-filters/#recompress_images)                       | via `rewrite_images` | Yes | Convert large JPEGs to progressive encoding                   | Yes           |
-| [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/image-filters/#convert_formats)                                | via `rewrite_images` | Yes | Serve WebP to capable browsers                                | Yes           |
+| [`convert_jpeg_to_webp`](https://modpagespeed.com/docs/image-filters/#convert_formats)                                | via `rewrite_images` | Yes | Serve WebP to capable browsers                                | Yes, known issue: [turned photos](https://modpagespeed.com/docs/troubleshooting/#turned-photos) |
 | [`convert_png_to_jpeg`](https://modpagespeed.com/docs/image-filters/#convert_formats)                                 | via `rewrite_images` | Yes | Convert opaque PNGs to JPEG                                   | Yes           |
 | [`convert_gif_to_png`](https://modpagespeed.com/docs/image-filters/#convert_formats)                                  | via `rewrite_images` | Yes | Convert GIF to PNG                                            | Yes           |
 | [`convert_to_webp_animated`](https://modpagespeed.com/docs/image-filters/#convert_formats)                            | No                   | No  | Convert animated GIF to animated WebP                         | Test first    |
@@ -16690,9 +17345,9 @@ See [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) for th
 | [`convert_to_avif_animated`](https://modpagespeed.com/docs/image-filters/#avif)                                       | No                   | No  | Serve AVIF for animated sources                               | Test first    |
 | [`recompress_avif`](https://modpagespeed.com/docs/image-filters/#avif)                                                | No                   | No  | Re-encode AVIF images you already serve                       | Test first    |
 | [`strip_image_color_profile`](https://modpagespeed.com/docs/image-filters/#strip_metadata)                            | via `rewrite_images` | Yes | Remove ICC color profiles                                     | Yes           |
-| [`strip_image_meta_data`](https://modpagespeed.com/docs/image-filters/#strip_metadata)                                | via `rewrite_images` | Yes | Remove EXIF and other metadata                                | Yes           |
+| [`strip_image_meta_data`](https://modpagespeed.com/docs/image-filters/#strip_metadata)                                | via `rewrite_images` | Yes | Remove EXIF and other metadata                                | Yes, known issue: [turned photos](https://modpagespeed.com/docs/troubleshooting/#turned-photos) |
 | [`jpeg_subsampling`](https://modpagespeed.com/docs/image-filters/#recompress_images)                                  | via `rewrite_images` | Yes | Downsample JPEG color channels                                | Yes           |
-| [`resize_images`](https://modpagespeed.com/docs/image-filters/#resize_images)                                         | via `rewrite_images` | -   | Resize images to declared `width`/`height`                    | Yes           |
+| [`resize_images`](https://modpagespeed.com/docs/image-filters/#resize_images)                                         | via `rewrite_images` | -   | Resize images to declared `width`/`height`                    | Yes, known issue: [turned photos](https://modpagespeed.com/docs/troubleshooting/#turned-photos) |
 | [`resize_rendered_image_dimensions`](https://modpagespeed.com/docs/image-filters/#resize_images)                      | No                   | -   | Resize images to rendered dimensions via JS                   | Test first    |
 | [`inline_images`](https://modpagespeed.com/docs/image-filters/#inline_images)                                         | via `rewrite_images` | -   | Inline small images as data: URIs                             | Yes           |
 | [`responsive_images`](https://modpagespeed.com/docs/image-filters/#responsive_images)                                 | No                   | No  | Generate `srcset` attributes                                  | Test first    |
@@ -17052,6 +17707,8 @@ ModPagespeedAvifTimeoutMs 5000
 ```
 
 **nginx:**
+
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed AvifRecompressionQuality 60;
@@ -17536,6 +18193,8 @@ ModPagespeedImageMaxRewritesAtOnce 8
 ```
 
 **nginx:**
+
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `ImageMaxRewritesAtOnce` in a `server` block; the other lines work there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
 
 ```nginx
 pagespeed ImageRecompressionQuality 85;
@@ -20492,47 +21151,70 @@ The console opens on the Overview page by default; the other pages are reached f
 
 On nginx the console is off until you set a handler path: the module sets none by default, so `/pagespeed_global_admin` answers like any other URL after a fresh install. The [nginx install steps](https://modpagespeed.com/docs/installation-module/#native-nginx-module) turn the global console on with its restriction; this section covers every handler path.
 
-Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block, and a path set in the `http` block is served by **every** `server` block in which the module is on. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, that is every `server` block, including the default server. Each `server` block that serves a path needs its restriction; a path set inside one `server` block needs it in that block only.
+Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, the module is on in every `server` block, including the default server.
+
+The restriction file holds the four admin `location` lines of the example below, and a `server` block takes them in with one `include` line. From 2.5.2 the package installs it as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`; [step 4 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) creates the same lines as `/etc/nginx/snippets/pagespeed_admin_restrict.conf`. Every `server` block where the module is on or in standby has these lines once: it either includes the restriction file or has the example's own `location` lines for those paths, never both. A block with `pagespeed off;` needs neither. The stock default server gets them too. With the distribution's own nginx: on Debian and Ubuntu, add them inside the `server { }` block of `/etc/nginx/sites-enabled/default`; on Enterprise Linux, add them to `/etc/nginx/default.d/pagespeed.conf`. With nginx.org's nginx, on any distribution: add them inside the `server { }` block of `/etc/nginx/conf.d/default.conf`. Skip this for a stock server that already has them.
+
+If you followed the install steps, keep the lines of step 5 in `/etc/nginx/conf.d/pagespeed.conf`, including `pagespeed standby;`: the module then stays on only in the `server` blocks with `pagespeed on;`. Of the example's lines for `/etc/nginx/conf.d/pagespeed.conf`, add only `GlobalStatisticsPath`. In each `server` block that already includes the restriction file, your first site too, leave out the four admin `location` lines; add the `/ngx_pagespeed_global_statistics` line, and the `location` line of each other path you set in that block.
+
+If you did not follow the install steps, put the three `pagespeed` lines at the top of the example in `/etc/nginx/conf.d/pagespeed.conf`, which nginx reads inside its `http` block. Add the lines inside each `server` block of the example, except `listen` and `server_name`, to the `server` block that site already has. The example has its own `location` lines, so leave out the `include` line.
+
+This example turns the module on for every site on the host:
 
 ```nginx
-http {
-    # Process-wide pages: set here, served by every server block.
-    pagespeed GlobalAdminPath /pagespeed_global_admin;
-    pagespeed GlobalStatisticsPath /ngx_pagespeed_global_statistics;
+# In /etc/nginx/conf.d/pagespeed.conf: the three lines up to the first
+# server block.
+# A cache path here turns the module on in every server block, so for
+# every site on this host.
+pagespeed FileCachePath /var/cache/ngx_pagespeed;
 
-    server {
-        listen 80;
-        server_name <your-domain>;
+# Process-wide pages: set in the http block.
+pagespeed GlobalAdminPath /pagespeed_global_admin;
+pagespeed GlobalStatisticsPath /ngx_pagespeed_global_statistics;
 
-        pagespeed AdminPath /pagespeed_admin;
-        pagespeed StatisticsPath /ngx_pagespeed_statistics;
-        pagespeed MessagesPath /ngx_pagespeed_message;
-        pagespeed ConsolePath /pagespeed_console;
+# Your site: add these lines to its existing server block.
+server {
+    listen 80;
+    server_name <your-domain>;
 
-        # Allow localhost only; widen explicitly for ops access
-        # (for example `allow 10.0.0.0/8;` before `deny all;`).
-        # An admin path takes two blocks: `=` covers the page itself and
-        # `^~` every page below it, ahead of any regular-expression location.
-        location =  /pagespeed_admin         { allow 127.0.0.1; allow ::1; deny all; }
-        location ^~ /pagespeed_admin/        { allow 127.0.0.1; allow ::1; deny all; }
-        location =  /pagespeed_global_admin  { allow 127.0.0.1; allow ::1; deny all; }
-        location ^~ /pagespeed_global_admin/ { allow 127.0.0.1; allow ::1; deny all; }
-        # The other handler paths have no pages below them: one `=` block each.
-        location = /ngx_pagespeed_statistics        { allow 127.0.0.1; allow ::1; deny all; }
-        location = /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
-        location = /ngx_pagespeed_message           { allow 127.0.0.1; allow ::1; deny all; }
-        location = /pagespeed_console               { allow 127.0.0.1; allow ::1; deny all; }
-    }
+    pagespeed AdminPath /pagespeed_admin;
+    pagespeed StatisticsPath /ngx_pagespeed_statistics;
+    pagespeed MessagesPath /ngx_pagespeed_message;
+    pagespeed ConsolePath /pagespeed_console;
 
-    # Every other server block, including the default server, serves the
-    # process-wide pages too and needs their blocks.
-    server {
-        listen 80 default_server;
+    # Allow localhost only; widen explicitly for ops access
+    # (for example `allow 10.0.0.0/8;` before `deny all;`).
+    # An admin path takes two blocks: `=` covers the page itself and
+    # `^~` every page below it, ahead of any regular-expression location.
+    # Leave out these four lines if this block already includes the
+    # restriction file from the install steps.
+    location =  /pagespeed_admin         { allow 127.0.0.1; allow ::1; deny all; }
+    location ^~ /pagespeed_admin/        { allow 127.0.0.1; allow ::1; deny all; }
+    location =  /pagespeed_global_admin  { allow 127.0.0.1; allow ::1; deny all; }
+    location ^~ /pagespeed_global_admin/ { allow 127.0.0.1; allow ::1; deny all; }
+    # The other handler paths have no pages below them: one `=` block each.
+    location = /ngx_pagespeed_statistics        { allow 127.0.0.1; allow ::1; deny all; }
+    location = /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
+    location = /ngx_pagespeed_message           { allow 127.0.0.1; allow ::1; deny all; }
+    location = /pagespeed_console               { allow 127.0.0.1; allow ::1; deny all; }
+}
 
-        location =  /pagespeed_global_admin         { allow 127.0.0.1; allow ::1; deny all; }
-        location ^~ /pagespeed_global_admin/        { allow 127.0.0.1; allow ::1; deny all; }
-        location =  /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
-    }
+# Every other server block has the blocks for the process-wide pages
+# too, the stock default server included. With the distribution's own
+# nginx: on Debian and Ubuntu, add them inside the server { } block of
+# /etc/nginx/sites-enabled/default; on Enterprise Linux, add them to
+# /etc/nginx/default.d/pagespeed.conf. With nginx.org's nginx, on any
+# distribution: add them inside the server { } block of
+# /etc/nginx/conf.d/default.conf. In a block that already includes the
+# restriction file from the install steps, add only the
+# /ngx_pagespeed_global_statistics line. Skip lines a block already has.
+server {
+    listen 80;
+    server_name <your-other-domain>;
+
+    location =  /pagespeed_global_admin         { allow 127.0.0.1; allow ::1; deny all; }
+    location ^~ /pagespeed_global_admin/        { allow 127.0.0.1; allow ::1; deny all; }
+    location =  /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
 }
 ```
 
@@ -20542,7 +21224,7 @@ http {
 - **Block order does not matter for these paths.** `=` and `^~` blocks are chosen ahead of any regular-expression location, such as the one for `.pagespeed.` resources.
 - **These pages are reached by their own paths only.** A request that nginx rewrites (`rewrite`) or redirects internally to one of these paths is not served by the admin, statistics, console or message pages.
 
-The nginx packages ship the admin blocks as `/usr/share/doc/nginx-module-pagespeed/pagespeed_admin_restrict.conf.sample`. It covers the two admin paths (`AdminPath` and `GlobalAdminPath`) only; add a `location =` block for each other handler path you set. Copy it to `/etc/nginx/snippets/pagespeed_admin_restrict.conf` and `include` it from every `server` block that serves the paths. The Ubuntu container images exclude `/usr/share/doc` from every package they install (`/etc/dpkg/dpkg.cfg.d/excludes`), so there the sample is missing; the snippet is then the four admin lines of the block above, which you can write to that file yourself (`sudo mkdir -p /etc/nginx/snippets` first on Enterprise Linux). From 2.5.2 the package installs the same four lines itself as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`. The file is not included anywhere on its own: add `include /etc/nginx/snippets/pagespeed_admin_localhost.conf;` to each `server {}` block that serves the admin pages. A copy you made earlier at `/etc/nginx/snippets/pagespeed_admin_restrict.conf` is left alone; include one of the two files, not both:
+The nginx packages ship the admin blocks as `/usr/share/doc/nginx-module-pagespeed/pagespeed_admin_restrict.conf.sample`. It covers the two admin paths (`AdminPath` and `GlobalAdminPath`) only; add a `location =` block for each other handler path you set. Copy it to `/etc/nginx/snippets/pagespeed_admin_restrict.conf` and `include` it from every `server` block where the module is on or in standby. The Ubuntu container images exclude `/usr/share/doc` from every package they install (`/etc/dpkg/dpkg.cfg.d/excludes`), so there the sample is missing; the snippet is then the four admin lines of the block above, which you can write to that file yourself (`sudo mkdir -p /etc/nginx/snippets` first on Enterprise Linux). From 2.5.2 the package installs the same four lines itself as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`. The file is not included anywhere on its own: add `include /etc/nginx/snippets/pagespeed_admin_localhost.conf;` to each `server {}` block where the module is on or in standby. A copy you made earlier at `/etc/nginx/snippets/pagespeed_admin_restrict.conf` is left alone; include one of the two files, not both:
 
 ```nginx
 location =  /pagespeed_admin         { allow 127.0.0.1; allow ::1; deny all; }
@@ -20551,7 +21233,7 @@ location =  /pagespeed_global_admin  { allow 127.0.0.1; allow ::1; deny all; }
 location ^~ /pagespeed_global_admin/ { allow 127.0.0.1; allow ::1; deny all; }
 ```
 
-**Upgrading from 1.16.0 or earlier:** after updating, replace your access rules for these pages with the blocks above, in every `server` block that serves them. The update does not change rules that are already in your configuration. Enforce the restriction in nginx itself, not in a filter in front of it; see [URL-path ACLs are brittle](https://modpagespeed.com/docs/admin-console/#url-path-acls-are-brittle).
+**Upgrading from 1.16.0 or earlier:** after updating, replace your access rules for these pages with the blocks above, in every `server` block where the module is on or in standby. The update does not change rules that are already in your configuration. Enforce the restriction in nginx itself, not in a filter in front of it; see [URL-path ACLs are brittle](https://modpagespeed.com/docs/admin-console/#url-path-acls-are-brittle).
 
 Module versions before the one that made the handler lookup case-sensitive (see the changelog's security entries) matched these paths ignoring case, so a differently-cased path could reach a handler that the blocks above never saw. On such a version, guard the paths with case-insensitive regex locations instead — for example `location ~* ^/pagespeed_admin(/|$) { allow 127.0.0.1; allow ::1; deny all; }`, placed ahead of your other regular-expression locations, because nginx uses the first regular-expression location that matches — or update.
 
@@ -20724,6 +21406,8 @@ Statistics are enabled by default and required for features like image rewrite c
 
 **nginx**
 
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `UsePerVHostStatistics` in a `server` block. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
+
 ```nginx
 pagespeed Statistics on;
 pagespeed UsePerVHostStatistics on;
@@ -20889,6 +21573,8 @@ The Logs page shows the recent log messages the module keeps in memory. Set the 
 
 **nginx**
 
+Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. In a `server` block the module ignores it and nginx logs a warning. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
+
 ```nginx
 pagespeed MessageBufferSize 100000;
 ```
@@ -20927,7 +21613,7 @@ A view refused with 401, 403 or 410 stays off until you reload the console, or u
 
 A WAF, CDN rule or other filter in front of the web server that blocks the admin pages by matching the text of the URL can be bypassed: the filter and the web server do not always read a request as the same path. Restrict access where the web server itself decides which page a request reaches:
 
-- **nginx:** `location =` and `location ^~` blocks for each handler path, in every `server` block that serves it (see [Setup](https://modpagespeed.com/docs/admin-console/#setup)).
+- **nginx:** `location =` and `location ^~` blocks for each handler path, in every `server` block where the module is on or in standby (see [Setup](https://modpagespeed.com/docs/admin-console/#setup)).
 - **Apache:** a `<Location>` block that carries both the restriction and the `SetHandler`.
 - **IIS:** the module's own `InfoUrlsLocalOnly` check (on by default).
 
@@ -21210,6 +21896,15 @@ Read and modify the worker's runtime configuration.
 - **Config snapshots** -- save and restore named configuration snapshots for
   A/B testing different settings
 
+> **From the next release**
+>
+> **Copy CLI Flags** writes the flags in the form the worker accepts, for example
+> `--jpeg-quality 80`, quoted to paste into a shell after the worker command. In
+> a Compose `command:` list or Helm `worker.extraArgs`, make the flag and its
+> value two items, without the shell quotes and the backslashes at the line ends.
+> Settings that have no flag, such as `cache_mode`, are named next to the button;
+> set those in `pagespeed.json`.
+
 Changes take effect immediately via `PATCH /v1/config`. No worker restart
 required.
 
@@ -21346,7 +22041,9 @@ factory_worker \
 The Docker release images (`ghcr.io/we-amp/pagespeed-worker` and the combined
 `ghcr.io/we-amp/pagespeed-combined`) ship with Chromium pre-installed. In a
 container, enable analysis by setting `PAGESPEED_ENABLE_BROWSER_ANALYSIS=true` —
-the entrypoint passes `--enable-browser-analysis` for you. No `--shm-size`
+the entrypoint passes `--enable-browser-analysis` for you. With Docker's default
+settings it does not start: the container also needs a seccomp profile, see
+[Sandbox](https://modpagespeed.com/docs/browser-analysis/#sandbox). No `--shm-size`
 tuning is needed: the worker runs Chrome with `--disable-dev-shm-usage`, so it
 does not rely on the container's `/dev/shm`.
 
@@ -28703,8 +29400,8 @@ Docker images, and as a Helm chart. See
 
 The Apache packages install the configuration that points the module at the
 optimizer worker. The native nginx module uses the worker once two directives
-point it there: install `pagespeed-optimizer` first, as its own command, then
-follow the [nginx install steps](https://modpagespeed.com/docs/installation-module/#native-nginx-module).
+point it there: install `pagespeed-optimizer` beside the module, in either order,
+and follow the [nginx install steps](https://modpagespeed.com/docs/installation-module/#native-nginx-module).
 
 The IIS package ships as a signed installer on the mod_pagespeed GitHub release.
 
@@ -35942,10 +36639,22 @@ pagespeed EnableFilters combine_css
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters combine_css
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters combine_css;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters combine_css   # Apache
-pagespeed DisableFilters combine_css;   # nginx
-pagespeed DisableFilters combine_css   # IIS
+pagespeed DisableFilters combine_css
 ```
 
 ```html
@@ -36175,10 +36884,22 @@ pagespeed EnableFilters combine_javascript
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters combine_javascript
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters combine_javascript;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters combine_javascript   # Apache
-pagespeed DisableFilters combine_javascript;   # nginx
-pagespeed DisableFilters combine_javascript   # IIS
+pagespeed DisableFilters combine_javascript
 ```
 
 ```text
@@ -36308,10 +37029,22 @@ pagespeed EnableFilters convert_gif_to_png
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters convert_gif_to_png
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters convert_gif_to_png;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters convert_gif_to_png   # Apache
-pagespeed DisableFilters convert_gif_to_png;   # nginx
-pagespeed DisableFilters convert_gif_to_png   # IIS
+pagespeed DisableFilters convert_gif_to_png
 ```
 
 | Parameter                          | Default | Description                                        |
@@ -36439,6 +37172,8 @@ These mirror the `Webp*` quality parameters: a value of -1 falls back to the mor
 
 `AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely. A still-image encode cannot be interrupted, so the module estimates its cost from the pixel count and declines it before encoding when it would not fit; an animated encode is stopped between frames when it runs past the budget. Either way the existing WebP or optimized-original output is served, so a timeout never produces a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
 
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
+
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
 
 ## Live example
@@ -36543,10 +37278,22 @@ pagespeed EnableFilters convert_jpeg_to_webp
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters convert_jpeg_to_webp
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters convert_jpeg_to_webp;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters convert_jpeg_to_webp   # Apache
-pagespeed DisableFilters convert_jpeg_to_webp;   # nginx
-pagespeed DisableFilters convert_jpeg_to_webp   # IIS
+pagespeed DisableFilters convert_jpeg_to_webp
 ```
 
 | Parameter                          | Default | Description                                        |
@@ -36674,10 +37421,22 @@ pagespeed EnableFilters convert_png_to_jpeg
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters convert_png_to_jpeg
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters convert_png_to_jpeg;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters convert_png_to_jpeg   # Apache
-pagespeed DisableFilters convert_png_to_jpeg;   # nginx
-pagespeed DisableFilters convert_png_to_jpeg   # IIS
+pagespeed DisableFilters convert_png_to_jpeg
 ```
 
 | Parameter                          | Default | Description                                        |
@@ -36805,6 +37564,8 @@ These mirror the `Webp*` quality parameters: a value of -1 falls back to the mor
 
 `AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely. A still-image encode cannot be interrupted, so the module estimates its cost from the pixel count and declines it before encoding when it would not fit; an animated encode is stopped between frames when it runs past the budget. Either way the existing WebP or optimized-original output is served, so a timeout never produces a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
 
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
+
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
 
 ## Live example
@@ -36926,6 +37687,8 @@ These mirror the `Webp*` quality parameters: a value of -1 falls back to the mor
 
 `AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely. A still-image encode cannot be interrupted, so the module estimates its cost from the pixel count and declines it before encoding when it would not fit; an animated encode is stopped between frames when it runs past the budget. Either way the existing WebP or optimized-original output is served, so a timeout never produces a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
 
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
+
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
 
 ## Frequently asked questions
@@ -37025,10 +37788,22 @@ pagespeed EnableFilters convert_to_webp_lossless
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters convert_to_webp_lossless
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters convert_to_webp_lossless;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters convert_to_webp_lossless   # Apache
-pagespeed DisableFilters convert_to_webp_lossless;   # nginx
-pagespeed DisableFilters convert_to_webp_lossless   # IIS
+pagespeed DisableFilters convert_to_webp_lossless
 ```
 
 | Parameter                          | Default | Description                                        |
@@ -37474,10 +38249,22 @@ pagespeed EnableFilters inline_css
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters inline_css
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters inline_css;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters inline_css   # Apache
-pagespeed DisableFilters inline_css;   # nginx
-pagespeed DisableFilters inline_css   # IIS
+pagespeed DisableFilters inline_css
 ```
 
 ```text
@@ -37698,10 +38485,22 @@ pagespeed EnableFilters inline_images
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters inline_images
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters inline_images;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters inline_images   # Apache
-pagespeed DisableFilters inline_images;   # nginx
-pagespeed DisableFilters inline_images   # IIS
+pagespeed DisableFilters inline_images
 ```
 
 ```apache
@@ -37825,10 +38624,22 @@ pagespeed EnableFilters inline_javascript
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters inline_javascript
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters inline_javascript;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters inline_javascript   # Apache
-pagespeed DisableFilters inline_javascript;   # nginx
-pagespeed DisableFilters inline_javascript   # IIS
+pagespeed DisableFilters inline_javascript
 ```
 
 ```text
@@ -39160,6 +39971,8 @@ These mirror the `Webp*` quality parameters: a value of -1 falls back to the mor
 
 `AvifTimeoutMs` exists because AV1 still-image encoding is materially slower than WebP. The budget stops one expensive image from occupying a rewrite slot indefinitely. A still-image encode cannot be interrupted, so the module estimates its cost from the pixel count and declines it before encoding when it would not fit; an animated encode is stopped between frames when it runs past the budget. Either way the existing WebP or optimized-original output is served, so a timeout never produces a broken image. Raise it if large photographic sources are being skipped, lower it if AVIF encodes are crowding out other rewrites.
 
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `AvifTimeoutMs` in a `server` block; the other line works there too. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](https://modpagespeed.com/docs/installation-module/#native-nginx-module) sets one for all of them.
+
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
 
 ## Frequently asked questions
@@ -39249,10 +40062,22 @@ pagespeed EnableFilters recompress_jpeg
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters recompress_jpeg
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters recompress_jpeg;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters recompress_jpeg   # Apache
-pagespeed DisableFilters recompress_jpeg;   # nginx
-pagespeed DisableFilters recompress_jpeg   # IIS
+pagespeed DisableFilters recompress_jpeg
 ```
 
 | Parameter                   | Default | Description                                                                       |
@@ -39354,10 +40179,22 @@ pagespeed EnableFilters recompress_png
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters recompress_png
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters recompress_png;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters recompress_png   # Apache
-pagespeed DisableFilters recompress_png;   # nginx
-pagespeed DisableFilters recompress_png   # IIS
+pagespeed DisableFilters recompress_png
 ```
 
 | Parameter                   | Default | Description                                                                       |
@@ -39459,10 +40296,22 @@ pagespeed EnableFilters recompress_webp
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters recompress_webp
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters recompress_webp;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters recompress_webp   # Apache
-pagespeed DisableFilters recompress_webp;   # nginx
-pagespeed DisableFilters recompress_webp   # IIS
+pagespeed DisableFilters recompress_webp
 ```
 
 | Parameter                   | Default | Description                                                                       |
@@ -39677,10 +40526,22 @@ pagespeed EnableFilters resize_images
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters resize_images
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters resize_images;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters resize_images   # Apache
-pagespeed DisableFilters resize_images;   # nginx
-pagespeed DisableFilters resize_images   # IIS
+pagespeed DisableFilters resize_images
 ```
 
 ```apache
@@ -39926,10 +40787,22 @@ pagespeed EnableFilters rewrite_css
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters rewrite_css
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters rewrite_css;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters rewrite_css   # Apache
-pagespeed DisableFilters rewrite_css;   # nginx
-pagespeed DisableFilters rewrite_css   # IIS
+pagespeed DisableFilters rewrite_css
 ```
 
 ```text
@@ -40043,10 +40916,22 @@ pagespeed EnableFilters rewrite_javascript_external
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters rewrite_javascript_external
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters rewrite_javascript_external;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters rewrite_javascript_external   # Apache
-pagespeed DisableFilters rewrite_javascript_external;   # nginx
-pagespeed DisableFilters rewrite_javascript_external   # IIS
+pagespeed DisableFilters rewrite_javascript_external
 ```
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
@@ -40144,10 +41029,22 @@ pagespeed EnableFilters rewrite_javascript_inline
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters rewrite_javascript_inline
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters rewrite_javascript_inline;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters rewrite_javascript_inline   # Apache
-pagespeed DisableFilters rewrite_javascript_inline;   # nginx
-pagespeed DisableFilters rewrite_javascript_inline   # IIS
+pagespeed DisableFilters rewrite_javascript_inline
 ```
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
@@ -40480,10 +41377,22 @@ pagespeed EnableFilters extend_cache
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters extend_cache
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters extend_cache;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters extend_cache   # Apache
-pagespeed DisableFilters extend_cache;   # nginx
-pagespeed DisableFilters extend_cache   # IIS
+pagespeed DisableFilters extend_cache
 ```
 
 ```html
@@ -40615,10 +41524,22 @@ pagespeed EnableFilters recompress_images
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters recompress_images
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters recompress_images;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters recompress_images   # Apache
-pagespeed DisableFilters recompress_images;   # nginx
-pagespeed DisableFilters recompress_images   # IIS
+pagespeed DisableFilters recompress_images
 ```
 
 ```apache
@@ -40787,10 +41708,22 @@ pagespeed EnableFilters rewrite_images
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters rewrite_images
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters rewrite_images;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters rewrite_images   # Apache
-pagespeed DisableFilters rewrite_images;   # nginx
-pagespeed DisableFilters rewrite_images   # IIS
+pagespeed DisableFilters rewrite_images
 ```
 
 ```html
@@ -40926,10 +41859,22 @@ pagespeed EnableFilters rewrite_javascript
 
 It is on by default under CoreFilters; to turn it off:
 
+**Apache**
+
+```apache
+ModPagespeedDisableFilters rewrite_javascript
+```
+
+**nginx**
+
+```nginx
+pagespeed DisableFilters rewrite_javascript;
+```
+
+**IIS (pagespeed.config)**
+
 ```text
-ModPagespeedDisableFilters rewrite_javascript   # Apache
-pagespeed DisableFilters rewrite_javascript;   # nginx
-pagespeed DisableFilters rewrite_javascript   # IIS
+pagespeed DisableFilters rewrite_javascript
 ```
 
 ```text

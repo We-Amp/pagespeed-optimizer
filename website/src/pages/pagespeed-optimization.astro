@@ -96,16 +96,16 @@ const groups: { id: string; name: string; rows: Row[] }[] = [
       {
         optimization: 'Lazy-load images below the fold',
         improves: 'Initial page weight',
-        coverage: 'yes',
+        coverage: 'partly',
         filters: ['lazyload_images'],
-        yours: 'Marking a critical image that detection misses.',
+        yours: 'Turning it on and testing it. Marking a critical image that detection misses.',
       },
       {
         optimization: 'Reserve space for images',
         improves: 'CLS',
         coverage: 'partly',
         filters: ['insert_image_dimensions'],
-        yours: 'Space for ads, embeds and script-inserted content.',
+        yours: 'Turning it on and testing it. Space for ads, embeds and script-inserted content.',
       },
       {
         optimization: 'Fetch the LCP image first',

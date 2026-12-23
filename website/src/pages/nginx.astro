@@ -31,7 +31,7 @@ const faq = [
   },
   {
     q: 'Do I need a load_module line?',
-    a: 'Not with the package. It loads the module itself, through /etc/nginx/modules-enabled/ on Debian and Ubuntu and /usr/share/nginx/modules/ on Enterprise Linux. Only a module you install by hand needs a load_module line.',
+    a: 'Not with the packages. The one for your distribution’s own nginx loads the module itself, through /etc/nginx/modules-enabled/ on Debian and Ubuntu and /usr/share/nginx/modules/ on Enterprise Linux. With nginx.org’s nginx, add one include line for that directory at the top of nginx.conf. Only a module you install by hand needs a load_module line.',
   },
   {
     q: 'Which nginx versions does it support?',
@@ -111,8 +111,8 @@ const jsonLd = [
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive">
       <SectionHeading id="install">Install</SectionHeading>
       <p>
-        Add the signed repository, then install the optimizer worker and the module, in that order.
-        The package loads the module itself, so you add no <code>load_module</code> line.
+        Add the signed repository, install the optimizer worker, and see which nginx you have: your
+        distribution's nginx and nginx.org's nginx take different module packages.
       </p>
       <CodeBlock
         lang="bash"
@@ -120,16 +120,77 @@ const jsonLd = [
 
 # Debian / Ubuntu
 sudo apt-get install ${PKG_OPTIMIZER}
-sudo apt-get install ${PKG_NGINX_MODULE}
+dpkg-query -W -f '\${db:Status-Status}  \${Package}  \${Version}  \${Maintainer}\\n' \\
+  nginx nginx-core nginx-full nginx-light nginx-extras 2>/dev/null | grep '^installed'
 
 # AlmaLinux / RHEL / Rocky
 sudo dnf install ${PKG_OPTIMIZER}
+rpm -q --qf '%{VERSION}-%{RELEASE}  %{VENDOR}\\n' nginx`}
+      />
+      <p>
+        If the last command names <code>NGINX Packaging</code>, you have{' '}
+        <strong>nginx.org's nginx</strong>. Its package is built for nginx {SIDECAR_NGINX_VERSION}{' '}
+        on Debian 13, Ubuntu 24.04 and Enterprise Linux 9, for amd64 (also called x86_64). There is
+        no package for another nginx.org version (mainline included), another system or arm64 (also
+        called aarch64). In those cases install neither package:{' '}
+        <a href="/docs/build-from-source/">build the module from source</a> or{' '}
+        <a href="/contact/">contact us</a>. Otherwise install it. nginx.org's{' '}
+        <code>nginx.conf</code> needs one <code>include</code> line, once, at the top of{' '}
+        <code>/etc/nginx/nginx.conf</code>, which loads the module. The last command prints that
+        line if it is already there:
+      </p>
+      <CodeBlock
+        lang="bash"
+        code={`# Debian 13, Ubuntu 24.04
+sudo apt-get install nginx-module-pagespeed-nginxorg
+grep -n '^ *include /etc/nginx/modules-enabled/' /etc/nginx/nginx.conf
+
+# AlmaLinux / RHEL / Rocky 9
+sudo dnf install nginx-module-pagespeed-nginxorg
+grep -n '^ *include /usr/share/nginx/modules/' /etc/nginx/nginx.conf`}
+      />
+      <p>If it prints nothing, add the line:</p>
+      <CodeBlock
+        lang="bash"
+        code={`# Debian 13, Ubuntu 24.04
+sudo sed -i '1i include /etc/nginx/modules-enabled/*.conf;' /etc/nginx/nginx.conf
+
+# AlmaLinux / RHEL / Rocky 9
+sudo sed -i '1i include /usr/share/nginx/modules/*.conf;' /etc/nginx/nginx.conf`}
+      />
+      <p>
+        If the check names your distribution (<code>Debian Nginx Maintainers</code>,{' '}
+        <code>Ubuntu Developers</code>, <code>AlmaLinux</code>, <code>Red Hat, Inc.</code> or{' '}
+        <code>Rocky Enterprise Software Foundation</code>), you have{' '}
+        <strong>the distribution's own nginx</strong>. If it shows no nginx package, run{' '}
+        <code>nginx -v</code>, <code>sudo nginx -v</code> and <code>pgrep -x nginx</code>. If either
+        of the first two prints a version or the third prints any number, install neither package:
+        see below the commands. Otherwise follow these steps too, which install the distribution's
+        own nginx. This package loads the module itself, so you add no <code>load_module</code>{' '}
+        line:
+      </p>
+      <CodeBlock
+        lang="bash"
+        code={`# Debian / Ubuntu
+sudo apt-get install ${PKG_NGINX_MODULE}
+
+# AlmaLinux / RHEL / Rocky
 sudo dnf install ${PKG_NGINX_MODULE}`}
       />
       <p>
-        Install the worker first, in its own command: the module package adds the nginx user to the
-        worker's group only if that group already exists. The module also runs without the worker,
-        on its own filters. The{' '}
+        With any other name, or an nginx from another vendor, install neither package:{' '}
+        <a href="/contact/">contact us</a> for a matching build. For an nginx you built yourself,{' '}
+        <a href="/docs/build-from-source/">build the module from source</a> or contact us. If{' '}
+        <code>apt-get</code> or <code>dnf</code> offers to downgrade or remove nginx, answer no.{' '}
+        <code>apt-get</code> may also stop with a message that the package depends on another nginx
+        version. In each of these cases the package does not match your nginx: go back to the check
+        above.
+      </p>
+      <p>
+        The worker and the module can be installed in either order. The packages add the nginx user
+        to the worker's <code>pagespeed</code> group, whichever goes in first; restart nginx
+        afterwards so that the membership applies. The module also runs without the worker, on its
+        own filters. The{' '}
         <a href="/docs/installation-module/#native-nginx-module">module installation guide</a> has
         every step, including the admin console restriction.
       </p>
@@ -154,11 +215,27 @@ sudo dnf install ${PKG_NGINX_MODULE}`}
         <a href="/docs/installation-module/#nginxorgs-nginx-and-the-nginx-docker-image">
           nginx.org's nginx and the nginx Docker image
         </a>
-        . For an nginx we do not package, <a href="/contact/">contact us</a> for a matching pinned
-        build.
+        . For an nginx we do not package,{' '}
+        <a href="/docs/build-from-source/">build the module from source</a> or{' '}
+        <a href="/contact/">contact us</a> for a matching pinned build.
       </p>
 
       <SectionHeading id="configure">Turn it on for a site</SectionHeading>
+      <p>
+        The package installs the restriction file for the admin pages,{' '}
+        <code>/etc/nginx/snippets/pagespeed_admin_localhost.conf</code>, from 2.5.2; on an older
+        package, create it as in the{' '}
+        <a href="/docs/installation-module/#native-nginx-module">module installation guide</a>.
+        Every <code>server</code> block where the module is on or in standby includes the
+        restriction file; a block with <code>pagespeed off;</code> needs none. This applies to the
+        stock default server too. With the distribution's own nginx: on Debian and Ubuntu, add{' '}
+        <code>include /etc/nginx/snippets/pagespeed_admin_localhost.conf;</code> inside the{' '}
+        <code>{'server { }'}</code> block of <code>/etc/nginx/sites-enabled/default</code>; on
+        Enterprise Linux, create <code>/etc/nginx/default.d/pagespeed.conf</code> containing that
+        one line. With nginx.org's nginx, on any distribution: add the line inside the{' '}
+        <code>{'server { }'}</code> block of <code>/etc/nginx/conf.d/default.conf</code>. Skip this
+        for a stock server that already has the line.
+      </p>
       <p>
         Put the shared settings in the <code>http</code> block, for example in{' '}
         <code>/etc/nginx/conf.d/pagespeed.conf</code>, and turn the module on per{' '}
@@ -185,12 +262,6 @@ server {
     include /etc/nginx/snippets/pagespeed_admin_localhost.conf;
 }`}
       />
-      <p>
-        Every <code>server</code> block with <code>pagespeed on</code> serves the admin console, so
-        keep the <code>include</code> line: it limits the admin pages to localhost. The package
-        installs that file from 2.5.2; on an older package, create it as in the{' '}
-        <a href="/docs/installation-module/#native-nginx-module">module installation guide</a>.
-      </p>
       <p>
         Then run{' '}
         <code>sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx</code>;

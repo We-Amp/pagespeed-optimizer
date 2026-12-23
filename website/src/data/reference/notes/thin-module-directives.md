@@ -167,6 +167,8 @@ manipulate scheme detection.
 # Upstream nginx (TLS termination)
 server {
     listen 443 ssl;
+    ssl_certificate     /etc/ssl/certs/example.com.pem;    # your certificate
+    ssl_certificate_key /etc/ssl/private/example.com.key;  # and its key
     location / {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass http://backend;
@@ -186,9 +188,17 @@ server {
 
 Controls how `Cache-Control` headers are assembled on optimized responses.
 
+Safe mode, the default, uses short TTLs and `must-revalidate`:
+
 ```nginx
-pagespeed_cache_mode safe;        # default: short TTLs, must-revalidate
-pagespeed_cache_mode aggressive;  # long TTLs, public, stale-if-error
+pagespeed_cache_mode safe;
+```
+
+Aggressive mode uses long TTLs, `public` and `stale-if-error`. Set it instead of
+the line above; nginx accepts one `pagespeed_cache_mode` line per block:
+
+```nginx
+pagespeed_cache_mode aggressive;
 ```
 
 In safe mode, `must-revalidate` is added to every response with a `max-age`, SWR

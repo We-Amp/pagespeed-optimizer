@@ -11,9 +11,11 @@ import {
   psiHubAnchor,
   psiAuditName,
   psiLighthouse13Name,
+  psiServerFix,
   type AuditMapping,
   type Coverage,
 } from '../data/psi-mps-mapping';
+import { PACKAGE_NGINX_BASE } from '../data/nginx-base-config';
 import { MAX_VARIANTS, FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
@@ -56,15 +58,16 @@ const featured = featuredAuditIds.map(byId);
 const clientSide = clientSideAuditIds.map(byId);
 
 // Coverage -> badge label + class. These map directly onto the site's status
-// chip tokens: success = auto-fix, accent = assistive/caution, muted on
-// elevated = out of scope. The label IS the honesty claim.
+// chip tokens: success = auto-fix, accent = partly/caution, muted on
+// elevated = out of scope. The label IS the honesty claim: always index with
+// psiServerFix(m), and rate an audit as /pagespeed-optimization/ does.
 const coverageBadge: Record<Coverage, { label: string; cls: string }> = {
   full: {
     label: 'Auto-fix',
     cls: 'bg-success-wash text-success',
   },
   partial: {
-    label: 'Assistive',
+    label: 'Partly',
     cls: 'bg-accent-wash text-accent',
   },
   none: {
@@ -129,7 +132,7 @@ const faqEntries = [
   },
   {
     q: 'How do I eliminate render-blocking resources?',
-    a: 'A render-blocking resource is a stylesheet or script in the &lt;head&gt; that the browser must fetch and parse before it paints. mod_pagespeed extracts the above-the-fold CSS rules, inlines them, defers the rest, and inlines small scripts, so the first paint no longer waits on the external stylesheet chain. This is an auto-fix in the audit map: prioritize_critical_css plus inline_css and inline_javascript.',
+    a: 'A render-blocking resource is a stylesheet or script in the &lt;head&gt; that the browser must fetch and parse before it paints. mod_pagespeed can extract the above-the-fold CSS rules, inline them, defer the rest, and inline small scripts, so the first paint no longer waits on the external stylesheet chain. The audit map marks it Partly: in the module, prioritize_critical_css is a filter you turn on and test first, while inline_css and inline_javascript are on by default. In the Docker images, critical CSS needs browser analysis, which is off by default.',
   },
   {
     q: 'How do I serve images in next-gen formats?',
@@ -137,7 +140,7 @@ const faqEntries = [
   },
   {
     q: 'Does mod_pagespeed fix INP and CLS?',
-    a: 'INP, no. Interaction to Next Paint is dominated by event-handler and framework JavaScript on the main thread, which a server-layer optimizer cannot rewrite without breaking the application. CLS, partly: the common case of layout shift from images without width and height can be fixed at the server by adding the dimensions, but shifts from late-loading fonts, injected ads, or content added by JavaScript after first paint are application-level and stay in your code.',
+    a: 'INP, no. Interaction to Next Paint is dominated by event-handler and framework JavaScript on the main thread, which a server-layer optimizer cannot rewrite without breaking the application. CLS, partly: the common case of layout shift from images without width and height can be fixed at the server by adding the dimensions, which is off until you turn it on, but shifts from late-loading fonts, injected ads, or content added by JavaScript after first paint are application-level and stay in your code.',
   },
   {
     q: 'Is the lab score or the field data what Google ranks on?',
@@ -156,7 +159,7 @@ const faqJsonLd = {
 };
 
 // Counts for the lede, derived from the curated set so prose can't drift.
-const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
+const autoFixCount = featured.filter((m) => psiServerFix(m) === 'full').length;
 ---
 
 <BaseLayout
@@ -176,7 +179,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
         render-blocking CSS, oversized images, weak cache headers &mdash; where a server-layer
         optimizer applies. Others are in your own JavaScript. This page maps each common audit onto
         what mod_pagespeed does about it, marks every claim{' '}
-        <span class="text-success">auto-fix</span>, <span class="text-accent">assistive</span>, or
+        <span class="text-success">auto-fix</span>, <span class="text-accent">partly</span>, or
         <span class="text-text-muted">client-side</span>, and links a real before/after for the ones
         it fixes. No report yet? Start with{' '}
         <a
@@ -245,8 +248,16 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
       <p class="mt-4 text-text-body">
         Each row is a Lighthouse audit and whether mod_pagespeed addresses it. Of the audits below,
         {autoFixCount} are auto-fixes: mod_pagespeed handles them with no change to your markup. The
-        rest are assistive (it helps but cannot fully resolve the audit) or client-side (the fix
-        lives in your application or build step).
+        others are marked partly: a filter you turn on and test first, a fix that needs something in
+        your markup, or help that does not fully resolve the audit. Client-side audits, whose fix
+        lives in your application or build step, are listed{' '}
+        <a
+          href="#what-stays-in-your-code"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          further down
+        </a>
+        .
       </p>
       <p class="mt-4 text-text-body">
         Lighthouse 13 replaced many of these audits with insights and renamed several. Where the
@@ -275,9 +286,9 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
           <span
             class={`inline-flex items-center rounded-md px-2 py-0.5 font-semibold ${coverageBadge.partial.cls}`}
           >
-            Assistive
+            Partly
           </span>
-          <span class="text-text-muted">helps, but cannot fully resolve it</span>
+          <span class="text-text-muted">works with conditions, or needs testing first</span>
         </span>
         <span class="inline-flex items-center gap-2">
           <span
@@ -327,7 +338,7 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
           </thead>
           <tbody>
             {featured.map((m) => {
-              const badge = coverageBadge[m.coverage];
+              const badge = coverageBadge[psiServerFix(m)];
               const ex = auditExamples[m.auditId];
               return (
                 <tr id={anchorFor(m)} role="row" class="border-b border-border align-top">
@@ -392,61 +403,113 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
     <!-- The five keyword-target audits, each with a config snippet -->
     <section>
       <SectionHeading id="the-auto-fix-audits-configured" class="h2-section text-text-body">
-        The auto-fix audits, configured
+        The configuration for each audit
       </SectionHeading>
       <p class="mt-4 text-text-body">
-        For the audits mod_pagespeed fixes outright, here is the configuration that turns each on
-        and a link to the rewritten output. The module exposes each optimization as a named filter
-        directive; the optimizer worker has no filter directives — image transcoding, CSS/JS
-        minification and
+        For each audit that a filter addresses, here is the configuration and a link to the
+        rewritten output. On a package install each optimization is a named filter. The Docker
+        images have no filter directives: image transcoding and CSS/JS minification run from the
+        master switch.{' '}
         <a
           href="/blog/server-side-critical-css-nginx/"
           class="text-interactive hover:text-interactive-hover underline"
         >
-          critical-CSS extraction
+          Critical-CSS extraction
         </a>{' '}
-        run from the master switch, so the snippet is the same minimal block. The package lines go
-        into the configuration from the{' '}
+        also needs{' '}
         <a
-          href="/docs/installation-module/"
+          href="/docs/browser-analysis/#enabling-browser-analysis"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          browser analysis
+        </a>
+        , which is off by default.
+      </p>
+      <p class="mt-4 text-text-body">
+        Package install lines go in your <code>server</code> block, below the base configuration
+        from the{' '}
+        <a
+          href="/docs/getting-started/#quickstart-nginx"
           class="text-interactive hover:text-interactive-hover underline"
         >
           install guide
+        </a>{' '}
+        shown here. The Docker image already has <code>pagespeed on;</code> and the cache path in
+        the <code>server</code> block of its{' '}
+        <a
+          href="/docs/installation-docker/#nginx-configuration"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          <code>nginx.conf</code>
         </a>
-        . The Docker image lines work only in the Docker images' nginx; a package-installed nginx
-        rejects <code>pagespeed_cache_path</code>.
+        , so a card shows only the line to add there. Neither nginx accepts the other's directives.
       </p>
+
+      <p class="mt-4 font-mono text-xs text-text-annotation">Package install: base configuration</p>
+      <CodeBlock lang="nginx" code={PACKAGE_NGINX_BASE} class="mt-2" />
 
       <div class="mt-8 space-y-8">
         {featured
           .filter((m) => m.coverage === 'full' && (m.snippet11 || m.snippet20))
           .map((m) => {
             const ex = auditExamples[m.auditId];
+            const badge = coverageBadge[psiServerFix(m)];
             return (
               <div class="rounded-card border border-border bg-bg-elevated p-6">
                 <div class="flex flex-wrap items-center gap-3">
                   <h3 class="font-semibold text-text-body">{nameFor(m)}</h3>
                   <span
-                    class={`inline-flex items-center rounded-md px-2 py-0.5 text-micro font-semibold ${coverageBadge.full.cls}`}
+                    class={`inline-flex items-center rounded-md px-2 py-0.5 text-micro font-semibold ${badge.cls}`}
                   >
-                    Auto-fix
+                    {badge.label}
                   </span>
                 </div>
                 <p class="mt-3 text-sm text-text-muted">{m.explanation}</p>
+                {m.conditional && m.caveats && (
+                  <p class="mt-2 text-xs text-text-annotation">Caveat: {m.caveats}</p>
+                )}
                 {m.snippet11 && (
                   <>
                     <p class="mt-4 font-mono text-xs text-text-annotation">Package install</p>
                     <CodeBlock lang="nginx" code={m.snippet11} class="mt-2" />
                   </>
                 )}
-                {m.snippet20 && (
+                {m.availableIn.includes('2.0') && (
                   <>
                     <p class="mt-4 font-mono text-xs text-text-annotation">
                       Docker image (pagespeed-nginx)
                     </p>
-                    <CodeBlock lang="nginx" code={m.snippet20} class="mt-2" />
+                    {m.snippet20 ? (
+                      <CodeBlock lang="nginx" code={m.snippet20} class="mt-2" />
+                    ) : (
+                      <p class="mt-2 text-sm text-text-muted">
+                        Nothing to add to <code>nginx.conf</code>.
+                      </p>
+                    )}
                   </>
                 )}
+                {m.workerEnv && (
+                  <p class="mt-3 text-sm text-text-muted">
+                    {`${m.workerEnv.what} is off by default in the Docker images${m.workerEnv.offFrom ? ` from ${m.workerEnv.offFrom}` : ''}.`}{' '}
+                    To switch it on, set <code class="break-words">{m.workerEnv.setting}</code> in
+                    the environment of the worker container.
+                    {m.workerEnv.sandboxHref && (
+                      <>
+                        {' '}
+                        With Docker's default settings it does not start: the container also needs a
+                        seccomp profile, see{' '}
+                        <a
+                          href={m.workerEnv.sandboxHref}
+                          class="text-interactive hover:text-interactive-hover underline"
+                        >
+                          Sandbox
+                        </a>
+                        .
+                      </>
+                    )}
+                  </p>
+                )}
+                {m.snippetNote && <p class="mt-3 text-sm text-text-muted">{m.snippetNote}</p>}
                 {ex && (
                   <p class="mt-4 text-sm">
                     <a
@@ -525,8 +588,9 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
         </SectionHeading>
         <p class="mt-3 text-text-body">
           Run a URL through our analyzer &mdash; it scores the page via Google's PageSpeed Insights
-          API and badges each audit auto-fix, assistive, or client-side. Then install mod_pagespeed
-          and clear the ones it owns. It starts optimizing from the first requests.
+          API and marks which failing audits mod_pagespeed addresses in full, in part, or not at
+          all. Then install mod_pagespeed and clear the ones it owns. It starts optimizing from the
+          first requests.
         </p>
         <div class="mt-6 flex flex-wrap gap-3">
           <Button variant="primary" href="/analyze/" data-umami-event="cta_psi_analyze">

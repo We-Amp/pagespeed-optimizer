@@ -39,6 +39,12 @@ high coverage count.
 | `partial` | MPS reduces the problem but does not eliminate it (e.g., minify but not tree-shake). |
 | `none`    | Structural or application-level — MPS cannot help without rewriting authored code.   |
 
+An entry with `full` coverage and `conditional: true` is one a default install
+does not fix by itself: a filter is off by default and needs testing, or the fix
+needs a width and height in the markup. The audit tables on
+`/pagespeed-insights/` and `/aspnet-core-performance/` show it as "Partly"
+(`psiServerFix()`), as `/pagespeed-optimization/` does.
+
 ## Confidence rubric
 
 | Confidence     | Trigger                                                                               |
@@ -136,9 +142,8 @@ Each mapping was classified into one of three buckets:
    audits. Both products cover image delivery, render-blocking CSS,
    minification, cache extension, image dimensions, and the various
    metric-level (FCP/LCP/CLS) wins. The `snippet11` uses
-   `pagespeed EnableFilters …;` form; the `snippet20` uses
-   `pagespeed on;` + `pagespeed_cache_path …;` plus any non-default
-   directive the audit specifically motivates.
+   `pagespeed EnableFilters …;` form; the `snippet20` is
+   any non-default directive the audit specifically motivates. See "Snippets by install type".
 2. **2.0 only (`availableIn: ['2.0']`)** — currently two audits:
    `server-response-time` (TTFB) and `document-latency-insight`. Both rely
    on 2.0's HTML caching in the Cyclone shared-memory cache (1.15 never
@@ -148,6 +153,26 @@ Each mapping was classified into one of three buckets:
    `convert_to_webp_animated` is "test first" / experimental in the 1.15
    reference and was not ported to the 2.0 worker.
 
+### Snippets by install type
+
+Two nginx modules exist, and each rejects the directives of the other. Every
+snippet a page shows is labelled with the install type it is for.
+
+- **Package install** (`nginx-module-pagespeed`): `snippet11`, one
+  `EnableFilters` line that goes below `PACKAGE_NGINX_BASE`, the configuration
+  from the install guide. The line alone fails `nginx -t` on a fresh install,
+  because no `FileCachePath` is set.
+- **Docker image (pagespeed-nginx)**: `snippet20`, only the line to add. The image's
+  `nginx.conf` already has `pagespeed on;` and `pagespeed_cache_path`, and nginx
+  rejects a second copy as a duplicate. Most audits need no line. A
+  package-installed nginx stops at these directives with "unknown directive".
+
+The package base block is in `nginx-base-config.ts`. A transform that is off by
+default in the worker needs `workerEnv`, a variable for the worker container.
+`snippetNote` says what differs when one install type has no equivalent. `test/psi-snippets.test.ts`
+checks both forms. How an audit is rated on every page ("Auto-fix" or "Partly")
+comes from `psiServerFix()` in `psi-server-fix.ts`.
+
 ### 2.0's HTML caching
 
 The load-bearing 1.15-vs-2.0 difference for sites with slow origin TTFB is
@@ -155,8 +180,8 @@ that 2.0 caches HTML responses in the shared-memory Cyclone Cache when the
 origin allows it (`Cache-Control: public, max-age=N, must-revalidate` on
 HTML, or set `pagespeed_html_max_age` for origins that send no
 Cache-Control). Cache HITs are served from the memory-mapped
-file with no origin round-trip. HTML output `Cache-Control` is always
-`no-cache` so downstream browsers and CDNs revalidate, but conditional
+file with no origin round-trip. Cached HTML with a lifetime is sent with a
+`max-age`. Without one it is sent with `no-cache`, so downstream browsers and CDNs revalidate, but conditional
 revalidation (`pagespeed_conditional_revalidation on`, default) makes that
 cheap. 1.15's behaviour is unchanged: HTML always passes through to the
 origin and the module rewrites the response in flight.

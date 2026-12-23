@@ -779,6 +779,47 @@ TEST_F(ImageConverterTest, ConvertMultipleFrameImage_AnimatedGif) {
   EXPECT_GT(webp_out.size(), 0u);
 }
 
+// A browser shows an animated GIF once and then repeats it as often as its loop
+// block says; 0 is for ever.  The number in a WebP counts every play, 0 is for
+// ever too, and 65535 is the most it can hold.
+TEST_F(ImageConverterTest, ConvertGifToWebpKeepsLoopCount) {
+  std::string gif;
+  ASSERT_TRUE(ReadTestFileWithExt(kGifTestDir, "animated.gif", &gif));
+  const std::string loop_start("NETSCAPE2.0\x03\x01", 13);
+  const size_t loop = gif.find(loop_start);
+  ASSERT_NE(std::string::npos, loop);
+  const size_t count_at = loop + loop_start.size();
+
+  struct LoopCase {
+    int gif_count;  // -1: no loop block.
+    int webp_plays;
+  };
+  for (const LoopCase& test :
+       {LoopCase{-1, 1}, LoopCase{0, 0}, LoopCase{1, 2}, LoopCase{3, 4},
+        LoopCase{65534, 65535}, LoopCase{65535, 65535}}) {
+    SCOPED_TRACE(test.gif_count);
+    std::string in = gif;
+    if (test.gif_count < 0) {
+      // The block starts 3 bytes before its name, and a 0 ends it after the
+      // count.
+      in.erase(loop - 3, 3 + loop_start.size() + 3);
+    } else {
+      in[count_at] = static_cast<char>(test.gif_count & 0xff);
+      in[count_at + 1] = static_cast<char>(test.gif_count >> 8);
+    }
+    std::string webp;
+    ASSERT_TRUE(ImageConverter::ConvertGifToWebp(in, WebpConfiguration(), &webp,
+                                                 &message_handler_));
+    // In the ANIM chunk, after its name, size and background colour (4 bytes
+    // each), little-endian.
+    const size_t anim = webp.find("ANIM");
+    ASSERT_NE(std::string::npos, anim);
+    ASSERT_LT(anim + 13, webp.size());
+    EXPECT_EQ(test.webp_plays, static_cast<uint8_t>(webp[anim + 12]) |
+                                   static_cast<uint8_t>(webp[anim + 13]) << 8);
+  }
+}
+
 // --- GetSmallestOfPngJpegWebp with both null options ---
 
 TEST_F(ImageConverterTest, GetSmallestOfPngJpegWebp_BothNull) {

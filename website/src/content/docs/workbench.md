@@ -235,6 +235,15 @@ Read and modify the worker's runtime configuration.
 - **Config snapshots** -- save and restore named configuration snapshots for
   A/B testing different settings
 
+:::next-release{after="2.13.0"}
+**Copy CLI Flags** writes the flags in the form the worker accepts, for example
+`--jpeg-quality 80`, quoted to paste into a shell after the worker command. In
+a Compose `command:` list or Helm `worker.extraArgs`, make the flag and its
+value two items, without the shell quotes and the backslashes at the line ends.
+Settings that have no flag, such as `cache_mode`, are named next to the button;
+set those in `pagespeed.json`.
+:::
+
 Changes take effect immediately via `PATCH /v1/config`. No worker restart
 required.
 

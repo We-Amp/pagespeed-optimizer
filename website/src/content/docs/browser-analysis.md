@@ -34,7 +34,9 @@ factory_worker \
 The Docker release images (`ghcr.io/we-amp/pagespeed-worker` and the combined
 `ghcr.io/we-amp/pagespeed-combined`) ship with Chromium pre-installed. In a
 container, enable analysis by setting `PAGESPEED_ENABLE_BROWSER_ANALYSIS=true` —
-the entrypoint passes `--enable-browser-analysis` for you. No `--shm-size`
+the entrypoint passes `--enable-browser-analysis` for you. With Docker's default
+settings it does not start: the container also needs a seccomp profile, see
+[Sandbox](#sandbox). No `--shm-size`
 tuning is needed: the worker runs Chrome with `--disable-dev-shm-usage`, so it
 does not rely on the container's `/dev/shm`.
 

@@ -1018,7 +1018,11 @@ void GifFrameReader::ApplyQuirksModeToImage(QuirksMode quirks_mode,
       image_spec->height = frame_spec.height;
       ClearBgColor(image_spec);
     }
-    if (got_loop_count) {
+    // The count says how often the animation is repeated after it was shown
+    // once.  0 is for ever.  65535 stays as it is: one more does not fit in the
+    // 16 bits that WebP has for it.
+    if (got_loop_count && image_spec->loop_count > 0 &&
+        image_spec->loop_count < 65535) {
       image_spec->loop_count++;
     }
     return;

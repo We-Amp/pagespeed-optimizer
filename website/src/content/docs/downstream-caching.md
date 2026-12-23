@@ -3,7 +3,7 @@ title: 'Downstream caching with nginx proxy_cache and Varnish'
 description: 'Cache mod_pagespeed HTML in nginx proxy_cache or Varnish: key it on PS-CapabilityList, let the module purge stale pages, and keep beacons flowing.'
 order: 24.5
 group: 'Configure'
-lastUpdated: 2026-11-13
+lastUpdated: 2026-12-23
 ---
 
 Put a cache such as nginx `proxy_cache` or Varnish in front of the server that runs mod_pagespeed and it can serve the optimized HTML without involving the module. Out of the box that does not work, for two reasons. The module marks rewritten HTML as uncacheable, and the HTML it produces depends on the client: the first request for a page is served before the images are optimized, and the markup differs for browsers that accept WebP or AVIF. This page sets up the cache so that it stores one correct copy per client class, and is told when a copy has been superseded.
@@ -76,6 +76,8 @@ When image optimization or image inlining is on (both are in the default `CoreFi
 The class does not cover two more inputs, and both are on by default. Images get a lower quality for mobile browsers (JPEG 70 and WebP 70, against 85 and 80) and for requests that send `Save-Data: on` (50 for both), and the image URLs in the HTML differ accordingly. With a key on the class alone, a desktop visitor could get the copy made for a phone. The module settings above turn both off by setting those qualities to `-1`, which means "the same as the base quality". The module then drops `Save-Data` from `Vary`, and the class is the only client-dependent input. If you want the lower qualities, give phones and `Save-Data` requests their own classes instead, using the same rules the module applies.
 
 ## nginx proxy_cache
+
+Create the parent directory of the cache first, with `sudo mkdir -p /var/cache/nginx`. On Debian and Ubuntu, leave out the `gzip on;` line: the stock `nginx.conf` already has it, and nginx rejects a second one.
 
 ```nginx
 http {

@@ -84,7 +84,10 @@ decide whether to move nginx back to the distribution package too; otherwise
    cannot pick the old build again; for a compiled-in module, plan to replace
    the nginx binary with the distribution's. Leave your `pagespeed` directives
    in place.
-2. **Install the signed module:**
+2. **Install the signed module.** First
+   [see which nginx you have](/docs/installation-module/#which-nginx). The commands
+   below are for the distribution's own nginx. With nginx.org's nginx, use the
+   package name and the extra `include` line from that step instead.
 
    ```bash
    curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh

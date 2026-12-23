@@ -17,6 +17,7 @@ import {
   psiHubAnchor,
   psiHubHref,
   type AuditMapping,
+  psiServerFix,
 } from '../src/data/psi-mps-mapping';
 import { auditsByFilter, auditsForFilter } from '../src/data/psi-filter-audits';
 import { loadFilterTopics } from '../src/lib/filter-topics.mjs';
@@ -41,12 +42,12 @@ describe('auditsByFilter', () => {
           const hit = (index.get(f) ?? []).find((a) => a.auditId === insight.auditId);
           expect(hit, `${f} -> ${insight.auditId} (for ${m.auditId})`).toBeDefined();
           expect((index.get(f) ?? []).some((a) => a.auditId === m.auditId)).toBe(false);
-          if (m.coverage === 'full') expect(hit!.coverage).toBe('full');
+          if (psiServerFix(m) === 'full') expect(hit!.coverage).toBe('full');
           continue;
         }
         const hit = (index.get(f) ?? []).find((a) => a.auditId === m.auditId);
         expect(hit, `${f} -> ${m.auditId}`).toBeDefined();
-        expect(hit!.coverage).toBe(m.coverage);
+        expect(hit!.coverage).toBe(psiServerFix(m));
         expect(hit!.others).toEqual([...new Set(m.filters)].filter((x) => x !== f));
       }
     }

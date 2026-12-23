@@ -62,47 +62,70 @@ The console opens on the Overview page by default; the other pages are reached f
 
 On nginx the console is off until you set a handler path: the module sets none by default, so `/pagespeed_global_admin` answers like any other URL after a fresh install. The [nginx install steps](/docs/installation-module/#native-nginx-module) turn the global console on with its restriction; this section covers every handler path.
 
-Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block, and a path set in the `http` block is served by **every** `server` block in which the module is on. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, that is every `server` block, including the default server. Each `server` block that serves a path needs its restriction; a path set inside one `server` block needs it in that block only.
+Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, the module is on in every `server` block, including the default server.
+
+The restriction file holds the four admin `location` lines of the example below, and a `server` block takes them in with one `include` line. From 2.5.2 the package installs it as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`; [step 4 of the nginx install](/docs/installation-module/#native-nginx-module) creates the same lines as `/etc/nginx/snippets/pagespeed_admin_restrict.conf`. Every `server` block where the module is on or in standby has these lines once: it either includes the restriction file or has the example's own `location` lines for those paths, never both. A block with `pagespeed off;` needs neither. The stock default server gets them too. With the distribution's own nginx: on Debian and Ubuntu, add them inside the `server { }` block of `/etc/nginx/sites-enabled/default`; on Enterprise Linux, add them to `/etc/nginx/default.d/pagespeed.conf`. With nginx.org's nginx, on any distribution: add them inside the `server { }` block of `/etc/nginx/conf.d/default.conf`. Skip this for a stock server that already has them.
+
+If you followed the install steps, keep the lines of step 5 in `/etc/nginx/conf.d/pagespeed.conf`, including `pagespeed standby;`: the module then stays on only in the `server` blocks with `pagespeed on;`. Of the example's lines for `/etc/nginx/conf.d/pagespeed.conf`, add only `GlobalStatisticsPath`. In each `server` block that already includes the restriction file, your first site too, leave out the four admin `location` lines; add the `/ngx_pagespeed_global_statistics` line, and the `location` line of each other path you set in that block.
+
+If you did not follow the install steps, put the three `pagespeed` lines at the top of the example in `/etc/nginx/conf.d/pagespeed.conf`, which nginx reads inside its `http` block. Add the lines inside each `server` block of the example, except `listen` and `server_name`, to the `server` block that site already has. The example has its own `location` lines, so leave out the `include` line.
+
+This example turns the module on for every site on the host:
 
 ```nginx
-http {
-    # Process-wide pages: set here, served by every server block.
-    pagespeed GlobalAdminPath /pagespeed_global_admin;
-    pagespeed GlobalStatisticsPath /ngx_pagespeed_global_statistics;
+# In /etc/nginx/conf.d/pagespeed.conf: the three lines up to the first
+# server block.
+# A cache path here turns the module on in every server block, so for
+# every site on this host.
+pagespeed FileCachePath /var/cache/ngx_pagespeed;
 
-    server {
-        listen 80;
-        server_name <your-domain>;
+# Process-wide pages: set in the http block.
+pagespeed GlobalAdminPath /pagespeed_global_admin;
+pagespeed GlobalStatisticsPath /ngx_pagespeed_global_statistics;
 
-        pagespeed AdminPath /pagespeed_admin;
-        pagespeed StatisticsPath /ngx_pagespeed_statistics;
-        pagespeed MessagesPath /ngx_pagespeed_message;
-        pagespeed ConsolePath /pagespeed_console;
+# Your site: add these lines to its existing server block.
+server {
+    listen 80;
+    server_name <your-domain>;
 
-        # Allow localhost only; widen explicitly for ops access
-        # (for example `allow 10.0.0.0/8;` before `deny all;`).
-        # An admin path takes two blocks: `=` covers the page itself and
-        # `^~` every page below it, ahead of any regular-expression location.
-        location =  /pagespeed_admin         { allow 127.0.0.1; allow ::1; deny all; }
-        location ^~ /pagespeed_admin/        { allow 127.0.0.1; allow ::1; deny all; }
-        location =  /pagespeed_global_admin  { allow 127.0.0.1; allow ::1; deny all; }
-        location ^~ /pagespeed_global_admin/ { allow 127.0.0.1; allow ::1; deny all; }
-        # The other handler paths have no pages below them: one `=` block each.
-        location = /ngx_pagespeed_statistics        { allow 127.0.0.1; allow ::1; deny all; }
-        location = /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
-        location = /ngx_pagespeed_message           { allow 127.0.0.1; allow ::1; deny all; }
-        location = /pagespeed_console               { allow 127.0.0.1; allow ::1; deny all; }
-    }
+    pagespeed AdminPath /pagespeed_admin;
+    pagespeed StatisticsPath /ngx_pagespeed_statistics;
+    pagespeed MessagesPath /ngx_pagespeed_message;
+    pagespeed ConsolePath /pagespeed_console;
 
-    # Every other server block, including the default server, serves the
-    # process-wide pages too and needs their blocks.
-    server {
-        listen 80 default_server;
+    # Allow localhost only; widen explicitly for ops access
+    # (for example `allow 10.0.0.0/8;` before `deny all;`).
+    # An admin path takes two blocks: `=` covers the page itself and
+    # `^~` every page below it, ahead of any regular-expression location.
+    # Leave out these four lines if this block already includes the
+    # restriction file from the install steps.
+    location =  /pagespeed_admin         { allow 127.0.0.1; allow ::1; deny all; }
+    location ^~ /pagespeed_admin/        { allow 127.0.0.1; allow ::1; deny all; }
+    location =  /pagespeed_global_admin  { allow 127.0.0.1; allow ::1; deny all; }
+    location ^~ /pagespeed_global_admin/ { allow 127.0.0.1; allow ::1; deny all; }
+    # The other handler paths have no pages below them: one `=` block each.
+    location = /ngx_pagespeed_statistics        { allow 127.0.0.1; allow ::1; deny all; }
+    location = /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
+    location = /ngx_pagespeed_message           { allow 127.0.0.1; allow ::1; deny all; }
+    location = /pagespeed_console               { allow 127.0.0.1; allow ::1; deny all; }
+}
 
-        location =  /pagespeed_global_admin         { allow 127.0.0.1; allow ::1; deny all; }
-        location ^~ /pagespeed_global_admin/        { allow 127.0.0.1; allow ::1; deny all; }
-        location =  /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
-    }
+# Every other server block has the blocks for the process-wide pages
+# too, the stock default server included. With the distribution's own
+# nginx: on Debian and Ubuntu, add them inside the server { } block of
+# /etc/nginx/sites-enabled/default; on Enterprise Linux, add them to
+# /etc/nginx/default.d/pagespeed.conf. With nginx.org's nginx, on any
+# distribution: add them inside the server { } block of
+# /etc/nginx/conf.d/default.conf. In a block that already includes the
+# restriction file from the install steps, add only the
+# /ngx_pagespeed_global_statistics line. Skip lines a block already has.
+server {
+    listen 80;
+    server_name <your-other-domain>;
+
+    location =  /pagespeed_global_admin         { allow 127.0.0.1; allow ::1; deny all; }
+    location ^~ /pagespeed_global_admin/        { allow 127.0.0.1; allow ::1; deny all; }
+    location =  /ngx_pagespeed_global_statistics { allow 127.0.0.1; allow ::1; deny all; }
 }
 ```
 
@@ -112,7 +135,7 @@ http {
 - **Block order does not matter for these paths.** `=` and `^~` blocks are chosen ahead of any regular-expression location, such as the one for `.pagespeed.` resources.
 - **These pages are reached by their own paths only.** A request that nginx rewrites (`rewrite`) or redirects internally to one of these paths is not served by the admin, statistics, console or message pages.
 
-The nginx packages ship the admin blocks as `/usr/share/doc/nginx-module-pagespeed/pagespeed_admin_restrict.conf.sample`. It covers the two admin paths (`AdminPath` and `GlobalAdminPath`) only; add a `location =` block for each other handler path you set. Copy it to `/etc/nginx/snippets/pagespeed_admin_restrict.conf` and `include` it from every `server` block that serves the paths. The Ubuntu container images exclude `/usr/share/doc` from every package they install (`/etc/dpkg/dpkg.cfg.d/excludes`), so there the sample is missing; the snippet is then the four admin lines of the block above, which you can write to that file yourself (`sudo mkdir -p /etc/nginx/snippets` first on Enterprise Linux). From 2.5.2 the package installs the same four lines itself as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`. The file is not included anywhere on its own: add `include /etc/nginx/snippets/pagespeed_admin_localhost.conf;` to each `server {}` block that serves the admin pages. A copy you made earlier at `/etc/nginx/snippets/pagespeed_admin_restrict.conf` is left alone; include one of the two files, not both:
+The nginx packages ship the admin blocks as `/usr/share/doc/nginx-module-pagespeed/pagespeed_admin_restrict.conf.sample`. It covers the two admin paths (`AdminPath` and `GlobalAdminPath`) only; add a `location =` block for each other handler path you set. Copy it to `/etc/nginx/snippets/pagespeed_admin_restrict.conf` and `include` it from every `server` block where the module is on or in standby. The Ubuntu container images exclude `/usr/share/doc` from every package they install (`/etc/dpkg/dpkg.cfg.d/excludes`), so there the sample is missing; the snippet is then the four admin lines of the block above, which you can write to that file yourself (`sudo mkdir -p /etc/nginx/snippets` first on Enterprise Linux). From 2.5.2 the package installs the same four lines itself as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`. The file is not included anywhere on its own: add `include /etc/nginx/snippets/pagespeed_admin_localhost.conf;` to each `server {}` block where the module is on or in standby. A copy you made earlier at `/etc/nginx/snippets/pagespeed_admin_restrict.conf` is left alone; include one of the two files, not both:
 
 ```nginx
 location =  /pagespeed_admin         { allow 127.0.0.1; allow ::1; deny all; }
@@ -121,7 +144,7 @@ location =  /pagespeed_global_admin  { allow 127.0.0.1; allow ::1; deny all; }
 location ^~ /pagespeed_global_admin/ { allow 127.0.0.1; allow ::1; deny all; }
 ```
 
-**Upgrading from 1.16.0 or earlier:** after updating, replace your access rules for these pages with the blocks above, in every `server` block that serves them. The update does not change rules that are already in your configuration. Enforce the restriction in nginx itself, not in a filter in front of it; see [URL-path ACLs are brittle](#url-path-acls-are-brittle).
+**Upgrading from 1.16.0 or earlier:** after updating, replace your access rules for these pages with the blocks above, in every `server` block where the module is on or in standby. The update does not change rules that are already in your configuration. Enforce the restriction in nginx itself, not in a filter in front of it; see [URL-path ACLs are brittle](#url-path-acls-are-brittle).
 
 Module versions before the one that made the handler lookup case-sensitive (see the changelog's security entries) matched these paths ignoring case, so a differently-cased path could reach a handler that the blocks above never saw. On such a version, guard the paths with case-insensitive regex locations instead — for example `location ~* ^/pagespeed_admin(/|$) { allow 127.0.0.1; allow ::1; deny all; }`, placed ahead of your other regular-expression locations, because nginx uses the first regular-expression location that matches — or update.
 
@@ -306,6 +329,8 @@ Statistics are enabled by default and required for features like image rewrite c
 
 <div data-platform="nginx" data-platform-label="nginx">
 
+Put these lines in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. nginx rejects `UsePerVHostStatistics` in a `server` block. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](/docs/installation-module/#native-nginx-module) sets one for all of them.
+
 ```nginx
 pagespeed Statistics on;
 pagespeed UsePerVHostStatistics on;
@@ -483,6 +508,8 @@ The Logs page shows the recent log messages the module keeps in memory. Set the 
 
 <div data-platform="nginx" data-platform-label="nginx">
 
+Put this line in the `http` block, for example in `/etc/nginx/conf.d/pagespeed.conf`. In a `server` block the module ignores it and nginx logs a warning. Every `server` block then needs a `pagespeed FileCachePath`, or nginx does not start: [step 5 of the nginx install](/docs/installation-module/#native-nginx-module) sets one for all of them.
+
 ```nginx
 pagespeed MessageBufferSize 100000;
 ```
@@ -527,7 +554,7 @@ A view refused with 401, 403 or 410 stays off until you reload the console, or u
 
 A WAF, CDN rule or other filter in front of the web server that blocks the admin pages by matching the text of the URL can be bypassed: the filter and the web server do not always read a request as the same path. Restrict access where the web server itself decides which page a request reaches:
 
-- **nginx:** `location =` and `location ^~` blocks for each handler path, in every `server` block that serves it (see [Setup](#setup)).
+- **nginx:** `location =` and `location ^~` blocks for each handler path, in every `server` block where the module is on or in standby (see [Setup](#setup)).
 - **Apache:** a `<Location>` block that carries both the restriction and the `SetHandler`.
 - **IIS:** the module's own `InfoUrlsLocalOnly` check (on by default).
 

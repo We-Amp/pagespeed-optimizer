@@ -14,6 +14,7 @@ import {
   psiAuditName,
   psiHubHref,
   psiLighthouse13Name,
+  psiServerFix,
   type AuditMapping,
 } from './psi-mps-mapping';
 
@@ -46,7 +47,7 @@ export function auditsByFilter(
   const out = new Map<string, FilterAudit[]>();
   for (const coverage of ['full', 'partial'] as const) {
     for (const m of mapping) {
-      if (m.coverage !== coverage || folded.has(m.auditId)) continue;
+      if (psiServerFix(m) !== coverage || folded.has(m.auditId)) continue;
       const filters = [...new Set(m.filters)];
       for (const name of filters) {
         const list = out.get(name) ?? [];

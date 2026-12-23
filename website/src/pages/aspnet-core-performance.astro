@@ -14,7 +14,7 @@ import {
   V2_GA_DATE,
   FREE_TO_RUN_LINE,
 } from '../data/product-facts.mjs';
-import { getMappingByAuditId } from '../data/psi-mps-mapping';
+import { getMappingByAuditId, psiServerFix } from '../data/psi-mps-mapping';
 import { stripHtml } from '../data/faq-shared';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
@@ -52,10 +52,10 @@ const coverageRows = coverageAuditIds
   .map((id) => getMappingByAuditId(id))
   .filter((m) => m !== undefined);
 
-// full -> auto-fix, partial -> assistive, none -> client-side / out of scope.
+// By psiServerFix(): full -> auto-fix, partial -> partly, none -> client-side / out of scope.
 const coverageLabel = {
   full: 'Auto-fix',
-  partial: 'Assistive',
+  partial: 'Partly',
   none: 'Client-side',
 };
 
@@ -340,11 +340,13 @@ app.Run();`;
                   {m.auditTitle}
                 </th>
                 <td class="px-3 py-4 whitespace-nowrap">
-                  {m.coverage === 'full' && <span class="badge-success">{coverageLabel.full}</span>}
-                  {m.coverage === 'partial' && (
+                  {psiServerFix(m) === 'full' && (
+                    <span class="badge-success">{coverageLabel.full}</span>
+                  )}
+                  {psiServerFix(m) === 'partial' && (
                     <span class="badge-accent">{coverageLabel.partial}</span>
                   )}
-                  {m.coverage === 'none' && (
+                  {psiServerFix(m) === 'none' && (
                     <span class="text-xs text-text-annotation">{coverageLabel.none}</span>
                   )}
                 </td>

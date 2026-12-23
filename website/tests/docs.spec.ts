@@ -7,6 +7,7 @@ const docSlugs = [
   'getting-started',
   'installation-docker',
   'installation-module',
+  'build-from-source',
   'migrating-to-2-1',
   'configuration',
   'deployment',
@@ -502,6 +503,10 @@ test.describe('Docs structure', () => {
     const anchors: Array<[string, string]> = [
       ['/docs/installation-module/', 'using-the-optimizer-daemon-with-nginx'],
       ['/docs/installation-module/', 'nginx-compatibility'],
+      ['/docs/installation-module/', 'native-nginx-module'],
+      ['/docs/installation-module/', 'add-the-repository'],
+      ['/docs/installation-module/', 'which-nginx'],
+      ['/docs/installation-module/', 'nginxorgs-nginx-and-the-nginx-docker-image'],
       ['/docs/admin-console/', 'optimizer-daemon-panels'],
       ['/docs/migrating-to-2-1/', 'upgrading-from-1-15'],
       ['/docs/migrating-to-2-1/', 'coming-from-open-source'],
@@ -514,6 +519,20 @@ test.describe('Docs structure', () => {
     for (const [path, id] of anchors) {
       await page.goto(path);
       await expect(page.locator(`[id="${id}"]`), `${path}#${id}`).toHaveCount(1);
+    }
+  });
+
+  test('the native nginx module section starts with the nginx check', async ({ page }) => {
+    await page.goto('/docs/installation-module/');
+    const first = page.locator('h2[id="native-nginx-module"] + p');
+    await expect(first.locator('a[href="#which-nginx"]')).toHaveText('see which nginx you have');
+    // The section for nginx.org's nginx names the include line of each system.
+    const intro = page.locator('h3[id="nginxorgs-nginx-and-the-nginx-docker-image"] ~ p');
+    for (const line of [
+      'include /etc/nginx/modules-enabled/*.conf;',
+      'include /usr/share/nginx/modules/*.conf;',
+    ]) {
+      await expect(intro.filter({ hasText: line }).first()).toBeVisible();
     }
   });
 

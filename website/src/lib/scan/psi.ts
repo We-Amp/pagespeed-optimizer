@@ -7,7 +7,9 @@
 // unchanged apart from the edition becoming an argument; nothing here touches
 // the DOM, and the mapping table itself stays a lazy chunk.
 
-import type { AuditMapping, Coverage, Edition } from '../../data/psi-mps-mapping';
+import { PACKAGE_NGINX_BASE } from '../../data/nginx-base-config';
+import { psiServerFix } from '../../data/psi-server-fix';
+import type { AuditMapping, Coverage, Edition, WorkerEnv } from '../../data/psi-mps-mapping';
 
 export type { AuditMapping, Coverage, Edition };
 
@@ -63,9 +65,9 @@ export const DOCS_HREF: Record<Edition, { href: string; label: string }> = {
 
 export const CONFIG_DESC: Record<Edition, string> = {
   '2.0':
-    'Drop into your nginx server { } or location { } block. Worker-side transforms have no EnableFilters directive; image transcoding, CSS/JS minification and critical-CSS inlining run from the master switch, and per-transform flags live on the factory_worker command line.',
+    'For the Docker image (pagespeed-nginx). Shows what to add to the server { } block of its nginx.conf and to the worker container. The nginx from a package rejects these directives: choose Module for a package install.',
   '1.1':
-    'Enables every named filter that targets a flagged audit on this page. nginx syntax; the equivalent Apache and IIS directives are in the configuration reference.',
+    'For a package install of nginx. Enables every named filter that targets a flagged audit on this page. The lines go in your server { } block; the equivalent Apache and IIS directives are in the configuration reference.',
 };
 // ---- Named filter → worker transform docs anchor map ----
 // The worker collapses the module's per-filter knobs into a smaller set
@@ -275,7 +277,7 @@ export function aggregate(
   // bytes desc), then alphabetically for stability.
   out.sort((a, b) => {
     const coverageRank: Record<string, number> = { full: 0, partial: 1, none: 2 };
-    const cr = coverageRank[a.mapping.coverage] - coverageRank[b.mapping.coverage];
+    const cr = coverageRank[psiServerFix(a.mapping)] - coverageRank[psiServerFix(b.mapping)];
     if (cr !== 0) return cr;
     if (b.overallSavingsMs !== a.overallSavingsMs) return b.overallSavingsMs - a.overallSavingsMs;
     if (b.overallSavingsBytes !== a.overallSavingsBytes)
@@ -411,9 +413,10 @@ export function buildConfigSnippet11(items: AggregatedAudit[]): string {
   }
 
   const lines: string[] = [
-    '# mod_pagespeed — the module, nginx syntax.',
-    '# Add to your server { } or location { } block.',
-    'pagespeed on;',
+    '# Package install (nginx-module-pagespeed).',
+    '# Add to your server { } block. Skip the lines you already have.',
+    '# Without the pagespeed-optimizer package, leave out the Daemon lines.',
+    ...PACKAGE_NGINX_BASE.split('\n'),
     '',
   ];
   let first = true;
@@ -429,102 +432,61 @@ export function buildConfigSnippet11(items: AggregatedAudit[]): string {
 }
 
 /**
- * The worker has no `EnableFilters` directive — image transcoding + CSS/JS
- * minification + critical CSS + content-hashed cache extension all run
- * from `pagespeed on;` plus a Cyclone Cache file path. The only audit
- * that contributes a non-default directive is `document-latency-insight`
- * / `server-response-time` (set `pagespeed_html_max_age` to cache HTML
- * for some seconds when the origin sends no Cache-Control), or
- * `cache-insight` (opt into `pagespeed_cache_mode aggressive` after
- * validating output).
- *
- * Strategy: collect any extra directives the per-audit `snippet20`
- * contributes beyond the always-on baseline, deduped.
+ * The Docker images' nginx has no `EnableFilters` directive, and its nginx.conf
+ * already has `pagespeed on;` and the cache path. nginx rejects a second copy
+ * of either, so this emits only what the flagged audits add: a directive
+ * (`pagespeed_html_max_age`, `pagespeed_cache_mode`) or a variable for the
+ * worker container (`workerEnv`), for a transform that is off by default.
+ * Returns '' when no flagged audit is one the worker addresses.
  */
 export function buildConfigSnippet20(items: AggregatedAudit[]): string {
-  // Always-on baseline. Order matters — `pagespeed on` first, cache
-  // path second.
-  const baseline = new Set<string>([
-    'pagespeed on;',
-    'pagespeed_cache_path /var/lib/pagespeed/cache.vol;',
-  ]);
+  const covered = items.filter(
+    (it) => it.mapping.availableIn.includes('2.0') && it.mapping.coverage !== 'none',
+  );
+  if (covered.length === 0) return '';
+
   const extras = new Set<string>();
-  const unknownAuditTitles: string[] = [];
-
-  for (const it of items) {
-    if (!it.mapping.availableIn.includes('2.0')) continue;
-    const snippet = it.mapping.snippet20;
-    if (!snippet) {
-      // The audit IS covered by 2.0 but no concrete directive was
-      // documented. Most of these mean "no extra directive needed, the
-      // master switch turns it on" — but flag any audit whose snippet
-      // we didn't author, so the snippet doesn't silently drop
-      // 2.0-only audits.
-      if (!it.mapping.availableIn.includes('1.1')) {
-        unknownAuditTitles.push(it.mapping.auditTitle);
-      }
-      continue;
-    }
-    for (const rawLine of snippet.split('\n')) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith('#')) continue;
-      if (!baseline.has(line)) {
-        extras.add(line);
-      }
-    }
+  const workerEnv = new Map<string, WorkerEnv>();
+  for (const { mapping } of covered) {
+    if (mapping.snippet20) extras.add(mapping.snippet20);
+    if (mapping.workerEnv) workerEnv.set(mapping.workerEnv.setting, mapping.workerEnv);
   }
 
-  // If only the always-on baseline applies and no 2.0-only audits were
-  // flagged, no snippet is needed — the page is covered by a default
-  // install. Render nothing in that case to keep the lead-magnet honest.
-  if (extras.size === 0 && unknownAuditTitles.length === 0) {
-    // We still emit the baseline so the customer can paste a starting
-    // point if they're new to the worker. Skip only when there's
-    // literally no flagged worker-covered audit.
-    const anyTwoOhCoverage = items.some(
-      (it) => it.mapping.availableIn.includes('2.0') && it.mapping.coverage !== 'none',
-    );
-    if (!anyTwoOhCoverage) return '';
-  }
-
-  const lines: string[] = [
-    '# mod_pagespeed — module + optimizer worker.',
-    '# Add the nginx directives to your server { } or location { } block;',
-    '# launch the worker with the listed flags (or use the equivalent',
-    '# appsettings.json keys in the ASP.NET Core middleware).',
-    '',
-    '# nginx — master switch + Cyclone Cache file (required).',
-    'pagespeed on;',
-    'pagespeed_cache_path /var/lib/pagespeed/cache.vol;',
-  ];
-
+  const lines: string[] = ['# Docker image (pagespeed-nginx).'];
   if (extras.size > 0) {
-    lines.push('');
-    lines.push('# Additional directives suggested by this report:');
-    for (const directive of extras) {
-      lines.push(directive);
-    }
+    lines.push(
+      '# Add to the server { } block of its nginx.conf, which already has',
+      '# "pagespeed on;" and the cache path.',
+      ...extras,
+    );
+  } else {
+    lines.push(
+      '# Nothing to add to its nginx.conf, which already has',
+      '# "pagespeed on;" and the cache path.',
+    );
   }
 
-  lines.push('');
-  lines.push('# factory_worker — image transcoding, CSS/JS minification,');
-  lines.push('# critical CSS, lazy-load, LCP preload, preconnect and async');
-  lines.push('# CSS are on by default. Add --no-<transform> flags to');
-  lines.push('# disable any of them.');
-  lines.push('factory_worker \\');
-  lines.push('  --cache-path /var/lib/pagespeed/cache.vol \\');
-  lines.push('  --socket /var/lib/pagespeed/pagespeed.sock');
-
-  if (unknownAuditTitles.length > 0) {
-    lines.push('');
-    lines.push('# These flagged audits are covered by the optimizer worker,');
-    lines.push('# but no extra directive was documented — they ride on the');
-    lines.push('# master switch above:');
-    for (const t of unknownAuditTitles) {
-      lines.push(`#   - ${t}`);
+  lines.push(
+    '',
+    '# Worker container (pagespeed-worker).',
+    '# Its entrypoint starts factory_worker, with image transcoding,',
+    '# CSS/JS minification, lazy-load, LCP preload and preconnect on',
+    '# by default.',
+  );
+  for (const { setting, what, sandboxHref } of workerEnv.values()) {
+    lines.push(
+      `# ${what}`,
+      '# is off by default. Test it first. To switch it on, set:',
+      `#   ${setting}`,
+    );
+    if (sandboxHref) {
+      lines.push(
+        "# With Docker's default settings it does not start: the container",
+        '# also needs a seccomp profile, see',
+        `# https://modpagespeed.com${sandboxHref}`,
+      );
     }
   }
-
   return lines.join('\n');
 }
 

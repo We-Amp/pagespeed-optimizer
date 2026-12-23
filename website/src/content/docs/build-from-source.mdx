@@ -1,0 +1,435 @@
+---
+title: 'Build the nginx module from source'
+seoTitle: 'Build mod_pagespeed for nginx (ngx_pagespeed) from source'
+description: 'Build the mod_pagespeed nginx module from the signed release source for your exact nginx version, then load it, configure it and check that it works.'
+order: 3.5
+group: 'Install'
+lastUpdated: 2026-12-23
+datePublished: 2026-12-23
+---
+
+import { getRelease } from '../../lib/release';
+
+export const rel21 = await getRelease('2.1');
+
+This page builds the mod_pagespeed nginx module, formerly known as
+ngx_pagespeed, from the source of release {rel21.release.semver}. The result is
+one file, `ngx_pagespeed_module.so`, that nginx loads as a dynamic module. The
+build runs in a container of the Linux distribution your server uses, so the
+compilers stay off the server.
+
+## Package or source
+
+**Use a package when there is one for your nginx.** Packages exist for the stock
+nginx of the supported Debian, Ubuntu and Enterprise Linux releases, and for
+nginx.org's stable nginx on some of them. The
+[compatibility table](/docs/installation-module/#nginx-compatibility) lists each
+one, and [Install the module](/docs/installation-module/#native-nginx-module)
+has the steps. A package brings its own `load_module` line and is updated with
+the rest of the system.
+
+**Build from source when no package matches the nginx you run.** Examples are
+nginx.org's mainline, an older nginx.org release, or an nginx you compiled
+yourself from an nginx.org release. You then rebuild the module each time that
+nginx changes.
+
+## What the source supports
+
+The build script has one target per distribution. It builds for `x86_64` and
+`arm64` and stops on any other processor.
+
+| Server and stock nginx                  | Target     | Image                     |
+| --------------------------------------- | ---------- | ------------------------- |
+| Debian 12, nginx 1.22.1                 | `bookworm` | `debian:12`               |
+| Debian 13, nginx 1.26.3                 | `trixie`   | `debian:13`               |
+| Ubuntu 22.04, nginx 1.18.0              | `jammy`    | [see below](#ubuntu-2204) |
+| Ubuntu 24.04, nginx 1.24.0              | `noble`    | `ubuntu:24.04`            |
+| Ubuntu 26.04, nginx 1.28.3              | `resolute` | `ubuntu:26.04`            |
+| AlmaLinux, RHEL, Rocky 9, nginx 1.20.1  | `el9`      | `almalinux:9`             |
+| AlmaLinux, RHEL, Rocky 10, nginx 1.26.3 | `el10`     | `almalinux:10`            |
+
+The released packages are built with this script for the stock nginx versions in
+the table, and for nginx.org's nginx 1.30.9 on Debian 13, Ubuntu 24.04 and
+Enterprise Linux 9 (`x86_64`).
+
+The steps on this page were run on 23 December 2026 with the 2.13.0 source, on
+`x86_64`, for the stock nginx of Ubuntu 24.04 and 22.04 and for nginx.org's nginx
+1.30.9 on Debian 13, with 16 for `BAZEL_CPUS` and `MAKE_JOBS`. Not run: a server with systemd (the worker service and the
+`systemctl` commands), Enterprise Linux, and updating and removing the module.
+
+No released package covers these combinations, and they are untested:
+
+- any other nginx version, including nginx.org's mainline
+- nginx.org's nginx 1.30.9 on Debian 12, Ubuntu 22.04, Ubuntu 26.04 and
+  Enterprise Linux 10
+- nginx.org's nginx on `arm64`
+- an nginx you compiled yourself, at any version
+- Enterprise Linux 10 on `arm64`
+
+Other distributions have no target in the script. It also has no option for an
+nginx source tree with your own patches.
+
+### The module must match your nginx {#nginx-version}
+
+- **Version.** nginx loads a dynamic module only when it was built for exactly
+  the same nginx version.
+- **`--with-compat`.** The module is built with this option, and your nginx must
+  be too. It does not relax the version check. The script uses its own set of
+  configure arguments and does not read yours.
+- **Source.** A distribution can patch its nginx without changing the version
+  number. The script therefore fetches Ubuntu's own nginx source for Ubuntu, and
+  AlmaLinux's for Enterprise Linux. On RHEL and Rocky Linux, check that your
+  nginx has the version AlmaLinux offers; this was not tested.
+
+Look at the version and the configure arguments of your nginx:
+
+```bash
+nginx -V
+```
+
+Continue if the output contains `--with-compat`. If you compiled nginx yourself
+without it, rebuild nginx with that option first.
+
+## Before you start
+
+You need a Linux machine with the same processor type as the server, and on it:
+
+- Docker
+- `curl`, `tar`, `sha256sum`, `gpg` and `gpgv`
+- about 1.5 GB of memory for each processor core the build uses, plus 2 GB
+- about 5.5 GB of free disk space
+
+On Ubuntu 24.04, these packages add what a minimal system lacks:
+
+```bash
+sudo apt-get update
+sudo apt-get install curl gpg docker.io
+```
+
+The package names were not tested on Debian or Enterprise Linux.
+
+The `docker` commands on this page need `sudo` in front of them, or a user who is
+a member of the `docker` group.
+
+**What the build used.** Measured on 23 December 2026 for 2.13.0, on one `x86_64`
+machine with the build limited to 16 processor cores:
+
+- a little over 7 minutes for the build
+- at most 8.3 GiB of memory, including the file cache; the rule above is on the
+  safe side
+- about 5.5 GB of disk space
+- 0.8 to 1 GB of downloads, including the source archive and the container image
+
+With fewer cores the build takes longer.
+
+The script installs the compilers and libraries inside the container, with `apt`
+or `dnf`, and downloads the nginx source. The container needs internet access.
+
+If a mod_pagespeed nginx package is installed on the server, remove it first:
+nginx refuses to load the module twice. [Uninstall](/docs/uninstall/#apache-and-nginx-packages)
+has the commands.
+
+## Get the source and verify it {#source}
+
+### Download the release
+
+Download the source archive of the release, its checksum list and the signature
+of that list. The archive is about 470 MB and contains the third-party source
+code the build needs.
+
+<pre>
+  <code class="language-bash">
+    {`curl -fsSLO https://github.com/We-Amp/mod_pagespeed/releases/download/module-v${rel21.release.semver}/mod_pagespeed-${rel21.release.semver}.tar.gz
+curl -fsSLO https://github.com/We-Amp/mod_pagespeed/releases/download/module-v${rel21.release.semver}/SHA256SUMS
+curl -fsSLO https://github.com/We-Amp/mod_pagespeed/releases/download/module-v${rel21.release.semver}/SHA256SUMS.asc`}
+  </code>
+</pre>
+
+### Check the signing key
+
+Download the release signing key and show its fingerprint.
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/We-Amp/mod_pagespeed/master/RELEASE-SIGNING-KEY.asc
+gpg --show-keys --with-fingerprint RELEASE-SIGNING-KEY.asc
+```
+
+Compare it with the release key fingerprint on the
+[support page](/support/#verify-what-you-install-today). Stop if they differ.
+
+### Check the archive
+
+Check the signature first, then the archive.
+
+```bash
+gpg --dearmor < RELEASE-SIGNING-KEY.asc > release.gpg
+gpgv --keyring ./release.gpg SHA256SUMS.asc SHA256SUMS && sha256sum --check --ignore-missing SHA256SUMS
+```
+
+Continue when `gpgv` reports a good signature and `sha256sum` prints `OK` for
+the archive.
+
+### Unpack it
+
+Unpack the archive and enter its directory. Run the build commands below from
+there.
+
+<pre>
+  <code class="language-bash">
+    {`tar -xzf mod_pagespeed-${rel21.release.semver}.tar.gz
+cd mod_pagespeed-${rel21.release.semver}`}
+  </code>
+</pre>
+
+## Build the module {#build}
+
+Pick the one case that fits your nginx. In each command, `BAZEL_CPUS` and
+`MAKE_JOBS` set how many cores the build uses; change `4` to suit the machine.
+
+### Your distribution's nginx
+
+Update nginx on the server first, because on Ubuntu and Enterprise Linux the
+script builds for the newest nginx that Ubuntu or AlmaLinux offers.
+
+This example is for Ubuntu 24.04. For another distribution, replace
+`ubuntu:24.04` with the image and both occurrences of `noble` with the target
+from the [table](#what-the-source-supports).
+
+```bash
+docker run --rm --init \
+  -e HOME=/workspace -e BAZEL_CPUS=4 -e MAKE_JOBS=4 \
+  -v "$PWD":/workspace -w /workspace \
+  ubuntu:24.04 \
+  ./install/nginx/build_module_in_container.sh noble \
+  -o /workspace/ngx_pagespeed_module_noble.so
+```
+
+### Ubuntu 22.04 {#ubuntu-2204}
+
+Ubuntu 22.04 builds in an image that already holds the newer compilers the source
+needs. The source names the exact image, and the first line below reads it.
+
+```bash
+IMAGE="$(bash tools/ci/toolchain_image.sh ref jammy)"
+docker run --rm --init \
+  -e HOME=/workspace -e BAZEL_CPUS=4 -e MAKE_JOBS=4 \
+  -v "$PWD":/workspace -w /workspace \
+  "$IMAGE" \
+  ./install/nginx/build_module_in_container.sh jammy \
+  -o /workspace/ngx_pagespeed_module_jammy.so
+```
+
+### nginx.org's nginx, or one you compiled {#nginx-org}
+
+1. Set the version that `nginx -V` printed. Replace `1.30.9` with yours.
+
+   ```bash
+   NGINX_VERSION=1.30.9
+   ```
+
+2. Download that release and its signature from nginx.org.
+
+   ```bash
+   curl -fsSLO "https://nginx.org/download/nginx-$NGINX_VERSION.tar.gz"
+   curl -fsSLO "https://nginx.org/download/nginx-$NGINX_VERSION.tar.gz.asc"
+   ```
+
+3. Check the signature against the nginx.org signing keys that come with the
+   mod_pagespeed source. Continue only if `gpgv` reports a good signature.
+
+   ```bash
+   gpg --dearmor < tools/ci/nginx-org-source-signers.asc > nginx-signers.gpg
+   gpgv --keyring ./nginx-signers.gpg "nginx-$NGINX_VERSION.tar.gz.asc" "nginx-$NGINX_VERSION.tar.gz"
+   ```
+
+4. Record the checksum. The script downloads the archive again and compares it.
+
+   ```bash
+   NGINX_SHA256="$(sha256sum "nginx-$NGINX_VERSION.tar.gz" | cut -d' ' -f1)"
+   ```
+
+5. Build. This example is for Debian 13; change the image and the target as
+   above. `NGX_SRC_MODE_OVERRIDE=vanilla` selects the nginx.org source. Without
+   it, the Ubuntu and Enterprise Linux targets ignore your version and build for
+   the distribution's nginx.
+
+   ```bash
+   docker run --rm --init \
+     -e HOME=/workspace -e BAZEL_CPUS=4 -e MAKE_JOBS=4 \
+     -e NGINX_SRC_VERSION="$NGINX_VERSION" \
+     -e NGINX_SRC_SHA256="$NGINX_SHA256" \
+     -e NGX_SRC_MODE_OVERRIDE=vanilla \
+     -v "$PWD":/workspace -w /workspace \
+     debian:13 \
+     ./install/nginx/build_module_in_container.sh trixie \
+     -o /workspace/ngx_pagespeed_module_trixie.so
+   ```
+
+### When the build is done
+
+The script ends with `Built ABI-correct module for`, the target and the file
+name. The module is then in the current directory. Keep the `-o` option in the
+command: without it, the file stays inside the container and is lost.
+
+The log shows many compiler warnings, about 2,000 lines of them. They are
+expected, and so is the warning `could not confirm embedded nginx version`.
+
+The build leaves files owned by root in the source directory. To delete that
+directory later, use `sudo`.
+
+## Install the module file
+
+1. Copy the module to nginx's module directory on the server. Replace `noble`
+   with your target.
+
+   On Debian and Ubuntu, create the directory first, because most releases do not
+   have it:
+
+   ```bash
+   sudo mkdir -p /usr/lib/nginx/modules
+   sudo install -m 644 ngx_pagespeed_module_noble.so /usr/lib/nginx/modules/ngx_pagespeed_module.so
+   ```
+
+   On AlmaLinux, RHEL and Rocky Linux:
+
+   ```bash
+   sudo install -m 644 ngx_pagespeed_module_el9.so /usr/lib64/nginx/modules/ngx_pagespeed_module.so
+   ```
+
+   If you compiled nginx yourself, use the `--modules-path` that `nginx -V`
+   shows.
+
+2. Load it. Add one line at the top of `/etc/nginx/nginx.conf`, outside the
+   `http` block, with the path you used in step 1. If you compiled nginx yourself,
+   use the file that `nginx -V` shows after `--conf-path`.
+
+   ```nginx
+   load_module /usr/lib/nginx/modules/ngx_pagespeed_module.so;
+   ```
+
+3. Test the configuration.
+
+   ```bash
+   sudo nginx -t
+   ```
+
+If nginx reports `version ... instead of ...`, the module was built for another
+nginx version. If it reports `is not binary compatible`, your nginx was built
+without `--with-compat`.
+
+## Install the optimizer worker
+
+A module you build yourself uses the same optimizer worker as the packaged one.
+The worker builds optimized images, CSS and JavaScript outside the request, and
+comes as the package `pagespeed-optimizer`. The module's own filters also work
+without it.
+
+1. Add the signed package repository.
+
+   ```bash
+   curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
+   ```
+
+2. Install the worker.
+
+   On Debian and Ubuntu:
+
+   ```bash
+   sudo apt-get install pagespeed-optimizer
+   ```
+
+   On AlmaLinux, RHEL and Rocky Linux:
+
+   ```bash
+   sudo dnf install pagespeed-optimizer
+   ```
+
+The module and the worker are versioned separately, so their version numbers can
+differ. Install the worker the repository currently offers, and update the two
+together, as the
+[install page](/docs/installation-module/#using-the-optimizer-daemon-with-nginx)
+says. The package adds the nginx user to the `pagespeed` group when that user is `www-data`, `nginx` or `apache`. For
+another user, run `sudo usermod -a -G pagespeed <user>`.
+
+## Configure nginx
+
+The configuration is the same as for the packaged module. Follow steps 4 to 6 of
+[the nginx install steps](/docs/installation-module/#native-nginx-module): turning
+the module on in your existing `server` blocks with the admin pages restricted,
+the shared settings, and the restart.
+
+Four things differ for a module you built:
+
+- Create the restriction file for the admin pages by hand, as step 4 shows. The
+  ready-made `pagespeed_admin_localhost.conf` comes only with the package.
+- With nginx from nginx.org's packages, add the `include` line of step 4 inside
+  the `server { }` block of `/etc/nginx/conf.d/default.conf`; with an nginx you
+  compiled yourself, add it inside every `server { }` block of your `nginx.conf`
+  where the module is on or in standby.
+- If your own `nginx.conf` does not include `conf.d/*.conf` in its `http` block,
+  put the lines of step 5 in that block.
+- If you run without the worker, leave out the `DaemonSocketPath` and
+  `DaemonVolumePath` lines.
+
+[Using the optimizer worker with nginx](/docs/installation-module/#using-the-optimizer-daemon-with-nginx)
+explains the worker settings.
+
+## Check that it works {#verify}
+
+Run this on the server, with your own domain:
+
+```bash
+curl -s -o /dev/null -D - -H 'Host: <your-domain>' http://127.0.0.1/ | grep -i '^x-page-speed'
+```
+
+It prints `X-Page-Speed: on`. [Is it working?](/docs/is-it-working/) has further
+checks. If nginx stops with `unknown directive "pagespeed"`, the `load_module`
+line is missing: see
+[that error](/docs/nginx-unknown-directive-pagespeed/#other-causes).
+
+Look in the nginx error log as well. The message `nginx ABI mismatch detected`
+means that the module was built from different nginx source than the nginx you
+run. The module then passes pages through without optimizing them. Rebuild it for
+your current nginx.
+
+## Update
+
+Build the module again in two cases:
+
+- **nginx changes.** This includes an update from your distribution that keeps
+  the version number. After an nginx update with a new version number, nginx does
+  not start with the old module.
+- **A new mod_pagespeed release comes out.** Start from the new source archive,
+  and update the `pagespeed-optimizer` package at the same time. The
+  [upgrade guide](/docs/upgrade/) lists what changes in each release.
+
+Copy the new file over the old one, then test and restart. A reload is not
+enough.
+
+```bash
+sudo nginx -t && sudo systemctl restart nginx
+```
+
+## Remove
+
+1. Remove every `pagespeed` directive and the `load_module` line from your nginx
+   configuration.
+
+2. Test and restart nginx.
+
+   ```bash
+   sudo nginx -t && sudo systemctl restart nginx
+   ```
+
+3. Delete `ngx_pagespeed_module.so` from the module directory.
+
+[Uninstall](/docs/uninstall/) covers the worker package and the cache
+directories that stay behind.
+
+## Help with a build
+
+Ask in the
+[mod-pagespeed-discuss](https://groups.google.com/g/mod-pagespeed-discuss) or
+[ngx-pagespeed-discuss](https://groups.google.com/g/ngx-pagespeed-discuss)
+group. For paid help with a build, write to
+[info@modpagespeed.com](mailto:info@modpagespeed.com).

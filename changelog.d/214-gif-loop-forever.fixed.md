@@ -1,0 +1,1 @@
+Fixed: **animated GIFs that play for ever keep playing as WebP.** A GIF that plays for ever was served to browsers that support WebP as an animation that plays once and then stops. The WebP copy now plays as often as the GIF. The cache starts empty after this upgrade, so the optimizer does not serve earlier copies again; a browser or CDN can keep one until it expires.
