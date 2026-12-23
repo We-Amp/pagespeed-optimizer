@@ -85,6 +85,33 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# Notices a change of a file the optimizer publishes, also within one second -
+# pure C++, testable without nginx headers.
+cc_library(
+    name = "file_stamp",
+    hdrs = ["file_stamp.h"],
+    visibility = ["//visibility:public"],
+)
+
+# The reason and the advice in the "failed to open cache" log line - pure C++,
+# testable without nginx headers.
+cc_library(
+    name = "cache_open_failure",
+    srcs = ["cache_open_failure.cc"],
+    hdrs = ["cache_open_failure.h"],
+    visibility = ["//visibility:public"],
+    deps = ["@cyclone"],
+)
+
+# What the module says about published settings it cannot use, once per reason:
+# pure C++ and testable without nginx.
+cc_library(
+    name = "shared_config_problem_log",
+    hdrs = ["shared_config_problem_log.h"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/worker:shared_config"],
+)
+
 # Cache-directory generation check against the optimizer's published
 # generation - pure C++, testable without nginx headers.  Takes the generation
 # from the optimizer's own constant (kCacheDirGeneration) rather than a copy.
@@ -250,11 +277,13 @@ cc_library(
         ":agent_self_fetch",
         ":authz_cache_gate",
         ":cache_generation_check",
+        ":cache_open_failure",
         ":cache_volume_wait",
         ":cookie_cache_gate",
         ":early_hints",
         ":early_hints_util",
         ":etag_util",
+        ":file_stamp",
         ":header_key_util",
         ":headers_sidecar_record",
         ":headers_sidecar_replay",
@@ -262,10 +291,13 @@ cc_library(
         ":mime_util",
         ":request_path_gate",
         ":revalidation_storability",
+        ":shared_config_problem_log",
         ":site_identity",
         ":zerocopy_barrier",
+        "//lib/base:last_problem_handler",
         "//lib/cache:cache_control_header",
         "//lib/cache:freshness",
+        "//lib/cache:operator_policy",
         "//lib/cache:origin_cache_control",
         "//lib/cache:pagespeed_cache",
         "//lib/cache:route_index",
@@ -282,6 +314,7 @@ cc_library(
         "//src/worker:async_css_loader",
         "//src/worker:html_mode",
         "//src/worker:serve_stats",
+        "//src/worker:shared_config",
         "@nginx",
     ],
     alwayslink = True,

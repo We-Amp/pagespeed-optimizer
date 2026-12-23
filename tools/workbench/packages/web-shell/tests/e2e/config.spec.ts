@@ -65,6 +65,24 @@ test.describe('Configuration Panel', () => {
     await firstToggle.click();
     const newChecked = await firstToggle.isChecked();
     expect(newChecked).not.toBe(initialChecked);
+
+    // The change reaches the settings: it can be applied.
+    await expect(
+      page.locator('.ps-badge').filter({ hasText: /1 change/i }).first(),
+    ).toBeVisible({ timeout: 3000 });
+    await expect(page.getByRole('button', { name: /^apply$/i })).toBeEnabled();
+  });
+
+  test('switching on image dimensions asks for confirmation', async ({ page }) => {
+    await page.locator('button').filter({ hasText: /features/i }).first().click();
+    await page.getByLabel('Image Dimensions').first().click({ force: true });
+    await page.getByRole('button', { name: /^apply$/i }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(/stretch images/i);
+    // Leave the worker's settings alone.
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
   });
 
   // -- Apply preset ---------------------------------------------------------

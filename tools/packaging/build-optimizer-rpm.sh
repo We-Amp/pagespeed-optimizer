@@ -373,9 +373,9 @@ if [ -d /run/systemd/system ]; then
   systemd-tmpfiles --create %{name}.conf || true
 fi
 # Is the ACTION REQUIRED half of the notice below earned?  Only files
-# the web server actually loads may answer: backup and leftover names
-# (*.bak*, *.dpkg-*, *.rpmsave, *.rpmnew, *.orig, *~) are skipped, and
-# only load paths are scanned.  Debian-style layouts load a
+# the web server loads, or may include from elsewhere in /etc/nginx, may
+# answer: backup and leftover names (*.bak*, *.dpkg-*, *.rpmsave,
+# *.rpmnew, *.orig, *~) are skipped.  Debian-style layouts load a
 # *-available/ file (Apache conf-, sites-; nginx sites-) only through
 # its *-enabled/ symlink (grep -R follows it), so a stale operator
 # backup or a disabled site beside an already-current live config
@@ -395,7 +395,7 @@ ps_stale_web_config() { # [root]
     fi
   done
   [ -n "\$ps_paths" ] && [ -z "\${ps_scan_ended:-}" ] || return 1
-  # Include/IncludeOptional targets outside these standard trees are unseen; such an operator keeps the warning behaviour of a manual check.
+  # Apache's Include targets outside these standard trees are unseen; such an operator keeps the warning behaviour of a manual check.
   # the grep's own exit status is the answer: -q keeps a found match 0
   # even when another entry in the tree errors (a dangling enabled
   # symlink); 1 = no loaded file names an old path, and a bare scan
@@ -405,6 +405,17 @@ ps_stale_web_config() { # [root]
     --exclude='*.rpmnew' --exclude='*.orig' --exclude='*~' \\
     \$ps_paths 2>/dev/null && return 0
   # 124 and up: not finished in time; do not search again
+  [ \$? -lt 124 ] || { ps_scan_ended=1; return 1; }
+  # nginx also includes files from elsewhere in its directory (snippets/, an
+  # administrator's own); links are not followed here and binary files are
+  # skipped
+  timeout -k 5 30 grep -q -r -I -D skip -F "\$ps_needle" \\
+    --exclude-dir=sites-available --exclude-dir=sites-disabled \\
+    --exclude-dir='*.bak*' --exclude-dir='*.dpkg-*' --exclude-dir='*.rpmsave' \\
+    --exclude-dir='*.rpmnew' --exclude-dir='*.orig' --exclude-dir='*~' \\
+    --exclude='*.bak*' --exclude='*.dpkg-*' --exclude='*.rpmsave' \\
+    --exclude='*.rpmnew' --exclude='*.orig' --exclude='*~' \\
+    "\$ps_scan_root/etc/nginx/" 2>/dev/null && return 0
   [ \$? -lt 124 ] || ps_scan_ended=1
   return 1
 }
@@ -438,14 +449,17 @@ for legacy in /var/lib/pagespeed-optimizer /var/lib/pagespeed; do
 done
 # Generation notice: the cache-directory generation moved from v3 to v4
 # (cache format change).  The daemon never reads an older directory again.
-# The notice is raised only while a loaded web-server file still names one
+# The notice is raised only while a file found by the search above names one
 # (the configured volume path is what decides, not whether the old
 # directory is still on disk), as one line.  It repeats on every configure
 # until the configuration is fixed (intended; do not turn it into a
 # once-only notice).
+# When both packages are upgraded, this can run before the Apache module's
+# package replaces its own file, so the notice does not claim that the reader
+# has something to do.
 for ps_old in v1 v2 v3; do
   if ps_stale_web_config / /var/cache/pagespeed-optimizer/\$ps_old; then
-    echo "%{name}: ACTION REQUIRED: your web-server configuration still names the cache path /var/cache/pagespeed-optimizer/\$ps_old (the cache format changed and the directory moved to v4); set 'pagespeed DaemonVolumePath' (nginx) or ModPagespeedDaemonVolumePath (Apache) to /var/cache/pagespeed-optimizer/v4/cache and restart the web server; the cache starts empty and refills as traffic arrives, and a later package upgrade removes the cache files in \$ps_old once no web-server configuration names it."
+    echo "%{name}: the optimizer's cache moved from /var/cache/pagespeed-optimizer/\$ps_old to /var/cache/pagespeed-optimizer/v4, and your web-server configuration still names \$ps_old. Apache: the mod-pagespeed package updates pagespeed_daemon.conf itself if you did not edit it; if you did, change \$ps_old to v4 in ModPagespeedDaemonVolumePath. nginx: change \$ps_old to v4 in 'pagespeed DaemonVolumePath'. Then restart the web server, and after it pagespeed-optimizer, which also frees the space of the old cache. The new cache starts empty."
   fi
 done
 if [ -d /run/systemd/system ]; then
@@ -675,7 +689,7 @@ self_test() {
   # config is already current.
   check "post has the loaded-config scan helper" "1" \
     "$(printf '%s\n' "$scripts" | grep -c 'ps_stale_web_config() {')"
-  check "scan skips the six backup/leftover name patterns" "6" \
+  check "both scans skip the six backup/leftover name patterns" "12" \
     "$(printf '%s\n' "$scripts" | grep -o -- '--exclude=' | wc -l | tr -d ' ')"
   check "scan reads Apache through its *-enabled/ trees only" "1" \
     "$(printf '%s\n' "$scripts" \

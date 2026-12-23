@@ -16,7 +16,7 @@ namespace WeAmp.PageSpeed.AspNetCore;
 /// <summary>
 /// Serves the embedded /console/ SvelteKit SPA and reverse-proxies the
 /// SPA's worker API — /v1/health, /v1/ws, /v1/cache,
-/// /v1/stats, /v1/capture and /v1/config — to the loopback
+/// /v1/stats and /v1/config — to the loopback
 /// factory_worker. Registered in front of <see cref="PageSpeedMiddleware"/>
 /// by <c>UsePageSpeed()</c>.
 /// </summary>
@@ -51,7 +51,6 @@ public sealed class ConsoleMiddleware
     //   /v1/cache     — GET list/select/content/cooldowns; POST purge /
     //                   reprocess. Segment-aware, so this also covers
     //                   /v1/cache/urls, /v1/cache/purge, etc.
-    //   /v1/capture   — POST waterfall / screenshot capture jobs (Savings).
     //   /v1/config    — GET current config; PATCH config updates.
     // These are plain HTTP REST; ProxyToWorkerAsync forwards every method
     // (GET/POST/PUT/PATCH/DELETE) with its body and headers generically,
@@ -62,7 +61,7 @@ public sealed class ConsoleMiddleware
     private static readonly string[] ProxyPrefixes =
     {
         "/v1/health", "/v1/ws",
-        "/v1/cache", "/v1/stats", "/v1/capture", "/v1/config",
+        "/v1/cache", "/v1/stats", "/v1/config",
     };
 
     // HTTP/1.1 hop-by-hop headers (RFC 7230 §6.1). These must not be

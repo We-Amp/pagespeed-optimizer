@@ -49,8 +49,6 @@ test.describe('Reconnection', () => {
       '/console/urls',
       '/console/config',
       '/console/savings',
-      '/console/waterfall',
-      '/console/diff',
     ];
 
     for (const route of routes) {

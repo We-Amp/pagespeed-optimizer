@@ -35,7 +35,6 @@ export PAGESPEED_API_READ_OPEN=true
 export PAGESPEED_BROWSER_SANDBOX=off
 export PAGESPEED_ENABLE_BROWSER_ANALYSIS=true
 export PAGESPEED_SVG_MODE=auto
-export PAGESPEED_ALLOW_PRIVATE_URLS=true
 export PAGESPEED_CONSOLE_DIR=/opt/console
 
 exec /docker/entrypoint-worker.sh

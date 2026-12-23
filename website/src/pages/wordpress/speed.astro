@@ -105,7 +105,7 @@ const fixTable: { problem: string; coverage: Coverage; note: string }[] = [
   {
     problem: 'Plugin JavaScript and INP',
     coverage: 'partly',
-    note: 'Minifies and can defer scripts; with the optimizer worker, only where browser analysis has found it safe. It cannot remove a plugin’s event handlers or make them faster.',
+    note: 'Minifies and can defer scripts; with the optimizer worker, only scripts that browser analysis found idle before first paint. It cannot remove a plugin’s event handlers or make them faster.',
   },
   {
     problem: 'Object cache',

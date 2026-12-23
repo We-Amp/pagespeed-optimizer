@@ -198,6 +198,13 @@
       "key": "disable_image_dimensions",
       "type": "boolean",
       "accepts": "true or false",
+      "default": null,
+      "deprecated": false
+    },
+    {
+      "key": "enable_image_dimensions",
+      "type": "boolean",
+      "accepts": "true or false",
       "default": "false",
       "deprecated": false
     },
@@ -238,6 +245,13 @@
     },
     {
       "key": "disable_script_deferral",
+      "type": "boolean",
+      "accepts": "true or false",
+      "default": null,
+      "deprecated": false
+    },
+    {
+      "key": "enable_script_deferral",
       "type": "boolean",
       "accepts": "true or false",
       "default": "false",

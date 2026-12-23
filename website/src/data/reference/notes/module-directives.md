@@ -201,11 +201,37 @@ for one site. See [Admin console access control](/docs/admin-console/#access-con
 Turning it on serves these pages to anyone who reaches the site through that
 proxy or tunnel; prefer the `*Domains` allowlists.
 
+## PublicAdminAccess
+
+:::next-release{after="2.13.0"}
+Turning it on does not change who can open the pages, but limits what readers
+from elsewhere can do and see. Purging from the console, deleting a cache entry
+and re-arming the HTML cache breaker then work only for requests from the server
+itself. The query values of URLs are hidden from other readers; this needs the
+optimizer of the same release or newer, and an older one still shows them.
+
+If a proxy or tunnel on the same machine passes requests on without a header such
+as `X-Forwarded-For`, all its visitors count as the server itself, and none of
+these limits apply to them. nginx does not add that header by default.
+
+`BlockPurges none`, set for the server or the site, allows purging and deleting
+from everywhere again. `BlockPurges all`, or a list with `console` in it, refuses
+purging and deleting on the admin pages for everyone, also on the server itself.
+Neither changes who can re-arm the breaker. `PURGE` requests are not restricted by
+this option; `BlockPurges method` refuses them for everyone. See
+[Refuse purges over the network](/docs/cache-modes/#block-purges) and
+[Admin console access control](/docs/admin-console/#access-control).
+:::
+
 ## WebpTimeoutMs
 
 The longest a WebP conversion of one image may take, in milliseconds. An image
 whose conversion takes longer is served in its own format. A negative value
 turns the timeout off. See also [Changed defaults](/docs/upgrade/#changed-defaults).
+
+## BlockingRewriteKey
+
+On IIS this has no effect: the module does not read the header there.
 
 ## BeaconUrl
 

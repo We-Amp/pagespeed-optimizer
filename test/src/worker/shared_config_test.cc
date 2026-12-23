@@ -18,6 +18,7 @@
 #include <cstdarg>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -1277,6 +1278,96 @@ TEST_F(SharedConfigSkewTest, WrittenFileDeclaresTheSupportedVersion) {
 
   std::filesystem::remove_all(dir);
 }
+
+// --- Whether the text of the file can be used ---
+
+TEST_F(SharedConfigTest, ReadTextTellsWhyAFileCannotBeUsed) {
+  const std::string path = (tmp_dir_ / "shared.conf").string();
+  std::string text;
+  int error = 0;
+  EXPECT_EQ(ReadSharedConfigText(path, &text, &error),
+            SharedConfigProblem::kMissing);
+  EXPECT_FALSE(LoadSharedConfigFile(path).has_value());
+
+  struct Case {
+    std::string text;
+    SharedConfigProblem problem;
+  };
+  for (const Case& c : {
+           Case{"version=1\n", SharedConfigProblem::kNone},
+           Case{"# note\r\nversion=1\r\nhtml_mode=off\r\n",
+                SharedConfigProblem::kNone},
+           Case{"version=1\nunknown_key=1\n", SharedConfigProblem::kNone},
+           Case{"", SharedConfigProblem::kIncomplete},
+           Case{"# Written by pagespeed-worker. Do not edit.\n",
+                SharedConfigProblem::kIncomplete},
+           Case{"version=1", SharedConfigProblem::kIncomplete},
+           Case{"version=\n", SharedConfigProblem::kIncomplete},
+           Case{"version=0\n", SharedConfigProblem::kIncomplete},
+           Case{"version=1\nrsl_cap_enforcement=tr",
+                SharedConfigProblem::kIncomplete},
+           Case{std::string("version=1\n\0\0\0\n", 14),
+                SharedConfigProblem::kIncomplete},
+           Case{"rsl_cap_enforcement=true\n", SharedConfigProblem::kIncomplete},
+           Case{"version=2\n", SharedConfigProblem::kNewerFormat},
+           Case{"version=99999999999\n", SharedConfigProblem::kNewerFormat},
+           Case{"version=1\n" + std::string(size_t{64} * 1024, 'x') + "\n",
+                SharedConfigProblem::kTooLarge},
+       }) {
+    std::ofstream(path, std::ios::binary) << c.text;
+    EXPECT_EQ(ReadSharedConfigText(path, &text, &error), c.problem)
+        << c.text.substr(0, 60);
+    EXPECT_EQ(LoadSharedConfigFile(path).has_value(),
+              c.problem == SharedConfigProblem::kNone);
+  }
+}
+
+// Whatever byte the file is cut at inside a line, it is not used.
+TEST_F(SharedConfigTest, AFileCutInsideALineIsIncomplete) {
+  const std::string path = (tmp_dir_ / "shared.conf").string();
+  SharedConfig config;
+  config.rsl_cap_enforcement = true;
+  config.volume_size = 67108864;
+  ASSERT_TRUE(WriteSharedConfigFile(path, config));
+  std::string whole;
+  int error = 0;
+  ASSERT_EQ(ReadSharedConfigText(path, &whole, &error),
+            SharedConfigProblem::kNone);
+  EXPECT_EQ(LoadSharedConfigFile(path), ReadSharedConfigFile(path));
+
+  const std::string cut_path = (tmp_dir_ / "cut.conf").string();
+  std::string text;
+  for (size_t length = 0; length < whole.size(); ++length) {
+    if (length > 0 && whole[length - 1] == '\n') continue;
+    std::ofstream(cut_path, std::ios::binary) << whole.substr(0, length);
+    EXPECT_EQ(ReadSharedConfigText(cut_path, &text, &error),
+              SharedConfigProblem::kIncomplete)
+        << length;
+  }
+}
+
+#ifndef _WIN32
+// A reader must never see a part of the new file, or no file.
+TEST_F(SharedConfigTest, WritingReplacesTheFileInOneStep) {
+  const std::string path = (tmp_dir_ / "shared.conf").string();
+  SharedConfig config;
+  config.rsl_cap_enforcement = true;
+  ASSERT_TRUE(WriteSharedConfigFile(path, config));
+  std::ifstream open_before(path);
+  const auto inode = [&] {
+    struct stat st{};
+    EXPECT_EQ(::stat(path.c_str(), &st), 0);
+    return st.st_ino;
+  };
+  const auto before = inode();
+  config.rsl_cap_requested_scope = "render";
+  ASSERT_TRUE(WriteSharedConfigFile(path, config));
+  EXPECT_NE(inode(), before) << "the file was rewritten in place";
+  const std::string old_text((std::istreambuf_iterator<char>(open_before)), {});
+  EXPECT_NE(old_text.find("rsl_cap_requested_scope=\n"), std::string::npos);
+  EXPECT_FALSE(std::filesystem::exists(path + ".tmp"));
+}
+#endif
 
 }  // namespace
 }  // namespace pagespeed

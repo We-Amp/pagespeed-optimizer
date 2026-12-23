@@ -401,7 +401,7 @@ location = /errlog {
 --- response_body_like eval
 ["^from-origin\$", "^from-origin\$",
  "(?s)\\A(?:(?!\\.vol</a>).)*\\.vol</a>(?:(?!\\.vol</a>).)*\\z",
- "(?s)\\A(?:(?!waiting for the optimizer).)*waiting for the optimizer to create the cache volume at /tmp/psgen-106-pending/cache\\.vol(?:(?!waiting for the optimizer).)*\\z"]
+ "(?s)\\A(?:(?!waiting for the optimizer).)*waiting for the optimizer to create the cache volume at /tmp/psgen-106-pending/cache\\.vol[^\\n]*another size than the \\d+ bytes the optimizer publishes(?:(?!waiting for the optimizer).)*\\z"]
 --- no_error_log
 [error]
 [crit]

@@ -866,7 +866,8 @@ TEST_F(ConfigFileTest, FullRoundTrip) {
   // HTML transformation toggles (defaults: all false except
   // enable_speculation_rules which defaults to false)
   original.disable_lazy_load = true;
-  original.disable_image_dimensions = true;
+  original.enable_image_dimensions = true;
+  original.enable_script_deferral = true;
   original.disable_lcp_preload = true;
   original.disable_preconnect_injection = true;
   original.enable_speculation_rules = true;
@@ -907,7 +908,7 @@ TEST_F(ConfigFileTest, FullRoundTrip) {
 
   // Guard: if a new field is added to ConfigToJsonPersistable without updating
   // this test, this assertion will fail.
-  EXPECT_EQ(persistable.size(), 61u);
+  EXPECT_EQ(persistable.size(), 63u);
 
   std::string path = (tmp_dir_ / "pagespeed.json").string();
   ASSERT_TRUE(WriteConfigFile(path, persistable));
@@ -974,7 +975,8 @@ TEST_F(ConfigFileTest, FullRoundTrip) {
 
   // HTML transformation toggles
   EXPECT_EQ(restored.disable_lazy_load, true);
-  EXPECT_EQ(restored.disable_image_dimensions, true);
+  EXPECT_EQ(restored.enable_image_dimensions, true);
+  EXPECT_EQ(restored.enable_script_deferral, true);
   EXPECT_EQ(restored.disable_lcp_preload, true);
   EXPECT_EQ(restored.disable_preconnect_injection, true);
   EXPECT_EQ(restored.enable_speculation_rules, true);
@@ -1400,6 +1402,7 @@ TEST_F(ConfigFileTest, NonReloadableFieldsComplete) {
   EXPECT_TRUE(IsNonReloadable("max_buffer_size"));
   EXPECT_TRUE(IsNonReloadable("connection_timeout_ms"));
   EXPECT_TRUE(IsNonReloadable("shutdown_timeout_ms"));
+  EXPECT_TRUE(IsNonReloadable("block_purges"));
 }
 
 // --- Individual savedata quality apply tests ---
@@ -1607,11 +1610,212 @@ TEST_F(ConfigFileTest, ApplyDisableLazyLoad) {
   EXPECT_TRUE(config.disable_lazy_load);
 }
 
-TEST_F(ConfigFileTest, ApplyDisableImageDimensions) {
-  WorkerConfig config;
-  json body = {{"disable_image_dimensions", true}};
-  auto result = ApplyConfigJson(body, &config);
-  EXPECT_TRUE(config.disable_image_dimensions);
+// The two features under both of their names.
+struct OptInFeature {
+  const char* name;
+  const char* former_name;
+  bool WorkerConfig::* field;
+};
+constexpr OptInFeature kOptInFeatures[] = {
+    {"enable_image_dimensions", "disable_image_dimensions",
+     &WorkerConfig::enable_image_dimensions},
+    {"enable_script_deferral", "disable_script_deferral",
+     &WorkerConfig::enable_script_deferral},
+};
+
+TEST_F(ConfigFileTest, OptInFeaturesAreOffUntilSwitchedOn) {
+  for (const OptInFeature& f : kOptInFeatures) {
+    WorkerConfig config;
+    EXPECT_FALSE(config.*f.field) << f.name;
+
+    auto result = ApplyConfigJson({{f.name, true}}, &config);
+    EXPECT_TRUE(config.*f.field) << f.name;
+    EXPECT_EQ(result.applied, json({{f.name, true}}));
+    EXPECT_TRUE(result.warnings.empty()) << result.warnings.dump();
+
+    ApplyConfigJson({{f.name, false}}, &config);
+    EXPECT_FALSE(config.*f.field) << f.name;
+  }
+}
+
+TEST_F(ConfigFileTest, OptInFeaturesAcceptTheirFormerNames) {
+  for (const OptInFeature& f : kOptInFeatures) {
+    // Written by somebody, false means "on".
+    WorkerConfig config;
+    auto result = ApplyConfigJson(
+        {{f.former_name, false}, {"jpeg_quality", 80}}, &config);
+    EXPECT_TRUE(config.*f.field) << f.former_name;
+    EXPECT_EQ(result.applied[f.former_name], false);
+    EXPECT_TRUE(result.rejected.empty()) << result.rejected.dump();
+
+    ApplyConfigJson({{f.former_name, true}}, &config);
+    EXPECT_FALSE(config.*f.field) << f.former_name;
+  }
+}
+
+TEST_F(ConfigFileTest, OptInFeaturesNewNameWins) {
+  for (const OptInFeature& f : kOptInFeatures) {
+    for (const bool on : {true, false}) {
+      WorkerConfig config;
+      config.*f.field = !on;
+      auto result =
+          ApplyConfigJson({{f.name, on}, {f.former_name, on}}, &config);
+      EXPECT_EQ(config.*f.field, on) << f.name;
+      ASSERT_EQ(result.warnings.size(), 1u);
+      EXPECT_NE(result.warnings[0].get<std::string>().find(f.name),
+                std::string::npos);
+    }
+  }
+}
+
+// The pagespeed.json that the released 2.4.0 and 2.13.0 wrote when only
+// jpeg_quality was changed, to 81.
+constexpr const char* kSavedBy240 = R"json({
+  "async_css_min_coverage": 0.1, "async_css_min_deferred_bytes": 15000,
+  "avif_quality": 60, "avif_speed": 6, "brotli_level": 6,
+  "cache_mode": "safe", "content_analysis": true,
+  "denoise_sigma_range": 25.0, "denoise_sigma_spatial": 3.0,
+  "denoise_threshold": 0.3, "desktop_width": 0, "disable_async_css": false,
+  "disable_css": false, "disable_css_import_flattening": false,
+  "disable_html": false, "disable_image": false,
+  "disable_image_dimensions": false, "disable_js": false,
+  "disable_lazy_load": false, "disable_lcp_preload": false,
+  "disable_preconnect_injection": false, "disable_script_deferral": false,
+  "enable_speculation_rules": false, "enable_warmup": false, "gzip_level": 6,
+  "jpeg_quality": 81, "learned_quality": true, "learned_quality_avif": true,
+  "learned_quality_jpeg": true, "learned_quality_webp": true,
+  "max_css_size": 2097152, "max_html_size": 5242880,
+  "max_image_size": 10485760, "max_js_size": 2097152, "max_url_length": 8192,
+  "mobile_width": 480, "no_quality_cap": false,
+  "proactive_density_variants": true, "proactive_image_variants": false,
+  "proactive_savedata_variants": true, "proactive_viewport_variants": true,
+  "quality_cap_margin": 10, "quality_verify": true,
+  "savedata_avif_quality": 45, "savedata_jpeg_quality": 60,
+  "savedata_score_reduction": 15.0, "savedata_webp_quality": 50,
+  "ssimulacra2_tolerance": 5.0, "svg_candidacy_threshold": 50,
+  "svg_color_precision": 0, "svg_exclude_lcp": true,
+  "svg_fidelity_threshold": 55.0, "svg_filter_speckle": 4,
+  "svg_max_paths": 500, "svg_max_pixels": 65536, "svg_max_svg_bytes": 262144,
+  "svg_mode": "detect", "svg_preset": 1, "svg_timeout_ms": 500,
+  "tablet_width": 768, "target_ssimulacra2": 70.0, "webp_quality": 75
+})json";
+constexpr const char* kSavedBy2130 = R"json({
+  "async_css_min_coverage": 0.1, "async_css_min_deferred_bytes": 15000,
+  "avif_quality": 60, "avif_speed": 6, "brotli_level": 6,
+  "cache_mode": "safe", "content_analysis": true, "desktop_width": 0,
+  "disable_async_css": false, "disable_css": false,
+  "disable_css_import_flattening": false, "disable_html": false,
+  "disable_image": false, "disable_image_dimensions": false,
+  "disable_js": false, "disable_lazy_load": false,
+  "disable_lcp_preload": false, "disable_preconnect_injection": false,
+  "disable_script_deferral": false, "enable_font_preload": false,
+  "enable_speculation_rules": false, "enable_warmup": false, "gzip_level": 6,
+  "html_mode": "full", "jpeg_quality": 81, "learned_quality": true,
+  "learned_quality_avif": true, "learned_quality_jpeg": true,
+  "learned_quality_webp": true, "max_css_size": 2097152,
+  "max_html_size": 5242880, "max_image_size": 10485760,
+  "max_js_size": 2097152, "max_url_length": 8192, "mobile_width": 480,
+  "no_quality_cap": false, "proactive_density_variants": true,
+  "proactive_image_variants": false, "proactive_savedata_variants": true,
+  "proactive_viewport_variants": true, "quality_cap_margin": 10,
+  "quality_verify": true, "savedata_avif_quality": 45,
+  "savedata_jpeg_quality": 60, "savedata_score_reduction": 15.0,
+  "savedata_webp_quality": 50, "ssimulacra2_tolerance": 5.0,
+  "svg_candidacy_threshold": 50, "svg_color_precision": 0,
+  "svg_exclude_lcp": true, "svg_fidelity_threshold": 55.0,
+  "svg_filter_speckle": 4, "svg_max_paths": 500, "svg_max_pixels": 65536,
+  "svg_max_svg_bytes": 262144, "svg_mode": "detect", "svg_preset": 1,
+  "svg_timeout_ms": 500, "tablet_width": 768, "target_ssimulacra2": 70.0,
+  "webp_quality": 75
+})json";
+
+// Changing any setting in the console of an earlier release saved all of
+// them, these two at their old default included. Nobody chose that.
+TEST_F(ConfigFileTest, SettingsSavedByAnEarlierReleaseDoNotSwitchOptInsOn) {
+  for (const char* text : {kSavedBy240, kSavedBy2130}) {
+    json saved = json::parse(text);
+    WorkerConfig config;
+    auto result = ApplyConfigJson(saved, &config);
+    EXPECT_EQ(config.jpeg_quality, 81);
+    for (const OptInFeature& f : kOptInFeatures) {
+      ASSERT_EQ(saved[f.former_name], false);
+      EXPECT_FALSE(config.*f.field) << f.name;
+      EXPECT_FALSE(result.applied.contains(f.former_name)) << f.former_name;
+      EXPECT_NE(result.warnings.dump().find(f.former_name), std::string::npos)
+          << result.warnings.dump();
+    }
+
+    // Switched off there, they stay off here.
+    for (const OptInFeature& f : kOptInFeatures) {
+      saved[f.former_name] = true;
+      config.*f.field = true;
+    }
+    ApplyConfigJson(saved, &config);
+    for (const OptInFeature& f : kOptInFeatures) {
+      EXPECT_FALSE(config.*f.field) << f.name;
+    }
+  }
+}
+
+// The optimizer calls quality_cap_margin deprecated at every start, so an
+// operator may have removed it. The rest is still what the release saved.
+TEST_F(ConfigFileTest, ASavedFileMayMissADeprecatedKey) {
+  for (const char* text : {kSavedBy240, kSavedBy2130}) {
+    json saved = json::parse(text);
+    ASSERT_EQ(saved.erase("quality_cap_margin"), 1u);
+    WorkerConfig config;
+    ApplyConfigJson(saved, &config);
+    for (const OptInFeature& f : kOptInFeatures) {
+      EXPECT_FALSE(config.*f.field) << f.name;
+    }
+  }
+}
+
+// Eight of the ten keys every release saved make a saved file; with fewer,
+// somebody wrote it.
+TEST_F(ConfigFileTest, TellsASavedFileFromAHandWrittenOne) {
+  const char* const keys[] = {
+      "avif_speed",
+      "async_css_min_deferred_bytes",
+      "disable_css_import_flattening",
+      "learned_quality_avif",
+      "max_url_length",
+      "proactive_density_variants",
+      "quality_cap_margin",
+      "savedata_score_reduction",
+      "svg_color_precision",
+      "svg_timeout_ms",
+  };
+  json body = json::parse(kSavedBy2130);
+  int removed = 0;
+  for (const char* key : keys) {
+    ASSERT_EQ(body.erase(key), 1u) << key;
+    ++removed;
+    WorkerConfig config;
+    ApplyConfigJson(body, &config);
+    for (const OptInFeature& f : kOptInFeatures) {
+      EXPECT_EQ(config.*f.field, removed > 2) << f.name << " without " << key;
+    }
+  }
+}
+
+// What this release saves is read back without a word, on or off.
+TEST_F(ConfigFileTest, SavedOptInsAreReadBack) {
+  for (const bool on : {true, false}) {
+    WorkerConfig config;
+    for (const OptInFeature& f : kOptInFeatures) config.*f.field = on;
+    const json saved = ConfigToJsonPersistable(config);
+    for (const OptInFeature& f : kOptInFeatures) {
+      EXPECT_EQ(saved[f.name], on);
+      EXPECT_EQ(saved[f.former_name], !on);  // for an earlier release
+    }
+    WorkerConfig restored;
+    auto result = ApplyConfigJson(saved, &restored);
+    EXPECT_TRUE(result.warnings.empty()) << result.warnings.dump();
+    for (const OptInFeature& f : kOptInFeatures) {
+      EXPECT_EQ(restored.*f.field, on) << f.name;
+    }
+  }
 }
 
 TEST_F(ConfigFileTest, ApplyDisableLcpPreload) {
@@ -1866,6 +2070,64 @@ TEST_F(ConfigFileTest, ApplyRejectsFloatForIntegerField) {
   json body = {{"gzip_level", 5.5}};  // float instead of integer
   auto result = ApplyConfigJson(body, &config);
   EXPECT_TRUE(result.rejected.contains("gzip_level"));
+}
+
+// --- Sizes written with a unit ---
+
+TEST_F(ConfigFileTest, ApplySizesWithAUnit) {
+  WorkerConfig config;
+  json body = {
+      {"max_url_length", "16K"},  {"max_html_size", "6M"},
+      {"max_css_size", "3MB"},    {"max_js_size", "4MiB"},
+      {"max_image_size", "20m"},  {"async_css_min_deferred_bytes", "32k"},
+      {"svg_max_svg_bytes", "1M"}};
+  auto result = ApplyConfigJson(body, &config);
+  EXPECT_TRUE(result.rejected.empty()) << result.rejected.dump();
+  EXPECT_EQ(config.max_url_length, 16U * 1024);
+  EXPECT_EQ(config.max_html_size, 6U * 1024 * 1024);
+  EXPECT_EQ(config.max_css_size, 3U * 1024 * 1024);
+  EXPECT_EQ(config.max_js_size, 4U * 1024 * 1024);
+  EXPECT_EQ(config.max_image_size, 20U * 1024 * 1024);
+  EXPECT_EQ(config.async_css_min_deferred_bytes, 32U * 1024);
+  EXPECT_EQ(config.svg_max_svg_bytes, 1024 * 1024);
+  // Reported and saved as the number of bytes.
+  EXPECT_EQ(result.applied["max_html_size"], json(6 * 1024 * 1024));
+  EXPECT_EQ(ConfigToJsonPersistable(config)["max_html_size"],
+            json(6 * 1024 * 1024));
+}
+
+// This one has no upper limit, so text and number must agree above 2 GiB too.
+TEST_F(ConfigFileTest, ApplyALargeSizeWithoutAnUpperLimit) {
+  WorkerConfig config;
+  ApplyConfigJson({{"async_css_min_deferred_bytes", "3Gi"}}, &config);
+  EXPECT_EQ(config.async_css_min_deferred_bytes, 3221225472U);
+  ApplyConfigJson({{"async_css_min_deferred_bytes", 3221225472U}}, &config);
+  EXPECT_EQ(config.async_css_min_deferred_bytes, 3221225472U);
+}
+
+TEST_F(ConfigFileTest, ApplyRejectsTextThatIsNoSize) {
+  for (const char* text : {"", "big", "5T", "5 M", "-5M", "5M ", "1.5M"}) {
+    WorkerConfig config;
+    const size_t before = config.max_html_size;
+    json body = {{"max_html_size", text}};
+    auto result = ApplyConfigJson(body, &config);
+    ASSERT_TRUE(result.rejected.contains("max_html_size")) << text;
+    EXPECT_NE(result.rejected["max_html_size"].get<std::string>().find(
+                  "is not a size"),
+              std::string::npos);
+    EXPECT_EQ(config.max_html_size, before) << text;
+  }
+}
+
+TEST_F(ConfigFileTest, ApplyRangeChecksSizesWithAUnit) {
+  WorkerConfig config;
+  const int svg_before = config.svg_max_svg_bytes;
+  // 4097 MiB is 1 MiB when cut off to an int.
+  json body = {{"max_html_size", "1G"}, {"svg_max_svg_bytes", "4097M"}};
+  auto result = ApplyConfigJson(body, &config);
+  EXPECT_TRUE(result.rejected.contains("max_html_size"));
+  EXPECT_TRUE(result.rejected.contains("svg_max_svg_bytes"));
+  EXPECT_EQ(config.svg_max_svg_bytes, svg_before);
 }
 
 #ifndef _WIN32

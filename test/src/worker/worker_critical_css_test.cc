@@ -2545,6 +2545,120 @@ TEST_F(WorkerTest, CombinedCssSkipsHrefsNamingThePage) {
   EXPECT_EQ(".site{color:blue}", alone_css.css);
 }
 
+// The combined sheet goes into the page, where a browser reads it in the
+// page's encoding. A sheet that names another one and holds more than ASCII
+// stays a link; it is missing, and does not heal on a re-notify.
+TEST_F(WorkerTest, CombinedCssLeavesOutASheetInAnotherEncoding) {
+  WorkerConfig config = BrowserProfileConfig();
+  config.ram_cache_size = 0;  // single-process test; see the sibling tests.
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  ASSERT_NE(worker.TestBrowserManager(), nullptr);
+  const auto& builder = worker.TestBrowserManager()->TestCombinedCssBuilder();
+  ASSERT_TRUE(builder);
+
+  const std::string hostname = "example.com";
+  const std::string latin1 = ".a:before{content:\"\xE9\"}";
+  auto cache = [&](const std::string& path, const std::string& body,
+                   const std::string& type) {
+    CacheOriginal(worker.cache(), "https://example.com" + path, body, hostname,
+                  /*flags=*/0, /*source_binding=*/nullptr, type);
+  };
+  cache("/type.css", latin1, "text/css; charset=iso-8859-1");
+  cache("/rule.css", "@charset \"iso-8859-1\";" + latin1, "text/css");
+  cache("/none.css", latin1, "text/css");
+  cache("/ascii.css", ".b{color:red}", "text/css; charset=iso-8859-1");
+  cache("/import.css", "@import \"type.css\";.c{color:red}", "text/css");
+  cache("/latin1-importer.css",
+        "@charset \"iso-8859-1\";@import \"none.css\";.d{color:red}",
+        "text/css");
+  cache("/utf8.html", "<html></html>", "text/html; charset=utf-8");
+  cache("/latin1.html", "<html></html>", "text/html; charset=ISO-8859-1");
+  cache("/meta.html", "<html></html>", "text/html");
+
+  auto combine = [&](const std::string& page, const std::string& sheet,
+                     const std::string& head = "") {
+    HtmlScanner scanner;
+    HtmlScanResult scan = scanner.Scan(
+        page, "<html><head>" + head + "<link rel=\"stylesheet\" href=\"" +
+                  sheet + "\"></head></html>");
+    EXPECT_TRUE(scan.success);
+    return builder(scan, page, hostname, "https", /*site=*/"",
+                   /*host_vouched=*/false, /*from_module=*/false);
+  };
+
+  for (const std::string sheet : {"/type.css", "/rule.css"}) {
+    const auto other = combine("/utf8.html", sheet);
+    EXPECT_TRUE(other.external_css_missing) << sheet;
+    EXPECT_FALSE(other.revalidatable_css_missing) << sheet;
+    EXPECT_EQ(other.css, "") << sheet;
+    const auto same = combine("/latin1.html", sheet);
+    EXPECT_FALSE(same.external_css_missing) << sheet;
+    EXPECT_NE(same.css.find(latin1), std::string::npos) << sheet;
+  }
+  // The page's encoding from its markup.
+  EXPECT_TRUE(combine("/meta.html", "/type.css", "<meta charset=\"utf-8\">")
+                  .external_css_missing);
+  EXPECT_FALSE(combine("/meta.html", "/type.css",
+                       "<meta http-equiv=\"Content-Type\" "
+                       "content=\"text/html; charset=latin1\">")
+                   .external_css_missing);
+  // Not known: the sheet names one, so it stays a link.
+  EXPECT_TRUE(combine("/meta.html", "/type.css").external_css_missing);
+  // A sheet that names none is read in the page's encoding either way, and
+  // ASCII reads the same in both.
+  EXPECT_FALSE(combine("/utf8.html", "/none.css").external_css_missing);
+  EXPECT_FALSE(combine("/utf8.html", "/ascii.css").external_css_missing);
+  // An import that names none is read in the encoding of its importing sheet.
+  EXPECT_TRUE(
+      combine("/utf8.html", "/latin1-importer.css").external_css_missing);
+  EXPECT_NE(combine("/latin1.html", "/latin1-importer.css").css.find('\xE9'),
+            std::string::npos);
+  // An import in another encoding is not merged in.
+  EXPECT_EQ(combine("/utf8.html", "/import.css").css.find('\xE9'),
+            std::string::npos);
+}
+
+// The browser profile's block holds text of the sheets the browser read. When
+// the page's only sheet is left out for its encoding, the block is not used.
+TEST_F(WorkerTest, ProfileBlockIsNotUsedWhenTheSheetHasAnotherEncoding) {
+  using namespace async_css_gate;
+  WorkerConfig config = BrowserProfileConfig();
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string url = "http://example.com/other-charset.html";
+  const std::string html = PageHtml();
+  CacheOriginal(worker.cache(), url, html, /*hostname=*/"", /*flags=*/0,
+                /*source_binding=*/nullptr, "text/html; charset=iso-8859-1");
+  CacheOriginal(worker.cache(), kCssUrl, ".hero:before{content:\"\xC3\xA9\"}",
+                "example.com", /*flags=*/0, /*source_binding=*/nullptr,
+                "text/css; charset=utf-8");
+  StoreBrowserProfile(worker, url, html, ".hero:before{content:\"\xC3\xA9\"}",
+                      /*validated=*/false, /*validated_against_css=*/kCss);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kHtml;
+  notification.capability_mask = 0;
+  SendNotification(notification);
+
+  CapabilityMask mask = CapabilityMask::Decode(0);
+  std::string variant;
+  for (int i = 0; i < 60 * kSanitizerBudgetScale && variant.empty(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    variant = ReadVariant(worker.cache(), url, mask);
+  }
+  ASSERT_FALSE(variant.empty()) << "HTML variant not written";
+  EXPECT_EQ(variant.find("\xC3\xA9"), std::string::npos) << variant;
+  EXPECT_NE(variant.find("rel=\"stylesheet\""), std::string::npos);
+}
+
 // A stylesheet is read under the key nginx stores it under: r->uri, the
 // percent-decoded path. href="/css/größe.css" is requested as
 // /css/gr%C3%B6%C3%9Fe.css and keyed /css/gr\xC3\xB6\xC3\x9Fe.css;
@@ -3704,10 +3818,10 @@ TEST_F(WorkerTest, UnchangedPageWithDroppedBlockIsHeldBriefly) {
   using namespace async_css_gate;
   WorkerConfig config = BrowserProfileConfig();
   config.disable_lazy_load = true;
-  config.disable_image_dimensions = true;
+  config.enable_image_dimensions = false;
   config.disable_lcp_preload = true;
   config.disable_preconnect_injection = true;
-  config.disable_script_deferral = true;
+  config.enable_script_deferral = false;
   config.enable_speculation_rules = false;
   WarningRecordingHandler handler;
   Worker worker(config, &handler);
@@ -3780,10 +3894,10 @@ TEST_F(WorkerTest, StaleBlockIsRemovedWhenNothingElseTransforms) {
   using namespace async_css_gate;
   WorkerConfig config = BrowserProfileConfig();
   config.disable_lazy_load = true;
-  config.disable_image_dimensions = true;
+  config.enable_image_dimensions = false;
   config.disable_lcp_preload = true;
   config.disable_preconnect_injection = true;
-  config.disable_script_deferral = true;
+  config.enable_script_deferral = false;
   config.enable_speculation_rules = false;
   WarningRecordingHandler handler;
   Worker worker(config, &handler);

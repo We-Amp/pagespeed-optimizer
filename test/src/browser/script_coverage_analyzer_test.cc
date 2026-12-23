@@ -655,6 +655,94 @@ TEST_F(ScriptCoverageAnalyzerCdpTest, SuccessfulAnalysis) {
   EXPECT_TRUE(found_tracking);
 }
 
+TEST(ScriptCoverageAnalyzerTextTest, FindsDocumentWriteUnderAnyName) {
+  for (const char* script : {
+           "document.write('x')",
+           "document.writeln('x')",
+           "(function(d){d.write('x')})(document)",
+           "document . write ('x')",
+           "document\n  .write('x')",
+           "document[\"write\"]('x')",
+           "document['writeln']('x')",
+           "document[`write`]('x')",
+           "var w=document.write",
+       }) {
+    EXPECT_TRUE(ScriptCoverageAnalyzer::MayCallDocumentWrite(script)) << script;
+  }
+  for (const char* script : {
+           "",
+           "write",
+           "var write=1;write(1)",
+           "a.writeText('x')",
+           "a.writeln2()",
+           "a.write$()",
+           "a.rewrite()",
+           "a.overwrite",
+       }) {
+    EXPECT_FALSE(ScriptCoverageAnalyzer::MayCallDocumentWrite(script))
+        << script;
+  }
+}
+
+// The page's DOM does not show the text of an external script. Its served
+// bytes do: idle at first paint, it is still not proposed for deferral.
+TEST_F(ScriptCoverageAnalyzerCdpTest,
+       DocumentWriteInAnExternalScriptKeepsItSynchronous) {
+  ScriptCoverageAnalyzer analyzer(client_.get());
+  auto mutable_resources = std::make_shared<PageAnalyzer::ResourceMap>();
+  (*mutable_resources)["https://example.com/app.js"] = "var a=1;";
+  (*mutable_resources)["https://example.com/tracking.js"] =
+      "var t=1;(function(d){d.write('<p>t</p>')})(document);";
+  auto resources = std::static_pointer_cast<const PageAnalyzer::ResourceMap>(
+      mutable_resources);
+
+  analyzer.Analyze("<html><body><script src='app.js'></script></body></html>",
+                   resources, 1440, 900,
+                   [this](absl::StatusOr<ScriptCoverageResult> result) {
+                     analyze_result_ = std::move(result);
+                     analyze_done_ = true;
+                   });
+
+  for (int i = 0; i < 20; ++i) {
+    AutoRespondAll();
+    RunLoop();
+    if (analyze_done_) break;
+  }
+
+  RequestScript("https://example.com/app.js", "req-1");
+  RequestScript("https://example.com/tracking.js", "req-2");
+  for (int i = 0; i < 5; ++i) {
+    AutoRespondAll();
+    RunLoop();
+  }
+
+  // Send FCP.
+  SendEvent("Page.lifecycleEvent", {{"name", "firstContentfulPaint"}},
+            "sess-1");
+  for (int i = 0; i < 5; ++i) {
+    AutoRespondAll();
+    RunLoop();
+  }
+
+  // Send networkIdle.
+  SendEvent("Page.lifecycleEvent", {{"name", "networkIdle"}}, "sess-1");
+  for (int i = 0; i < 15; ++i) {
+    AutoRespondAll();
+    RunLoop();
+    if (analyze_done_) break;
+  }
+
+  ASSERT_TRUE(analyze_done_);
+  ASSERT_TRUE(analyze_result_.ok()) << analyze_result_.status().message();
+  bool found = false;
+  for (const auto& [url, advice] : analyze_result_->recommendations) {
+    if (url != "https://example.com/tracking.js") continue;
+    EXPECT_EQ(advice, DeferralAdvice::kKeepSynchronous);
+    found = true;
+  }
+  EXPECT_TRUE(found);
+}
+
 // Chromium replays the blank tab's networkIdle when lifecycle
 // events are enabled, before the document is written. Script coverage takes nothing
 // from the page before it is written: its first snapshot waits for the

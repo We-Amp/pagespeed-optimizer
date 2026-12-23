@@ -34,8 +34,8 @@
 # relocated socket needs no module-side change.
 # SOCKET_PATH=/run/pagespeed-optimizer/notify.sock
 
-# Cache volume size in bytes. After a change, restart the optimizer, then
-# reload nginx.
+# Cache volume size in bytes, or with a unit: 512M, 2G. After a change, restart
+# the optimizer, then reload nginx.
 # CACHE_SIZE=536870912
 
 # debug | info | warning | error
@@ -83,6 +83,11 @@
 #                                       stays token-only. Use only behind a
 #                                       proxy that authenticates -- never
 #                                       expose directly
+#   --block-purges <list>               purges the API refuses even with a
+#                                       token: none, all, or method,console,
+#                                       api,whole (default none). PURGE and
+#                                       PURGE-ALL on the management socket
+#                                       keep working
 #
 # Publishing the API off-host? Put your reverse proxy's own authentication
 # in front of it as well.

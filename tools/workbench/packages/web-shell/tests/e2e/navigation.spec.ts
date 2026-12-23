@@ -56,7 +56,7 @@ test.describe('Navigation', () => {
     await expect(notice).toContainText('licensed under the Apache License 2.0');
     await expect(notice.getByRole('link')).toHaveAttribute(
       'href',
-      'https://we-amp.com/licensing/',
+      'https://modpagespeed.com/support/',
     );
 
     await page.getByTestId('support-notice-dismiss').click();

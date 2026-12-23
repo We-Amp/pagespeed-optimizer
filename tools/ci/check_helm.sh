@@ -157,4 +157,63 @@ fi
 echo "OK: shareProcessNamespace: true"
 
 echo ""
+echo "=== Helm: the worker's default memory limit fits its threads ==="
+# One thread per CPU of the limit, at least two; 700Mi per thread plus 300Mi
+# (see worker.resources in values.yaml). The worker is the first container.
+limits=$(echo "$rendered" | awk '/^ *limits:$/ { on = 1 } on { print } on && /^ *memory:/ { exit }')
+cpus=$(echo "$limits" | sed -n -E 's/^ *cpu: "?([0-9]+)"?$/\1/p')
+memory=$(echo "$limits" | sed -n -E 's/^ *memory: ([0-9]+)Gi$/\1/p')
+if [ -z "$cpus" ] || [ -z "$memory" ]; then
+  echo "ERROR: cannot read the worker's default limits (whole CPUs, memory in Gi)"
+  exit 1
+fi
+threads=$((cpus > 2 ? cpus : 2))
+if [ $((memory * 1024)) -lt $((threads * 700 + 300)) ]; then
+  echo "ERROR: ${memory}Gi is too little for $threads threads: they need $((threads * 700 + 300))Mi"
+  exit 1
+fi
+echo "OK: ${memory}Gi for $threads threads"
+
+echo ""
+echo "=== Helm: worker.cacheSize reaches the worker as written ==="
+values_file=$(mktemp)
+trap 'rm -f "$values_file"' EXIT
+# check_cache_size CACHE_SIZE SIZE_LIMIT WANT, both as in a values file; WANT is
+# the rendered CACHE_SIZE, or "refused".
+check_cache_size() {
+  local got
+  printf 'worker:\n  cacheSize: %s\ncache:\n  sizeLimit: %s\n' "$1" "$2" > "$values_file"
+  if got=$(helm template pagespeed-test "$CHART_DIR" -f "$values_file" 2>&1); then
+    got=$(echo "$got" | sed -n '/name: CACHE_SIZE/{n;s/.*value: "\(.*\)"$/\1/p;}')
+  elif [[ "$got" == *"must be smaller than cache.sizeLimit"* ]]; then
+    got=refused
+  fi
+  if [ "$got" != "$3" ]; then
+    echo "ERROR: worker.cacheSize $1 with cache.sizeLimit $2: expected $3, got: $got"
+    exit 1
+  fi
+  echo "OK: worker.cacheSize $1, cache.sizeLimit $2: $3"
+}
+check_cache_size '"1073741824"' 1536Mi 1073741824
+check_cache_size 4294967296 6Gi 4294967296
+check_cache_size 2Gi 3Gi 2Gi
+check_cache_size 1G 1100M 1G
+check_cache_size 512Mi 1.5Gi 512Mi
+check_cache_size 1Gi 1610612736 1Gi
+check_cache_size 2G '""' 2G
+# Kubernetes reads a limit of 0 as no limit.
+check_cache_size 1G 0 1G
+check_cache_size 1G '"0"' 1G
+check_cache_size 1G 0Mi 1G
+echo ""
+echo "=== Helm guard: a cache that does not fit its volume is refused ==="
+check_cache_size 2G 1536Mi refused
+check_cache_size 1536Mi 1536Mi refused
+check_cache_size 1G 1G refused
+# The optimizer reads 1G as 2^30 bytes, Kubernetes 1050M as 1050 * 10^6.
+check_cache_size 1G 1050M refused
+check_cache_size 4294967296 1536Mi refused
+check_cache_size '"2147483648"' 2147483648 refused
+
+echo ""
 echo "All Helm checks passed."

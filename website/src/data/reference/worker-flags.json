@@ -190,10 +190,18 @@
       "platform": null
     },
     {
+      "name": "--enable-image-dimensions",
+      "arg": null,
+      "default": "off",
+      "description": "Add width/height to images that have neither (default: off; can change the layout)",
+      "section": "Options",
+      "platform": null
+    },
+    {
       "name": "--no-image-dimensions",
       "arg": null,
       "default": null,
-      "description": "Disable image width/height injection",
+      "description": "Do not add width/height to images, whatever the config file says",
       "section": "Options",
       "platform": null
     },
@@ -234,6 +242,22 @@
       "arg": "N",
       "default": "15000",
       "description": "Sheets below this size always defer regardless of coverage (default: 15000)",
+      "section": "Options",
+      "platform": null
+    },
+    {
+      "name": "--enable-script-deferral",
+      "arg": null,
+      "default": "off",
+      "description": "Add defer to scripts that browser analysis saw idle before first paint (default: off; can break scripts that depend on each other)",
+      "section": "Options",
+      "platform": null
+    },
+    {
+      "name": "--no-script-deferral",
+      "arg": null,
+      "default": null,
+      "description": "Do not add defer to scripts, whatever the config file says",
       "section": "Options",
       "platform": null
     },
@@ -582,6 +606,14 @@
       "platform": null
     },
     {
+      "name": "--block-purges",
+      "arg": "LIST",
+      "default": "none",
+      "description": "Purges the management API refuses, even with a valid token: none, all, or a list of method,console,api,whole (default: none). api: every purge and reprocess; whole: only purges of the whole cache. method and console are accepted and do nothing in the worker. The management socket's PURGE and PURGE-ALL keep working",
+      "section": "Options",
+      "platform": null
+    },
+    {
       "name": "--no-security-headers",
       "arg": null,
       "default": null,
@@ -713,7 +745,7 @@
       "name": "--allow-private-urls",
       "arg": null,
       "default": null,
-      "description": "Allow capture endpoints to target private/loopback URLs",
+      "description": "Deprecated and ignored",
       "section": "Options",
       "platform": null
     },

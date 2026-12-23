@@ -72,6 +72,11 @@ ps_worker_env_args() {
   [ -n "${PAGESPEED_ASYNC_CSS_MIN_COVERAGE:-}" ] && PS_ENV_ARGS+=(--async-css-min-coverage "$PAGESPEED_ASYNC_CSS_MIN_COVERAGE")
   [ -n "${PAGESPEED_ASYNC_CSS_MIN_DEFERRED_BYTES:-}" ] && PS_ENV_ARGS+=(--async-css-min-deferred-bytes "$PAGESPEED_ASYNC_CSS_MIN_DEFERRED_BYTES")
 
+  # Page features that are off by default because they can change a page.
+  [ "${PAGESPEED_ENABLE_IMAGE_DIMENSIONS:-false}" = "true" ] && PS_ENV_ARGS+=(--enable-image-dimensions)
+  # Needs browser analysis.
+  [ "${PAGESPEED_ENABLE_SCRIPT_DEFERRAL:-false}" = "true" ] && PS_ENV_ARGS+=(--enable-script-deferral)
+
   # Image/SVG processing.
   [ "${PAGESPEED_PROACTIVE_IMAGE_VARIANTS:-false}" = "true" ] && PS_ENV_ARGS+=(--proactive-image-variants)
   [ -n "${PAGESPEED_SVG_MODE:-}" ] && PS_ENV_ARGS+=(--svg-mode "$PAGESPEED_SVG_MODE")

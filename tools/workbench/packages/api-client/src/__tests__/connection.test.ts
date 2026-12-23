@@ -237,18 +237,133 @@ describe('ConnectionManager', () => {
     it('keeps authRequired when setToken re-probe still returns 401', async () => {
       transport.getFn.mockImplementation(async (path: string) => {
         if (path === '/v1/health') return HEALTH_OK;
-        if (path === '/v1/stats') throw make401();
-        return {};
+        throw make401();
       });
 
       const mgr = createManager(transport);
       await mgr.connect();
       expect(get(mgr.authRequired)).toBe(true);
 
-      await mgr.setToken('bad-token');
+      expect(await mgr.setToken('bad-token')).toBe(false);
       expect(get(mgr.authRequired)).toBe(true);
 
       mgr.disconnect();
+    });
+
+    // A worker that is open for reading: stats answers whatever the token is,
+    // the log needs it.
+    describe('on a worker that is open for reading', () => {
+      let logsError: Error | null;
+
+      beforeEach(() => {
+        logsError = null;
+        transport.getFn.mockImplementation(async (path: string) => {
+          if (path === '/v1/health') return HEALTH_OK;
+          if (path === '/v1/logs' && logsError) throw logsError;
+          return {};
+        });
+      });
+
+      it('asks for the token only when told to', async () => {
+        const mgr = createManager(transport);
+        await mgr.connect();
+        expect(get(mgr.authRequired)).toBe(false);
+        expect(get(mgr.tokenRequested)).toBe(false);
+
+        mgr.requestToken();
+        expect(get(mgr.tokenRequested)).toBe(true);
+        mgr.cancelTokenRequest();
+        expect(get(mgr.tokenRequested)).toBe(false);
+
+        mgr.disconnect();
+      });
+
+      it('accepts a token that the log accepts', async () => {
+        const mgr = createManager(transport);
+        await mgr.connect();
+        mgr.requestToken();
+
+        expect(await mgr.setToken('valid-token')).toBe(true);
+        expect(transport.getFn).toHaveBeenCalledWith('/v1/logs', {
+          limit: '1',
+        });
+        expect(get(mgr.tokenRequested)).toBe(false);
+        expect(get(mgr.tokenAccepted)).toBe(1);
+        expect(transport.setTokenFn).toHaveBeenLastCalledWith('valid-token');
+
+        mgr.disconnect();
+      });
+
+      it.each([401, 403])(
+        'does not keep a token that the log refuses with %i',
+        async (status) => {
+          const mgr = createManager(transport);
+          await mgr.connect();
+          mgr.requestToken();
+          logsError = new ApiError(status, {
+            error: { code: 'REFUSED', message: 'Invalid token' },
+          });
+
+          expect(await mgr.setToken('bad-token')).toBe(false);
+          expect(get(mgr.tokenRequested)).toBe(true);
+          expect(get(mgr.tokenAccepted)).toBe(0);
+          expect(transport.setTokenFn).toHaveBeenLastCalledWith(undefined);
+
+          mgr.disconnect();
+        },
+      );
+
+      it('knows a console that a proxy serves to the public', async () => {
+        const mgr = createManager(transport);
+        await mgr.connect();
+        expect(get(mgr.publicReader)).toBe(null);
+        logsError = makeNetworkError();
+        await mgr.checkPublicReader();
+        expect(get(mgr.publicReader)).toBe(null);
+        logsError = new ApiError(502, {
+          error: { code: 'BAD_GATEWAY', message: 'Bad gateway' },
+        });
+        await mgr.checkPublicReader();
+        expect(get(mgr.publicReader)).toBe(null);
+
+        logsError = new ApiError(401, {
+          error: {
+            code: 'UNAUTHORIZED',
+            message: 'Not available to a public reader',
+            details: { reason: 'public_reader' },
+          },
+        });
+        await mgr.checkPublicReader();
+        expect(get(mgr.publicReader)).toBe(true);
+
+        mgr.requestToken();
+        expect(await mgr.setToken('valid-token')).toBe(false);
+        expect(get(mgr.tokenRequested)).toBe(false);
+
+        mgr.disconnect();
+      });
+
+      it('knows a console that only lacks the token', async () => {
+        const mgr = createManager(transport);
+        await mgr.connect();
+        logsError = make401();
+        await mgr.checkPublicReader();
+        expect(get(mgr.publicReader)).toBe(false);
+
+        mgr.disconnect();
+      });
+
+      it('does not keep a token that could not be checked', async () => {
+        const mgr = createManager(transport);
+        await mgr.connect();
+        logsError = makeNetworkError();
+
+        await expect(mgr.setToken('some-token')).rejects.toThrow();
+        expect(get(mgr.tokenAccepted)).toBe(0);
+        expect(transport.setTokenFn).toHaveBeenLastCalledWith(undefined);
+
+        mgr.disconnect();
+      });
     });
   });
 

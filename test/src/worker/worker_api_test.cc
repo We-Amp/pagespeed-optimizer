@@ -315,5 +315,37 @@ TEST_F(WorkerApiTest, ServeCountersSurviveAWorkerRestart) {
   StopWorker(worker);
 }
 
+// A full purge replaces the cache volume; the serve counters lie beside it
+// and stay as they are, for a front end that keeps its mapping too.
+TEST_F(WorkerApiTest, AFullPurgeKeepsTheServeCounters) {
+  Worker* worker = StartWorker(/*with_console=*/false, /*num_threads=*/1);
+  ASSERT_NE(worker, nullptr);
+  ServeStats* front = OpenServeStats(ServeStatsPath(cache_path_));
+  ASSERT_NE(front, nullptr);
+  RecordServeHit(front, ContentType::kCss, 1000, 200, 0, "www.example.com");
+  const uint64_t since = ReadCountersSinceMs(front);
+  EXPECT_NE(since, 0u);
+
+  const std::string body = R"({"scope":"all","confirm":"purge-all"})";
+  const std::string response =
+      SendRequest(worker->api_port(),
+                  "POST /v1/cache/purge HTTP/1.1\r\nHost: localhost\r\n"
+                  "X-Requested-With: XMLHttpRequest\r\n"
+                  "Content-Type: application/json\r\nContent-Length: " +
+                      std::to_string(body.size()) + "\r\n\r\n" + body);
+  EXPECT_NE(response.find("\"volume_reset\":true"), std::string::npos)
+      << response;
+
+  RecordServeHit(front, ContentType::kCss, 1000, 200, 0, "www.example.com");
+  ServeStats* reopened = OpenServeStats(ServeStatsPath(cache_path_));
+  ASSERT_NE(reopened, nullptr);
+  EXPECT_EQ(reopened->css_optimized_hits, 2u);
+  EXPECT_EQ(reopened->css_original_bytes, 2000u);
+  EXPECT_EQ(ReadCountersSinceMs(reopened), since);
+  CloseServeStats(reopened);
+  CloseServeStats(front);
+  StopWorker(worker);
+}
+
 }  // namespace
 }  // namespace pagespeed

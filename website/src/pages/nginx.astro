@@ -180,7 +180,7 @@ server {
     pagespeed on;
     # The optimizer worker: its notification socket and its cache volume
     pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
-    pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
+    pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
     # Admin pages: localhost only (the package installs this file)
     include /etc/nginx/snippets/pagespeed_admin_localhost.conf;
 }`}

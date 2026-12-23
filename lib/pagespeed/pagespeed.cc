@@ -25,6 +25,7 @@
 #include <string_view>
 #include <vector>
 
+#include "lib/base/last_problem_handler.h"
 #include "lib/base/message_handler.h"
 #include "lib/base/string_writer.h"
 #include "lib/base/url_util.h"
@@ -67,6 +68,7 @@
 #include "src/worker/html_transform_filter.h"
 #include "src/worker/serve_stats.h"
 #include "src/worker/shared_config.h"
+#include "src/worker/sheet_charset.h"
 
 using pagespeed::AlternateId;
 using pagespeed::AlternateMetadata;
@@ -429,34 +431,6 @@ extern "C" void ps_cache_config_init(ps_cache_config_t* config) {
 
 namespace {
 
-// Remembers the most recent warning or error the cache logs while it opens, so
-// OpenCache can hand the real reason (for example a refused volume file)
-// to the caller through ps_last_error_message(). It lives on the stack of
-// OpenCache and is detached from the cache before that returns.
-class OpenReasonHandler final : public pagespeed::MessageHandler {
- public:
-  OpenReasonHandler() { SetMinLogLevel(pagespeed::LogLevel::kWarning); }
-
-  void Message(pagespeed::MessageType type, const char* format, ...) override {
-    va_list args;
-    va_start(args, format);
-    MessageV(type, format, args);
-    va_end(args);
-  }
-
-  const std::string& last_reason() const { return last_reason_; }
-
- protected:
-  void MessageV(pagespeed::MessageType type, const char* format,
-                va_list args) override {
-    if (MessageTypeToLogLevel(type) < min_log_level()) return;
-    last_reason_ = FormatMessage(format, args);
-  }
-
- private:
-  std::string last_reason_;
-};
-
 // Builds the text ps_last_error_message() reports when opening the cache
 // fails: the cache library's own status message, plus the last warning or
 // error it logged while opening, when there was one.
@@ -499,13 +473,13 @@ ps_error_t OpenCache(const ps_cache_config_t* config, bool attach_only,
     cpp_config.attach_only = attach_only;
     cpp_config.open_wait_limit = std::chrono::milliseconds(wait_limit_ms);
 
-    OpenReasonHandler open_reason;
+    pagespeed::LastProblemHandler open_reason;
     cpp_config.handler = &open_reason;
 
     auto result = pagespeed::PageSpeedCache::Create(cpp_config);
     if (!result.has_value()) {
       SetLastError(
-          DescribeCacheOpenFailure(result.error(), open_reason.last_reason()));
+          DescribeCacheOpenFailure(result.error(), open_reason.last()));
       return MapError(result.error());
     }
     // The logger is stack-local: the cache must not keep a pointer to it.
@@ -4556,7 +4530,7 @@ extern "C" void ps_html_config_init(ps_html_config_t* config) {
   config->struct_size = kHtmlConfigSizeV1_8;
   config->enable_critical_css = 1;
   config->enable_lazy_load = 1;
-  config->enable_image_dimensions = 1;
+  config->enable_image_dimensions = 0;  // opt-in, can change the layout
   config->enable_lcp_preload = 1;
   config->enable_preconnect = 1;
   config->enable_speculation_rules = 0;
@@ -4671,6 +4645,20 @@ extern "C" ps_error_t ps_html_process(const char* html, size_t html_len,
           }
           std::string_view css_sv(reinterpret_cast<const char*>(content.data()),
                                   content.size());
+          // A sheet in another encoding than the page would read differently
+          // in it, so it stays a link (see the worker gather loop).  The
+          // caller does not pass the page's Content-Type: a page that names
+          // no encoding itself is taken as UTF-8.
+          if (!pagespeed::SheetFitsPageCharset(
+                  read_result->metadata.origin_content_type, css_sv, [&] {
+                    return scan_result.utf8_byte_order_mark ||
+                                   scan_result.meta_charset.empty()
+                               ? std::string("utf-8")
+                               : scan_result.meta_charset;
+                  })) {
+            external_css_missing = true;
+            continue;
+          }
           // A sheet that cannot be wrapped in its media safely counts as
           // missing, like one with an unusable media value.
           if (!pagespeed::css::AppendMediaScopedCss(*scope, css_sv,

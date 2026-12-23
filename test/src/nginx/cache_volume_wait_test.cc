@@ -8,8 +8,7 @@
 // report interval.
 //
 // NOT covered here (module wiring): that GetCache consults it before any open
-// attempt and that the per-request "failed to open cache" lines stay quiet
-// while it waits (t/400-error-handling.t covers both).  Whether a volume exists is PageSpeedCache::
+// attempt and logs nothing else (t/400-error-handling.t covers both).  Whether a volume exists is PageSpeedCache::
 // ProbeUnsizedVolume, covered in test/lib/cache/cache_test.cc.
 
 #include "src/nginx/cache_volume_wait.h"
@@ -151,6 +150,19 @@ TEST(CacheVolumeWaitTest, SwitchingToAndFromAFailedOpenReportsTheNewState) {
   EXPECT_FALSE(wait.reporting()) << "the volume appearing ends a wait";
   EXPECT_TRUE(wait.NoteOpenFailed(t0 + seconds(2)));
   EXPECT_TRUE(wait.NoteCheckError(t0 + seconds(3)));
+}
+
+TEST(CacheVolumeWaitTest, AnotherReasonIsReportedAtOnce) {
+  CacheVolumeWait wait(seconds(1), seconds(60));
+  const Clock::time_point t0 = Clock::now();
+  EXPECT_TRUE(wait.NoteOpenFailed(t0, 1));
+  EXPECT_FALSE(wait.NoteOpenFailed(t0 + seconds(1), 1));
+  EXPECT_TRUE(wait.NoteOpenFailed(t0 + seconds(2), 2));
+  EXPECT_FALSE(wait.NoteOpenFailed(t0 + seconds(3), 2));
+  EXPECT_TRUE(wait.NoteNoVolume(t0 + seconds(4), 0));
+  EXPECT_TRUE(wait.NoteNoVolume(t0 + seconds(5), 1));
+  EXPECT_FALSE(wait.NoteNoVolume(t0 + seconds(64), 1));
+  EXPECT_TRUE(wait.NoteNoVolume(t0 + seconds(65), 1));
 }
 
 }  // namespace

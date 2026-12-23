@@ -212,11 +212,15 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
        pagespeed on;
        # The optimizer worker: its notification socket and its cache volume.
        pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
-       pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
+       pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
        # Every server block with `pagespeed on` serves the admin console.
        include /etc/nginx/snippets/pagespeed_admin_restrict.conf;
    }
    ```
+
+   Stylesheets, scripts and SVG images are compressed without further
+   settings, unless your configuration has its own `gzip_types` or a similar
+   directive: see [Compression](#nginx-compression).
 
    On Enterprise Linux the stock server in `/etc/nginx/nginx.conf` includes
    `/etc/nginx/default.d/*.conf`; to turn the module on there, put
@@ -346,6 +350,68 @@ reinstall the module when its package is available. On Enterprise Linux the
 dnf plugin holds nginx back the same way (see above). In Docker, move the image
 tag only once the package for that version exists.
 
+### Compression {#nginx-compression}
+
+nginx compresses only HTML unless `gzip_types` names more types. In blocks with
+`pagespeed on;` the module adds more, with or without the optimizer worker. How
+much it sets up depends on the `gzip` directives in the whole nginx
+configuration. Since 2.14.0:
+
+| Your configuration has | Blocks with `pagespeed on;` |
+| --- | --- |
+| no `gzip` directive (the stock `nginx.conf` of nginx.org and Enterprise Linux) | The module turns gzip on, for HTML, stylesheets, scripts, SVG images, JSON, XML, plain text, CSV and PDF, with `Vary: Accept-Encoding`. |
+| `gzip on;` or `gzip off;` and none of the directives in the next row (the stock `nginx.conf` on Debian and Ubuntu) | Where gzip is on, stylesheets, scripts and SVG images are compressed too, with `Vary: Accept-Encoding`. HTML follows nginx's defaults. Where it is off, nothing is compressed. |
+| `gzip_types`, `gzip_proxied`, `gzip_vary` or `gzip_http_version` in any block | The module sets up nothing. Your directives and nginx's defaults decide. |
+
+So a stock configuration needs no `gzip` lines. In the last case, put these four
+lines in each `server` block with `pagespeed on;`. In 2.14.0 they can go above or
+below that line; in 2.13.0 and earlier, put them above it:
+
+```nginx
+gzip on;
+gzip_types text/css application/javascript text/javascript image/svg+xml;
+gzip_proxied any;
+gzip_vary on;
+```
+
+- **Keep all four lines, `gzip on;` included.** Where nothing else turns gzip
+  on, `gzip_types` alone turns the module's own setup off and nothing on: even
+  HTML is then sent uncompressed.
+- **You already have `gzip_types`.** A list in a `server` block replaces the one
+  from the `http` block; the two are not added together. Add the missing types
+  to your own list instead of adding a second one.
+- **"directive is duplicate".** nginx refuses a second `gzip` or `gzip_vary` in
+  the same block. Put the lines in the `server` block, not in
+  `conf.d`, where they would meet the `gzip on;` of `nginx.conf`, and remove the
+  ones the block already has.
+- **To compress HTML only**, add `pagespeed gzip off;` to the block, next to your
+  own `gzip on;`. Without a `gzip` directive in the configuration, put it below
+  `pagespeed on;`; nothing is then compressed in that block.
+- **Nothing is compressed twice.** nginx skips a response that already has a
+  `Content-Encoding`: optimized files the module keeps compressed, the
+  optimizer's stored copies (`DaemonServeStoredEncodings on`), and files your
+  application compressed itself.
+- **`ETag` and `Vary`.** nginx marks the `ETag` of a response it compresses as
+  weak (`W/"..."`); browsers still get a `304` for an unchanged file. A cache or
+  CDN in front needs `Vary: Accept-Encoding`. If you set `gzip_vary on` yourself
+  and your application sends that header too, it can appear twice, which is
+  harmless.
+
+**2.13.0 and earlier: a stock Debian or Ubuntu configuration needs the four
+lines, with or without the optimizer worker.** There, any `gzip` directive, also
+a `gzip on;` alone, turned the module's setup off. Files the module only renames
+(`.pagespeed.ce.`) were then sent uncompressed, and with the worker also the
+files it optimized and files with a query, such as `style.css?ver=6.4`. If you
+added the lines for that reason, they keep working after the upgrade and can
+stay.
+
+To check, ask for a stylesheet of your site; the answer must contain
+`Content-Encoding: gzip`:
+
+```bash
+curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' 'http://<your-domain>/style.css?ver=1' | grep -i '^content-encoding'
+```
+
 ### Module URLs, internal redirects and off {#nginx-internal-redirects}
 
 The module answers its own URLs (optimized resources with `.pagespeed.` in the
@@ -429,7 +495,7 @@ optimization works exactly as before.
   restart also applies the new group membership.
 - **Find the two paths.** The packaged optimizer's defaults are
   `/run/pagespeed-optimizer/notify.sock` for the notification socket and
-  `/var/cache/pagespeed-optimizer/v3/cache` for the cache volume. If you
+  `/var/cache/pagespeed-optimizer/v4/cache` for the cache volume. If you
   changed `SOCKET_PATH` or `CACHE_DIR` in `/etc/default/pagespeed-optimizer`,
   use those values instead: the volume path is the cache directory followed by
   `/cache`.
@@ -452,10 +518,13 @@ server {
 
     # The optimizer worker: its notification socket and its cache volume.
     pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
-    pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
+    pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
 }
 ```
 
+- nginx compresses the worker's optimized files. If your configuration has its
+  own `gzip_types`, it must name stylesheets, scripts and SVG images; see
+  [Compression](#nginx-compression).
 - `FileCachePath` works in either place: in the `server` block as above, or
   once in the `http` block as in [step 4](#native-nginx-module), which then
   covers every server block.

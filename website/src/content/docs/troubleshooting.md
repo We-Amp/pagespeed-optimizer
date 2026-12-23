@@ -25,10 +25,11 @@ been requested before.
    same cache file path. Verify that `DaemonVolumePath` in your nginx
    config matches the worker's cache (`--cache-dir` / `--cache-path`).
 
-   **After upgrading to 2.1.0 or later this is the first thing to check.** The worker's
-   default paths moved to `/var/cache/pagespeed-optimizer/v3/cache` and
+   **After an upgrade this is the first thing to check.** The worker's default
+   paths are `/var/cache/pagespeed-optimizer/v4/cache` since 2.14.0
+   (`.../v3/cache` in 2.5 through 2.13) and
    `/run/pagespeed-optimizer/notify.sock`, but your web-server configuration
-   keeps whatever it was set to. A configuration still naming the old
+   keeps whatever it was set to. A configuration still naming the
    `/var/lib/pagespeed-optimizer/...` paths makes the module attach to the
    abandoned cache and report the socket as **absent** — "start the optimizer worker" —
    while the optimizer worker is running perfectly well somewhere else. Repoint the
@@ -48,7 +49,7 @@ been requested before.
    Check:
 
    ```bash
-   ls -la /var/cache/pagespeed-optimizer/v3/
+   ls -la /var/cache/pagespeed-optimizer/v4/
    id www-data   # (or apache / nginx) — must list "pagespeed"
    ```
 
@@ -80,11 +81,12 @@ been requested before.
    back on by itself once they match. Check the current state:
 
    ```bash
-   grep 'cache-directory generation' /var/log/nginx/error.log | tail -1
-   grep cache_dir_generation /var/cache/pagespeed-optimizer/v3/pagespeed-shared.conf
+   grep -E 'cache-directory generation|cache has moved' /var/log/nginx/error.log | tail -1
+   grep cache_dir_generation /var/cache/pagespeed-optimizer/v4/pagespeed-shared.conf
    ```
 
-   Or expose `$pagespeed_cache_generation` (`match`, `mismatch`, `unknown`)
+   Or expose `$pagespeed_cache_generation` (`match`, `mismatch`, `retired`,
+   `unknown`)
    in a log format or status location, see the
    [configuration reference](/docs/worker-configuration/#cache-directory-generation-check).
 
@@ -145,7 +147,7 @@ are not transcoded, CSS/JS are not minified, and no optimized variants appear.
 
    ```bash
    # Check the shared config and socket file
-   cat /var/cache/pagespeed-optimizer/v3/pagespeed-shared.conf
+   cat /var/cache/pagespeed-optimizer/v4/pagespeed-shared.conf
    ls -la /run/pagespeed-optimizer/notify.sock
    ```
 
@@ -354,6 +356,12 @@ sent no valid `AUTH` (an `AUTH` on another connection does not count);
 worker started without a token, so no purge is possible until it has one. The
 responses are listed under [`AUTH`](/docs/api-reference/#auth-token).
 
+:::next-release{after="2.13.0"}
+Over the HTTP API, a `403` whose body says `purge_blocked` means the worker runs
+with [`--block-purges`](/docs/worker-configuration/#--block-purges). The commands
+above still work then.
+:::
+
 ### Cannot connect to management socket
 
 If `socat` or Python fails to connect to the management socket:
@@ -395,6 +403,28 @@ declarative way:
 ```bash
 sudo systemd-tmpfiles --create pagespeed-optimizer.conf
 ```
+
+:::next-release{after="2.13.0"}
+### nginx: "failed to open cache at ..." {#nginx-failed-to-open-cache}
+
+The nginx module logs this line when the cache file is there and it cannot open
+it. Requests are served without the cache meanwhile, and the module tries again
+at most once a second. The line gives the reason and what to do. It is logged
+when the failure starts, when the reason changes, and once a minute while it
+lasts.
+
+| Reason in the line | What to do |
+| --- | --- |
+| `another process is opening it` | Normal while the optimizer starts. If it lasts, look in the optimizer's log. |
+| `the cache file is damaged` | Restart the optimizer, which repairs the file when it starts. |
+| `the cache file has another cache format` | Install the same release of the optimizer and the module, and restart both. |
+| `the cache file cannot be used` | Check that the web-server user is in the cache directory's group (`pagespeed` in the packages), and that other users have no access to the file. The optimizer sets the permissions when it starts. |
+| `the cache file was created with settings this module does not use` | Install the same release of the optimizer and the module, and restart both. |
+
+A line that starts with `waiting for the optimizer to create the cache volume`
+is not a failure: there is no cache of the published size yet. If it lasts, check
+that the optimizer is running and uses the same cache path as nginx.
+:::
 
 ### "Failed to bind to ..." {#failed-to-bind-to}
 
@@ -694,6 +724,14 @@ Restart Apache, or reload it gracefully, to apply the change.
 
 Newer releases of the module also close their own idle fetch connections after about a second under `prefork`, so a child is no longer held for the whole `KeepAliveTimeout`. The settings above still help: visitors' idle connections hold children the same way. This is tracked as [mod_pagespeed#1125](https://github.com/We-Amp/mod_pagespeed/issues/1125).
 
+### Apache event: an old process stays after a graceful restart {#apache-event-old-process}
+
+**Symptom:** On Apache with the `event` MPM, after `apachectl graceful`, one or more of the old child processes stay for a while. The new processes already answer requests.
+
+**Cause:** This is how Apache works, with or without the module. An old process first finishes the requests it is working on, so a long download can keep it for minutes. It also closes its side of each idle connection and waits for the client to close the other side: up to 30 seconds on Apache 2.4.48 and older, about 2 seconds on 2.4.49 and later. A browser, a proxy or a monitoring tool that does not close its side causes that wait. Before 2.14.0 the module's own fetches from the same server could cause it too; since 2.14.0 the module closes those connections after one second without a fetch.
+
+**Fix:** None needed. The old process takes no new connections and ends when its last connection is closed. Do not kill it: that cuts off the visitors it is still serving. If old processes stay much longer, look at Apache's [`mod_status`](https://httpd.apache.org/docs/2.4/mod/mod_status.html) page for the requests that are still running.
+
 ### Stylesheets and scripts respond slowly while images are being optimized {#slow-ce-while-optimizing-images}
 
 **Symptom:** On the first visit to an image-heavy page, for example after a deploy or a cache clear, the page stays blank for several seconds. Once image optimization has finished, the same page loads normally. In one lab test on a 2-CPU server, Largest Contentful Paint rose from about 0.35 s to 9.4 s on such a first view.
@@ -813,6 +851,110 @@ Verify that the configuration options match between the HTML-serving VHost and t
    - [`prioritize_critical_css`](/docs/css-filters/#prioritize_critical_css) — can cause flash of unstyled content if critical CSS detection is incomplete.
 4. Disable the offending filter with `DisableFilters`.
 
+### A browser refuses a stylesheet or script because of its `integrity` hash {#integrity}
+
+**Symptom:** The browser console says that the hash in the `integrity` attribute does not match, or that a resource was blocked, for a file on your own site.
+
+**Cause:** The page names the file with the hash of its original bytes, and the browser got a minified copy. Since 2.14.0 the module prevents this: it reads the `integrity` attributes of `<script>` and `<link>` elements, the `integrity` part of import maps and `Link` response headers in every page it parses, before the page is sent, and from then on serves those files with their original bytes. Files that no page names with a hash are optimized as before. The list of files is kept in `integrity-pins.v2` in the `FileCachePath` directory, so it survives a restart.
+
+**What is not covered:**
+
+- **Files that only a script names**, such as `fetch(url, {integrity: …})` or a `<script>` element that a script creates. No page shows the hash to the server.
+- **Pages the module does not parse:** pages with optimization off, pages that come from another server, and what follows after `MaxHtmlParseBytes`. One parsed page that names the file is enough to protect it for these too.
+- **A page that is sent during a reload of nginx.** A worker process that is stopping still answers the requests it has, but sends the page without reading it. If nobody viewed that page before and its file was already optimized, the browser refuses the file on that visit. From the next view on, the server sends the original, but that visitor's browser or a CDN can keep the minified copy until its lifetime ends, as described below for copies that are already stored.
+- **Several servers, or several `FileCachePath` directories.** Each directory on each server has its own list. A server that has not sent the page yet can still minify a module script or an import-map file; stylesheets and classic scripts are safe, because they get a URL of their own.
+- **The Envoy port** uses the same list, but this is not tested there.
+- **Copies a browser, CDN or service worker already has.** After the update to 2.14.0 a returning visitor can still have a minified copy until its lifetime ends. Purge the CDN, or give the file a new name. The same holds for a CDN or proxy in front of a site that passes its limit (see below): it can still send an optimized copy that it stored before.
+- **Pages kept for more than a day with `ModifyCachingHeaders off`.** The server remembers a name with a hash, or that a site passed its limit, at least until the end of the day after it last sent such a page. A browser or proxy that keeps the page for longer can then get an optimized file with it.
+- **The thin nginx module** of the Docker and reverse-proxy shape. It learns the hashes from the optimizer, which reads a page after it was sent. So the first view of a page can fail when the file was optimized before, and with `--html-mode off` every view can, because no page is read. The optimizer also never reads a page that the cache does not store, such as one marked `private` or one requested with a session cookie, so files that only such pages name are never protected. The optimizer keeps its own list in `pagespeed-integrity-pins.conf` beside its cache. Exclude those files, and files that must work at the first view, with [`pagespeed_disallow`](/docs/worker-configuration/#pagespeed_disallow), for example `pagespeed_disallow /app/main.js;`.
+
+**Fix:** for a case in this list, exclude the file with [`Disallow`](/docs/configuration/#disallow) (`pagespeed_disallow` in the thin nginx module).
+
+**When more is left unoptimized than you expect:** the statistics page shows how many requests got the original for this reason (`integrity_originals_served_pinned`, `integrity_originals_served_full_bucket`, `integrity_originals_served_wildcard`, `integrity_originals_served_over_budget`, `integrity_originals_served_other_origin`).
+
+- `integrity_wildcards_active` above 0: a page has more names with a hash, or a longer import map, than the module reads. All CSS and JavaScript of that server block is then served with its original bytes, until 30 days after the last such page. Images are still optimized. Split the import map to avoid it.
+- `integrity_full_buckets` above 0: part of the list is full, and files that belong in that part are served with their original bytes. This ends by itself, two days after the last new name.
+- `integrity_over_budget_active` above 0: a site (a server block) passed its limit of 4096 names in one day. A name on another host counts twice. All CSS and JavaScript of that site is then served with its original bytes until the end of the next day, and for longer if the site passes the limit again. Images are optimized as before, unless one of the names above the limit can be an image. The other sites in the same `FileCachePath` directory normally keep their own limit and their optimization. On a server with a very large number of sites, some of them can share a limit, or all of them can be served with their original bytes in this way; the line in the error log then says so. `integrity_pins_over_budget` counts the names above the limit. To stay below it, name fewer files with a hash, or use file names that change less often.
+- `integrity_originals_served_other_origin` rises: a site above its limit also names files on another host. Until the end of the next day, all sites in that `FileCachePath` directory send the original when a page of another origin asks for a file, and add `Vary: Origin` to their answers. Their own pages still get optimized files.
+
+Each of these also writes a line to the error log once a day while it lasts. For a site above its limit, the line has the name of the site and what you can do.
+
+**To start again with an empty list**, for example after a site stopped using `integrity`: stop the server, remove `integrity-pins.v2` from the `FileCachePath` directory and start the server. Stored HTML pages are then stored again as well. An `integrity-pins.v1` file in that directory is no longer used, and you can remove it.
+
+**The list of the optimizer** never forgets a file, because the optimizer cannot see whether a page that names the file is still in use. It has a limit for each site (a server block) and one for all sites together. A site that passes its limit is taken out of the list, and from then on the optimizer leaves all CSS and JavaScript of that site alone. Its files stay protected, and the other sites keep their optimization. The same happens to a site with an import map that is too long to read, and to the site with the most files when the whole list is full. With more sites than the whole list has room for, this holds for all sites. Images and HTML are still optimized.
+
+- Only pages that are stored in the cache count, so error pages do not. A file on the page's own host name counts once for a site, whatever host name the visitor used.
+- Visitors can still make a site reach its limit when it answers any path with a page that names its files with relative URLs (`src="app.js"`), as some single-page applications do. This affects that site only. Use URLs that start with `/`, or answer unknown paths with status 404.
+- The log names the site and the reason, and each start of the optimizer logs how many sites are left alone. [`GET /v1/stats`](/docs/http-api/#get-v1stats) has them in `integrity_pins`.
+
+This does not end by itself. To start again with an empty list:
+
+1. Stop the optimizer, remove `pagespeed-integrity-pins.conf` and start the optimizer.
+2. Purge the whole cache ([`POST /v1/cache/purge`](/docs/http-api/#post-v1cachepurge) with `"scope": "all"`). Pages that are in the cache are not read again until then, and their files could be minified.
+
+A purge alone does not empty the list: a visitor who still has the page can request its files before the optimizer has read the page again.
+
+**Shared hosting:** give each customer an own `FileCachePath`. All sites that use one directory share the list and its limits.
+
+### A file that you store compressed is unreadable in the browser {#compressed-files}
+
+**Symptom:** A stylesheet, script or SVG image that your site stores compressed, for example as `site.css.br`, does not work. The browser gets the compressed contents without a matching `Content-Encoding` header, or the page itself contains them. To check, open the file at its own address, for example `/css/site.css.br`, with [`?PageSpeed=off`](/pagespeed-markers/#pagespeed-off) added: the server then sends it with the right `Content-Encoding` header.
+
+**Cause:** Version 2.13.0 could treat such a file as plain text. Since 2.14.0 the module leaves brotli and zstd files alone, and the web server itself answers every URL that ends in `.br`, `.gz` or `.zst`. A gzip file that a page links to, sent with `Content-Encoding: gzip`, is still optimized: the page then gets a new address for it, and that works. Files that the web server compresses while it sends them are not affected.
+
+What goes wrong in 2.13.0:
+
+| Server | In pages that link to the file | At the file's own address |
+| --- | --- | --- |
+| nginx | brotli and zstd | not affected |
+| Apache | brotli and zstd | brotli and zstd, when a header rule (`Header set Content-Encoding`) states the encoding. Without the optimizer also `.css.gz` and `.js.gz`, for clients that do not accept gzip |
+| IIS | brotli and zstd | with the optimizer `.css.br` and `.css.zst`, without it `.css.gz` and `.js.gz` |
+
+The middle column applies when the module rewrites or inlines the CSS, JavaScript or images of the page. The link in the page then gets a new address that is broken for every visitor. On Apache, brotli and zstd files were also broken at their own address in the older versions we tested (1.16.0, 1.19.0, 2.5.0 and 2.9.0).
+
+**Fix:** update to 2.14.0. If you cannot update yet, add a [`Disallow`](/docs/configuration/#disallow) line for each kind of file you use. Put it at the level of the server or virtual host (on IIS, in `pagespeed.config` before the first `hostname:` or `path:` rule), so that it applies to the pages as well as to the files. The `*` at the end makes the line match links with a query string too, such as `site.css.br?v=3`.
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed Disallow *.css.br*;
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedDisallow *.css.br*
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed Disallow *.css.br*
+```
+
+</div>
+
+Do the same for other kinds, for example `*.js.br*`, `*.svg.br*` and `*.css.zst*`. On Apache and IIS without the optimizer, also do it for `*.css.gz*` and `*.js.gz*`. If the name does not show that the file is compressed, such as a `site.css` that is stored as brotli, these lines do not match it. Add a line with its path: `*/css/site.css*`. Then reload nginx or Apache; IIS reads the change by itself.
+
+**Then purge the pages in a CDN or another cache in front of the server,** and on a CDN the compressed files too. Stored pages keep the broken address until they are refreshed, also after the update to 2.14.0. You do not have to clear the module's own cache.
+
+After the update to 2.14.0 you can remove the lines. Two cases are left, both for a compressed file with a plain name, such as `site.css`:
+
+- **A brotli or zstd file in a directory that you map with [`LoadFromFile`](/docs/configuration/#loadfromfile).** Keep the line for it, or give it a name that ends in `.br` or `.zst` and change the links and the server's rules for the file to match.
+- **A gzip file on IIS without the optimizer,** once a page links to it. Keep the line for it, or give it a name that ends in `.gz` and change the links and `web.config` to match.
+
+The module recognizes brotli and zstd files by their name or their contents. Always send the matching `Content-Encoding` header: without it browsers cannot read the file. For IIS, see [Files that you store compressed](/docs/iis-configuration/#files-stored-compressed).
+
 ### mod_pagespeed is not picking up file changes
 
 **Cause:** Resources are cached with their original TTL or mod_pagespeed's implicit cache TTL.
@@ -823,6 +965,16 @@ Verify that the configuration options match between the HTML-serving VHost and t
 - With `EnableCachePurge` off (the default on Apache and nginx; the IIS installer's `pagespeed.config` turns it on), touch `cache.flush` in the `FileCachePath` directory: `sudo touch /var/cache/mod_pagespeed/cache.flush` on Apache, `sudo touch /var/cache/ngx_pagespeed/cache.flush` on nginx (the path in the Apache package's `pagespeed.conf` and in the nginx package's sample configuration; use the path your configuration names). See [Flush and purge](/docs/cache-configuration/#flush-and-purge).
 - If resources are loaded from disk via `LoadFromFile`, changes are picked up after `LoadFromFileCacheTtlMs` expires (default: same as ImplicitCacheTtlMs, 5 minutes).
 - For immediate pickup, set a shorter `ImplicitCacheTtlMs` or purge the specific URL.
+
+:::next-release{after="2.13.0"}
+
+Touching `cache.flush` also empties the cache with `EnableCachePurge on`, unless `CacheFlushFilename` names that same file. See [Flush the entire cache](/docs/cache-modes/#flush-the-entire-cache).
+
+**A purge answers `403`.** [`BlockPurges`](/docs/cache-modes/#block-purges) may refuse it; the answer then contains `purge_blocked` or `Purge refused: BlockPurges`. With `console` on its list, or with `all`, the admin console refuses purges for everyone, also for an administrator on the server itself. On a console with `PublicAdminAccess on`, purges are accepted only from the server itself, over the loopback address, unless you set `BlockPurges none`. Touch `cache.flush` on the server to empty the cache in either case.
+
+**Reloading the page shows the old version.** With `reload-html` in [`IgnoreClientDirectives`](/docs/cache-modes/#ignore-client-directives), a reload gets the stored page until it expires or is purged. Files work that way by default (`reload-files`). Purge the URL, or touch `cache.flush`.
+
+:::
 
 ### High memory usage
 

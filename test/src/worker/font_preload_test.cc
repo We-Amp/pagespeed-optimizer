@@ -344,5 +344,35 @@ TEST(FontPreloadCspTest, FontSrcThenDefaultSrc) {
   EXPECT_FALSE(FontPreloadAllowedByCsps({"font-src 'self'"}, "https://"));
 }
 
+TEST(SameOriginScriptCspTest, FollowsTheScriptDirectives) {
+  const std::string o(kOrigin);
+  EXPECT_TRUE(SameOriginScriptAllowedByCsps({}, o));
+  EXPECT_TRUE(SameOriginScriptAllowedByCsps({"font-src 'none'"}, o));
+  EXPECT_TRUE(SameOriginScriptAllowedByCsps({"script-src 'self'"}, o));
+  EXPECT_TRUE(SameOriginScriptAllowedByCsps({"script-src example.com"}, o));
+  EXPECT_TRUE(SameOriginScriptAllowedByCsps({"default-src https:"}, o));
+  // The most specific directive wins, wherever it is.
+  EXPECT_TRUE(SameOriginScriptAllowedByCsps(
+      {"default-src 'none'; script-src 'none'; script-src-elem 'self'"}, o));
+  EXPECT_FALSE(SameOriginScriptAllowedByCsps(
+      {"script-src-elem 'none'; script-src 'self'; default-src 'self'"}, o));
+  EXPECT_FALSE(SameOriginScriptAllowedByCsps(
+      {"default-src 'self'; script-src cdn.example.net"}, o));
+  // A nonce adds to 'self'; alone it allows no file without the nonce.
+  EXPECT_TRUE(
+      SameOriginScriptAllowedByCsps({"script-src 'self' 'nonce-abc'"}, o));
+  EXPECT_FALSE(SameOriginScriptAllowedByCsps({"script-src 'nonce-abc'"}, o));
+  EXPECT_FALSE(
+      SameOriginScriptAllowedByCsps({"script-src 'unsafe-inline'"}, o));
+  // 'strict-dynamic' turns 'self', hosts and schemes off.
+  EXPECT_FALSE(SameOriginScriptAllowedByCsps(
+      {"script-src 'self' https: 'nonce-abc' 'Strict-Dynamic'"}, o));
+  // Every policy has to allow it.
+  EXPECT_FALSE(SameOriginScriptAllowedByCsps(
+      {"script-src 'self'", "script-src 'none'"}, o));
+  EXPECT_FALSE(SameOriginScriptAllowedByCsps({"sandbox"}, o));
+  EXPECT_TRUE(SameOriginScriptAllowedByCsps({"sandbox allow-scripts"}, o));
+}
+
 }  // namespace
 }  // namespace pagespeed

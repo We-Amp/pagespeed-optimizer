@@ -120,6 +120,10 @@ struct CacheApiContext {
   // volume: sites were seen past the cap since start, or the known-sites
   // file could not be read at start.  nullptr reads as false.
   std::function<bool()> known_sites_incomplete = nullptr;
+
+  // What --block-purges refuses: a mask of BlockPurgesBit.  Refused requests
+  // get a 403 whatever credential they carry.
+  uint32_t block_purges = 0;
 };
 
 // Register all cache routes on the server.

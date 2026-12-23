@@ -333,7 +333,7 @@ std::optional<Origin> ParseOrigin(std::string_view origin) {
   return o;
 }
 
-// One source expression of a font-src / default-src list, for a font on
+// One source expression of a source list, for a font or a script file on
 // the page's own origin.
 SourceVerdict MatchSource(std::string_view token, const Origin& self) {
   const std::string lower = absl::AsciiStrToLower(token);
@@ -341,7 +341,7 @@ SourceVerdict MatchSource(std::string_view token, const Origin& self) {
   if (lower == "'none'") return SourceVerdict::kNoMatch;
   if (lower.starts_with("'")) {
     // Nonces, hashes, 'unsafe-*', 'strict-dynamic', 'report-sample': none
-    // of them allow a font URL.
+    // of them allow a URL.
     return SourceVerdict::kNoMatch;
   }
   // scheme-source ("https:").
@@ -413,10 +413,18 @@ SourceVerdict MatchSource(std::string_view token, const Origin& self) {
   return port == self.port ? SourceVerdict::kAllows : SourceVerdict::kNoMatch;
 }
 
+// The policy's directives, in the order they apply (the first one present
+// governs), and the sandbox keyword the request needs.
+struct RequestKind {
+  std::vector<std::string_view> directives;
+  std::string_view sandbox_keyword;
+  bool is_script;
+};
+
 // One policy (no top-level commas).
-bool PolicyAllows(std::string_view policy, const Origin& self) {
-  std::optional<std::string_view> font_src;
-  std::optional<std::string_view> default_src;
+bool PolicyAllows(std::string_view policy, const std::optional<Origin>& self,
+                  const RequestKind& kind) {
+  std::vector<std::optional<std::string_view>> lists(kind.directives.size());
   for (std::string_view directive : absl::StrSplit(policy, ';')) {
     directive = absl::StripAsciiWhitespace(directive);
     if (directive.empty()) continue;
@@ -427,50 +435,80 @@ bool PolicyAllows(std::string_view policy, const Origin& self) {
                                        : directive.substr(space + 1);
     // A sandboxed document without allow-same-origin has an opaque origin,
     // and its font requests are not the ones a preload made for the page's
-    // origin matches.
+    // origin matches. Without allow-scripts it runs no scripts.
     if (name == "sandbox") {
-      bool same_origin = false;
+      bool keyword_seen = false;
       for (std::string_view token : absl::StrSplit(
                value, absl::ByAnyChar(" \t\n\r\f"), absl::SkipEmpty())) {
-        if (absl::EqualsIgnoreCase(token, "allow-same-origin")) {
-          same_origin = true;
+        if (absl::EqualsIgnoreCase(token, kind.sandbox_keyword)) {
+          keyword_seen = true;
         }
       }
-      if (!same_origin) return false;
+      if (!keyword_seen) return false;
     }
     // The first occurrence of a directive wins.
-    if (name == "font-src" && !font_src.has_value()) font_src = value;
-    if (name == "default-src" && !default_src.has_value()) {
-      default_src = value;
+    for (size_t i = 0; i < lists.size(); ++i) {
+      if (name == kind.directives[i] && !lists[i].has_value()) {
+        lists[i] = value;
+      }
     }
   }
-  const std::optional<std::string_view> list =
-      font_src.has_value() ? font_src : default_src;
+  std::optional<std::string_view> list;
+  for (const auto& candidate : lists) {
+    if (candidate.has_value()) {
+      list = candidate;
+      break;
+    }
+  }
   if (!list.has_value()) return true;
+  if (!self.has_value()) return false;
+  if (kind.is_script) {
+    // 'strict-dynamic' makes browsers ignore 'self', hosts and schemes.
+    for (std::string_view token : absl::StrSplit(
+             *list, absl::ByAnyChar(" \t\n\r\f"), absl::SkipEmpty())) {
+      if (absl::EqualsIgnoreCase(token, "'strict-dynamic'")) return false;
+    }
+  }
   // A source list allows what any of its sources allows. A source this does
   // not read with certainty (kUnsure) allows nothing here, so a list whose
   // only match might be such a source counts as blocking.
   for (std::string_view token :
        absl::StrSplit(*list, absl::ByAnyChar(" \t\n\r\f"), absl::SkipEmpty())) {
-    if (MatchSource(token, self) == SourceVerdict::kAllows) return true;
+    if (MatchSource(token, *self) == SourceVerdict::kAllows) return true;
   }
   return false;
+}
+
+bool EveryPolicyAllows(const std::vector<std::string>& csps,
+                       std::string_view origin, const RequestKind& kind) {
+  if (csps.empty()) return true;
+  const std::optional<Origin> self = ParseOrigin(origin);
+  for (const std::string& csp : csps) {
+    for (std::string_view policy : absl::StrSplit(csp, ',')) {
+      if (absl::StripAsciiWhitespace(policy).empty()) continue;
+      if (!PolicyAllows(policy, self, kind)) return false;
+    }
+  }
+  return true;
 }
 
 }  // namespace
 
 bool FontPreloadAllowedByCsps(const std::vector<std::string>& csps,
                               std::string_view origin) {
-  if (csps.empty()) return true;
-  const std::optional<Origin> self = ParseOrigin(origin);
-  if (!self.has_value()) return false;
-  for (const std::string& csp : csps) {
-    for (std::string_view policy : absl::StrSplit(csp, ',')) {
-      if (absl::StripAsciiWhitespace(policy).empty()) continue;
-      if (!PolicyAllows(policy, *self)) return false;
-    }
-  }
-  return true;
+  return EveryPolicyAllows(csps, origin,
+                           {.directives = {"font-src", "default-src"},
+                            .sandbox_keyword = "allow-same-origin",
+                            .is_script = false});
+}
+
+bool SameOriginScriptAllowedByCsps(const std::vector<std::string>& csps,
+                                   std::string_view origin) {
+  return EveryPolicyAllows(
+      csps, origin,
+      {.directives = {"script-src-elem", "script-src", "default-src"},
+       .sandbox_keyword = "allow-scripts",
+       .is_script = true});
 }
 
 }  // namespace pagespeed

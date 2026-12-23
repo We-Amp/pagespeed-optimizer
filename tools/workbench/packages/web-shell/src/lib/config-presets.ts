@@ -46,14 +46,14 @@ const BALANCED: ConfigPreset = {
     disable_js: false,
     disable_image: false,
     disable_lazy_load: false,
-    disable_image_dimensions: false,
+    enable_image_dimensions: false,
     disable_lcp_preload: false,
     disable_preconnect_injection: false,
     enable_speculation_rules: false,
     enable_font_preload: false,
     disable_async_css: false,
     disable_css_import_flattening: false,
-    disable_script_deferral: false,
+    enable_script_deferral: false,
     learned_quality: true,
     learned_quality_jpeg: true,
     learned_quality_webp: true,
@@ -83,7 +83,6 @@ const AGGRESSIVE: ConfigPreset = {
     proactive_density_variants: true,
     cache_mode: 'aggressive',
     disable_async_css: false,
-    disable_script_deferral: false,
     learned_quality: true,
     learned_quality_jpeg: true,
     learned_quality_webp: true,
@@ -113,7 +112,6 @@ const MAX_QUALITY: ConfigPreset = {
     proactive_density_variants: false,
     cache_mode: 'safe',
     disable_async_css: false,
-    disable_script_deferral: false,
     learned_quality: true,
     learned_quality_jpeg: true,
     learned_quality_webp: true,
@@ -143,7 +141,6 @@ const BANDWIDTH_SAVER: ConfigPreset = {
     proactive_density_variants: true,
     cache_mode: 'aggressive',
     disable_async_css: false,
-    disable_script_deferral: false,
     learned_quality: true,
     learned_quality_jpeg: true,
     learned_quality_webp: true,
@@ -248,7 +245,7 @@ export const LEARNED_QUALITY_TOGGLES: ToggleFieldMeta[] = [
 
 export const HTML_FEATURE_TOGGLES: ToggleFieldMeta[] = [
   { key: 'disable_lazy_load', label: 'Lazy Loading', description: 'Add loading="lazy" to offscreen images', invertDisplay: true },
-  { key: 'disable_image_dimensions', label: 'Image Dimensions', description: 'Add width/height to prevent CLS', invertDisplay: true },
+  { key: 'enable_image_dimensions', label: 'Image Dimensions', description: 'Add missing width and height to images to prevent layout shift. Can stretch images whose CSS sets only one of the two' },
   { key: 'disable_lcp_preload', label: 'LCP Preload', description: 'Inject <link rel=preload> for LCP image', invertDisplay: true },
   { key: 'disable_preconnect_injection', label: 'Preconnect Injection', description: 'Inject <link rel=preconnect> for third-party origins', invertDisplay: true },
   { key: 'enable_speculation_rules', label: 'Speculation Rules', description: 'Inject speculation rules for prefetching' },
@@ -263,7 +260,7 @@ export const CSS_FEATURE_TOGGLES: ToggleFieldMeta[] = [
 
 export const JS_FEATURE_TOGGLES: ToggleFieldMeta[] = [
   { key: 'disable_js', label: 'JS Processing', description: 'Process JavaScript responses', invertDisplay: true },
-  { key: 'disable_script_deferral', label: 'Script Deferral', description: 'Defer non-critical scripts to improve page load', invertDisplay: true },
+  { key: 'enable_script_deferral', label: 'Script Deferral', description: 'Defer scripts that did not run before first paint. Needs browser analysis. Can break pages that depend on script timing' },
 ];
 
 export const GENERAL_FEATURE_TOGGLES: ToggleFieldMeta[] = [
@@ -394,6 +391,48 @@ export function changedFields(
     }
   }
   return patch;
+}
+
+const PURGE_ADVICE =
+  'Purge the cache afterwards: stored pages keep the added attributes until they are optimized again.';
+
+const OPT_IN_RISKS: ReadonlyArray<{
+  key: 'enable_image_dimensions' | 'enable_script_deferral';
+  on: string;
+  off: string;
+}> = [
+  {
+    key: 'enable_image_dimensions',
+    on:
+      'Image Dimensions can stretch images whose CSS sets only a width or only a height. ' +
+      'Check first that such rules also set height: auto or width: auto.',
+    off: `Image Dimensions will be switched off. ${PURGE_ADVICE}`,
+  },
+  {
+    key: 'enable_script_deferral',
+    on:
+      'Script Deferral can break pages with code that needs a script before the page has loaded. ' +
+      'Test your pages after switching it on.',
+    off: `Script Deferral will be switched off. ${PURGE_ADVICE}`,
+  },
+];
+
+/**
+ * What to confirm before `patch` is applied to `baseline`: the risk of each
+ * page-changing feature it switches on, and the purge each one it switches off
+ * needs.
+ */
+export function optInWarnings(
+  patch: Partial<ConfigResponse>,
+  baseline: Partial<ConfigResponse>,
+): string[] {
+  const warnings: string[] = [];
+  for (const { key, on, off } of OPT_IN_RISKS) {
+    const next = patch[key];
+    if (next === undefined || next === (baseline[key] ?? false)) continue;
+    warnings.push(next ? on : off);
+  }
+  return warnings;
 }
 
 /**

@@ -137,8 +137,6 @@ class PipelineTest : public ::testing::Test {
                                  // window already produced a miss on a loaded
                                  // machine (variant.size() == original.size(),
                                  // run 30286431914, 2026-07-27).
-  static constexpr int kWebPPollIterations =
-      6'000 / kPollIntervalMs;  // 6 s — WebP encode
   static constexpr int kGifAnimationPollIterations =
       2'000 / kPollIntervalMs;  // 2 s — best-effort, variant may not be written
 
@@ -394,6 +392,8 @@ TEST_F(PipelineTest, ImagePipelineEndToEnd) {
 
   Worker worker(config, &handler_);
   auto thread = StartWorker(worker);
+  pagespeed::test::ScopedThreadJoin stop_worker(
+      thread, [&worker] { worker.Shutdown(); });
   // Pre-populate with a real JPEG test image.
   std::string jpeg = ReadTestFile("jpeg/sjpeg6.jpg");
   ASSERT_FALSE(jpeg.empty()) << "Test JPEG not found";
@@ -415,9 +415,14 @@ TEST_F(PipelineTest, ImagePipelineEndToEnd) {
   auto send_result = SendNotification(socket_path_, notification);
   EXPECT_TRUE(send_result.success) << send_result.error_message;
 
-  // Poll for WebP variant.
-  std::string variant =
-      PollVariant(worker.cache(), cache_url, webp_mask, kWebPPollIterations);
+  // Wait for the worker to finish with the notification, then read the
+  // variant once.  The WebP is written only after the AVIF and the optimized
+  // JPEG have been encoded as well: about 1 s of work in a plain build on an
+  // idle machine and 5 s under ThreadSanitizer, more when the cores are
+  // shared with other jobs.
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
+                                                           kWorkerStallBudget));
+  std::string variant = ReadVariant(worker.cache(), cache_url, webp_mask);
   EXPECT_FALSE(variant.empty()) << "WebP variant not written";
   if (variant.size() >= 4) {
     // Verify RIFF/WebP magic bytes.
@@ -426,9 +431,6 @@ TEST_F(PipelineTest, ImagePipelineEndToEnd) {
     EXPECT_EQ('F', variant[2]);
     EXPECT_EQ('F', variant[3]);
   }
-
-  worker.Shutdown();
-  thread.join();
 }
 
 // =============================================================================

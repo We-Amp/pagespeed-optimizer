@@ -2923,6 +2923,8 @@ If this is set to true, fallback values will be used from property cache if actu
 
 If the X-PSA-Blocking-Rewrite header is present, and its value matches the configured value, ensure that all rewrites are completed before sending the response to the client.
 
+On IIS this has no effect: the module does not read the header there.
+
 #### BlockingRewriteRefererUrls {#blockingrewriterefererurls}
 
 - **Syntax:** `ModPagespeedBlockingRewriteRefererUrls wildcard` (Apache) · `pagespeed BlockingRewriteRefererUrls wildcard;` (nginx) · `pagespeed BlockingRewriteRefererUrls wildcard` (IIS)
@@ -3223,6 +3225,26 @@ resolves per server, and when to override it, is in
 - **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 OPT-IN, default off. Declares that the admin pages are reachable from the network on purpose. When on, the loopback warning for admin handlers is replaced by one informational line, and the console shows an informational finding instead of the exposure warning. Access control is unchanged.
+
+:::next-release{after="2.13.0"}
+Turning it on does not change who can open the pages, but limits what readers
+from elsewhere can do and see. Purging from the console, deleting a cache entry
+and re-arming the HTML cache breaker then work only for requests from the server
+itself. The query values of URLs are hidden from other readers; this needs the
+optimizer of the same release or newer, and an older one still shows them.
+
+If a proxy or tunnel on the same machine passes requests on without a header such
+as `X-Forwarded-For`, all its visitors count as the server itself, and none of
+these limits apply to them. nginx does not add that header by default.
+
+`BlockPurges none`, set for the server or the site, allows purging and deleting
+from everywhere again. `BlockPurges all`, or a list with `console` in it, refuses
+purging and deleting on the admin pages for everyone, also on the server itself.
+Neither changes who can re-arm the breaker. `PURGE` requests are not restricted by
+this option; `BlockPurges method` refuses them for everyone. See
+[Refuse purges over the network](/docs/cache-modes/#block-purges) and
+[Admin console access control](/docs/admin-console/#access-control).
+:::
 
 ### Experiments and analytics {#area-experiments-and-analytics}
 

@@ -65,3 +65,53 @@ cause a loader 404 / FOUC can't be set by accident.
 {{- end -}}
 {{- .Values.image.tag | default .Chart.AppVersion -}}
 {{- end }}
+
+{{/*
+Bytes in a Kubernetes quantity ("1536Mi", "2G", 1610612736), or nothing when it
+is not one.
+*/}}
+{{- define "pagespeed.quantityBytes" -}}
+{{- $text := toString . | trim -}}
+{{- $number := regexFind "^[0-9]+(\\.[0-9]*)?([eE][+-]?[0-9]+)?" $text -}}
+{{- $factors := dict "" 1 "k" 1e3 "M" 1e6 "G" 1e9 "T" 1e12 "P" 1e15 "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 "Pi" 1125899906842624 -}}
+{{- $unit := trimPrefix $number $text -}}
+{{- if and $number (hasKey $factors $unit) -}}
+{{- printf "%.0f" (mulf (float64 $number) (get $factors $unit)) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Bytes in a size as the worker reads it (K, M and G count in steps of 1024, any
+case), or nothing when it is not one.
+*/}}
+{{- define "pagespeed.workerSizeBytes" -}}
+{{- $text := toString . | trim | lower -}}
+{{- if regexMatch "^[0-9]+(b|[kmg]i?b?)?$" $text -}}
+{{- $factors := dict "" 1 "b" 1 "k" 1024 "m" 1048576 "g" 1073741824 -}}
+{{- $unit := regexFind "[bkmg]" $text -}}
+{{- printf "%.0f" (mulf (float64 (regexFind "^[0-9]+" $text)) (get $factors $unit)) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+worker.cacheSize for the worker.  A number in a values file is a float to Helm
+and has to be written out in full.  A cache that does not fit its volume is
+refused: it fills up over time, and Kubernetes then evicts the pod.
+*/}}
+{{- define "pagespeed.cacheSize" -}}
+{{- $size := .Values.worker.cacheSize -}}
+{{- if kindIs "invalid" $size -}}
+{{- $size = "" -}}
+{{- else if kindIs "float64" $size -}}
+{{- $size = printf "%.0f" $size -}}
+{{- end -}}
+{{- $limit := .Values.cache.sizeLimit -}}
+{{- $sizeBytes := include "pagespeed.workerSizeBytes" $size -}}
+{{- $limitBytes := include "pagespeed.quantityBytes" $limit -}}
+{{- if and $sizeBytes $limitBytes -}}
+{{- if and (gt (float64 $limitBytes) 0.0) (ge (float64 $sizeBytes) (float64 $limitBytes)) -}}
+{{- fail (printf "worker.cacheSize (%v) must be smaller than cache.sizeLimit (%v): Kubernetes evicts the pod when the cache volume grows past its limit. Set cache.sizeLimit to at least 1.5 times worker.cacheSize, or lower worker.cacheSize." $size $limit) -}}
+{{- end -}}
+{{- end -}}
+{{- $size -}}
+{{- end }}

@@ -11,7 +11,9 @@
 #   1. either entrypoint stops sourcing the shared library, or
 #   2. the set of PAGESPEED_*/CACHE_SIZE/DATA_DIR variables referenced by the
 #      two entrypoints (plus the libraries they source) differs, or
-#   3. the shared mapping stops producing a flag for a variable it claims.
+#   3. the shared mapping stops producing a flag for a variable it claims, or
+#   4. an entrypoint or the systemd unit does not pass its default cache size
+#      before CACHE_SIZE.
 #
 # Usage:  bash tools/ci/check-entrypoint-env-parity.sh
 # Exit:   0 parity holds, 1 a violation was found.
@@ -55,6 +57,24 @@ for e in entrypoint-worker.sh entrypoint-combined.sh; do
   fi
 done
 
+# A CACHE_SIZE no cache fits in leaves the --cache-size before it in force.
+# That one must be the default the image or the package sets.
+want="$(sed -n 's/^ENV CACHE_SIZE=//p' "$d/Dockerfile.worker")"
+for f in docker/Dockerfile.worker.prebuilt docker/Dockerfile.combined.prebuilt \
+  deploy/pagespeed-optimizer.service; do
+  got="$(sed -n -E 's/^(ENV |Environment=)CACHE_SIZE=//p' "$root/$f")"
+  if [ -z "$want" ] || [ "$got" != "$want" ]; then
+    echo "FAIL: $f sets CACHE_SIZE=$got, docker/Dockerfile.worker $want" >&2; rc=1
+  fi
+done
+for f in docker/entrypoint-worker.sh docker/entrypoint-combined.sh \
+  deploy/pagespeed-optimizer.service; do
+  got="$(sed -n -E 's/^ *--cache-size ([^ ]+).*/\1/p' "$root/$f" | head -1)"
+  if [ "$got" != "$want" ]; then
+    echo "FAIL: the first --cache-size in $f is $got, not the default $want" >&2; rc=1
+  fi
+done
+
 # Behavioral: every flag-mapped variable in the library yields its flag.
 out="$(env -i PATH="$PATH" bash -c '
   . "$1"
@@ -67,6 +87,7 @@ out="$(env -i PATH="$PATH" bash -c '
   export PAGESPEED_RSL_CAP_ENFORCEMENT=true PAGESPEED_RSL_CAP_KEY_DIRECTORIES=https://c,https://d
   export PAGESPEED_RSL_CAP_REQUESTED_LICENSE=l PAGESPEED_RSL_CAP_REQUESTED_SCOPE=s PAGESPEED_RSL_CAP_ISSUER=i
   export PAGESPEED_NO_ASYNC_CSS=true PAGESPEED_ASYNC_CSS_MIN_COVERAGE=0.2 PAGESPEED_ASYNC_CSS_MIN_DEFERRED_BYTES=9
+  export PAGESPEED_ENABLE_IMAGE_DIMENSIONS=true PAGESPEED_ENABLE_SCRIPT_DEFERRAL=true
   export PAGESPEED_PROACTIVE_IMAGE_VARIANTS=true PAGESPEED_SVG_MODE=auto
   export PAGESPEED_HTML_MODE=markdown-static PAGESPEED_WEB_BOT_AUTH_PUBLIC_COUNTER=public
   ps_worker_env_args
@@ -78,6 +99,7 @@ for f in --api-read-open --console-dir --enable-browser-analysis --allow-private
   --rsl-cap-enforcement --rsl-cap-key-directory --rsl-cap-requested-license \
   --rsl-cap-requested-scope --rsl-cap-issuer --no-async-css \
   --async-css-min-coverage --async-css-min-deferred-bytes \
+  --enable-image-dimensions --enable-script-deferral \
   --proactive-image-variants --svg-mode --html-mode \
   --web-bot-auth-public-counter; do
   if ! printf '%s\n' "$out" | grep -qxF -- "$f"; then

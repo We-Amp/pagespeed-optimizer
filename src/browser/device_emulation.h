@@ -4,9 +4,9 @@
 // PageSpeed 2.0 - device emulation for the browser-analysis renders
 //
 // Which device every analysis render emulates at a given viewport width: the
-// CSS coverage render, page analysis, the validation render, script coverage,
-// the font glyph scan and the capture endpoint all set up their emulation
-// through EmulateDevice, so they cannot disagree.
+// CSS coverage render, page analysis, the validation render, script coverage
+// and the font glyph scan all set up their emulation through EmulateDevice, so
+// they cannot disagree.
 //
 // ONE SOURCE, TWO READERS. The values live in device_emulation.json next to
 // this header. The async-css probe (tools/async-css-probe/probe_rendered.mjs)
@@ -36,12 +36,11 @@
 // `(hover: none)`, `(pointer: coarse)`, `(any-hover: none)` and
 // `(any-pointer: coarse)` match, their `hover`/`fine` counterparts do not,
 // and `navigator.maxTouchPoints` is kMaxTouchPoints. `'ontouchstart' in
-// window` is set only for a Window created after the call: the capture
-// endpoint navigates to the page, and since User-Agent emulation the five
-// renders that
-// write their document with Page.setDocumentContent write it into a fresh
-// about:blank window (LoadFreshBlankDocument below; until then they wrote it
-// into the window the target started with, where ontouchstart stayed false).
+// window` is set only for a Window created after the call: since User-Agent
+// emulation the five renders, which write their document with
+// Page.setDocumentContent, write it into a fresh about:blank window
+// (LoadFreshBlankDocument below; until then they wrote it into the window the
+// target started with, where ontouchstart stayed false).
 // The desktop viewport keeps `hover: hover` / `pointer: fine` and no touch
 // points, so every render is sent the call (enabled or not) and no target
 // inherits a state. The critical-CSS extractor's static media evaluation
@@ -68,12 +67,10 @@
 // own (headless desktop) UA, byte for byte as before User-Agent emulation.
 //
 // What a page sees of the client hints depends on the document:
-// `navigator.userAgentData` exists only in a secure context. The capture
-// endpoint navigates to the page's URL and its requests carry the
-// Sec-CH-UA-* headers; the five renders that write the document into an
-// about:blank window have no secure context, so page scripts there see the
-// UA string and navigator.platform, and no navigator.userAgentData (measured
-// in Chromium 145).
+// `navigator.userAgentData` exists only in a secure context. The five renders
+// write the document into an about:blank window, which has no secure context,
+// so page scripts there see the UA string and navigator.platform, and no
+// navigator.userAgentData (measured in Chromium 145).
 //
 // A FRESH WINDOW (LoadFreshBlankDocument). Until User-Agent emulation those
 // five renders wrote the document into the window the target was created

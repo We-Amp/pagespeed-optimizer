@@ -92,9 +92,10 @@ Wraps VTracer (Rust) via FFI for raster-to-SVG conversion.
 Pipeline: preprocess pixels -> VTracer FFI (`vtracer_convert`) -> sanitize
 -> path count gate -> size gate.
 
-- **Adaptive color precision** (`AdaptiveColorPrecision` in `svg_vectorizer.cc`): by color
-  count after preprocessing, `<= 16` -> 4, `<= 64` -> 5, `<= 256` -> 6. Only above 256 does
-  the value set in `worker.cc` apply (3/5/6 by candidacy colors, or `--svg-color-precision`).
+- **Color precision** (`svg_vectorizer.cc`): with `--svg-color-precision 0` (default) it
+  adapts to the color count after preprocessing (`AdaptiveColorPrecision`): `<= 16` -> 4,
+  `<= 64` -> 5, `<= 256` -> 6, above that the value `worker.cc` picks (3/5/6 by candidacy
+  colors). A fixed 1-8 (`fixed_color_precision`) applies to every image; 1 acts as 2.
 - VTracer FFI built as Rust staticlib via `rules_rust`. C API in
   `lib/image/vtracer_ffi/src/lib.rs`. Rust side validates all pointers and buffer
   sizes (overflow-safe `u64` arithmetic); it passes the config values through unclamped.

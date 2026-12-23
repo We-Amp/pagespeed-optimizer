@@ -64,9 +64,12 @@ EnvironmentFile=-/etc/pagespeed-optimizer/daemon.env
 # -<generation>-<geometry> to form the physical volume filename, and the
 # serving module prefix-matches that stem).  Relocating the cache needs the
 # sandbox extended too -- see /etc/default/pagespeed-optimizer.
+# The first --cache-size is this unit's default: it stays in force when
+# CACHE_SIZE holds a size no cache fits in.
 ExecStart=/usr/bin/pagespeed-optimizer \
     --cache-dir ${CACHE_DIR} \
     --socket ${SOCKET_PATH} \
+    --cache-size 536870912 \
     --cache-size ${CACHE_SIZE} \
     --log-format json \
     --log-level ${LOG_LEVEL} \

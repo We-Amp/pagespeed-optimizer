@@ -104,6 +104,7 @@ class ApiHandlersIntegrationTest : public ::testing::Test {
     // An empty token now fails closed; these fixtures
     // exercise the routes, not the credential gate.
     server_config.allow_unauthenticated = true;
+    ConfigureServer(server_config);
     handler_ = std::make_unique<NullMessageHandler>();
     server_ =
         std::make_unique<HttpServer>(loop_, server_config, handler_.get());
@@ -115,6 +116,9 @@ class ApiHandlersIntegrationTest : public ::testing::Test {
   // Hook for fixtures that wire extra pieces into ctx_ before the routes are
   // registered (the base fixture saves PATCHes inline, with no persister).
   virtual void ConfigureContext() {}
+
+  // Hook for fixtures that need another server configuration, such as a token.
+  virtual void ConfigureServer(HttpServerConfig& /*config*/) {}
 
   void TearDown() override {
     if (loop_thread_.joinable()) StopLoopThread();
@@ -313,6 +317,66 @@ TEST_F(ApiHandlersIntegrationTest, HealthEndpoint) {
   EXPECT_EQ(j["connections"]["max"], 128);
   EXPECT_EQ(j["inflight"], 2);
 }
+
+// The removed page captures answer a definite 410 with a short reason, and
+// nothing about the body matters any more.
+TEST_F(ApiHandlersIntegrationTest, RemovedCaptureEndpointsAnswerGone) {
+  for (const std::string path :
+       {"/v1/capture/waterfall", "/v1/capture/screenshot"}) {
+    SCOPED_TRACE(path);
+    const std::string body = R"({"url":"https://example.com/"})";
+    std::string request = "POST ";
+    request.append(path)
+        .append(
+            " HTTP/1.1\r\nHost: localhost\r\n"
+            "Content-Type: application/json\r\n"
+            "X-Requested-With: XMLHttpRequest\r\n"
+            "Content-Length: ")
+        .append(std::to_string(body.size()))
+        .append("\r\n\r\n")
+        .append(body);
+    std::string resp = SendRequest(request);
+    EXPECT_NE(resp.find("HTTP/1.1 410 Gone"), std::string::npos) << resp;
+    json j = ParseJsonBody(resp);
+    EXPECT_EQ(j["error"]["code"], "GONE");
+    EXPECT_NE(j["error"]["message"].get<std::string>().find("removed"),
+              std::string::npos);
+  }
+}
+
+// With a token configured the removed captures ask for it like every other
+// mutating route, also when --api-read-open opens the read-only ones.
+class RemovedCaptureAuthTest : public ApiHandlersIntegrationTest,
+                               public ::testing::WithParamInterface<bool> {
+ protected:
+  void ConfigureServer(HttpServerConfig& config) override {
+    config.allow_unauthenticated = false;
+    config.auth_token = "capture-test-token";
+    config.read_open = GetParam();
+  }
+
+  std::string Post(const std::string& path, const std::string& auth_header) {
+    return SendRequest("POST " + path +
+                       " HTTP/1.1\r\nHost: localhost\r\n"
+                       "Content-Type: application/json\r\n" +
+                       auth_header + "Content-Length: 2\r\n\r\n{}");
+  }
+};
+
+TEST_P(RemovedCaptureAuthTest, NeedsTheToken) {
+  for (const std::string path :
+       {"/v1/capture/waterfall", "/v1/capture/screenshot"}) {
+    SCOPED_TRACE(path);
+    std::string resp = Post(path, "");
+    EXPECT_NE(resp.find("HTTP/1.1 401 "), std::string::npos) << resp;
+    EXPECT_EQ(resp.find("GONE"), std::string::npos) << resp;
+
+    resp = Post(path, "Authorization: Bearer capture-test-token\r\n");
+    EXPECT_NE(resp.find("HTTP/1.1 410 Gone"), std::string::npos) << resp;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(ReadOpen, RemovedCaptureAuthTest, ::testing::Bool());
 
 // The health document carries no license state — neither a
 // "license" object nor a checks.license entry — and nothing in it spells
@@ -605,6 +669,28 @@ TEST_F(ApiHandlersIntegrationTest, BuildStatsJsonExposesCompleteContract) {
 // The console's browser section reads a `browser` block from /v1/stats (and
 // the WebSocket snapshot, which shares this builder).  It is present, with
 // every counter, when browser analysis is on, and absent when it is off.
+TEST_F(ApiHandlersIntegrationTest, BuildStatsJsonHasTheIntegrityPins) {
+  EXPECT_FALSE(BuildStatsJson(*ctx_).contains("integrity_pins"));
+  IntegrityPinStatus status;
+  status.files = 3;
+  status.max_files = 100;
+  status.max_files_per_site = 10;
+  for (int i = 0; i < 101; ++i) {
+    status.sites.push_back({"site" + std::to_string(i), 1700000000 + i,
+                            IntegritySitePinReason::kManyFiles});
+  }
+  ctx_->integrity_pins = [&status] { return status; };
+  const json pins = BuildStatsJson(*ctx_)["integrity_pins"];
+  EXPECT_EQ(pins["files"], 3);
+  EXPECT_EQ(pins["max_files"], 100);
+  EXPECT_EQ(pins["max_files_per_site"], 10);
+  EXPECT_EQ(pins["sites_not_optimized"], 101);
+  ASSERT_EQ(pins["sites"].size(), 100u);
+  EXPECT_EQ(pins["sites"][1]["site"], "site1");
+  EXPECT_EQ(pins["sites"][1]["since"], 1700000001);
+  EXPECT_EQ(pins["sites"][1]["reason"], "many_files");
+}
+
 TEST_F(ApiHandlersIntegrationTest, BuildStatsJsonCarriesTheBrowserBlock) {
   EXPECT_FALSE(BuildStatsJson(*ctx_).contains("browser"))
       << "browser analysis is off: no block";
@@ -871,6 +957,43 @@ TEST_F(ApiHandlersIntegrationTest, ConfigPatchPreservesWebBotAuthSharedFields) {
   EXPECT_EQ(out.web_bot_auth_verified_bots, "kid1=crawler");
   EXPECT_EQ(out.web_bot_auth_directory_hosts, "keys.example.com");
   EXPECT_TRUE(out.rsl_cap_enforcement);
+}
+
+// The file the PATCH starts from may be damaged or gone.  The access rules and
+// the size of the cache then come from the worker's own configuration.
+TEST_F(ApiHandlersIntegrationTest, ConfigPatchRepairsAnUnusableSharedFile) {
+  pagespeed::test::TempDir tmp;
+  MutateConfig([&](WorkerConfig& c) {
+    c.cache_path = tmp.path() + "/cache.vol";
+    c.cache_size_bytes = 67108864;
+    c.web_bot_auth = true;
+    c.rsl_cap_enforcement = true;
+    c.rsl_cap_requested_license = "premium";
+    c.rsl_cap_key_directories = {"https://keys.example.com/jwks"};
+  });
+  const std::string shared_path = SharedConfigFilePath(config()->cache_path);
+  const std::string body = R"({"disable_html": true})";
+  const std::string request =
+      "PATCH /v1/config HTTP/1.1\r\n"
+      "Host: localhost\r\n"
+      "Content-Type: application/json\r\n"
+      "Content-Length: " +
+      std::to_string(body.size()) + "\r\n\r\n" + body;
+
+  for (const bool present : {true, false}) {
+    std::filesystem::remove(shared_path);
+    if (present) std::ofstream(shared_path) << "version=1\nrsl_cap_enf";
+    EXPECT_NE(SendRequest(request).find("200 OK"), std::string::npos);
+
+    const SharedConfig out = ReadSharedConfigFile(shared_path);
+    EXPECT_EQ(out.html_mode, HtmlMode::kOff) << present;
+    EXPECT_TRUE(out.web_bot_auth) << present;
+    EXPECT_TRUE(out.rsl_cap_enforcement) << present;
+    EXPECT_EQ(out.rsl_cap_requested_license, "premium") << present;
+    EXPECT_EQ(out.rsl_cap_directory_hosts, "keys.example.com") << present;
+    EXPECT_EQ(out.volume_size, 67108864U) << present;
+    EXPECT_EQ(out.cache_dir_generation, kCacheDirGeneration) << present;
+  }
 }
 
 TEST_F(ApiHandlersIntegrationTest, ConfigPatchDeeplyNestedJson) {

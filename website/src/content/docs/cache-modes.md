@@ -5,7 +5,7 @@ order: 23
 group: 'Configure'
 menu: true
 navLabel: 'Cache modes'
-lastUpdated: 2026-11-19
+lastUpdated: 2026-12-19
 ---
 
 mod_pagespeed transforms your origin's content — optimizing images, minifying
@@ -508,6 +508,8 @@ pagespeed RedisTimeoutUs 50000
 
 ### Cache flushing and purging
 
+What a purge clears, and what it leaves until it expires, is described under [Flush and purge](/docs/cache-configuration/#flush-and-purge).
+
 #### Flush the entire cache
 
 Touch a `cache.flush` file in the `FileCachePath` directory to make mod_pagespeed treat what it cached before the touch as expired. The filename is set by `CacheFlushFilename` (default `cache.flush`; a name that does not start with `/` is relative to `FileCachePath`). Use the cache directory your configuration names. The Apache package's `pagespeed.conf` sets `/var/cache/mod_pagespeed/`; the nginx package's sample configuration uses `/var/cache/ngx_pagespeed`:
@@ -534,20 +536,30 @@ sudo touch /var/cache/mod_pagespeed/cache.flush
 
 mod_pagespeed checks the file's modification time every `CacheFlushPollIntervalSec` seconds (default 5). All entries cached before that time are treated as expired.
 
-This works only while `EnableCachePurge` is off (the default). The `pagespeed.config` that the IIS installer writes sets `EnableCachePurge on`, so on a default IIS install touching `cache.flush` does nothing; purge through the admin page instead. With `EnableCachePurge on` the module keeps its purge records in `cache.purge` instead (or in the file `CacheFlushFilename` names) and reads no timestamp from `cache.flush`, so touching a file does nothing: purge everything through the [global admin page](#purge-via-admin-page) (`purge=*`).
+This works only while `EnableCachePurge` is off (the default). The `pagespeed.config` that the IIS installer writes sets `EnableCachePurge on`, so on a default IIS install touching `cache.flush` does nothing; purge through the admin page instead. With `EnableCachePurge on` the module keeps its purge records in `cache.purge` instead (or in the file `CacheFlushFilename` names) and reads no timestamp from `cache.flush`, so touching a file does nothing: purge the entire cache through the [global admin page](#purge-via-admin-page) (`purge=*`).
+
+:::next-release{after="2.13.0"}
+
+Touching `cache.flush` in the `FileCachePath` directory also works with `EnableCachePurge on`, so on a default IIS install too. The file is then checked every 5 seconds, whatever `CacheFlushPollIntervalSec` says. A URL purged afterwards does not undo the flush. If the file's time is in the future, the flush happens when that time comes. Leave the file in place after touching it: if you delete it, entries from before the flush can be used again after a restart.
+
+With `EnableCachePurge on` the file is always called `cache.flush`, because `CacheFlushFilename` then names the purge record. If your configuration has `CacheFlushFilename cache.flush` as well, touching the file still does nothing, and a warning in the log says so: remove that line and reload the configuration. From then on the old `cache.flush`, until then the purge record, is the flush file. The time it was last written counts as a flush at that reload or the next start, so the cache may be emptied once more.
+
+With `EnableCachePurge on`, an old `cache.flush` that is still in the cache directory counts from 2.14.0 on. The cache starts empty after that upgrade, so the file has nothing to flush, unless its modification time is in the future. Then the cache is emptied again when that time comes, and until then the log has a warning. Remove such a file before you upgrade.
+
+:::
 
 #### Purge via admin page
 
 Purging through the admin interface is a `POST` that carries the `X-Requested-With: XMLHttpRequest` header; a command-line client such as `curl` works, as in the examples below. A plain `GET` answers `405`, and a `POST` without the header answers `403`. It also needs `EnableCachePurge` on (see [below](#purge-via-http-purge-method)): with it off, the page answers a normal response whose JSON body says `"success":false`, so a script should check that field rather than the status code alone. Send it from a client that your [access rules for the admin pages](/docs/admin-console/#setup) allow.
 
-The per-vhost admin page (`/pagespeed_admin`) purges only URLs on the host name it was opened under, and refuses a URL on another host with `403`. Purging everything is accepted from the global admin page (`/pagespeed_global_admin`) only. A purge target that ends in `*` is a whole-cache purge (it does not purge only the URLs that start with it), so the per-vhost page refuses it too.
+The per-vhost admin page (`/pagespeed_admin`) purges only URLs on the host name it was opened under, and refuses a URL on another host with `403`. Purging the entire cache is accepted from the global admin page (`/pagespeed_global_admin`) only. A purge target that ends in `*` purges the entire cache (it does not purge only the URLs that start with it), so the per-vhost page refuses it too.
 
 ```bash
 # Purge a specific URL (per-vhost admin page)
 curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
   'http://example.com/pagespeed_admin/cache?purge=http://example.com/style.css'
 
-# Purge everything (global admin page only)
+# Purge the entire cache (global admin page only)
 curl -X POST -H 'X-Requested-With: XMLHttpRequest' \
   'http://example.com/pagespeed_global_admin/cache?purge=*'
 ```
@@ -556,7 +568,7 @@ Releases up to and including 1.16.0 accepted a plain `GET` for these URLs. Scrip
 
 #### Purge via HTTP PURGE method
 
-When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples below. A URL ending in `*` purges the whole cache, for every virtual host that uses the same `FileCachePath`. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
+When `EnableCachePurge` is on and `PurgeMethod` names the method (for example `PURGE`), mod_pagespeed purges the requested URL on a request with that method. `PurgeMethod` is empty by default, which leaves method purging off even with `EnableCachePurge on`. The purge method is not covered by the admin access settings (`StrictAdminAccess`, `AdminDomains` and the other `*Domains` options) on Apache and nginx: a request with that method is answered whatever those settings say, so web-server rules must restrict it, as in the examples below. A URL ending in `*` purges the entire cache, for every virtual host that uses the same `FileCachePath`. On IIS a request with the purge method follows the admin access rules (`InfoUrlsLocalOnly`, `AdminDomains`): by default only requests from the server itself are accepted, and a refused purge is answered `403`.
 
 <!-- platform: nginx -->
 
@@ -617,13 +629,111 @@ Then purge by URL:
 curl -X PURGE http://example.com/style.css
 ```
 
+:::next-release{after="2.13.0"}
+
+#### Refuse purges over the network {#block-purges}
+
+`EnableCachePurge` and `PurgeMethod` decide whether purging over the network exists. `BlockPurges` then says which of those purges are refused. It takes `none`, `all`, or a comma-separated list of these words:
+
+| Word      | What it refuses                                                                                                                                                      |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `method`  | Every purge with the purge method                                                                                                                                    |
+| `console` | Every purge and every deletion of a cache entry on the admin pages                                                                                                   |
+| `whole`   | Emptying the whole cache, in any of these ways, including a purge target that ends in `*`                                                                            |
+| `api`     | Nothing in the module. For the optimizer's own API, start the worker with [`--block-purges`](/docs/worker-configuration/#--block-purges), which takes the same words |
+
+By default `BlockPurges` is not set and nothing is refused, except on a console with `PublicAdminAccess on` (see below). To refuse every purge over the network:
+
+```nginx
+# nginx
+pagespeed BlockPurges all;
+```
+
+```apache
+# Apache
+ModPagespeedBlockPurges all
+```
+
+```text
+# IIS, in pagespeed.config
+pagespeed BlockPurges all
+```
+
+A refused purge is answered with `403`. With `EnableCachePurge` off there is nothing to refuse, and the setting has no effect.
+
+**The nearest level wins, in both directions.** You can set `BlockPurges` for the server, for a site and for a directory (`.htaccess`, `<Directory>`, an nginx `location`, a match block on IIS). A directory only decides about the purge method for single URLs below it. With the purge method, emptying a cache that is shared with other sites also needs the consent of the server-wide value and, on nginx and Apache, of those sites.
+
+**The global admin page follows the server-wide value.** For the entire cache only that value counts. For one URL, the site the URL belongs to must allow it too. `BlockPurges` of a default server, or of a site whose name is a regular expression, does not stop the global admin page for hosts that no other name matches. To keep the global admin page from emptying the cache, set `BlockPurges` at server level.
+
+**When the record of purged URLs is full.** mod_pagespeed keeps the URLs you purge in a record that holds a few hundred of them and does not empty by itself. In a full record, a new URL can push out the oldest one, and then everything stored before that older purge counts as purged too, for every site that shares the cache. A purge of one URL does this only where the same sender may also purge the whole cache, and never from the admin page of a single site. In all other cases the purge fails, and the URL's rewritten copy stays. With the optimizer, its stored page and optimized files can still be cleared. The purge method then answers `503` with a JSON body that says `"success":false` and gives the reason. The console shows the reason; a script that purges through the admin page gets a `200` with the same kind of body, so check the `success` field.
+
+To make room, touch [`cache.flush`](#flush-the-entire-cache), or purge the whole cache where that is allowed. Both empty the cache.
+
+**`console` and `all` also refuse you, on the server itself.** An administrator who opens the console on the server gets the same `403` as everyone else. To empty the cache then, touch [`cache.flush`](#flush-the-entire-cache): `BlockPurges` never applies to that file.
+
+**`BlockPurges` together with `CacheFlushFilename cache.flush`.** With `EnableCachePurge on`, that line makes `cache.flush` the purge record, so touching the file does nothing. The server starts all the same and `BlockPurges` stays in force. Until you remove the line, only a purge that `BlockPurges` allows can empty the cache. With `all`, with `whole`, or with both `method` and `console` on the list, every purge of the whole cache is refused, so nothing else empties it. The log has a warning that starts with "Touching" and names the file; Apache writes it at a start or reload, not at `configtest`. To empty the cache, remove the `CacheFlushFilename` line, reload the configuration (on IIS, recycle the application pool), and then touch `cache.flush`.
+
+**On a console with `PublicAdminAccess on`,** the value of `BlockPurges` decides who can purge a URL or delete an entry there:
+
+| `BlockPurges`                   | From the server itself | From elsewhere |
+| ------------------------------- | ---------------------- | -------------- |
+| not set                         | accepted               | refused        |
+| `none`                          | accepted               | accepted       |
+| a list without `console`        | accepted               | refused        |
+| a list with `console`, or `all` | refused                | refused        |
+
+"From the server itself" means over the loopback address (`127.0.0.1` or `::1`; on IIS also the server's own address) and without a forwarding header. A request to the site's public address does not count, even when you send it on the server. The console shows no purge buttons while `PublicAdminAccess` is on, so send the purge with a command such as `curl`.
+
+With `whole` on the list, emptying the entire cache is refused from everywhere. The global admin page reads the server-wide value, so set `none` at server level to open it.
+
+If a proxy on the same server passes visitors' requests on without a forwarding header such as `X-Forwarded-For`, those requests look as if they come from the server itself. Set `BlockPurges console` in that case.
+
+#### Ignore reloads and other client requests {#ignore-client-directives}
+
+A browser can ask for a fresh copy with its `Cache-Control` or `Pragma` request header, for example when a visitor presses reload. `IgnoreClientDirectives` says which of those requests have no effect. It takes `none`, `all`, or a comma-separated list of these words:
+
+| Word           | When it is on the list                                               | When it is not                            |
+| -------------- | -------------------------------------------------------------------- | ----------------------------------------- |
+| `reload-html`  | A reload gets the page stored in the [HTML cache](/docs/html-cache/) | A reload gets a fresh page from your site |
+| `reload-files` | A reload gets the stored stylesheet, script or image                 | A reload gets the file from your site     |
+| `no-transform` | A request with `no-transform` gets the optimized response            | It gets the response as your site made it |
+
+The default is `reload-files`. A list replaces the default, so name `reload-files` too if you want to keep it:
+
+```nginx
+# nginx
+pagespeed IgnoreClientDirectives reload-html,reload-files;
+```
+
+```apache
+# Apache
+ModPagespeedIgnoreClientDirectives reload-html,reload-files
+```
+
+```text
+# IIS, in pagespeed.config
+pagespeed IgnoreClientDirectives reload-html,reload-files
+```
+
+`reload-files` is about files that the optimizer serves under their own URL. Rewritten `.pagespeed.` URLs are not affected.
+
+You can set `IgnoreClientDirectives` for the server, a site, a directory, an nginx `location` or a match block.
+
+**What visitors notice.** With `reload-html`, pressing reload shows the stored page again until it expires or is purged. Visitors cannot make your site build a page again by reloading, but an editor who changes a page and reloads can still see the old one: purge the page after a change. If you also set `BlockPurges all`, a stored page stays until it expires or you touch [`cache.flush`](#flush-the-entire-cache).
+
+Cookies and `Authorization` are not affected: a signed-in visitor is treated as before. The response to a request with `Cache-Control: no-store` is never stored, whatever the setting says, but such a request can be answered from what is already stored.
+
+`DaemonServeHonorRequestFreshness` is the older name for one part of this setting: `on` takes `reload-files` off the list and `off` puts it on. If both are set at the same level, `IgnoreClientDirectives` is used. Existing configurations keep working.
+
+:::
+
 #### Multi-server deployments
 
 Cache purge and flush operations apply only to the server that receives the request. In a multi-server deployment, run the purge on every server independently. mod_pagespeed does not propagate purge requests across servers.
 
 ### Cache sizing
 
-The cache holds the resources mod_pagespeed fetched as well as the optimized variants it built from them, so it needs space for both. How much depends on the site and the filters, so size it from measurements: start from the default and watch the [cache telemetry](/docs/admin-console/#cache-telemetry) on the admin console's Caches page. When **Current size bytes** stays at the configured size while **Evictions** keep climbing, raise `FileCacheSizeKb`.
+The cache holds the resources mod_pagespeed fetched as well as the optimized variants it built from them, so it needs space for both. How much depends on the site and the filters, so size it from measurements: start from the default and watch the Storage view of the admin console's [Cache page](/docs/admin-console/#cache-page). When **Current size bytes** in its raw counters stays at the configured size while **Evictions** keep climbing, raise `FileCacheSizeKb`.
 
 The default cache size is 1 GB. Cache files are sparse on Linux and macOS, so there the default raises the ceiling rather than reserving the space up front: disk use grows only as content is cached, and Cyclone evicts at the target. On Windows (IIS) the cache file is not created sparse, so plan for its full configured size on disk. Where disk is tight, set a lower `FileCacheSizeKb`.
 

@@ -14,6 +14,7 @@
 
 #include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
+#include "lib/cache/operator_policy.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
@@ -23,6 +24,7 @@
 #include "nlohmann/json.hpp"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/json_dump.h"
+#include "src/worker/query_mask.h"
 
 namespace pagespeed {
 
@@ -137,6 +139,26 @@ static std::string SentinelNameFor(uint8_t id) {
   return std::string(pagespeed::SentinelName(static_cast<AlternateId>(id)));
 }
 
+// The answer to a reader without the token who asks about one URL with a query,
+// or nothing when the request may go on.  To be called before the cache or the
+// registry is read: the answer is the same whether the URL is stored or not.
+// The cache key is composed of the hostname and the URL, so neither may hold a
+// query.
+static std::optional<HttpResponse> CheckQueryIsReadable(
+    const HttpRequest& request, std::string_view url,
+    std::string_view hostname) {
+  if (!request.read_without_token ||
+      (url.find('?') == std::string_view::npos &&
+       hostname.find('?') == std::string_view::npos)) {
+    return std::nullopt;
+  }
+  return HttpResponse::Error(
+      ApiErrorCode::kUnauthorized,
+      "The query values of this URL are hidden. Enter the API token to open "
+      "it.",
+      R"({"reason":"query_hidden"})");
+}
+
 // The optional site of a request: absent, "" (the unsited keyspace), or a
 // site id this instance has stored work for.  Returns the error response for
 // a malformed (400) or unknown (403) site, or nothing when `site` is usable.
@@ -180,11 +202,16 @@ static std::optional<HttpResponse> ReadSiteField(const CacheApiContext& ctx,
 // as a parameter (kRewrittenKeyParam): for display, `client_url` is the URL
 // the client asked for and `rewritten_target` the target the server answered
 // it with.
-static void AddClientUrlFields(std::string_view url, json* out) {
+// `mask_queries` hides the query values in both.
+static void AddClientUrlFields(std::string_view url, bool mask_queries,
+                               json* out) {
   const std::optional<std::string> target = RewrittenKeyTarget(url);
-  (*out)["client_url"] = StripRewrittenKeyParam(url);
+  const std::string client_url = StripRewrittenKeyParam(url);
+  (*out)["client_url"] =
+      mask_queries ? MaskQueryValues(client_url) : client_url;
   if (target.has_value()) {
-    (*out)["rewritten_target"] = *target;
+    (*out)["rewritten_target"] =
+        mask_queries ? MaskQueryValues(*target) : *target;
   }
 }
 
@@ -214,6 +241,9 @@ static HttpResponse HandleListAlternates(CacheApiContext& ctx,
   if (url.empty()) {
     return HttpResponse::Error(ApiErrorCode::kBadRequest,
                                "Missing 'url' query parameter");
+  }
+  if (auto err = CheckQueryIsReadable(request, url, hostname)) {
+    return std::move(*err);
   }
 
   const bool site_given = request.query_params.contains("site");
@@ -376,7 +406,7 @@ static HttpResponse HandleListAlternates(CacheApiContext& ctx,
 
   json resp;
   resp["url"] = url;
-  AddClientUrlFields(url, &resp);
+  AddClientUrlFields(url, /*mask_queries=*/false, &resp);
   resp["hostname"] = hostname;
   resp["scheme"] = scheme;
 
@@ -447,11 +477,14 @@ static HttpResponse HandleListUrls(CacheApiContext& ctx,
 
   json urls = json::array();
   for (const auto& entry : page.entries) {
-    json j = {{"url", entry.url},
+    const std::string shown_url =
+        request.read_without_token ? MaskQueryValues(entry.url) : entry.url;
+    json j = {{"url", shown_url},
               {"hostname", entry.hostname},
               {"scheme", entry.scheme},
               {"site", entry.site}};
-    AddClientUrlFields(entry.url, &j);
+    AddClientUrlFields(entry.url, request.read_without_token, &j);
+    if (shown_url != entry.url) j["query_masked"] = true;
 
     // Alternate count is maintained in the registry by the worker on the
     // notification thread, so listing never touches the cache here.  This is
@@ -464,7 +497,7 @@ static HttpResponse HandleListUrls(CacheApiContext& ctx,
     std::string normalized_host =
         NormalizeHostnameForApi(entry.hostname, ctx.url_norm_config);
     std::string cache_key_str =
-        absl::StrCat(entry.scheme, "://", normalized_host, entry.url);
+        absl::StrCat(entry.scheme, "://", normalized_host, shown_url);
     if (!entry.site.empty()) {
       cache_key_str = absl::StrCat("st1:", entry.site, "@", cache_key_str);
     }
@@ -481,6 +514,7 @@ static HttpResponse HandleListUrls(CacheApiContext& ctx,
   resp["next_offset"] = page.next_offset;
   resp["has_more"] = page.has_more;
   resp["total"] = page.total;
+  if (request.read_without_token) resp["query_values_hidden"] = true;
 
   return HttpResponse().Json(DumpJson(resp));
 }
@@ -515,6 +549,9 @@ static HttpResponse HandleSelect(CacheApiContext& ctx,
   if (!mask_val) {
     return HttpResponse::Error(ApiErrorCode::kBadRequest,
                                "Invalid 'mask' parameter");
+  }
+  if (auto err = CheckQueryIsReadable(request, url, hostname)) {
+    return std::move(*err);
   }
   uint32_t client_mask = static_cast<uint32_t>(*mask_val);
 
@@ -619,6 +656,9 @@ static HttpResponse HandleContent(CacheApiContext& ctx,
                                "alternate_id must be 0-255");
   }
   uint8_t alt_id = static_cast<uint8_t>(*id_val);
+  if (auto err = CheckQueryIsReadable(request, url, hostname)) {
+    return std::move(*err);
+  }
 
   auto site = request.QueryParam("site");
   if (auto err = CheckSiteParam(ctx, site)) return std::move(*err);
@@ -694,6 +734,21 @@ static std::string ExtractHostnameFromUrl(std::string_view url) {
   return hostname;
 }
 
+// The answer to a purge or reprocess request that --block-purges refuses, or
+// nullopt when it is allowed.  The server's own error body is not used: the
+// answer is the same one mod_pagespeed gives.
+static std::optional<HttpResponse> RefuseBlockedPurge(
+    const CacheApiContext& ctx, bool whole) {
+  const ApiPurgeVerdict verdict = DecideApiPurge(ctx.block_purges, whole);
+  if (verdict == ApiPurgeVerdict::kAllowed) return std::nullopt;
+  return HttpResponse()
+      .Status(403)
+      .SetHeader("Cache-Control", "no-store")
+      .Json(absl::StrCat(R"({"success":false,"error":"purge_blocked","kind":")",
+                         ApiPurgeVerdictName(verdict),
+                         R"(","setting":"--block-purges"})"));
+}
+
 // ---------------------------------------------------------------------------
 // POST /v1/cache/purge
 // ---------------------------------------------------------------------------
@@ -711,8 +766,13 @@ static HttpResponse HandlePurge(CacheApiContext& ctx,
     return HttpResponse::Error(ApiErrorCode::kBadRequest, "Invalid JSON body");
   }
 
+  const bool whole = body.contains("scope") && body["scope"] == "all";
+  if (auto refused = RefuseBlockedPurge(ctx, whole)) {
+    return std::move(*refused);
+  }
+
   // Full cache purge.
-  if (body.contains("scope") && body["scope"] == "all") {
+  if (whole) {
     if (!body.contains("confirm") || body["confirm"] != "purge-all") {
       return HttpResponse::Error(
           ApiErrorCode::kBadRequest,
@@ -865,6 +925,10 @@ static HttpResponse HandleReprocess(CacheApiContext& ctx,
     return HttpResponse::Error(ApiErrorCode::kBadRequest, "Invalid JSON body");
   }
 
+  if (auto refused = RefuseBlockedPurge(ctx, /*whole=*/false)) {
+    return std::move(*refused);
+  }
+
   if (!body.contains("url") || !body["url"].is_string()) {
     return HttpResponse::Error(ApiErrorCode::kBadRequest,
                                "Missing 'url' in request body");
@@ -957,6 +1021,7 @@ static HttpResponse HandleReprocess(CacheApiContext& ctx,
 static HttpResponse HandleListCooldowns(CacheApiContext& ctx,
                                         const HttpRequest& request) {
   json resp;
+  if (request.read_without_token) resp["query_values_hidden"] = true;
   if (!ctx.list_cooldowns) {
     resp["cooldowns"] = json::array();
     resp["count"] = 0;
@@ -974,12 +1039,13 @@ static HttpResponse HandleListCooldowns(CacheApiContext& ctx,
   json cooldowns = json::array();
   for (const auto& e : entries) {
     if (!hostname_filter.empty() && e.hostname != hostname_filter) continue;
-    cooldowns.push_back({{"url", e.url},
-                         {"hostname", e.hostname},
-                         {"scheme", e.scheme},
-                         {"reason", e.reason},
-                         {"remaining_seconds", e.remaining_seconds},
-                         {"duration_seconds", e.duration_seconds}});
+    cooldowns.push_back(
+        {{"url", request.read_without_token ? MaskQueryValues(e.url) : e.url},
+         {"hostname", e.hostname},
+         {"scheme", e.scheme},
+         {"reason", e.reason},
+         {"remaining_seconds", e.remaining_seconds},
+         {"duration_seconds", e.duration_seconds}});
   }
 
   resp["cooldowns"] = std::move(cooldowns);

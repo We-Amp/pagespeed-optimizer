@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "lib/base/string_writer.h"
 #include "lib/cache/cache.h"
@@ -939,30 +940,6 @@ TEST(HtmlTransformFilterTest, DisabledConfigProducesNoChanges) {
   EXPECT_EQ(result.find("fetchpriority="), std::string::npos);
 }
 
-// ========== Pixel Dimension Validation ==========
-
-TEST(HtmlTransformFilterTest, IsValidPixelDimension) {
-  // Valid dimensions.
-  EXPECT_TRUE(HtmlTransformFilter::IsValidPixelDimension("100"));
-  EXPECT_TRUE(HtmlTransformFilter::IsValidPixelDimension("1"));
-
-  // Invalid dimensions.
-  EXPECT_FALSE(HtmlTransformFilter::IsValidPixelDimension(nullptr));
-  EXPECT_FALSE(HtmlTransformFilter::IsValidPixelDimension(""));
-  EXPECT_FALSE(HtmlTransformFilter::IsValidPixelDimension("0"));
-  EXPECT_FALSE(HtmlTransformFilter::IsValidPixelDimension("100%"));
-  EXPECT_FALSE(HtmlTransformFilter::IsValidPixelDimension("auto"));
-  EXPECT_FALSE(HtmlTransformFilter::IsValidPixelDimension("10px"));
-
-  // Largest accepted dimension: 5 digits, i.e. kMaxPixelDimension (99999).
-  EXPECT_TRUE(HtmlTransformFilter::IsValidPixelDimension("99999"));
-  // The two below are both rejected on LENGTH (6 digits), not on a numeric
-  // comparison -- that is the only mechanism enforcing the range here, and it
-  // is why a zero-padded but numerically in-range value is rejected too.
-  EXPECT_FALSE(HtmlTransformFilter::IsValidPixelDimension("100000"));
-  EXPECT_FALSE(HtmlTransformFilter::IsValidPixelDimension("099999"));
-}
-
 // ========== LCP Preload Tests ==========
 
 TEST(HtmlTransformFilterTest, InjectsLcpPreloadLink) {
@@ -1830,6 +1807,46 @@ TEST(HtmlTransformFilterTest, PassedThroughTailIsTheEndOfTheOutput) {
       << output.substr(output.size() > 300 ? output.size() - 300 : 0);
   // The parsed part before the limit is still optimized.
   EXPECT_NE(html, output);
+}
+
+// The scripts in a tail that is passed through as text are not seen, so none
+// before it can be deferred: one of them may use it.
+TEST(HtmlTransformFilterTest, NoScriptIsDeferredWhenTheTailIsPassedThrough) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = false;
+  config.enable_lazy_load = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+  config.enable_script_deferral = true;
+
+  const std::string start =
+      "<html><head></head><body><script src=\"/lib.js\"></script><p>" +
+      std::string(4096, 'x');
+  const std::string html =
+      start + "</p><script>useLib()</script></body></html>";
+
+  for (const bool passed_through : {false, true}) {
+    net_instaweb::HtmlKeywords::Init();
+    net_instaweb::NullMessageHandler message_handler;
+    net_instaweb::HtmlParse parser(&message_handler);
+    if (passed_through) {
+      parser.set_pass_through_after(static_cast<int64_t>(start.size()));
+    }
+    HtmlTransformFilter transform(&parser, config, "", nullptr, "", "https", {},
+                                  {}, {}, {"lib.js"}, {});
+    transform.set_document_is_text_html(true);
+    parser.AddFilter(&transform);
+    std::string output;
+    net_instaweb::StringWriter writer(&output);
+    net_instaweb::HtmlWriterFilter writer_filter(&parser);
+    writer_filter.set_writer(&writer);
+    parser.AddFilter(&writer_filter);
+    ASSERT_TRUE(parser.StartParse("http://example.com/"));
+    parser.ParseText(html);
+    parser.FinishParse();
+    ASSERT_EQ(parser.passing_through(), passed_through);
+    EXPECT_EQ(output, html);
+  }
 }
 
 // A <style> or <script> in <head> larger than the parser's 10 MB token cap:
@@ -2971,6 +2988,21 @@ static constexpr uint8_t kMinimalPng[] = {
 };
 // clang-format on
 
+// As kMinimalPng, but the header says 3x2. Only the header is read.
+// clang-format off
+static constexpr uint8_t kSmallPng[] = {
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,  // PNG signature
+    0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,  // IHDR chunk
+    0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x02,  // width=3, height=2
+    0x08, 0x02, 0x00, 0x00, 0x00, 0x12, 0x16, 0xF1,  // 8bit RGB, CRC
+    0x4D, 0x00, 0x00, 0x00, 0x0C, 0x49, 0x44, 0x41,  // IDAT chunk
+    0x54, 0x08, 0xD7, 0x63, 0xF8, 0xCF, 0xC0, 0x00,  // compressed data
+    0x00, 0x00, 0x04, 0x00, 0x01, 0x3B, 0x7E, 0x03,  // checksum
+    0x8E, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E,  // IEND chunk
+    0x44, 0xAE, 0x42, 0x60, 0x82,                     // IEND CRC
+};
+// clang-format on
+
 // As kMinimalPng, but the IHDR declares width=1000000 (0x000F4240), which is
 // above the filter's kMaxPixelDimension (99999) yet still within libpng's
 // default 1,000,000 user width limit -- so the header parses cleanly and the
@@ -3033,10 +3065,7 @@ static constexpr uint8_t kBoundaryHeightPng[] = {
 // clang-format on
 
 // Accept-boundary fixture: width=99999 (0x0001869F) == kMaxPixelDimension,
-// height=1.  Pins that EXACTLY the maximum is still accepted on the
-// header-inference path -- the author-path boundary tests enforce the range
-// via string length in IsValidPixelDimension, which shares no code with the
-// numeric comparison in ApplyImageDimensions.  IHDR CRC recomputed
+// height=1.  Pins that EXACTLY the maximum is still accepted.  IHDR CRC recomputed
 // (0x4BE45837).
 // clang-format off
 static constexpr uint8_t kBoundaryWidthPng[] = {
@@ -3115,11 +3144,11 @@ TEST(HtmlTransformFilterTest, ImageDimensionsFromCache) {
   CacheHelper cache_helper;
   ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
 
-  // Store a valid 1x1 PNG in cache for the image URL.
+  // Store a 3x2 PNG in cache for the image URL.
   std::string image_url = "/images/test.png";
   std::string hostname = "example.com";
   cache_helper.WriteImage(image_url, hostname,
-                          std::span<const uint8_t>(kMinimalPng));
+                          std::span<const uint8_t>(kSmallPng));
 
   HtmlTransformConfig config;
   config.enable_critical_css = false;
@@ -3133,10 +3162,9 @@ TEST(HtmlTransformFilterTest, ImageDimensionsFromCache) {
       "<html><body><img src=\"/images/test.png\"></body></html>",
       "http://example.com/", config, "", cache_helper.cache(), hostname);
 
-  // Dimensions should be injected from the cached image (1x1 PNG).
-  EXPECT_NE(result.find("width=\"1\""), std::string::npos)
+  EXPECT_NE(result.find("width=\"3\""), std::string::npos)
       << "Should inject width from cached image";
-  EXPECT_NE(result.find("height=\"1\""), std::string::npos)
+  EXPECT_NE(result.find("height=\"2\""), std::string::npos)
       << "Should inject height from cached image";
 }
 
@@ -3147,9 +3175,9 @@ TEST(HtmlTransformFilterTest, ImageDimensionsSkipRefusedImage) {
   ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
   const std::string hostname = "example.com";
   cache_helper.WriteImage("/held/a.png", hostname,
-                          std::span<const uint8_t>(kMinimalPng));
+                          std::span<const uint8_t>(kSmallPng));
   cache_helper.WriteImage("/open/b.png", hostname,
-                          std::span<const uint8_t>(kMinimalPng));
+                          std::span<const uint8_t>(kSmallPng));
 
   std::vector<std::string> asked;
   SubresourceGate gate(
@@ -3187,7 +3215,7 @@ TEST(HtmlTransformFilterTest, ImageDimensionsSkipRefusedImage) {
 
   EXPECT_NE(output.find("<img src=\"/held/a.png\">"), std::string::npos)
       << output;
-  EXPECT_NE(output.find("src=\"/open/b.png\" width=\"1\""), std::string::npos)
+  EXPECT_NE(output.find("src=\"/open/b.png\" width=\"3\""), std::string::npos)
       << output;
   EXPECT_EQ(asked.size(), 2u);
 }
@@ -3202,7 +3230,7 @@ TEST(HtmlTransformFilterTest, ImageDimensionsUseOnlyCacheableAnswers) {
   for (const char* path :
        {"/pub.png", "/priv.png", "/nostore.png", "/cookie.png"}) {
     cache_helper.WriteImage(path, hostname,
-                            std::span<const uint8_t>(kMinimalPng));
+                            std::span<const uint8_t>(kSmallPng));
   }
   auto spawn = [](const std::vector<std::string>& argv,
                   std::size_t) -> CurlSpawnOutcome {
@@ -3256,7 +3284,7 @@ TEST(HtmlTransformFilterTest, ImageDimensionsUseOnlyCacheableAnswers) {
       "<img src=\"/nostore.png\"><img src=\"/cookie.png\"></body></html>");
   parser.FinishParse();
 
-  EXPECT_NE(output.find("src=\"/pub.png\" width=\"1\""), std::string::npos)
+  EXPECT_NE(output.find("src=\"/pub.png\" width=\"3\""), std::string::npos)
       << output;
   EXPECT_NE(output.find("<img src=\"/priv.png\">"), std::string::npos)
       << output;
@@ -3273,12 +3301,12 @@ TEST(HtmlTransformFilterTest, ImageDimensionsCheckTheReReadEntry) {
   ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
   const std::string hostname = "example.com";
   cache_helper.WriteImage("/ok.png", hostname,
-                          std::span<const uint8_t>(kMinimalPng));
+                          std::span<const uint8_t>(kSmallPng));
   cache_helper.WriteImage("/p.png", hostname,
-                          std::span<const uint8_t>(kMinimalPng),
+                          std::span<const uint8_t>(kSmallPng),
                           AlternateMetadata::kCCOriginPrivate);
   cache_helper.WriteImage("/ns.png", hostname,
-                          std::span<const uint8_t>(kMinimalPng),
+                          std::span<const uint8_t>(kSmallPng),
                           AlternateMetadata::kCCOriginNoStore);
   SubresourceGate gate(
       [](const std::string&, const std::string&) -> std::optional<int> {
@@ -3308,7 +3336,7 @@ TEST(HtmlTransformFilterTest, ImageDimensionsCheckTheReReadEntry) {
       "<html><body><img src=\"/ok.png\"><img src=\"/p.png\">"
       "<img src=\"/ns.png\"></body></html>");
   parser.FinishParse();
-  EXPECT_NE(output.find("src=\"/ok.png\" width=\"1\""), std::string::npos)
+  EXPECT_NE(output.find("src=\"/ok.png\" width=\"3\""), std::string::npos)
       << output;
   EXPECT_NE(output.find("<img src=\"/p.png\">"), std::string::npos) << output;
   EXPECT_NE(output.find("<img src=\"/ns.png\">"), std::string::npos) << output;
@@ -3321,7 +3349,7 @@ TEST(HtmlTransformFilterTest, ImageDimensionsNeedGateAndPermission) {
   ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
   const std::string hostname = "example.com";
   cache_helper.WriteImage("/images/test.png", hostname,
-                          std::span<const uint8_t>(kMinimalPng));
+                          std::span<const uint8_t>(kSmallPng));
   HtmlTransformConfig config;
   config.enable_critical_css = false;
   config.enable_lazy_load = false;
@@ -3483,7 +3511,7 @@ TEST(HtmlTransformFilterTest, ImageDimensionsSkipsExistingBothDimensions) {
   std::string image_url = "/images/sized.png";
   std::string hostname = "example.com";
   cache_helper.WriteImage(image_url, hostname,
-                          std::span<const uint8_t>(kMinimalPng));
+                          std::span<const uint8_t>(kSmallPng));
 
   HtmlTransformConfig config;
   config.enable_critical_css = false;
@@ -3517,45 +3545,24 @@ TEST(HtmlTransformFilterTest, ImageDimensionsSkipsExistingBothDimensions) {
   EXPECT_EQ(width_count, 1u) << "Should not duplicate width attribute";
 }
 
-TEST(HtmlTransformFilterTest, ImageDimensionsOnlyMissingWidth) {
-  CacheHelper cache_helper;
-  ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
-
-  std::string image_url = "/images/partial.png";
-  std::string hostname = "example.com";
-  cache_helper.WriteImage(image_url, hostname,
-                          std::span<const uint8_t>(kMinimalPng));
-
-  HtmlTransformConfig config;
-  config.enable_critical_css = false;
-  config.enable_lazy_load = false;
-  config.enable_image_dimensions = true;
-  config.enable_lcp_preload = false;
-  config.enable_preconnect_injection = false;
-
-  // Has height="50" but no width — should add width from cache.
-  std::string result = TransformHtml(
-      "<html><body>"
-      "<img src=\"/images/partial.png\" height=\"50\">"
-      "</body></html>",
-      "http://example.com/", config, "", cache_helper.cache(), hostname);
-
-  // The filter should add width from the cached 1x1 PNG.
-  EXPECT_NE(result.find("width=\"1\""), std::string::npos)
-      << "Should inject missing width from cache";
-  // Original height should be preserved.
-  EXPECT_NE(result.find("height=\"50\""), std::string::npos)
-      << "Original height should be preserved";
+// Off unless asked for.
+TEST(HtmlTransformFilterTest, LayoutAndOrderChangingTransformsAreOptIn) {
+  EXPECT_FALSE(HtmlTransformConfig().enable_image_dimensions);
+  EXPECT_FALSE(HtmlTransformConfig().enable_script_deferral);
 }
 
-TEST(HtmlTransformFilterTest, ImageDimensionsOnlyMissingHeight) {
+// Elements whose rendered size the file in src does not decide are left as
+// the author wrote them, byte for byte.
+TEST(HtmlTransformFilterTest, ImageDimensionsSkipsImagesSizedAnotherWay) {
   CacheHelper cache_helper;
   ASSERT_TRUE(cache_helper.valid()) << "Cache creation failed";
-
-  std::string image_url = "/images/noheight.png";
-  std::string hostname = "example.com";
-  cache_helper.WriteImage(image_url, hostname,
+  const std::string hostname = "example.com";
+  cache_helper.WriteImage("/a.png", hostname,
+                          std::span<const uint8_t>(kSmallPng));
+  cache_helper.WriteImage("/dot.png", hostname,
                           std::span<const uint8_t>(kMinimalPng));
+  cache_helper.WriteImage("/spacer.png", hostname,
+                          std::span<const uint8_t>(kSmallPng));
 
   HtmlTransformConfig config;
   config.enable_critical_css = false;
@@ -3564,19 +3571,60 @@ TEST(HtmlTransformFilterTest, ImageDimensionsOnlyMissingHeight) {
   config.enable_lcp_preload = false;
   config.enable_preconnect_injection = false;
 
-  // Has width="100" but no height — should add height from cache.
-  std::string result = TransformHtml(
-      "<html><body>"
-      "<img src=\"/images/noheight.png\" width=\"100\">"
-      "</body></html>",
-      "http://example.com/", config, "", cache_helper.cache(), hostname);
+  auto transform = [&](const std::string& body) {
+    return TransformHtml("<html><body>" + body + "</body></html>",
+                         "http://example.com/", config, "",
+                         cache_helper.cache(), hostname);
+  };
 
-  // The filter should add height from the cached 1x1 PNG.
-  EXPECT_NE(result.find("height=\"1\""), std::string::npos)
-      << "Should inject missing height from cache";
-  // Original width should be preserved.
-  EXPECT_NE(result.find("width=\"100\""), std::string::npos)
-      << "Original width should be preserved";
+  for (
+      const std::string body : {
+          // One dimension is given, in any form.
+          R"(<img src="/a.png" width="100">)",
+          R"(<img src="/a.png" height="50">)",
+          R"(<img src="/a.png" width="100%">)",
+          R"(<img src="/a.png" height="auto">)",
+          R"(<img src="/a.png" width>)",
+          // The browser picks the file.
+          R"(<img src="/a.png" srcset="/a.png 3w, /b.png 6w" sizes="100vw">)",
+          R"(<img src="/a.png" srcset="/a.png 3w, /b.png 6w">)",
+          R"(<img src="/a.png" sizes="100vw">)",
+          R"(<picture><source srcset="/wide.png"><img src="/a.png"></picture>)",
+          R"(<picture><source data-srcset="/w.png"><img src="/a.png"></picture>)",
+          // A loader puts the real image in later.
+          R"(<img src="/a.png" data-src="/real.png">)",
+          R"(<img src="/a.png" data-srcset="/real.png 2x">)",
+          R"(<img src="/a.png" data-lazy-src="/real.png">)",
+          R"(<img src="/a.png" data-original="/real.png">)",
+          R"(<img src="/dot.png">)",
+          R"(<img src="/spacer.png">)",
+          // A style attribute may size it, however it is written.
+          R"(<img src="/a.png" style="width:300px">)",
+          R"(<img src="/a.png" style="height: 60px">)",
+          R"(<img src="/a.png" style="WIDTH : 50% !important">)",
+          R"(<img src="/a.png" style="max-width:100%">)",
+          R"(<img src="/a.png" style="max-height:4em">)",
+          R"(<img src="/a.png" style="min-width:10vw">)",
+          R"(<img src="/a.png" style="min-height:10vh">)",
+          R"html(<img src="/a.png" style="inline-size:calc(100% - 2px)">)html",
+          R"(<img src="/a.png" style="aspect-ratio:1/1">)",
+          R"(<img src="/a.png" style="position:absolute;inset:0">)",
+          R"(<img src="/a.png" style="object-fit:cover">)",
+          R"(<img src="/a.png" style="w\69 dth:300px">)",
+          R"(<img src="/a.png" style="width&#58;300px">)",
+          R"(<img STYLE='width:300px' src="/a.png">)",
+      }) {
+    EXPECT_EQ(transform(body), "<html><body>" + body + "</body></html>");
+  }
+
+  // After a <picture>, a plain image is sized again.
+  EXPECT_NE(
+      transform(R"(<picture><img src="/a.png"></picture><img src="/a.png">)")
+          .find(R"(</picture><img src="/a.png" width="3" height="2">)"),
+      std::string::npos);
+  // An empty style sizes nothing.
+  EXPECT_NE(transform(R"(<img src="/a.png" style=" ">)").find(R"(width="3")"),
+            std::string::npos);
 }
 
 TEST(HtmlTransformFilterTest, ImageDimensionsCacheMissNoChange) {
@@ -4502,6 +4550,123 @@ TEST(HtmlTransformFilterTest, ScriptDeferralEmptyList) {
   EXPECT_EQ(result.find("data-pagespeed-defer"), std::string::npos);
 }
 
+// `defer` moves a script behind every script that runs during parsing. A
+// script is deferred only when that changes nothing about the order.
+TEST(HtmlTransformFilterTest, ScriptDeferralKeepsTheExecutionOrder) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = false;
+  config.enable_lazy_load = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+  config.enable_script_deferral = true;
+
+  const std::string lib = R"(<script src="/lib.js"></script>)";
+  const std::string plugin = R"(<script src="/plugin.js"></script>)";
+  const std::string deferred_lib =
+      R"(<script src="/lib.js" defer="" data-pagespeed-defer=""></script>)";
+  const std::string deferred_plugin =
+      R"(<script src="/plugin.js" defer="" data-pagespeed-defer=""></script>)";
+
+  auto transform = [&](const std::string& body) {
+    const std::string head = "<html><head></head><body>";
+    const std::string tail = "</body></html>";
+    std::string out =
+        TransformHtml(head + body + tail, "http://example.com/", config, "",
+                      nullptr, "", {}, {}, {}, {"lib.js", "plugin.js"});
+    return out.substr(head.size(), out.size() - head.size() - tail.size());
+  };
+
+  // Followed by a script that runs during parsing: left alone.
+  for (const char* user : {
+           "<script>jQuery(function(){})</script>",
+           "<script type=\"text/javascript\">use()</script>",
+           "<script async>use()</script>",  // async needs a src to count
+           "<script src=\"/init.js\"></script>",
+           "<script nomodule src=\"/old.js\"></script>",
+           "<svg><script>use()</script></svg>",
+       }) {
+    const std::string lib_and_user = absl::StrCat(lib, user);
+    EXPECT_EQ(transform(lib_and_user), lib_and_user);
+    const std::string all = absl::StrCat(lib, plugin, user);
+    EXPECT_EQ(transform(all), all);
+    // Only what follows it moves.
+    EXPECT_EQ(transform(absl::StrCat(lib_and_user, plugin)),
+              absl::StrCat(lib_and_user, deferred_plugin));
+  }
+
+  // Followed by nothing that runs during parsing: deferred, in order.
+  for (const char* other : {
+           "",
+           "<script type=\"application/ld+json\">{}</script>",
+           "<script type=\"text/template\"><p></p></script>",
+           "<script defer src=\"/late.js\"></script>",
+           "<script type=\"module\">use()</script>",
+       }) {
+    EXPECT_EQ(transform(lib + plugin + other),
+              deferred_lib + deferred_plugin + other);
+  }
+
+  // The author's own deferred scripts run in document order with ours, so
+  // one that comes first would overtake the library.
+  for (const char* before : {
+           "<script defer src=\"/app.js\"></script>",
+           "<script type=\"module\" src=\"/app.mjs\"></script>",
+       }) {
+    EXPECT_EQ(transform(before + lib), before + lib);
+  }
+}
+
+// Script that runs at a moment of its own may use any script of the page, so
+// one such element, before or after, keeps the whole page as it is.
+TEST(HtmlTransformFilterTest, ScriptDeferralLeavesPagesWithUntimedScriptAlone) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = false;
+  config.enable_lazy_load = false;
+  config.enable_lcp_preload = false;
+  config.enable_preconnect_injection = false;
+  config.enable_script_deferral = true;
+
+  const std::string lib = R"(<script src="/lib.js"></script>)";
+  auto transform = [&](const std::string& body) {
+    return TransformHtml("<html><head></head><body>" + body + "</body></html>",
+                         "http://example.com/", config, "", nullptr, "", {}, {},
+                         {}, {"lib.js"});
+  };
+  auto unchanged = [](const std::string& body) {
+    return "<html><head></head><body>" + body + "</body></html>";
+  };
+
+  for (const std::string untimed : {
+           R"(<script async src="/plugin.js"></script>)",
+           R"(<script src="/plugin.js" ASYNC="false"></script>)",
+           R"(<script async type="module" src="/plugin.mjs"></script>)",
+           R"(<script async type="module">use()</script>)",
+           R"html(<img src="/a.png" onload="init()">)html",
+           R"html(<a href="/" onclick="go()">x</a>)html",
+           R"(<button OnClick='go()'>x</button>)",
+           R"html(<svg><g onclick="go()"></g></svg>)html",
+           R"html(<a href="javascript:go()">x</a>)html",
+           R"html(<a href=" JavaScript&#58;go()">x</a>)html",
+       }) {
+    EXPECT_EQ(transform(lib + untimed), unchanged(lib + untimed));
+    EXPECT_EQ(transform(untimed + lib), unchanged(untimed + lib));
+  }
+  EXPECT_EQ(transform(lib + "</body><body onload=\"init()\">")
+                .find("data-pagespeed-defer"),
+            std::string::npos);
+
+  // These run nothing.
+  for (const std::string plain : {
+           R"html(<p data-onclick="go()" on="1" title="turn on">x</p>)html",
+           R"(<script type="text/template" async src="/t"></script>)",
+           R"(<a href="/javascript">x</a>)",
+       }) {
+    EXPECT_NE(transform(plain + lib).find("data-pagespeed-defer"),
+              std::string::npos)
+        << plain;
+  }
+}
+
 // ========== Font Preload Injection Tests ==========
 
 TEST(HtmlTransformFilterTest, InjectsFontPreloadBeforeHead) {
@@ -5120,6 +5285,52 @@ TEST(HtmlTransformFilterTest,
   EXPECT_NE(result.find("rel=\"stylesheet\""), std::string::npos) << result;
   EXPECT_EQ(result.find("/pagespeed_static/async_css."), std::string::npos)
       << result;
+}
+
+// The deferred stylesheet is applied by an external script. When the page's
+// policy allows inline styles but blocks that script, the stylesheet stays as
+// the author wrote it, whether the policy comes before or after the link.
+TEST(HtmlTransformFilterTest, StylesheetIsNotDeferredWhenTheLoaderIsBlocked) {
+  HtmlTransformConfig config;
+  config.enable_critical_css = true;
+  config.enable_async_css = true;
+  config.enable_lazy_load = false;
+  config.enable_image_dimensions = false;
+
+  const std::string link =
+      "<link rel=\"stylesheet\" href=\"/style.css\" media=\"screen\">";
+  auto run = [&](const std::string& script_src, bool meta_first) {
+    const std::string meta = absl::StrCat(
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"style-src "
+        "'self' 'unsafe-inline'; script-src ",
+        script_src, "\">");
+    const std::string html =
+        absl::StrCat("<html><head>", meta_first ? meta : link,
+                     meta_first ? link : meta, "</head><body></body></html>");
+    std::string result =
+        TransformHtml(html, "https://www.example.com/", config,
+                      "body{color:red}", nullptr, "www.example.com");
+    return std::make_pair(html, result);
+  };
+  for (const char* blocked :
+       {"https://cdn.example.net", "'nonce-abc'",
+        "'self' 'nonce-abc' 'strict-dynamic'", "'none'"}) {
+    for (bool meta_first : {true, false}) {
+      const auto [html, result] = run(blocked, meta_first);
+      EXPECT_EQ(html, result) << blocked << " meta first: " << meta_first;
+    }
+  }
+  for (const char* allowed :
+       {"'self'", "'self' 'nonce-abc'", "https://www.example.com"}) {
+    for (bool meta_first : {true, false}) {
+      const std::string result = run(allowed, meta_first).second;
+      EXPECT_NE(result.find("rel=\"preload\""), std::string::npos) << allowed;
+      EXPECT_NE(result.find("/pagespeed_static/async_css."), std::string::npos)
+          << allowed;
+      EXPECT_NE(result.find("data-pagespeed-critical"), std::string::npos)
+          << allowed;
+    }
+  }
 }
 
 // The control: with the meta FIRST (the ordering that already worked) nothing

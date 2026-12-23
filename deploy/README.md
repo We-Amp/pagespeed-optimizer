@@ -255,7 +255,7 @@ for all nginx directives and worker flags.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `CACHE_SIZE` | `536870912` (512MB) | Cache volume size in bytes |
+| `CACHE_SIZE` | `536870912` (512MB) | Cache volume size in bytes, or with a unit: `512M`, `2G` |
 | `NGINX_PORT` | `80` | Host port for HTTP |
 | `NGINX_SSL_PORT` | `443` | Host port for HTTPS |
 

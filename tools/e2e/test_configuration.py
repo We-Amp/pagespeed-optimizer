@@ -276,11 +276,18 @@ class TestHtmlTransformations:
         cfg = api.get_config()
         assert cfg["disable_lazy_load"] is True
 
-    def test_disable_image_dimensions_applied(self, restore_config):
+    @pytest.mark.parametrize("feature", ["image_dimensions", "script_deferral"])
+    def test_opt_in_feature_applied(self, restore_config, feature):
         api = restore_config
-        api.patch_config(disable_image_dimensions=True)
+        assert api.get_config()[f"enable_{feature}"] is False
+        api.patch_config(**{f"enable_{feature}": True})
         cfg = api.get_config()
-        assert cfg["disable_image_dimensions"] is True
+        assert cfg[f"enable_{feature}"] is True
+        assert cfg[f"disable_{feature}"] is False
+        # The former name keeps its meaning.
+        api.patch_config(**{f"disable_{feature}": True})
+        cfg = api.get_config()
+        assert cfg[f"enable_{feature}"] is False
 
     def test_disable_lcp_preload_applied(self, restore_config):
         api = restore_config

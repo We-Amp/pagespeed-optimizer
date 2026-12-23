@@ -405,62 +405,6 @@ uplot 1.6.32
   Copyright (c) 2022 Leon Sorokin
   https://github.com/leeoniya/uPlot/blob/1.6.32/LICENSE
 
-pixelmatch 7.2.0
-  License: ISC
-  Copyright (c) 2025 Mapbox
-  https://github.com/mapbox/pixelmatch/blob/v7.2.0/LICENSE
-
-pngjs 7.0.0
-  License: MIT
-  Copyright (c) 2015 Luke Page & Original Contributors
-  Copyright (c) 2012 Kuba Niegowski
-  https://github.com/pngjs/pngjs/blob/f1c25f943efa01a00caa4c017b38abcd7ce749c6/LICENSE
-
-d3-axis 3.0.0
-  License: ISC
-  Copyright (c) 2010-2021 Mike Bostock
-  https://github.com/d3/d3-axis/blob/v3.0.0/LICENSE
-
-d3-format 3.1.2
-  License: ISC
-  Copyright (c) 2010-2026 Mike Bostock
-  https://github.com/d3/d3-format/blob/v3.1.2/LICENSE
-
-d3-scale 4.0.2
-  License: ISC
-  Copyright (c) 2010-2021 Mike Bostock
-  https://github.com/d3/d3-scale/blob/v4.0.2/LICENSE
-
-d3-selection 3.0.0
-  License: ISC
-  Copyright (c) 2010-2021 Mike Bostock
-  https://github.com/d3/d3-selection/blob/v3.0.0/LICENSE
-
-d3-array 3.2.4
-  License: ISC
-  Copyright (c) 2010-2023 Mike Bostock
-  https://github.com/d3/d3-array/blob/v3.2.4/LICENSE
-
-d3-interpolate 3.0.1
-  License: ISC
-  Copyright (c) 2010-2021 Mike Bostock
-  https://github.com/d3/d3-interpolate/blob/v3.0.1/LICENSE
-
-d3-time 3.1.0
-  License: ISC
-  Copyright (c) 2010-2022 Mike Bostock
-  https://github.com/d3/d3-time/blob/v3.1.0/LICENSE
-
-d3-time-format 4.1.0
-  License: ISC
-  Copyright (c) 2010-2021 Mike Bostock
-  https://github.com/d3/d3-time-format/blob/v4.1.0/LICENSE
-
-d3-color 3.1.0
-  License: ISC
-  Copyright (c) 2010-2022 Mike Bostock
-  https://github.com/d3/d3-color/blob/v3.1.0/LICENSE
-
 
 ===============================================================================
 .NET RUNTIME DEPENDENCIES (WeAmp.PageSpeed.AspNetCore NuGet package)

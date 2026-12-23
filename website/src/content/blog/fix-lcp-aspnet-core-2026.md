@@ -149,7 +149,7 @@ app.MapRazorPages();
 app.Run();
 ```
 
-The full configuration reference lives in [ASP.NET Core configuration](/docs/aspnet-configuration/). The middleware also runs in [standalone mode](/blog/aspnet-core-middleware/) without the worker, providing HTML-only optimizations (critical CSS, image dimensions, preload hints) if you don't want to deploy the worker process.
+The full configuration reference lives in [ASP.NET Core configuration](/docs/aspnet-configuration/). The middleware also runs in [standalone mode](/blog/aspnet-core-middleware/) without the worker, providing HTML-only optimizations (critical CSS, lazy loading, preload hints) if you don't want to deploy the worker process.
 
 ## When this doesn't work
 

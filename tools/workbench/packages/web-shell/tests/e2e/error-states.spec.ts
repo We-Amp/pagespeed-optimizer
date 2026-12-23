@@ -60,30 +60,4 @@ test.describe('Error States', () => {
     const body = await page.textContent('body');
     expect(body).toBeTruthy();
   });
-
-  test('waterfall page renders form even when disconnected', async ({ page }) => {
-    await page.goto('/console/waterfall');
-    await page.waitForTimeout(2000);
-
-    // The URL input should still be visible
-    const urlInput = page.locator('#url-input');
-    const visible = await urlInput.isVisible().catch(() => false);
-    test.info().annotations.push({
-      type: 'waterfall-form',
-      description: `URL input visible: ${visible}`,
-    });
-  });
-
-  test('diff page renders form even when disconnected', async ({ page }) => {
-    await page.goto('/console/diff');
-    await page.waitForTimeout(2000);
-
-    // The URL input should still be visible
-    const urlInput = page.locator('#diff-url');
-    const visible = await urlInput.isVisible().catch(() => false);
-    test.info().annotations.push({
-      type: 'diff-form',
-      description: `URL input visible: ${visible}`,
-    });
-  });
 });

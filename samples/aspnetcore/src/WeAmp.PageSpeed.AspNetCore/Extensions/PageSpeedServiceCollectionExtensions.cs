@@ -109,10 +109,12 @@ public static class PageSpeedServiceCollectionExtensions
     /// <summary>
     /// Opens the real cache on activation. Wrapped so it follows the worker's
     /// volume resets (full purge): the wrapper reopens the cache when
-    /// {VolumePath}.gen changes.
+    /// {VolumePath}.gen changes. The worker's agent setting is kept outside the
+    /// cache, so a reopen does not forget it.
     /// </summary>
-    private static IPageSpeedCache OpenCache(
-        PageSpeedOptions opts, ILoggerFactory? loggerFactory)
+    internal static IPageSpeedCache OpenCache(
+        PageSpeedOptions opts, ILoggerFactory? loggerFactory,
+        Func<long>? clockMs = null)
     {
         var cacheOpts = new WeAmp.PageSpeed.PageSpeedCacheOptions
         {
@@ -123,9 +125,16 @@ public static class PageSpeedServiceCollectionExtensions
             MaxMetadataSizeBytes = opts.Cache.MaxMetadataSizeBytes,
         };
         var logger = loggerFactory?.CreateLogger<GenerationAwarePageSpeedCache>();
+        var settingLogger = loggerFactory?.CreateLogger<PageSpeedCache>();
+        var agentSetting = new PublishedAgentSetting(
+            cacheOpts.VolumePath,
+            message => settingLogger?.LogWarning("{Message}", message),
+            message => settingLogger?.LogInformation("{Message}", message),
+            clockMs);
         return new GenerationAwarePageSpeedCache(
-            () => new PageSpeedCache(cacheOpts),
+            () => new PageSpeedCache(cacheOpts, agentSetting),
             cacheOpts.VolumePath + ".gen",
-            logger);
+            logger,
+            clockMs: clockMs);
     }
 }

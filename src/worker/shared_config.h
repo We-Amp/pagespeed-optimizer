@@ -13,6 +13,7 @@ typedef int pid_t;
 #endif
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -308,6 +309,29 @@ void SetSharedConfigMessageHandler(MessageHandler* handler);
 // configuration is worse than a known-default one.  The mismatch is recorded
 // in SharedConfigVersionSkewState() and reported once per distinct version.
 SharedConfig ParseSharedConfig(std::string_view content);
+
+// Why the text of pagespeed-shared.conf cannot be used.
+enum class SharedConfigProblem : std::uint8_t {
+  kNone,
+  kMissing,      // there is no file
+  kUnreadable,   // it cannot be opened or read
+  kTooLarge,     // it is larger than any the writer produces
+  kIncomplete,   // no version, no line end at the end, or zero bytes in it
+  kNewerFormat,  // its version is one this build does not read
+};
+
+// Reads the file into `text` and checks that it is whole, without parsing its
+// settings.  A caller that already has settings keeps those on any problem:
+// the defaults would switch off what the file had switched on.  `error` is
+// the errno-style cause of kUnreadable, and 0 when there is none.
+//
+// A file that was cut off exactly at the end of a line looks whole.  The
+// optimizer never leaves one: it writes a new file and renames it.
+SharedConfigProblem ReadSharedConfigText(const std::string& path,
+                                         std::string* text, int* error);
+
+// Read and parse pagespeed-shared.conf from disk, or nothing on any problem.
+std::optional<SharedConfig> LoadSharedConfigFile(const std::string& path);
 
 // Read and parse pagespeed-shared.conf from disk.
 // Returns defaults if file missing or unreadable.

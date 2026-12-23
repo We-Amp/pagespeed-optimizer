@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <thread>
@@ -32,6 +33,7 @@
 #include "lib/classify/capability_mask.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/browser_analysis_manager.h"
+#include "src/worker/integrity_pin_file.h"
 #include "src/worker/text_compressor.h"
 #include "src/worker/worker.h"
 #include "test/test_util/worker_quiescence.h"
@@ -749,6 +751,293 @@ TEST_F(WorkerTest, IntegrityPinnedJsNotOptimized) {
       << "Control JS without integrity must still be minified";
 }
 
+// A pin outlives the worker: after a restart the file may be requested before
+// any page that names it.
+TEST_F(WorkerTest, IntegrityPinsOutliveARestart) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  const std::string js =
+      "// Main application script\n"
+      "export  function  hello( name )  {\n"
+      "  return  'Hello, '  +  name;\n"
+      "}\n";
+  const CapabilityMask mask;
+  const auto notify = [&](const std::string& path, ContentType type) {
+    CacheNotification notification;
+    notification.url = "http://example.com" + path;
+    notification.scheme = "https";
+    notification.content_type = type;
+    notification.capability_mask = mask.Encode();
+    SendNotification(notification);
+  };
+  {
+    Worker worker(config, nullptr);
+    ASSERT_TRUE(worker.Initialize());
+    CacheOriginal(worker.cache(), "/pinned.js", js);
+    CacheOriginal(worker.cache(), "/page.html",
+                  "<html><head><script type=\"importmap\">"
+                  "{\"integrity\":{\"/pinned.js\":\"sha384-abc\"}}</script>"
+                  "</head><body><p>Hello</p></body></html>");
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    WorkerStopper stopper(worker, worker_thread);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    notify("/page.html", ContentType::kHtml);
+    for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+      if (ReadVariant(worker.cache(), "/pinned.js", mask).empty()) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    ASSERT_TRUE(ReadVariant(worker.cache(), "/pinned.js", mask).empty());
+  }
+
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+  CacheOriginal(worker.cache(), "/pinned.js", js);
+  CacheOriginal(worker.cache(), "/free.js", js);
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  notify("/pinned.js", ContentType::kJs);
+  notify("/free.js", ContentType::kJs);
+  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (ReadVariant(worker.cache(), "/free.js", mask).size() < js.size() &&
+        worker.in_flight_work() == 0) {
+      break;
+    }
+  }
+  EXPECT_LT(ReadVariant(worker.cache(), "/free.js", mask).size(), js.size());
+  EXPECT_EQ(js, ReadVariant(worker.cache(), "/pinned.js", mask));
+}
+
+// The set is full. A page that was seen long ago, and is not seen again, and a
+// new page both name a file.
+TEST_F(WorkerTest, AFullSetOfIntegrityPinsProtectsOldAndNewFiles) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  const std::string js =
+      "// Main application script\n"
+      "export  function  hello( name )  {\n"
+      "  return  'Hello, '  +  name;\n"
+      "}\n";
+  const CapabilityMask mask;
+  for (const std::string name : {"old", "new", ""}) {
+    Worker worker(config, nullptr);
+    ASSERT_TRUE(worker.Initialize());
+    const auto notify = [&](const std::string& path, ContentType type) {
+      CacheNotification notification;
+      notification.url = "http://example.com" + path;
+      notification.scheme = "https";
+      notification.content_type = type;
+      notification.capability_mask = mask.Encode();
+      SendNotification(notification);
+    };
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    WorkerStopper stopper(worker, worker_thread);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    if (!name.empty()) {
+      const std::string file = "/" + name + ".js";
+      CacheOriginal(worker.cache(), file, js);
+      CacheOriginal(worker.cache(), "/" + name + ".html",
+                    "<html><head><script src=\"" + file +
+                        "\" integrity=\"sha384-abc\"></script></head>"
+                        "<body><p>Hello</p></body></html>");
+      notify("/" + name + ".html", ContentType::kHtml);
+      for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+        if (ReadVariant(worker.cache(), file, mask).empty()) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
+      EXPECT_TRUE(ReadVariant(worker.cache(), file, mask).empty()) << file;
+      // Written just after the removal.
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    } else {
+      for (const std::string file : {"/old.js", "/new.js"}) {
+        CacheOriginal(worker.cache(), file, js);
+        notify(file, ContentType::kJs);
+      }
+      for (int i = 0; i < 30 * kSanitizerBudgetScale; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        if (ReadVariant(worker.cache(), "/old.js", mask) != js) break;
+        if (ReadVariant(worker.cache(), "/new.js", mask) != js) break;
+      }
+      EXPECT_EQ(js, ReadVariant(worker.cache(), "/old.js", mask));
+      EXPECT_EQ(js, ReadVariant(worker.cache(), "/new.js", mask));
+    }
+    if (name == "old") {
+      // Another site fills the rest.
+      std::ofstream file(IntegrityPinFilePath(cache_path_),
+                         std::ios::binary | std::ios::app);
+      for (int i = 0; i < 99999; ++i) {
+        const std::string id = std::to_string(i);
+        file << "k " << std::string(32 - id.size(), '0') << id << ' '
+             << std::string(64, 'f') << '\n';
+      }
+    }
+  }
+}
+
+// Sends pages and files to a worker, for the tests of the pinned files.
+class WorkerPinTest : public WorkerTest {
+ protected:
+  void SetUp() override {
+    WorkerTest::SetUp();
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_;
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+    worker_ = std::make_unique<Worker>(config, nullptr);
+    ASSERT_TRUE(worker_->Initialize());
+    thread_ = std::thread([this]() { worker_->Run(); });
+    stopper_ = std::make_unique<WorkerStopper>(*worker_, thread_);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  void TearDown() override {
+    stopper_.reset();
+    worker_.reset();
+    WorkerTest::TearDown();
+  }
+
+  void Notify(const std::string& path, const std::string& host,
+              ContentType type) {
+    CacheNotification notification;
+    notification.url = path;
+    notification.hostname = host;
+    notification.scheme = "https";
+    notification.content_type = type;
+    notification.capability_mask = CapabilityMask().Encode();
+    SendNotification(notification);
+  }
+  // A page, and one after it: when that has been read, so has the first.
+  void Page(const std::string& path, const std::string& host,
+            const std::string& head) {
+    const std::string marker = "/marker" + std::to_string(++pages_) + ".js";
+    CacheOriginal(worker_->cache(), marker, kJs, host);
+    CacheOriginal(
+        worker_->cache(), path,
+        "<html><head>" + head + "</head><body><p>Hello</p></body></html>",
+        host);
+    CacheOriginal(worker_->cache(), path + ".next",
+                  "<html><head><script src=\"" + marker +
+                      "\" integrity=\"sha384-abc\"></script></head>"
+                      "<body><p>Hello</p></body></html>",
+                  host);
+    Notify(path, host, ContentType::kHtml);
+    Settle();
+    Notify(path + ".next", host, ContentType::kHtml);
+    for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+      if (Read(marker, host).empty()) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    EXPECT_EQ("", Read(marker, host)) << path << " was not read";
+  }
+  void Settle() {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+      if (worker_->in_flight_work() == 0) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+  }
+  std::string Read(const std::string& path, const std::string& host) {
+    return ReadVariant(worker_->cache(), path, CapabilityMask(), host);
+  }
+  // What the cache has for a script after the worker was told about it.
+  std::string Script(const std::string& path, const std::string& host) {
+    CacheOriginal(worker_->cache(), path, kJs, host);
+    Notify(path, host, ContentType::kJs);
+    Settle();
+    return Read(path, host);
+  }
+  static std::string Named(const std::string& src) {
+    return "<script src=\"" + src + "\" integrity=\"sha384-abc\"></script>";
+  }
+  size_t StoredKeys(size_t markers) { return Lines("k ") - markers; }
+  size_t StoredSites() { return Lines("s "); }
+  size_t Lines(const char* start) {
+    std::ifstream file(IntegrityPinFilePath(cache_path_));
+    size_t lines = 0;
+    for (std::string line; std::getline(file, line);) {
+      if (line.starts_with(start)) ++lines;
+    }
+    return lines;
+  }
+
+  const std::string kJs =
+      "// Main application script\n"
+      "export  function  hello( name )  {\n"
+      "  return  'Hello, '  +  name;\n"
+      "}\n";
+  int pages_ = 0;
+  std::unique_ptr<Worker> worker_;
+  std::thread thread_;
+  std::unique_ptr<WorkerStopper> stopper_;
+};
+
+// The name in the Host header is the visitor's choice.
+TEST_F(WorkerPinTest, HostNamesDoNotMultiplyPins) {
+  for (int i = 0; i < 6; ++i) {
+    const std::string host = "h" + std::to_string(i) + ".example.com";
+    Page("/page.html", host,
+         Named("/a.js") + Named("https://" + host + "/b.js") +
+             Named("//cdn.example.com/c.js"));
+  }
+  EXPECT_EQ(3u, StoredKeys(6));
+  EXPECT_EQ(kJs, Script("/a.js", "new.example.com"));
+  EXPECT_EQ(kJs, Script("/b.js", "new.example.com"));
+  EXPECT_EQ(kJs, Script("/c.js", "cdn.example.com"));
+  EXPECT_NE(kJs, Script("/c.js", "h1.example.com"));
+  EXPECT_NE(kJs, Script("/free.js", "h1.example.com"));
+}
+
+// The pin is known from another host name; the copy of this one still has to
+// go.
+TEST_F(WorkerPinTest, AnOptimizedCopyGoesAlsoWhenThePinIsKnown) {
+  EXPECT_NE(kJs, Script("/a.js", "b.example.com"));
+  Page("/page.html", "a.example.com", Named("/a.js"));
+  Page("/page.html", "b.example.com", Named("/a.js"));
+  EXPECT_EQ("", Read("/a.js", "b.example.com"));
+  EXPECT_EQ(kJs, Script("/a.js", "b.example.com"));
+}
+
+TEST_F(WorkerPinTest, TheOriginalOfAPinnedSiteStaysInTheCache) {
+  CacheOriginal(
+      worker_->cache(), "/map.html",
+      "<html><head><script type=\"importmap\">{\"imports\":{\"a\":\"" +
+          std::string(1100000, 'a') +
+          "\"}}</script></head><body></body></html>",
+      "example.com");
+  Notify("/map.html", "example.com", ContentType::kHtml);
+  for (int i = 0; i < 80 * kSanitizerBudgetScale && StoredSites() == 0; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  EXPECT_EQ(1u, StoredSites());
+  EXPECT_EQ(kJs, Script("/a.js", "example.com"));
+  CacheOriginal(worker_->cache(), "/page.html",
+                "<html><head>" + Named("/a.js") + "</head><body></body></html>",
+                "example.com");
+  Notify("/page.html", "example.com", ContentType::kHtml);
+  Settle();
+  EXPECT_EQ(kJs, Read("/a.js", "example.com"));
+}
+
+// A page that the front end did not store adds nothing.
+TEST_F(WorkerPinTest, APageThatIsNotStoredAddsNoPin) {
+  Notify("/missing.html", "example.com", ContentType::kHtml);
+  Settle();
+  EXPECT_EQ(0u, StoredKeys(0));
+}
+
+// Visitors can have the page in their browser's cache, and request the file
+// before anyone requests the page.
+TEST_F(WorkerPinTest, APurgeOfEverythingKeepsThePins) {
+  Page("/page.html", "example.com", Named("/a.js"));
+  EXPECT_EQ("", worker_->ResetCache());
+  EXPECT_EQ(kJs, Script("/a.js", "example.com"));
+  EXPECT_NE(kJs, Script("/free.js", "example.com"));
+}
+
 // An integrity reference is pinned under the key nginx stores the script
 // under: r->uri, the percent-decoded path. src="/m&uuml;.js" is requested as
 // /m%C3%BC.js and keyed /m\xC3\xBC.js; src="/a%20b.js" is keyed "/a b.js";
@@ -1462,6 +1751,86 @@ TEST_F(WorkerTest, JsNotificationGzipGuard) {
   worker_thread.join();
 }
 
+// Brotli and zstd originals are left alone like gzip ones, and a stylesheet in
+// another character set is still minified.
+TEST_F(WorkerTest, CompressedOriginalsAreNotOptimized) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  // ".a { color: red }\n" repeated 20 times, compressed.
+  const std::string brotli = std::string(
+      "\x1f\x67\x01\xf8\x1d\x87\xb1\xb3\xa5\x53\xca\x5f\x39\x32\x52\x0d\xe2\xa2"
+      "\x23\xb7\xf6\xfa\x5a\x21\x8c\xac\x4c\xad\xc2\x5b\x85\x30\x85\xc4\x20\xe6"
+      "\x27\x00",
+      38);
+  const std::string zstd = std::string(
+      "\x28\xb5\x2f\xfd\x04\x68\xcd\x00\x00\x90\x2e\x61\x20\x7b\x20\x63\x6f\x6c"
+      "\x6f\x72\x3a\x20\x72\x65\x64\x20\x7d\x0a\x01\x00\xa6\x4a\x9d\x61\x83\x15"
+      "\x2c\x82",
+      38);
+  const struct {
+    const char* url;
+    ContentType type;
+    const std::string& body;
+  } kCases[] = {{"http://example.com/a.css", ContentType::kCss, brotli},
+                {"http://example.com/b.css", ContentType::kCss, zstd},
+                {"http://example.com/a.js", ContentType::kJs, brotli},
+                {"http://example.com/b.js", ContentType::kJs, zstd},
+                {"http://example.com/a.svg", ContentType::kImage, brotli}};
+  uint64_t errors = 0;
+  for (const auto& c : kCases) {
+    SCOPED_TRACE(c.url);
+    CacheOriginal(worker.cache(), c.url, c.body, /*hostname=*/"", /*flags=*/0,
+                  /*source_binding=*/nullptr,
+                  c.type == ContentType::kImage ? "image/svg+xml" : "");
+    CacheNotification notification;
+    notification.url = c.url;
+    notification.scheme = "https";
+    notification.content_type = c.type;
+    notification.capability_mask = CapabilityMask().Encode();
+    SendNotification(notification);
+    ++errors;
+    for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+      if (worker.stats().errors.load() >= errors) break;
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    EXPECT_EQ(worker.stats().errors.load(), errors);
+    EXPECT_EQ(ReadVariant(worker.cache(), c.url, CapabilityMask()), c.body);
+  }
+
+  // An import of a compressed stylesheet is kept as an import.
+  const std::string url = "http://example.com/latin1.css";
+  const std::string latin1 =
+      "@import url(\"http://example.com/a.css\");\n"
+      "/* caf\xe9 */ .a  {  color:  red;  }";
+  CacheOriginal(worker.cache(), url, latin1);
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kCss;
+  notification.capability_mask = CapabilityMask().Encode();
+  SendNotification(notification);
+  std::string variant;
+  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
+    variant = ReadVariant(worker.cache(), url, CapabilityMask());
+    if (!variant.empty() && variant != latin1) break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  EXPECT_NE(variant.find("a.css"), std::string::npos) << variant;
+  EXPECT_NE(variant.find(".a{color:red}"), std::string::npos) << variant;
+
+  worker.Shutdown();
+  worker_thread.join();
+}
+
 TEST_F(WorkerTest, JsNotificationTooLarge) {
   // JS content exceeding max_js_size should be skipped.
   WorkerConfig config;
@@ -1909,6 +2278,74 @@ TEST_F(WorkerTest, CssImportOfAnotherHostWithoutEntryIsNotFlattened) {
       << "the unresolved import was dropped: " << variant;
   EXPECT_EQ(variant.find("letter-spacing"), std::string::npos)
       << "the page host's sheet was inlined: " << variant;
+}
+
+// An imported sheet that names another encoding than the sheet importing it,
+// and holds more than ASCII, is not merged into it.
+TEST_F(WorkerTest, CssImportInAnotherEncodingIsNotFlattened) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string host = "example.com";
+  CacheOriginal(worker.cache(), "/latin1.css",
+                "h1:before  {  content:  \"\xE9\";  }\n", host, /*flags=*/0,
+                /*source_binding=*/nullptr, "text/css; charset=iso-8859-1");
+  auto main_css = [](const std::string& import) {
+    return "@import url(\"" + import +
+           "\");\np  {  font-size:  16px;  line-height:  1.5;  }\n";
+  };
+  CacheOriginal(worker.cache(), "/utf8-main.css", main_css("/latin1.css"), host,
+                /*flags=*/0, /*source_binding=*/nullptr,
+                "text/css; charset=utf-8");
+  // ASCII itself, but its import is read as iso-8859-1.
+  CacheOriginal(worker.cache(), "/none.css",
+                "h2:before  {  content:  \"\xE9\";  }\n", host, /*flags=*/0,
+                /*source_binding=*/nullptr, "text/css");
+  CacheOriginal(worker.cache(), "/latin1-ascii.css", main_css("/none.css"),
+                host, /*flags=*/0, /*source_binding=*/nullptr,
+                "text/css; charset=iso-8859-1");
+  CacheOriginal(worker.cache(), "/utf8-nested.css",
+                main_css("/latin1-ascii.css"), host, /*flags=*/0,
+                /*source_binding=*/nullptr, "text/css; charset=utf-8");
+  CacheOriginal(worker.cache(), "/latin1-main.css", main_css("/latin1.css"),
+                host, /*flags=*/0, /*source_binding=*/nullptr,
+                "text/css; charset=iso-8859-1");
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  auto variant_of = [&](const std::string& url) {
+    CacheNotification notification;
+    notification.url = url;
+    notification.scheme = "https";
+    notification.hostname = host;
+    notification.content_type = ContentType::kCss;
+    notification.capability_mask = CapabilityMask().Encode();
+    SendNotification(notification);
+    std::string variant;
+    for (int i = 0; i < 40 * kSanitizerBudgetScale && variant.empty(); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      variant = ReadVariant(worker.cache(), url, CapabilityMask(), host);
+    }
+    return variant;
+  };
+  const std::string other = variant_of("/utf8-main.css");
+  EXPECT_NE(other.find("font-size"), std::string::npos) << other;
+  EXPECT_NE(other.find("@import"), std::string::npos) << other;
+  EXPECT_EQ(other.find('\xE9'), std::string::npos) << other;
+  const std::string nested = variant_of("/utf8-nested.css");
+  EXPECT_NE(nested.find("@import"), std::string::npos) << nested;
+  EXPECT_EQ(nested.find('\xE9'), std::string::npos) << nested;
+  const std::string same = variant_of("/latin1-main.css");
+  EXPECT_EQ(same.find("@import"), std::string::npos) << same;
+  EXPECT_NE(same.find('\xE9'), std::string::npos) << same;
 }
 
 // An absolute @import of the page's own host is still flattened.

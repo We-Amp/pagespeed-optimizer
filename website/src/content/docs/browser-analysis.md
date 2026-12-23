@@ -171,6 +171,15 @@ The check is tied to the exact stylesheet it was made against, so publishing new
 CSS re-checks before deferring again, and a page whose analysis has not finished
 yet keeps its stylesheet render-blocking.
 
+:::next-release{after="2.13.0"}
+A stylesheet in another character encoding than the page also stays a normal,
+render-blocking link when it holds characters outside ASCII: inside the page a
+browser would read its text in the page's encoding. An encoding that only nginx's
+`charset` directive adds to a page or a stylesheet is not known to the optimizer.
+When the page's encoding is not known, a stylesheet that names its own stays a
+link too, so state it in the page with `<meta charset>`, and serve both as UTF-8.
+:::
+
 The other optimizations are **not** gated this way. Lazy-loading, image sizing,
 script deferral and the rest are applied on their own evidence — coverage data,
 measured dimensions, fold position — and are not pixel-compared before use.
@@ -215,6 +224,14 @@ scripts that are safe to defer, improving page load performance by reducing
 parser-blocking JavaScript. The same Coverage-API technique drives
 [removing unused JavaScript with Chrome coverage](/blog/remove-unused-javascript-chrome-coverage/).
 
+:::next-release{after="2.13.0"}
+The measurement still runs with browser analysis, but the result changes pages
+only when you switch script deferral on, because a deferred script can break
+code that counts on it having run. See
+[Script deferral](/docs/worker-configuration/#script-deferral) for the setting
+and for what the optimizer cannot check.
+:::
+
 ### How it works
 
 1. The analyzer loads the page with JavaScript enabled (Profiler + Coverage APIs)
@@ -247,6 +264,11 @@ make outbound connections even with JavaScript enabled.
 
 Script analysis has no flag of its own: it runs whenever browser analysis is
 enabled with `--enable-browser-analysis`.
+
+:::next-release{after="2.13.0"}
+Adding `defer` has its own setting, `--enable-script-deferral`, and is off by
+default.
+:::
 
 Script analysis results feed into the optimization policy engine, which decides
 whether to enable script deferral for each URL template.
@@ -453,6 +475,11 @@ answer `504` for every page, with a message such as
 network is locked down, so it cannot load the requested page. This is expected, and no option turns the
 lockdown off. See [Browser capture](/docs/http-api/#browser-capture).
 
+:::next-release{after="2.13.0"}
+Page captures, the waterfall viewer and the visual diff are removed. Both
+endpoints answer `410`, and nothing about them needs fixing.
+:::
+
 ### High chrome_crashes count
 
 Frequent Chrome crashes usually indicate memory pressure:
@@ -482,8 +509,7 @@ limitation. The heuristic path optimizes these pages correctly.
 
 ## Next steps
 
-- [Web Console](/docs/workbench/) — Use the waterfall viewer and visual diff
-  tools powered by browser analysis
+- [Web Console](/docs/workbench/) — Browser analysis settings and counters
 - [HTTP API Reference](/docs/http-api/) — BROWSER-STATUS management command
   and /v1/stats browser counters
 - [Worker configuration](/docs/worker-configuration/) — All browser analysis flags

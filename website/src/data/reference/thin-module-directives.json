@@ -162,6 +162,19 @@
       "defaultNote": "depends on the resolved cache mode"
     },
     {
+      "name": "pagespeed_ignore_client_directives",
+      "context": [
+        "http",
+        "server",
+        "location"
+      ],
+      "type": "value",
+      "values": null,
+      "field": null,
+      "default": "reload-files,no-transform",
+      "defaultNote": null
+    },
+    {
       "name": "pagespeed_force_refresh_html",
       "context": [
         "http",

@@ -14,10 +14,6 @@ import type {
   CachePurgeAllResponse,
   CacheReprocessResponse,
   CooldownsResponse,
-  CaptureWaterfallRequest,
-  CaptureWaterfallResponse,
-  CaptureScreenshotRequest,
-  CaptureScreenshotResponse,
 } from './types.js';
 
 /** Drop an empty `site` so unsited requests stay byte-identical to before. */
@@ -167,43 +163,6 @@ export function createCacheClient(transport: ApiTransport) {
       return transport.get<CooldownsResponse>(
         '/v1/cache/cooldowns',
         Object.keys(query).length > 0 ? query : undefined,
-      );
-    },
-  };
-}
-
-/**
- * Create a capture client for waterfall and screenshot endpoints.
- *
- * Usage:
- * ```ts
- * const capture = createCaptureClient(transport);
- * const wf = await capture.captureWaterfall({ url: 'https://example.com' });
- * ```
- */
-export function createCaptureClient(transport: ApiTransport) {
-  return {
-    /**
-     * POST /v1/capture/waterfall — capture a network waterfall for a URL.
-     */
-    captureWaterfall(
-      body: CaptureWaterfallRequest,
-    ): Promise<CaptureWaterfallResponse> {
-      return transport.post<CaptureWaterfallResponse>(
-        '/v1/capture/waterfall',
-        body,
-      );
-    },
-
-    /**
-     * POST /v1/capture/screenshot — capture a screenshot for a URL.
-     */
-    captureScreenshot(
-      body: CaptureScreenshotRequest,
-    ): Promise<CaptureScreenshotResponse> {
-      return transport.post<CaptureScreenshotResponse>(
-        '/v1/capture/screenshot',
-        body,
       );
     },
   };

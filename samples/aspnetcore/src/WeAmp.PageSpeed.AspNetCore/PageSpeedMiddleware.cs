@@ -202,8 +202,14 @@ public sealed class PageSpeedMiddleware
 
         // ── CACHE HIT fast path ──────────────────────────────────
         // Skip cache on force-refresh (Ctrl+F5: Cache-Control: no-cache
-        // or Pragma: no-cache).
-        if (!IsForceRefresh(context.Request))
+        // or Pragma: no-cache), unless IgnoreClientDirectives says to ignore
+        // that for the kind of response that is stored.
+        bool reload = IsForceRefresh(context.Request);
+        bool ignoreReloadOfPages = OperatorPolicy.Lists(
+            opts.IgnoreClientDirectives, OperatorPolicy.ReloadHtml);
+        bool ignoreReloadOfFiles = OperatorPolicy.Lists(
+            opts.IgnoreClientDirectives, OperatorPolicy.ReloadFiles);
+        if (!reload || ignoreReloadOfPages || ignoreReloadOfFiles)
         {
             try
             {
@@ -247,6 +253,10 @@ public sealed class PageSpeedMiddleware
                     bool servedAgentMarkdown =
                         agentEntitled == 1 &&
                         (cached.Mask & 0xFF) == SentinelId.AgentMarkdown;
+                    bool isPage = servedAgentMarkdown ||
+                        cached.ContentType == PageSpeedContentType.Html;
+                    bool honourReload = reload &&
+                        !(isPage ? ignoreReloadOfPages : ignoreReloadOfFiles);
 
                     // The response headers the application set when the entry was
                     // stored ride along with it. An entry that cannot be served
@@ -261,7 +271,7 @@ public sealed class PageSpeedMiddleware
                         ? new StoredHeaders(false, null)
                         : ResolveStoredHeaders(
                             cached, url, hostname, scheme, servedAgentMarkdown);
-                    if (stored.Usable)
+                    if (stored.Usable && !honourReload)
                     {
                         if (ServeCacheHit(context, cached, url, hostname, scheme, mask,
                                           opts, servedAgentMarkdown, stored.Fields))
@@ -1285,14 +1295,16 @@ public sealed class PageSpeedMiddleware
     /// While the worker's agent optimization is on, an HTML notification can
     /// make it render the page and fetch from the host name. Withheld for a
     /// host AllowedHosts does not name; the response itself is served as
-    /// usual. An unreadable worker setting counts as on.
+    /// usual. While the worker setting is not known the notification is sent,
+    /// as with agent optimization off: it says that the host was not checked,
+    /// and the worker fetches nothing from such a host.
     /// </summary>
     private bool WithholdHtmlNotify(PageSpeedContentType type, string hostname)
     {
         if (type != PageSpeedContentType.Html || HostVouched(hostname)) return false;
         try
         {
-            return _cache.ReadSharedConfigAgentEntitled() != 0;
+            return _cache.ReadSharedConfigAgentEntitled() == 1;
         }
         catch
         {

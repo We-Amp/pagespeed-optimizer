@@ -3,13 +3,13 @@ title: 'Uninstall and rollback'
 description: 'Remove mod_pagespeed per shape (apt, dnf, cPanel, Docker, Helm, IIS, NuGet), what each leaves behind, cache cleanup, and rolling back a release.'
 order: 56
 group: 'Operate'
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-22
 datePublished: 2026-10-08
 faq:
   - q: 'Does removing the packages delete the cache?'
     a: 'On Debian and Ubuntu, not on `remove`; `apt-get purge` deletes the worker cache at its default location, `/var/cache/pagespeed-optimizer`. On the Red Hat family, which has no purge step, `dnf remove` keeps it from 2.13.0 (earlier releases deleted it); delete it by hand. A relocated cache directory and the module cache under `FileCachePath` are yours to delete, on every distribution.'
   - q: 'Can I roll back to the previous release?'
-    a: 'Yes. Roll the module and the `pagespeed-optimizer` worker back together, optimizer first. After a release that changed the cache format the previous release files are still on disk, so the rollback starts with a warm cache.'
+    a: 'Yes. Roll the module and the `pagespeed-optimizer` worker back together, optimizer first. Going back past a release that changed the cache format, as 2.14.0 did, starts with an empty cache, because the old cache files are deleted after the upgrade.'
 ---
 
 Removing mod_pagespeed is the reverse of installing it: take the module
@@ -198,10 +198,12 @@ sudo apt-get install nginx-module-pagespeed-nginxorg=<module version> \
 ```
 
 Otherwise install the `.deb` or `.rpm` files you kept from the previous
-release (`dpkg -i`, or `dnf install ./<file>.rpm`). After a release that
-changed the cache format, the previous release's cache files were left on
-disk, so the rollback starts with a warm cache; on nginx, only until you ran
-the one-time cache flush that release asked for.
+release (`dpkg -i`, or `dnf install ./<file>.rpm`).
+
+If your web-server configuration names the optimizer's cache path, change it
+back to the directory of the release you return to: releases 2.5 through 2.13
+use `/var/cache/pagespeed-optimizer/v3/cache`, 2.14.0 uses
+`/var/cache/pagespeed-optimizer/v4/cache`.
 
 **Docker.** Set the previous tag in `deploy/.env` (`PAGESPEED_VERSION=`) and
 run `docker compose up -d`; both images move together.
@@ -216,3 +218,41 @@ MSI run takes every IIS site on the server down for the duration (see
 **ASP.NET Core.** Pin the previous package version in the project file
 (`<PackageReference Include="WeAmp.PageSpeed.AspNetCore" Version="<version>" />`)
 and redeploy.
+
+### What happens to the old cache files {#old-cache-files}
+
+A release that changes the cache format opens new cache files and never reads
+the old ones. Up to 2.13 the old files stayed on disk until you deleted them.
+From 2.14.0 on they are deleted, so a rollback to 2.13 or earlier starts with
+an empty cache:
+
+- **The optimizer** deletes old cache files in its own cache directory when it
+  starts, on every install type. From 2.14.0 on, the packages use
+  `/var/cache/pagespeed-optimizer/v4`, and the deb and rpm packages then remove
+  the old directories `v1`, `v2` and `v3` beside it. A directory stays, without
+  its cache files, when it holds saved settings (`pagespeed.json`) or a file the
+  optimizer did not write, when its access rules (`rsl_cap_enforcement`) are on,
+  or when your web-server configuration or the optimizer's own settings still
+  name it. A `v1` directory that is still named keeps its cache files as well.
+- **The Apache and nginx modules and the Envoy filter** delete old files of
+  their own cache, under `FileCachePath`, when the server starts or reloads.
+  They also delete files of another cache size that were not written for 24
+  hours. On IIS this applies only to the per-site directories the module makes
+  itself.
+
+A file that a running process still has open stays until a later start. On a
+network file system such as NFS nothing is deleted: remove old files there by
+hand. A cache from before 2.1.0 under `/var/lib/pagespeed-optimizer` is
+not deleted either.
+
+An upgrade never deletes saved optimizer settings (`pagespeed.json`). With the
+packages, settings you save after the upgrade are in
+`/var/cache/pagespeed-optimizer/v4/pagespeed.json`. The earlier release does not
+read that file, and when you upgrade again, it is used instead of settings you
+saved in the meantime.
+
+After a rollback, the cache files of the newer release stay on disk. To free the
+space, delete only those files: `cache-*` in `v4` for the packages, `cache-10-*`
+in the data directory for containers, and `cyclone-10-*` and `cyclone.dat-10-*`
+under `FileCachePath` for the modules. Before you delete the whole `v4`
+directory, copy `pagespeed.json` somewhere safe.

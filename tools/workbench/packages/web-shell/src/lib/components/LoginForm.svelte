@@ -4,9 +4,12 @@
 <script lang="ts">
   let {
     onSubmit,
+    onCancel,
     errorMessage = '',
   }: {
     onSubmit: (token: string) => void;
+    /** Shows a Cancel button: the console is usable without the token. */
+    onCancel?: () => void;
     errorMessage?: string;
   } = $props();
 
@@ -56,6 +59,15 @@
         {/if}
         Connect
       </button>
+      {#if onCancel}
+        <button
+          type="button"
+          class="ps-btn ps-btn-ghost login-cancel"
+          onclick={onCancel}
+        >
+          Cancel
+        </button>
+      {/if}
     </form>
   </div>
 </div>
@@ -112,7 +124,12 @@
     margin: 0 0 var(--ps-space-md);
   }
 
-  .login-submit {
+  .login-submit,
+  .login-cancel {
     width: 100%;
+  }
+
+  .login-cancel {
+    margin-top: var(--ps-space-sm);
   }
 </style>

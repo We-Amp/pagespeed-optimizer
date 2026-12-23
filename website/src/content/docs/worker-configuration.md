@@ -12,7 +12,7 @@ faq:
   - q: 'How do I disable PageSpeed for specific URLs?'
     a: 'Use `pagespeed off` inside a `location` block to disable the module for that path, or `pagespeed_disallow` to skip individual URL patterns (prefix, suffix, or substring) while keeping the module active elsewhere.'
   - q: 'How do I share the cache file between nginx and the worker?'
-    a: 'Point `pagespeed_cache_path` (nginx) and the worker cache at the same file (the packaged optimizer worker defaults to `--cache-dir /var/cache/pagespeed-optimizer/v3`). The optimizer worker owns the directory and every file in it (0660 `pagespeed:pagespeed`); the nginx worker user reaches them through membership in group `pagespeed`. Memory-mapped directory sharing is enabled automatically.'
+    a: 'Point `pagespeed_cache_path` (nginx) and the worker cache at the same file (the packaged optimizer worker defaults to `--cache-dir /var/cache/pagespeed-optimizer/v4`). The optimizer worker owns the directory and every file in it (0660 `pagespeed:pagespeed`); the nginx worker user reaches them through membership in group `pagespeed`. Memory-mapped directory sharing is enabled automatically.'
   - q: 'What does the capability mask do?'
     a: 'The 32-bit mask encodes the client image format, viewport, pixel density, Save-Data, and transfer encoding into the cache key, so different optimized variants are served to different clients. Nginx derives the mask from request headers and client hints.'
   - q: 'How large should the Cyclone Cache be?'
@@ -233,6 +233,31 @@ Default `max-age` in seconds for CSS and JavaScript the origin serves without a
 Default `max-age` in seconds for images the origin serves without a
 `Cache-Control` header. The default follows the cache mode.
 
+:::next-release{after="2.13.0"}
+#### pagespeed_ignore_client_directives {#pagespeed_ignore_client_directives}
+
+- **Syntax:** `pagespeed_ignore_client_directives none | all | word[,word ...];`
+- **Default:** `reload-files,no-transform`
+- **Context:** http, server, location
+
+What a client asks for in its own `Cache-Control` or `Pragma` request header and
+the module ignores: `none`, `all`, or a comma-separated list of these words.
+
+- `reload-html`: a reload (`no-cache`, `max-age=0`, or `Pragma: no-cache` without
+  a `Cache-Control` header) of a page.
+- `reload-files`: the same for every other type, such as stylesheets, scripts and
+  images.
+- `no-transform`: accepted so the list reads the same as in the native module.
+  This module never acts on a client's `no-transform`; leaving the word out
+  changes nothing and is logged once.
+
+A list replaces the inherited one. With the default, a reload of a page is
+checked at the origin and a reload of any other file is answered from the cache.
+The response to a request with `Cache-Control: no-store` is never stored,
+whatever this is set to. An unknown word stops nginx from starting. See
+[Browser force-refresh](/docs/cache-control/#browser-force-refresh).
+:::
+
 #### pagespeed_force_refresh_html {#pagespeed_force_refresh_html}
 
 - **Syntax:** `pagespeed_force_refresh_html on | off;`
@@ -242,6 +267,12 @@ Default `max-age` in seconds for images the origin serves without a
 Revalidates HTML at the origin when the browser force-refreshes (Ctrl+F5 /
 `Cache-Control: no-cache` on the request).
 
+:::next-release{after="2.13.0"}
+This is an older name for one word of `pagespeed_ignore_client_directives`: `on`
+takes `reload-html` off the inherited list, `off` puts it on. Where both names
+are set at one level, the newer one wins and nginx logs a warning.
+:::
+
 #### pagespeed_force_refresh {#pagespeed_force_refresh}
 
 - **Syntax:** `pagespeed_force_refresh on | off;`
@@ -249,6 +280,12 @@ Revalidates HTML at the origin when the browser force-refreshes (Ctrl+F5 /
 - **Context:** http, server, location
 
 Revalidates every non-HTML type at the origin on a browser force-refresh.
+
+:::next-release{after="2.13.0"}
+This is an older name for one word of `pagespeed_ignore_client_directives`: `on`
+takes `reload-files` off the inherited list, `off` puts it on. Where both names
+are set at one level, the newer one wins and nginx logs a warning.
+:::
 
 #### pagespeed_trust_x_forwarded_proto {#pagespeed_trust_x_forwarded_proto}
 
@@ -353,6 +390,11 @@ cache-served responses. The [cache-control guide](/docs/cache-control/) walks
 through the resulting headers per content type, and
 [Cache modes](/docs/cache-modes/) through `pagespeed_cache_mode`.
 
+:::next-release{after="2.13.0"}
+`pagespeed_ignore_client_directives` replaces the two `pagespeed_force_refresh*`
+directives, which keep working.
+:::
+
 ### Cache-directory generation check
 
 A cache directory holds one cache format, and the format is part of the
@@ -366,19 +408,21 @@ rewrites its shared config (the ~1s poll).
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `match`    | Uses the cache as normal.                                                                                                                                                                  |
 | `mismatch` | Keeps serving with its cache **off**: requests go to the origin, nothing is read or stored, and the worker is not notified. Logs one `[error]` naming both generations and the older side. |
+| `retired`  | The configured directory is one the worker has left for a newer one. Serves with its cache **off**, as for `mismatch`, and logs one `[error]` naming the path to set.                          |
 | `unknown`  | The worker publishes no generation (older than 2.1.0), or there is no shared config yet. Uses the cache as before and logs one `[warn]`.                                                   |
 
 A mismatch clears itself: once the worker publishes the matching generation,
 the module turns its cache back on without a reload and logs "now matches".
 The module and the worker are versioned separately, so their version numbers
 can differ. The fix is to upgrade or roll back both together, from packages or
-from one image tag.
+from one image tag. For `retired`, set the cache path to the one the error
+names and reload nginx.
 
 Three variables expose the result, as this nginx worker last saw it:
 
 | Variable                                | Value                                             |
 | --------------------------------------- | ------------------------------------------------- |
-| `$pagespeed_cache_generation`           | `match`, `mismatch` or `unknown`                  |
+| `$pagespeed_cache_generation`           | `match`, `mismatch`, `retired` or `unknown`       |
 | `$pagespeed_cache_generation_module`    | The module's generation                           |
 | `$pagespeed_cache_generation_optimizer` | The worker's published generation (empty if none) |
 
@@ -425,6 +469,25 @@ The shared config file is written on worker startup and whenever settings change
 via `PATCH /v1/config`. This eliminates the need to duplicate configuration
 between the nginx config and worker flags.
 
+:::next-release{after="2.13.0"}
+When nginx cannot read the file after a change, or finds it incomplete, it keeps
+the settings it read before, reads the file again every second, and logs each
+reason once: `cannot use the shared config at ...; keeping the settings read
+before`. A file with a newer format version than the module knows is handled the
+same way.
+
+A running worker process keeps its settings until it can read the file again.
+After a reload, or when a worker process is replaced, nginx uses the settings
+from its last start or reload with a usable file, which can be older; without
+any, the defaults. Web Bot Auth and RSL-CAP are off by default, so check the
+error log for this message before you reload. If you rely on their rules, run
+`nginx -s reload` once after you change them in the optimizer, so that the nginx
+master process has the change too.
+
+To turn a rule off, restart the optimizer without its flag. To make nginx forget
+the settings of an optimizer you removed, restart nginx: a reload keeps them.
+:::
+
 On a cache miss, nginx reads the `socket_path` from the shared config and sends
 a fire-and-forget notification to the worker. If the socket is not available
 (worker not running, socket not yet created), the notification is silently
@@ -438,72 +501,74 @@ Startup-only settings (socket path, cache path and size, thread count, connectio
 
 <!-- generated:begin config-keys -->
 
-| Key                             | Type    | Accepted values                                         | Default    | Worker flag                        | Description                                                                                                                                                                     |
-| ------------------------------- | ------- | ------------------------------------------------------- | ---------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `jpeg_quality`                  | integer | 1 to 100 (out-of-range values are clamped)              | `85`       | `--jpeg-quality`                   | JPEG output quality.                                                                                                                                                            |
-| `webp_quality`                  | integer | 0 to 100 (out-of-range values are clamped)              | `75`       | `--webp-quality`                   | WebP output quality.                                                                                                                                                            |
-| `avif_quality`                  | integer | 0 to 100 (out-of-range values are clamped)              | `60`       | `--avif-quality`                   | AVIF output quality.                                                                                                                                                            |
-| `avif_speed`                    | integer | 0 to 10 (out-of-range values are clamped)               | `6`        | none                               | AVIF encoder speed. 0 is the slowest setting with the best compression, 10 the fastest. Set in `pagespeed.json` or with `PATCH /v1/config` only; there is no command-line flag. |
-| `savedata_jpeg_quality`         | integer | 1 to 100 (out-of-range values are clamped)              | `60`       | `--savedata-jpeg-quality`          | JPEG quality for visitors who send the Save-Data header.                                                                                                                        |
-| `savedata_webp_quality`         | integer | 0 to 100 (out-of-range values are clamped)              | `50`       | `--savedata-webp-quality`          | WebP quality for Save-Data visitors.                                                                                                                                            |
-| `savedata_avif_quality`         | integer | 0 to 100 (out-of-range values are clamped)              | `45`       | `--savedata-avif-quality`          | AVIF quality for Save-Data visitors.                                                                                                                                            |
-| `mobile_width`                  | integer | 0 or 160-10000                                          | `480`      | `--mobile-width`                   | Width in pixels that images are resized to for mobile viewports. 0 turns the mobile size off.                                                                                   |
-| `tablet_width`                  | integer | 0 or 160-10000                                          | `768`      | `--tablet-width`                   | Width in pixels that images are resized to for tablet viewports. 0 turns the tablet size off.                                                                                   |
-| `desktop_width`                 | integer | 0 or 160-10000                                          | `0`        | `--desktop-width`                  | Width in pixels that images are resized to for desktop viewports. 0 means no resize.                                                                                            |
-| `proactive_image_variants`      | boolean | true or false                                           | `false`    | `--proactive-image-variants`       | Generate the other image formats ahead of the first request for them.                                                                                                           |
-| `proactive_viewport_variants`   | boolean | true or false                                           | `true`     | `--no-proactive-viewport-variants` | Generate the other viewport sizes ahead of the first request. `false` is the same as the flag.                                                                                  |
-| `proactive_savedata_variants`   | boolean | true or false                                           | `true`     | `--no-proactive-savedata-variants` | Generate the Save-Data variants ahead of the first request. `false` is the same as the flag.                                                                                    |
-| `proactive_density_variants`    | boolean | true or false                                           | `true`     | `--no-proactive-density-variants`  | Generate the pixel-density variants ahead of the first request. `false` is the same as the flag.                                                                                |
-| `content_analysis`              | boolean | true or false                                           | `true`     | `--no-content-analysis`            | Choose quality presets from the content of each image. `false` is the same as the flag.                                                                                         |
-| `quality_verify`                | boolean | true or false                                           | `true`     | `--no-quality-verify`              | Check each encoded image against the SSIMULACRA2 target. `false` is the same as the flag.                                                                                       |
-| `learned_quality`               | boolean | true or false                                           | `true`     | `--no-learned-quality`             | Predict the quality setting with the learned model. `false` is the same as the flag.                                                                                            |
-| `learned_quality_jpeg`          | boolean | true or false                                           | `true`     | `--no-learned-quality-jpeg`        | Use the learned model for JPEG. `false` is the same as the flag.                                                                                                                |
-| `learned_quality_webp`          | boolean | true or false                                           | `true`     | `--no-learned-quality-webp`        | Use the learned model for WebP. `false` is the same as the flag.                                                                                                                |
-| `learned_quality_avif`          | boolean | true or false                                           | `true`     | `--no-learned-quality-avif`        | Use the learned model for AVIF. `false` is the same as the flag.                                                                                                                |
-| `cache_mode`                    | string  | 'safe' or 'aggressive'                                  | `safe`     | none                               | Cache behavior the module uses when no `pagespeed_cache_mode` directive sets one. Config file only; there is no command-line flag.                                              |
-| `html_mode`                     | string  | `off`, `markdown-static`, `markdown-rendered` or `full` | `full`     | `--html-mode`                      | What the worker does with HTML: `off`, `markdown-static`, `markdown-rendered` or `full`. Wins over `disable_html` when both are given.                                          |
-| `disable_html`                  | boolean | true or false                                           | `false`    | `--disable-html`                   | Legacy form of `html_mode`: `true` is `off`, `false` is `full`. The worker still writes it for older readers.                                                                   |
-| `disable_css`                   | boolean | true or false                                           | `false`    | `--disable-css`                    | Turn CSS minification off.                                                                                                                                                      |
-| `disable_js`                    | boolean | true or false                                           | `false`    | `--disable-js`                     | Turn JavaScript minification off.                                                                                                                                               |
-| `disable_image`                 | boolean | true or false                                           | `false`    | `--disable-image`                  | Turn image transcoding off.                                                                                                                                                     |
-| `disable_lazy_load`             | boolean | true or false                                           | `false`    | `--no-lazy-load-images`            | Turn off `loading="lazy"` injection.                                                                                                                                            |
-| `disable_image_dimensions`      | boolean | true or false                                           | `false`    | `--no-image-dimensions`            | Turn off width and height injection on images.                                                                                                                                  |
-| `disable_lcp_preload`           | boolean | true or false                                           | `false`    | `--no-lcp-preload`                 | Turn off the LCP image preload hint.                                                                                                                                            |
-| `disable_preconnect_injection`  | boolean | true or false                                           | `false`    | `--no-preconnect-injection`        | Turn off preconnect hint injection.                                                                                                                                             |
-| `enable_speculation_rules`      | boolean | true or false                                           | `false`    | `--enable-speculation-rules`       | Inject speculation rules.                                                                                                                                                       |
-| `enable_font_preload`           | boolean | true or false                                           | `false`    | none                               | Preload the web fonts visible text above the fold uses (experimental; see [Font preload](#font-preload)). Config file only; there is no command-line flag.                      |
-| `disable_async_css`             | boolean | true or false                                           | `false`    | `--no-async-css`                   | Keep stylesheets render-blocking and inline no above-the-fold CSS.                                                                                                              |
-| `disable_script_deferral`       | boolean | true or false                                           | `false`    | none                               | Turn script deferral off. Config file only; there is no command-line flag.                                                                                                      |
-| `disable_css_import_flattening` | boolean | true or false                                           | `false`    | `--no-css-import-flattening`       | Turn CSS `@import` flattening off.                                                                                                                                              |
-| `async_css_min_coverage`        | number  | 0.0-1.0                                                 | `0.10`     | `--async-css-min-coverage`         | Minimum share of a stylesheet that is critical before it is deferred. 0 turns the check off.                                                                                    |
-| `async_css_min_deferred_bytes`  | integer | >= 0                                                    | `15000`    | `--async-css-min-deferred-bytes`   | Stylesheets smaller than this many bytes are always deferred, whatever their coverage.                                                                                          |
-| `target_ssimulacra2`            | number  | 0-100                                                   | `70.0`     | `--target-ssimulacra2`             | Target SSIMULACRA2 score.                                                                                                                                                       |
-| `denoise_threshold`             | any     | -                                                       | -          | `--denoise-threshold`              | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                      |
-| `denoise_sigma_spatial`         | any     | -                                                       | -          | `--denoise-sigma-spatial`          | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                      |
-| `denoise_sigma_range`           | any     | -                                                       | -          | `--denoise-sigma-range`            | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                      |
-| `savedata_score_reduction`      | number  | 0-50                                                    | `15.0`     | `--savedata-score-reduction`       | How far the SSIMULACRA2 target drops for Save-Data visitors.                                                                                                                    |
-| `enable_warmup`                 | boolean | true or false                                           | `false`    | `--enable-warmup`                  | Warm up variants of frequently requested URLs.                                                                                                                                  |
-| `ssimulacra2_tolerance`         | number  | 0-50                                                    | `5.0`      | `--ssimulacra2-tolerance`          | Accepted deviation from the SSIMULACRA2 target.                                                                                                                                 |
-| `gzip_level`                    | integer | 0 to 9 (out-of-range values are clamped)                | `6`        | `--gzip-level`                     | Gzip compression level. 0 turns gzip off.                                                                                                                                       |
-| `brotli_level`                  | integer | 0 to 11 (out-of-range values are clamped)               | `6`        | `--brotli-level`                   | Brotli compression level. 0 turns Brotli off.                                                                                                                                   |
-| `svg_mode`                      | string  | detect, preview, or auto                                | `detect`   | `--svg-mode`                       | SVG auto-vectorization mode.                                                                                                                                                    |
-| `svg_candidacy_threshold`       | integer | 0 to 100 (out-of-range values are clamped)              | `50`       | `--svg-candidacy-threshold`        | Candidacy score threshold for vectorization.                                                                                                                                    |
-| `svg_max_pixels`                | integer | 1-16777216                                              | `65536`    | `--svg-max-pixels`                 | Maximum decoded size, in pixels, of an image considered for vectorization.                                                                                                      |
-| `svg_preset`                    | integer | 0-2                                                     | `1`        | `--svg-preset`                     | Vectorizer preset: 0 black and white, 1 poster, 2 photo. Reserved.                                                                                                              |
-| `svg_color_precision`           | integer | 0-8                                                     | `0`        | `--svg-color-precision`            | Color precision: 0 adaptive, 1 to 8 fixed.                                                                                                                                      |
-| `svg_filter_speckle`            | integer | 0-1000                                                  | `4`        | `--svg-filter-speckle`             | Minimum cluster area kept.                                                                                                                                                      |
-| `svg_max_paths`                 | integer | 1-100000                                                | `500`      | `--svg-max-paths`                  | Maximum number of `<path>` elements in a generated SVG.                                                                                                                         |
-| `svg_max_svg_bytes`             | integer | 1KB-16MB                                                | `262144`   | `--svg-max-svg-bytes`              | Maximum uncompressed size, in bytes, of a generated SVG.                                                                                                                        |
-| `svg_fidelity_threshold`        | number  | 0-100                                                   | `55.0`     | `--svg-fidelity-threshold`         | Minimum SSIMULACRA2 score for a vectorized result. Reserved.                                                                                                                    |
-| `svg_exclude_lcp`               | boolean | true or false                                           | `true`     | `--svg-exclude-lcp`                | Skip LCP images.                                                                                                                                                                |
-| `svg_timeout_ms`                | integer | 10-60000                                                | `500`      | `--svg-timeout-ms`                 | Vectorization time limit in milliseconds. Reserved.                                                                                                                             |
-| `quality_cap_margin`            | integer | 0 to 50 (out-of-range values are clamped)               | `10`       | none                               | Deprecated and ignored: it no longer changes the quality cap. Use `no_quality_cap`.                                                                                             |
-| `no_quality_cap`                | boolean | true or false                                           | `false`    | none                               | Turn off the cap that keeps a same-format JPEG re-encode at the detected source quality. Config file only; there is no command-line flag.                                       |
-| `max_url_length`                | integer | 64-65536                                                | `8192`     | `--max-url-length`                 | Maximum URL length, in bytes.                                                                                                                                                   |
-| `max_html_size`                 | integer | 1KB-64MB                                                | `5242880`  | `--max-html-size`                  | Maximum HTML size, in bytes.                                                                                                                                                    |
-| `max_css_size`                  | integer | 1KB-64MB                                                | `2097152`  | `--max-css-size`                   | Maximum CSS size, in bytes.                                                                                                                                                     |
-| `max_js_size`                   | integer | 1KB-64MB                                                | `2097152`  | `--max-js-size`                    | Maximum JavaScript size, in bytes.                                                                                                                                              |
-| `max_image_size`                | integer | 1KB-256MB                                               | `10485760` | `--max-image-size`                 | Maximum image size, in bytes.                                                                                                                                                   |
+| Key                             | Type    | Accepted values                                         | Default    | Worker flag                        | Description                                                                                                                                                                                                      |
+| ------------------------------- | ------- | ------------------------------------------------------- | ---------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jpeg_quality`                  | integer | 1 to 100 (out-of-range values are clamped)              | `85`       | `--jpeg-quality`                   | JPEG output quality.                                                                                                                                                                                             |
+| `webp_quality`                  | integer | 0 to 100 (out-of-range values are clamped)              | `75`       | `--webp-quality`                   | WebP output quality.                                                                                                                                                                                             |
+| `avif_quality`                  | integer | 0 to 100 (out-of-range values are clamped)              | `60`       | `--avif-quality`                   | AVIF output quality.                                                                                                                                                                                             |
+| `avif_speed`                    | integer | 0 to 10 (out-of-range values are clamped)               | `6`        | none                               | AVIF encoder speed. 0 is the slowest setting with the best compression, 10 the fastest. Set in `pagespeed.json` or with `PATCH /v1/config` only; there is no command-line flag.                                  |
+| `savedata_jpeg_quality`         | integer | 1 to 100 (out-of-range values are clamped)              | `60`       | `--savedata-jpeg-quality`          | JPEG quality for visitors who send the Save-Data header.                                                                                                                                                         |
+| `savedata_webp_quality`         | integer | 0 to 100 (out-of-range values are clamped)              | `50`       | `--savedata-webp-quality`          | WebP quality for Save-Data visitors.                                                                                                                                                                             |
+| `savedata_avif_quality`         | integer | 0 to 100 (out-of-range values are clamped)              | `45`       | `--savedata-avif-quality`          | AVIF quality for Save-Data visitors.                                                                                                                                                                             |
+| `mobile_width`                  | integer | 0 or 160-10000                                          | `480`      | `--mobile-width`                   | Width in pixels that images are resized to for mobile viewports. 0 turns the mobile size off.                                                                                                                    |
+| `tablet_width`                  | integer | 0 or 160-10000                                          | `768`      | `--tablet-width`                   | Width in pixels that images are resized to for tablet viewports. 0 turns the tablet size off.                                                                                                                    |
+| `desktop_width`                 | integer | 0 or 160-10000                                          | `0`        | `--desktop-width`                  | Width in pixels that images are resized to for desktop viewports. 0 means no resize.                                                                                                                             |
+| `proactive_image_variants`      | boolean | true or false                                           | `false`    | `--proactive-image-variants`       | Generate the other image formats ahead of the first request for them.                                                                                                                                            |
+| `proactive_viewport_variants`   | boolean | true or false                                           | `true`     | `--no-proactive-viewport-variants` | Generate the other viewport sizes ahead of the first request. `false` is the same as the flag.                                                                                                                   |
+| `proactive_savedata_variants`   | boolean | true or false                                           | `true`     | `--no-proactive-savedata-variants` | Generate the Save-Data variants ahead of the first request. `false` is the same as the flag.                                                                                                                     |
+| `proactive_density_variants`    | boolean | true or false                                           | `true`     | `--no-proactive-density-variants`  | Generate the pixel-density variants ahead of the first request. `false` is the same as the flag.                                                                                                                 |
+| `content_analysis`              | boolean | true or false                                           | `true`     | `--no-content-analysis`            | Choose quality presets from the content of each image. `false` is the same as the flag.                                                                                                                          |
+| `quality_verify`                | boolean | true or false                                           | `true`     | `--no-quality-verify`              | Check each encoded image against the SSIMULACRA2 target. `false` is the same as the flag.                                                                                                                        |
+| `learned_quality`               | boolean | true or false                                           | `true`     | `--no-learned-quality`             | Predict the quality setting with the learned model. `false` is the same as the flag.                                                                                                                             |
+| `learned_quality_jpeg`          | boolean | true or false                                           | `true`     | `--no-learned-quality-jpeg`        | Use the learned model for JPEG. `false` is the same as the flag.                                                                                                                                                 |
+| `learned_quality_webp`          | boolean | true or false                                           | `true`     | `--no-learned-quality-webp`        | Use the learned model for WebP. `false` is the same as the flag.                                                                                                                                                 |
+| `learned_quality_avif`          | boolean | true or false                                           | `true`     | `--no-learned-quality-avif`        | Use the learned model for AVIF. `false` is the same as the flag.                                                                                                                                                 |
+| `cache_mode`                    | string  | 'safe' or 'aggressive'                                  | `safe`     | none                               | Cache behavior the module uses when no `pagespeed_cache_mode` directive sets one. Config file only; there is no command-line flag.                                                                               |
+| `html_mode`                     | string  | `off`, `markdown-static`, `markdown-rendered` or `full` | `full`     | `--html-mode`                      | What the worker does with HTML: `off`, `markdown-static`, `markdown-rendered` or `full`. Wins over `disable_html` when both are given.                                                                           |
+| `disable_html`                  | boolean | true or false                                           | `false`    | `--disable-html`                   | Legacy form of `html_mode`: `true` is `off`, `false` is `full`. The worker still writes it for older readers.                                                                                                    |
+| `disable_css`                   | boolean | true or false                                           | `false`    | `--disable-css`                    | Turn CSS minification off.                                                                                                                                                                                       |
+| `disable_js`                    | boolean | true or false                                           | `false`    | `--disable-js`                     | Turn JavaScript minification off.                                                                                                                                                                                |
+| `disable_image`                 | boolean | true or false                                           | `false`    | `--disable-image`                  | Turn image transcoding off.                                                                                                                                                                                      |
+| `disable_lazy_load`             | boolean | true or false                                           | `false`    | `--no-lazy-load-images`            | Turn off `loading="lazy"` injection.                                                                                                                                                                             |
+| `disable_image_dimensions`      | boolean | true or false                                           | -          | `--no-image-dimensions`            | Former name of `enable_image_dimensions`, with the opposite value: `true` turns width and height injection off.                                                                                                  |
+| `enable_image_dimensions`       | boolean | true or false                                           | `false`    | `--enable-image-dimensions`        | Add missing image width and height. Can stretch images your CSS sizes in one direction (see [Image dimensions](#image-dimensions)). New after 2.13.0; before, on unless `disable_image_dimensions` is `true`.    |
+| `disable_lcp_preload`           | boolean | true or false                                           | `false`    | `--no-lcp-preload`                 | Turn off the LCP image preload hint.                                                                                                                                                                             |
+| `disable_preconnect_injection`  | boolean | true or false                                           | `false`    | `--no-preconnect-injection`        | Turn off preconnect hint injection.                                                                                                                                                                              |
+| `enable_speculation_rules`      | boolean | true or false                                           | `false`    | `--enable-speculation-rules`       | Inject speculation rules.                                                                                                                                                                                        |
+| `enable_font_preload`           | boolean | true or false                                           | `false`    | none                               | Preload the web fonts visible text above the fold uses (experimental; see [Font preload](#font-preload)). Config file only; there is no command-line flag.                                                       |
+| `disable_async_css`             | boolean | true or false                                           | `false`    | `--no-async-css`                   | Keep stylesheets render-blocking and inline no above-the-fold CSS.                                                                                                                                               |
+| `disable_script_deferral`       | boolean | true or false                                           | -          | `--no-script-deferral`             | Former name of `enable_script_deferral`, with the opposite value: `true` turns script deferral off.                                                                                                              |
+| `enable_script_deferral`        | boolean | true or false                                           | `false`    | `--enable-script-deferral`         | Add `defer` to scripts browser analysis found idle (see [Script deferral](#script-deferral)). New after 2.13.0; up to 2.13.0 the feature is on with browser analysis unless `disable_script_deferral` is `true`. |
+| `disable_css_import_flattening` | boolean | true or false                                           | `false`    | `--no-css-import-flattening`       | Turn CSS `@import` flattening off.                                                                                                                                                                               |
+| `async_css_min_coverage`        | number  | 0.0-1.0                                                 | `0.10`     | `--async-css-min-coverage`         | Minimum share of a stylesheet that is critical before it is deferred. 0 turns the check off.                                                                                                                     |
+| `async_css_min_deferred_bytes`  | integer | >= 0                                                    | `15000`    | `--async-css-min-deferred-bytes`   | Stylesheets smaller than this many bytes are always deferred, whatever their coverage.                                                                                                                           |
+| `target_ssimulacra2`            | number  | 0-100                                                   | `70.0`     | `--target-ssimulacra2`             | Target SSIMULACRA2 score.                                                                                                                                                                                        |
+| `denoise_threshold`             | any     | -                                                       | -          | `--denoise-threshold`              | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                                                       |
+| `denoise_sigma_spatial`         | any     | -                                                       | -          | `--denoise-sigma-spatial`          | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                                                       |
+| `denoise_sigma_range`           | any     | -                                                       | -          | `--denoise-sigma-range`            | Deprecated and ignored. Accepted so an existing file keeps loading; a warning is returned.                                                                                                                       |
+| `savedata_score_reduction`      | number  | 0-50                                                    | `15.0`     | `--savedata-score-reduction`       | How far the SSIMULACRA2 target drops for Save-Data visitors.                                                                                                                                                     |
+| `enable_warmup`                 | boolean | true or false                                           | `false`    | `--enable-warmup`                  | Warm up variants of frequently requested URLs.                                                                                                                                                                   |
+| `ssimulacra2_tolerance`         | number  | 0-50                                                    | `5.0`      | `--ssimulacra2-tolerance`          | Accepted deviation from the SSIMULACRA2 target.                                                                                                                                                                  |
+| `gzip_level`                    | integer | 0 to 9 (out-of-range values are clamped)                | `6`        | `--gzip-level`                     | Gzip compression level. 0 turns gzip off.                                                                                                                                                                        |
+| `brotli_level`                  | integer | 0 to 11 (out-of-range values are clamped)               | `6`        | `--brotli-level`                   | Brotli compression level. 0 turns Brotli off.                                                                                                                                                                    |
+| `svg_mode`                      | string  | detect, preview, or auto                                | `detect`   | `--svg-mode`                       | SVG auto-vectorization mode.                                                                                                                                                                                     |
+| `svg_candidacy_threshold`       | integer | 0 to 100 (out-of-range values are clamped)              | `50`       | `--svg-candidacy-threshold`        | Candidacy score threshold for vectorization.                                                                                                                                                                     |
+| `svg_max_pixels`                | integer | 1-16777216                                              | `65536`    | `--svg-max-pixels`                 | Maximum decoded size, in pixels, of an image considered for vectorization.                                                                                                                                       |
+| `svg_preset`                    | integer | 0-2                                                     | `1`        | `--svg-preset`                     | Vectorizer preset: 0 black and white, 1 poster, 2 photo. Reserved.                                                                                                                                               |
+| `svg_color_precision`           | integer | 0-8                                                     | `0`        | `--svg-color-precision`            | Color precision: 0 adaptive, 1 to 8 fixed.                                                                                                                                                                       |
+| `svg_filter_speckle`            | integer | 0-1000                                                  | `4`        | `--svg-filter-speckle`             | Minimum cluster area kept.                                                                                                                                                                                       |
+| `svg_max_paths`                 | integer | 1-100000                                                | `500`      | `--svg-max-paths`                  | Maximum number of `<path>` elements in a generated SVG.                                                                                                                                                          |
+| `svg_max_svg_bytes`             | integer | 1KB-16MB                                                | `262144`   | `--svg-max-svg-bytes`              | Maximum uncompressed size, in bytes, of a generated SVG.                                                                                                                                                         |
+| `svg_fidelity_threshold`        | number  | 0-100                                                   | `55.0`     | `--svg-fidelity-threshold`         | Minimum SSIMULACRA2 score for a vectorized result. Reserved.                                                                                                                                                     |
+| `svg_exclude_lcp`               | boolean | true or false                                           | `true`     | `--svg-exclude-lcp`                | Skip LCP images.                                                                                                                                                                                                 |
+| `svg_timeout_ms`                | integer | 10-60000                                                | `500`      | `--svg-timeout-ms`                 | Vectorization time limit in milliseconds. Reserved.                                                                                                                                                              |
+| `quality_cap_margin`            | integer | 0 to 50 (out-of-range values are clamped)               | `10`       | none                               | Deprecated and ignored: it no longer changes the quality cap. Use `no_quality_cap`.                                                                                                                              |
+| `no_quality_cap`                | boolean | true or false                                           | `false`    | none                               | Turn off the cap that keeps a same-format JPEG re-encode at the detected source quality. Config file only; there is no command-line flag.                                                                        |
+| `max_url_length`                | integer | 64-65536                                                | `8192`     | `--max-url-length`                 | Maximum URL length, in bytes.                                                                                                                                                                                    |
+| `max_html_size`                 | integer | 1KB-64MB                                                | `5242880`  | `--max-html-size`                  | Maximum HTML size, in bytes.                                                                                                                                                                                     |
+| `max_css_size`                  | integer | 1KB-64MB                                                | `2097152`  | `--max-css-size`                   | Maximum CSS size, in bytes.                                                                                                                                                                                      |
+| `max_js_size`                   | integer | 1KB-64MB                                                | `2097152`  | `--max-js-size`                    | Maximum JavaScript size, in bytes.                                                                                                                                                                               |
+| `max_image_size`                | integer | 1KB-256MB                                               | `10485760` | `--max-image-size`                 | Maximum image size, in bytes.                                                                                                                                                                                    |
 
 <!-- generated:end config-keys -->
 
@@ -550,11 +615,11 @@ and be writable by the worker's user (the packaged unit uses a systemd
 Cache directory; the volume, shared config and serve-stats live inside it (default: /var/cache/pagespeed-optimizer/v4)
 
 ```bash
-factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3
+factory_worker --cache-dir /var/cache/pagespeed-optimizer/v4
 ```
 
-The default's last part is the compiled-in cache-directory generation: `v3` up
-to 2.13.0, `v4` from the next release. The
+The `v4` in the default is the compiled-in cache-directory generation; from
+2.5.0 to 2.13.0 it was `v3`. The
 directory must exist, be writable by the worker, and the volume files and
 shared configuration there must be owned by the worker's user and a per-site
 record must be a regular file; otherwise the worker refuses to start and names the
@@ -571,7 +636,7 @@ member cannot remove another's files).
 Expert override: full cache volume file STEM (deliberately extensionless); wins over --cache-dir
 
 ```bash
-factory_worker --cache-path /var/cache/pagespeed-optimizer/v3/cache
+factory_worker --cache-path /var/cache/pagespeed-optimizer/v4/cache
 ```
 
 Must match the nginx [`pagespeed_cache_path`](#pagespeed_cache_path) directive.
@@ -592,9 +657,25 @@ factory_worker --cache-size 536870912  # 512 MB
 Total size of the Cyclone Cache volume. The volume is written as a ring: when it
 is full, the oldest entries are overwritten first. See [Sizing the cache](#sizing-the-cache).
 
-:::next-release{after="2.13.0"}
 After you change the size, restart the optimizer and then reload nginx: a
 running nginx keeps using the volume of the old size until it is reloaded.
+
+:::next-release{after="2.13.0"}
+**Sizes with a unit.** Every flag that takes `BYTES` also accepts a whole number
+followed by K, M or G, counted in steps of 1024: `--cache-size 2G` is
+2147483648 bytes. `KB`, `KiB` and `Ki` mean the same as `K`, and so on for M and G;
+upper and lower case are the same, and there is no space before the unit. The
+`CACHE_SIZE` environment variable of the packages and the container images takes
+the same values. In the [configuration file](#config-file-keys), write such a
+size as a string: `"max_html_size": "6M"`.
+
+A number that is not quite right does not stop the worker. It ignores other text
+after a number, and it replaces a cache size that no cache fits in by its
+default: 512 MiB in the packages and the container images, 1 GiB otherwise. A
+size just below the smallest possible one, from 512 KiB, becomes 1 MiB. All are
+logged as a warning at startup that names the setting and
+the value in use. A value that does not start with a number stops the worker
+with an error that names the setting.
 :::
 
 #### --ram-cache-size {#--ram-cache-size}
@@ -649,6 +730,11 @@ Thread pool size for notification processing (default: auto)
 
 `auto` sizes the pool from the CPUs the worker may use, following the CPU limit of its container or cgroup. See
 [Threading and memory](#threading).
+
+:::next-release{after="2.13.0"}
+The limit is also followed when it is set on a systemd service, with
+`CPUQuota=`, or on a slice above it. The worker starts at least two threads.
+:::
 
 #### --max-connections {#--max-connections}
 
@@ -846,12 +932,25 @@ Disable loading="lazy" injection
 See [Lazy load images](#lazy-load-images) for what is skipped (the LCP
 candidate, the first body images, the first iframe, invisible images).
 
+:::next-release{after="2.13.0"}
+#### --enable-image-dimensions {#--enable-image-dimensions}
+
+- **Syntax:** `--enable-image-dimensions`
+- **Default:** `off`
+
+Add width/height to images that have neither (default: off; can change the layout)
+
+This stretches images that your stylesheet sizes in only one direction, and the
+optimizer cannot detect that. Check your stylesheet before you switch it on: see
+[Image dimensions](#image-dimensions).
+:::
+
 #### --no-image-dimensions {#--no-image-dimensions}
 
 - **Syntax:** `--no-image-dimensions`
 - **Default:** —
 
-Disable image width/height injection
+Do not add width/height to images, whatever the config file says
 
 See [Image dimensions](#image-dimensions).
 
@@ -902,6 +1001,29 @@ Sheets below this size always defer regardless of coverage (default: 15000)
 
 Stylesheets below this size defer regardless of coverage. See
 [Async CSS](#async-css).
+
+:::next-release{after="2.13.0"}
+#### --enable-script-deferral {#--enable-script-deferral}
+
+- **Syntax:** `--enable-script-deferral`
+- **Default:** `off`
+
+Add defer to scripts that browser analysis saw idle before first paint (default: off; can break scripts that depend on each other)
+
+Needs [`--enable-browser-analysis`](#--enable-browser-analysis). See
+[Script deferral](#script-deferral) for what it cannot check.
+:::
+
+:::next-release{after="2.13.0"}
+#### --no-script-deferral {#--no-script-deferral}
+
+- **Syntax:** `--no-script-deferral`
+- **Default:** —
+
+Do not add defer to scripts, whatever the config file says
+
+See [Script deferral](#script-deferral).
+:::
 
 #### --enable-speculation-rules {#--enable-speculation-rules}
 
@@ -1296,7 +1418,28 @@ Allow unauthenticated access to the allow-listed GET routes and the stats/events
 Opens an explicit allow-list of GET endpoints and WebSocket streams (the
 cached-URL inventory, origin hosts, the cooldown table, the live stats and
 events streams) without the token; the log endpoint and stream stay token-only.
+Query values of URLs stay hidden without the token.
 Use it only behind a reverse proxy that does its own authentication.
+
+:::next-release{after="2.13.0"}
+#### --block-purges {#--block-purges}
+
+- **Syntax:** `--block-purges LIST`
+- **Default:** `none`
+
+Purges the management API refuses, even with a valid token: none, all, or a list of method,console,api,whole (default: none). api: every purge and reprocess; whole: only purges of the whole cache. method and console are accepted and do nothing in the worker. The management socket's PURGE and PURGE-ALL keep working
+
+The words are those of the module's `BlockPurges` setting, so one value can be
+used in both places. A refused request gets `403` with `Cache-Control: no-store`
+and the body
+`{"success":false,"error":"purge_blocked","kind":"api","setting":"--block-purges"}`
+(`"kind":"whole"` when only purges of the whole cache are refused). This holds
+over TCP and over the unix socket. Use
+[`PURGE` and `PURGE-ALL`](/docs/worker-configuration/#purge-command) on the
+management socket instead; they need `PAGESPEED_PURGE_TOKEN`, and the worker
+warns at startup when purges are blocked and no token is set. The setting is
+read at startup: restart the worker after changing it.
+:::
 
 #### --no-security-headers {#--no-security-headers}
 
@@ -1452,12 +1595,18 @@ Optimization profiles expire after this many seconds and are re-analyzed.
 - **Syntax:** `--allow-private-urls`
 - **Default:** —
 
-Allow capture endpoints to target private/loopback URLs
+Deprecated and ignored
 
 Off by default for security. Enable only in development, or when the worker
 has to analyze sites on private networks. `--allow-private-urls` allows private
 and loopback URLs past the request check; captures still answer `504` (see
 [Browser capture](/docs/http-api/#browser-capture)).
+
+:::next-release{after="2.13.0"}
+This option is deprecated and ignored: page captures are removed, and nothing
+else read it. The optimizer still starts with it and prints one warning; remove
+it, or `PAGESPEED_ALLOW_PRIVATE_URLS`, from your configuration.
+:::
 
 :::next-release{after="2.13.0"}
 #### --reset-serve-counters {#--reset-serve-counters}
@@ -1674,6 +1823,14 @@ Reserved for a later release; accepted but not yet applied.
 - **Default:** `0`
 
 0=adaptive, 1-8=fixed (default: 0)
+
+`0` picks a value from the number of colors in the image.
+
+:::next-release{after="2.13.0"}
+A fixed value applies to every image: higher values keep similar colors apart,
+lower values merge them. `1` acts as `2`, because a real `1` would merge every
+color into one. Up to 2.13.0, a fixed value was ignored for most images.
+:::
 
 #### --svg-filter-speckle {#--svg-filter-speckle}
 
@@ -1992,6 +2149,36 @@ runs as part of HTML optimization and is governed by browser script analysis.
 To turn it off, set `"disable_script_deferral": true` in `pagespeed.json` or
 through `PATCH /v1/config`.
 
+:::next-release{after="2.13.0"}
+Two transforms that can break pages are off by default and need a setting to
+switch them on: [image dimensions](#image-dimensions) and
+[script deferral](#script-deferral). Both have a flag, an environment variable
+for the container images, and a key in `pagespeed.json`:
+
+| Transform        | Flag                                                         | Container variable                        | Key in `pagespeed.json`          |
+| ---------------- | ------------------------------------------------------------ | ----------------------------------------- | -------------------------------- |
+| Image dimensions | [`--enable-image-dimensions`](#--enable-image-dimensions) | `PAGESPEED_ENABLE_IMAGE_DIMENSIONS=true` | `"enable_image_dimensions": true` |
+| Script deferral  | [`--enable-script-deferral`](#--enable-script-deferral)   | `PAGESPEED_ENABLE_SCRIPT_DEFERRAL=true`  | `"enable_script_deferral": true`  |
+
+The keys also work in `PATCH /v1/config`, and the web console has a switch for
+each, which asks for confirmation. When the optimizer starts, a flag, or a
+variable set to `true`, wins over the key in `pagespeed.json`. A variable set to
+`false` does nothing.
+
+**The former names.** `disable_image_dimensions` and `disable_script_deferral`
+are still accepted and keep their meaning: `true` switches the transform off,
+and `false` in a file you wrote, or in a `PATCH`, switches it on. When a file
+has both names, the `enable_...` name wins. There is one exception. Earlier
+releases wrote every setting to `pagespeed.json` as soon as one was changed in
+the web console or through the API, so `false` stands in those files without
+anyone having chosen it. The optimizer recognizes such a file, also when you
+removed a line or two from it. It ignores `false` there and logs a warning; use
+the `enable_...` name to switch the transform on.
+
+**After you switch one of them off**, purge the cache. Pages stored while it was
+on keep the added attributes until they are optimized again.
+:::
+
 Lazy loading skips the LCP candidate image (which gets `fetchpriority="high"`
 instead), the first 3 body images when an LCP candidate is identified, and the
 first iframe in the document body (typically an above-the-fold video or media
@@ -2034,9 +2221,13 @@ including a page whose browser analysis has not completed, the stylesheet stays
 render-blocking and no above-the-fold CSS is inlined next to it. Disable the
 transform entirely with `--no-async-css`.
 
-Under a nonce-only or `strict-dynamic` CSP, host allowlists including `'self'`
-are ignored, so the loader is blocked and deferred sheets stay non-applied for
-JavaScript-enabled clients — turn async CSS off (`--no-async-css`) on such sites.
+A page whose Content-Security-Policy (response header or `<meta>` tag) would
+block the loader keeps its stylesheets render-blocking, and no above-the-fold
+CSS is inlined there. That is the case when `script-src` allows neither
+`'self'` nor the site's own host, or uses `'strict-dynamic'`. A source with a
+path (`https://www.example.com/js/`) does not count as allowing the loader. A
+policy that a proxy adds after the optimizer's front end is not visible to it:
+turn async CSS off (`--no-async-css`) if such a policy blocks the loader.
 
 Script deferral adds the `defer` attribute to `<script src="...">` tags that
 browser script analysis has identified as safe to defer. Scripts already marked
@@ -2129,6 +2320,37 @@ via [`--no-image-dimensions`](#--no-image-dimensions). When
 [browser analysis](#browser-analysis) is enabled, rendered dimensions
 from headless Chrome take precedence over decoded pixel dimensions.
 (module equivalent: `insert_image_dimensions`.)
+
+:::next-release{after="2.13.0"}
+Off by default. Switch it on with
+[`--enable-image-dimensions`](#--enable-image-dimensions) or one of the
+[other ways](#html-optimization-flags). In the ASP.NET Core package it is
+[`EnableImageDimensions`](/docs/aspnet-configuration/#html-processing-pagespeedhtml).
+
+It is off because the attributes also set the size of an image that your
+stylesheet sizes in only one direction, and the image is stretched. The
+optimizer does not check your stylesheet for this. Before you switch it on,
+give every rule that sizes images in one direction the other one too:
+
+- a rule with only a width (`width: 300px`, `max-width: 100%`) needs
+  `height: auto`. One `img { height: auto; }` covers these rules
+- a rule with only a height (`height: 60px`, `max-height: 4em`) needs
+  `width: auto`, in that rule itself
+
+Then look at pages with logos, and with images in narrow columns.
+
+The size always comes from the image file. These images are left alone:
+
+- an image that already has a `width` or a `height`
+- an image with a `style` attribute
+- an image with `srcset` or `sizes`, and the image inside a `<picture>`
+- a placeholder of a lazy-loading script: an image with a lazy-loading data
+  attribute, a file named like `blank.gif` or `spacer.png`, or a file of 1x1
+  pixel
+
+It cannot see that a script puts another file in the `src` later, as in some
+image galleries: the image then keeps the proportions of the first file.
+:::
 
 ### Lazy load images {#lazy-load-images}
 
@@ -2239,6 +2461,30 @@ HTML optimization when [browser analysis](#browser-analysis) has produced a
 script profile; it has no flag of its own. The config key
 `disable_script_deferral` turns it off. (module equivalent:
 `defer_javascript`.)
+
+:::next-release{after="2.13.0"}
+Off by default. Switch it on with
+[`--enable-script-deferral`](#--enable-script-deferral) or one of the
+[other ways](#html-optimization-flags). It needs
+[browser analysis](#browser-analysis) as well.
+
+It is off because a deferred script runs later than it did, and code that
+counts on the earlier moment breaks. The optimizer therefore defers a script
+only when no script after it still runs while the page loads, and when no script
+before it was deferred by the page itself. It defers nothing at all on a page
+that has:
+
+- a script with `async`, which can run at any moment and may use the deferred
+  one. Many analytics and tag manager snippets are such scripts
+- an inline event handler (`onclick="..."`, `onload="..."`) or a `javascript:`
+  link
+
+It also leaves a script alone when the file appears to call `document.write`,
+under any name. In practice this means that few pages get a `defer`.
+
+It cannot see a script that another script adds to the page, so test your pages
+before you switch it on.
+:::
 
 ### CSS minification {#css-minification}
 
@@ -2420,13 +2666,13 @@ entire reason to prefer the socket over `127.0.0.1` plus a token.
 
 ```bash
 # Local: no port, no credential to distribute.
-factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3 \
+factory_worker --cache-dir /var/cache/pagespeed-optimizer/v4 \
   --api-socket \
   --console-dir /opt/pagespeed/console
 
 # Remote, deliberately: both flags AND a token, or it will not start.
 PAGESPEED_API_TOKEN="$(cat /run/secrets/api-token)" \
-factory_worker --cache-dir /var/cache/pagespeed-optimizer/v3 \
+factory_worker --cache-dir /var/cache/pagespeed-optimizer/v4 \
   --api-port 9880 --api-bind 0.0.0.0 --api-allow-remote \
   --console-dir /opt/pagespeed/console
 ```
@@ -2519,6 +2765,11 @@ allowed to run on and the CPU limit of its container (for example
 `docker run --cpus=12`), so a container limited to 12 CPUs on a larger host
 starts 12 threads. The worker logs the chosen size and where it came from at
 startup. Setting `--num-threads` explicitly overrides this.
+
+Each thread can work on one large image at a time. If the worker has a memory
+limit, allow 700 MiB per thread plus 300 MiB, and lower `--num-threads` if that
+does not fit. That is enough for most large images. See
+[Memory limits](/docs/deployment/#memory-limits).
 
 ## Pre-compressed text variants
 
@@ -2672,6 +2923,29 @@ removed.
 After a PURGE, the next request for that URL will be a cache miss. Nginx will
 proxy to the origin, re-cache the response, and send a new notification to the
 worker.
+
+:::next-release{after="2.13.0"}
+### `PURGE-ALL` command
+
+Empties the whole cache: the same reset as
+[`POST /v1/cache/purge`](/docs/http-api/#post-v1cachepurge) with
+`"scope": "all"`. It takes no argument and, like `PURGE`, needs `AUTH` first on
+the same connection:
+
+```bash
+printf 'AUTH %s\nPURGE-ALL\n' "$PAGESPEED_PURGE_TOKEN" | socat -t 60 - UNIX-CONNECT:/run/pagespeed-optimizer/notify.sock.mgmt
+```
+
+The worker answers when the reset is done: `OK\n` to the `AUTH`, then
+`OK cache emptied\n`, or `ERR` with the reason. `-t 60` makes `socat` wait for
+that answer; a client that leaves early does not stop the reset.
+
+`--block-purges` does not apply to this socket, so `PURGE` and `PURGE-ALL` keep
+working when the HTTP API refuses purges.
+
+Keep the purge token in the worker's environment only. nginx, Apache and the
+application do not need it, and a process that can read it can purge.
+:::
 
 ### Cache invalidation
 
@@ -2831,7 +3105,7 @@ After=network.target
 Type=simple
 ExecStart=/usr/local/bin/factory_worker \
   --socket /run/pagespeed-optimizer/notify.sock \
-  --cache-dir /var/cache/pagespeed-optimizer/v3 \
+  --cache-dir /var/cache/pagespeed-optimizer/v4 \
   --cache-size 536870912 \
   --log-format json \
   --log-level info

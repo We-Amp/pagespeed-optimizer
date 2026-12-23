@@ -106,7 +106,12 @@ public sealed class HtmlProcessingOptions
 {
     public bool EnableCriticalCss { get; set; } = true;
     public bool EnableLazyLoad { get; set; } = true;
-    public bool EnableImageDimensions { get; set; } = true;
+
+    /// <summary>
+    /// Add missing width and height attributes to images. Off by default: a
+    /// stylesheet that sets only one of the two stretches the image.
+    /// </summary>
+    public bool EnableImageDimensions { get; set; }
     public bool EnableLcpPreload { get; set; } = true;
     public bool EnablePreconnect { get; set; } = true;
     public bool EnableSpeculationRules { get; set; }

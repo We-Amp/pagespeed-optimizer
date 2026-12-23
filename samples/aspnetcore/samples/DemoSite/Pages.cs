@@ -294,8 +294,10 @@ static class Pages
                         <code>Link: preconnect</code> headers.</dd>
 
                     <dt>Image Dimensions</dt>
-                    <dd>Ensures <code>width</code> and <code>height</code> attributes
-                        are present to prevent layout shift.</dd>
+                    <dd>Adds missing <code>width</code> and <code>height</code>
+                        attributes to prevent layout shift. Off by default, and
+                        off on this site; set <code>Html:EnableImageDimensions</code>
+                        to turn it on.</dd>
                 </dl>
 
                 <h2>Bypass Mode</h2>

@@ -103,10 +103,10 @@ class WsManager;
 class StaticFileCache;
 class UrlRegistry;
 class UrlRegistrySweeper;
+class IntegrityPinSet;
 class KnownSitesWriter;
 struct ApiContext;
 struct CacheApiContext;
-struct CaptureContext;
 
 struct HttpServerConfig;
 struct WsConfig;
@@ -676,8 +676,11 @@ struct WorkerConfig {
   int brotli_level = 6;
 
   // HTML transformation toggles
-  bool disable_lazy_load = false;             // --no-lazy-load-images
-  bool disable_image_dimensions = false;      // --no-image-dimensions
+  bool disable_lazy_load = false;  // --no-lazy-load-images
+  // Add width/height to <img> from the image file's own size.  Off by default:
+  // the attributes change how an image renders under a style sheet that sets
+  // only one of the two.  --enable-image-dimensions.
+  bool enable_image_dimensions = false;
   bool disable_lcp_preload = false;           // --no-lcp-preload
   bool disable_preconnect_injection = false;  // --no-preconnect-injection
   bool enable_speculation_rules = false;      // --enable-speculation-rules
@@ -702,7 +705,11 @@ struct WorkerConfig {
   // key, so it can never reach the RCU hot-reload path. See
   // unsafe_force_async_css.h.
   bool unsafe_force_async_css = false;
-  bool disable_script_deferral = false;        // --no-script-deferral
+  // Add `defer` to scripts the browser analysis did not see running before
+  // first paint.  Off by default: whether a script had run by then is a matter
+  // of timing, so it does not prove that nothing needs it earlier.
+  // --enable-script-deferral.
+  bool enable_script_deferral = false;
   bool disable_css_import_flattening = false;  // --no-css-import-flattening
 
   // Security limits
@@ -785,16 +792,13 @@ struct WorkerConfig {
                                   // (--api-read-open)
   bool api_allow_remote = false;  // Deliberate non-loopback bind
   bool api_no_auth = false;       // Deliberate tokenless local API
+  uint32_t block_purges = 0;      // BlockPurgesBit mask (--block-purges)
   bool security_headers =
       true;  // --no-security-headers / PAGESPEED_SECURITY_HEADERS=false
   std::string console_dir;  // Path to web console SPA files
 
   // Browser analysis configuration
   BrowserAnalysisConfig browser_analysis;
-
-  // Allow capture endpoints to target private/loopback URLs.
-  // For Docker/development environments only.
-  bool allow_private_urls = false;
 
   // Max entries in the processed-set before overflow rotation.
   // Default 10000.  Lowerable in tests for dedup coverage.
@@ -1194,16 +1198,27 @@ class Worker {
   static void OnMgmtConnection(uv_stream_t* server, int status);
   static void OnMgmtRead(uv_stream_t* client, ssize_t nread,
                          const uv_buf_t* buf);
+  // Frees a management connection once its handle is closed.
+  static void OnMgmtClientClosed(uv_handle_t* handle);
   static void OnMgmtAlloc(uv_handle_t* handle, size_t suggested_size,
                           uv_buf_t* buf);
   static void OnMgmtWriteDone(uv_write_t* req, int status);
   void HandleMgmtCommand(uv_stream_t* client, const std::string& command);
+  // PURGE-ALL: empties the cache on the thread pool and then answers `client`.
+  // False when the work could not be queued.
+  bool QueueMgmtPurgeAll(uv_stream_t* client);
+  static void OnMgmtPurgeAllWork(uv_work_t* req);
+  static void OnMgmtPurgeAllDone(uv_work_t* req, int status);
+  // Closes the connection after the response unless `keep_alive`.
+  void SendMgmtResponse(uv_stream_t* client, const std::string& response,
+                        bool keep_alive);
 
   // Build Prometheus-format metrics string from current stats.
   void BuildPrometheusMetrics(std::string& response) const;
 
   // Graceful shutdown helpers
   static void OnShutdownTimeout(uv_timer_t* timer);
+  static void CloseWalkCallback(uv_handle_t* handle, void* arg);
   void BeginGracefulShutdown();
   void CheckShutdownComplete();
 
@@ -1222,6 +1237,8 @@ class Worker {
     // A sheet that could plausibly enter this cache was not gathered. Narrower;
     // drives only the self-heal re-notify.
     bool revalidatable_css_missing = false;
+    // A sheet was left out because its encoding is not the page's.
+    bool other_charset = false;
     // The page's cascade-layer order over every stylesheet source in document
     // order, or why it is not known. Decides whether a critical
     // block that names a layer can go before the sheets, with an `@layer`
@@ -1406,7 +1423,8 @@ class Worker {
                                   const CacheNotification& notification,
                                   bool hostless = false);
 
-  // True if the notification's URL was registered as integrity-pinned.
+  // True if the notification's URL was registered as integrity-pinned, or
+  // everything of its site is.
   bool IsIntegrityPinned(const CacheNotification& notification) const;
 
   // Dispatch a notification to the libuv thread pool for processing.
@@ -1606,6 +1624,8 @@ class Worker {
   // Resource limit tracking
   std::atomic<int> active_connections_ = 0;
   std::atomic<int> mgmt_active_connections_ = 0;
+  // The open management connections.  Loop thread only.
+  std::unordered_set<uv_pipe_t*> mgmt_clients_;
   std::atomic<int> in_flight_work_{0};
   bool shutting_down_ = false;
 
@@ -1981,17 +2001,19 @@ class Worker {
                              const std::string& hostname,
                              const char* error_type);
 
-  // SRI integrity-pinned URLs (issue #656): "url|hostname|scheme" keys of
+  // SRI integrity-pinned URLs (issue #656): the keys (IntegrityPinKey) of
   // subresources referenced from HTML with an integrity attribute.  CSS/JS
   // notifications for these URLs are skipped (serve-original).  Pins are
   // conservative: a URL referenced WITH integrity anywhere stays pinned
-  // even if other references omit it, and pins persist for the worker's
-  // lifetime (a restart clears them; the next HTML scan re-registers).
-  // Bounded; beyond the cap new pins are dropped (fail-open: those URLs
-  // may still be optimized).
+  // even if other references omit it, and pins are kept in a file beside
+  // the cache (integrity_pin_file.h), so they outlive a restart.
+  // Bounded; past a limit, the CSS and JS of a whole site is left alone. The
+  // limit per site is far above the number of files that sites were seen to
+  // name (a few for each page), and leaves room for the new names of many
+  // releases.
   static constexpr size_t kMaxIntegrityPinnedEntries = 100000;
-  mutable std::mutex integrity_pinned_mutex_;
-  std::unordered_set<std::string> integrity_pinned_urls_;
+  static constexpr size_t kMaxIntegrityPinsPerSite = 10000;
+  const std::unique_ptr<IntegrityPinSet> integrity_pins_;
 
   // Text processing cooldown: prevents tight re-processing loops for
   // HTML, CSS, and JS.  Map stores expiry time (not start time), enabling
@@ -2049,7 +2071,6 @@ class Worker {
   std::unique_ptr<HttpServer> http_server_;
   std::unique_ptr<ApiContext> api_ctx_;
   std::unique_ptr<CacheApiContext> cache_api_ctx_;
-  std::unique_ptr<CaptureContext> capture_ctx_;
   std::unique_ptr<WsManager> ws_manager_;
   std::unique_ptr<MessageHandler> tee_handler_;
   NullMessageHandler null_handler_;  // Delegate for cache log handler.

@@ -69,8 +69,8 @@ Request flow:
    middleware sits before `UseResponseCompression`).
 2. The HTML processor scans for `<img>` tags. It keeps
    `<img src="/img/hero.jpg">` as is (the middleware does not rewrite
-   URLs) and adds explicit `width` and `height` attributes if it can
-   determine them from the cache.
+   URLs). With `EnableImageDimensions` set, it also adds explicit `width`
+   and `height` attributes if it can determine them from the cache.
 3. When the browser requests `/img/hero.jpg`, the cache lookup returns
    the variant that matches its `Accept` header (WebP or AVIF), `Save-Data`
    and User-Agent class. Zero application code involved; the middleware

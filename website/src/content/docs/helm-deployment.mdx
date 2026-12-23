@@ -166,6 +166,14 @@ The `sizeLimit` caps the disk space the emptyDir volume can consume. Set this
 higher than `worker.cacheSize` to account for Unix socket files and any
 temporary data. A good rule: set `sizeLimit` to at least 1.5x `worker.cacheSize`.
 
+:::next-release{after="2.13.0"}
+`worker.cacheSize` also accepts a number with a unit, for example `2Gi`; K, M and
+G count in steps of 1024 with or without the `i`. The chart refuses a
+`worker.cacheSize` that is not smaller than `cache.sizeLimit`: such a cache
+fills up over time, and Kubernetes then evicts the pod. When you raise one,
+raise the other.
+:::
+
 ### Service and Ingress
 
 | Value               | Default     | Description              |
@@ -186,8 +194,24 @@ temporary data. A good rule: set `sizeLimit` to at least 1.5x `worker.cacheSize`
 
 ## Resource recommendations
 
-The worker is CPU-intensive (image encoding) and benefits from memory for the
+The worker is CPU-intensive (image encoding) and needs memory for the
 decode/encode pipeline. Nginx is lightweight.
+
+The worker starts one thread per CPU of its limit, and at least two. Each thread
+can work on one large image at a time. Allow 700Mi of memory per thread plus
+300Mi: 1700Mi for two threads, 3100Mi for four. That is enough for most large
+images. Browser analysis needs extra memory for
+the browser.
+
+When you raise the CPU limit, raise the memory limit too, or set the number of
+threads with [`--num-threads`](/docs/worker-configuration/#--num-threads) in
+`worker.extraArgs`. Do the same when you remove the CPU limit: the worker then
+starts one thread per CPU of the node, up to 128.
+
+:::next-release{after="2.13.0"}
+The default memory limit of the worker is `2Gi`; it was `1Gi`. The request stays
+`256Mi`.
+:::
 
 ### Small deployment (< 500 images)
 
@@ -195,8 +219,9 @@ decode/encode pipeline. Nginx is lightweight.
 worker:
   resources:
     requests: { cpu: 250m, memory: 256Mi }
-    limits: { cpu: '1', memory: 512Mi }
+    limits: { cpu: '1', memory: 1Gi }
   cacheSize: '268435456' # 256 MB
+  extraArgs: ['--num-threads', '1']
 nginx:
   resources:
     requests: { cpu: 100m, memory: 128Mi }
@@ -209,7 +234,7 @@ nginx:
 worker:
   resources:
     requests: { cpu: 500m, memory: 512Mi }
-    limits: { cpu: '2', memory: 1Gi }
+    limits: { cpu: '2', memory: 2Gi }
   cacheSize: '1073741824' # 1 GB
 nginx:
   resources:
@@ -223,7 +248,7 @@ nginx:
 worker:
   resources:
     requests: { cpu: '1', memory: 1Gi }
-    limits: { cpu: '4', memory: 2Gi }
+    limits: { cpu: '4', memory: 4Gi }
   cacheSize: '4294967296' # 4 GB
 nginx:
   resources:

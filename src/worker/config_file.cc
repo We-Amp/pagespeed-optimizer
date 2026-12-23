@@ -9,20 +9,63 @@
 #include <cerrno>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "lib/base/atomic_file_writer.h"
 #include "nlohmann/json.hpp"
 #include "src/worker/html_mode.h"
 #include "src/worker/json_dump.h"
+#include "src/worker/setting_value.h"
 #include "src/worker/worker.h"
 
 namespace pagespeed {
 
 using json = nlohmann::json;
+
+namespace {
+
+// Whether `body` is a complete set of settings, as the worker saves it and
+// GET /v1/config returns it, and not one somebody wrote. Every release so far
+// saves these keys, and they are hardly ever set by hand, let alone together.
+// A saved file may miss a few: an operator removes a key the worker calls
+// deprecated.
+bool IsCompleteSettings(const json& body) {
+  static constexpr const char* kAlwaysSaved[] = {
+      "avif_speed",
+      "async_css_min_deferred_bytes",
+      "disable_css_import_flattening",
+      "learned_quality_avif",
+      "max_url_length",
+      "proactive_density_variants",
+      "quality_cap_margin",
+      "savedata_score_reduction",
+      "svg_color_precision",
+      "svg_timeout_ms",
+  };
+  constexpr int kEnough = 8;
+  return std::ranges::count_if(kAlwaysSaved, [&body](const char* key) {
+           return body.contains(key);
+         }) >= kEnough;
+}
+
+constexpr std::string_view kUnlimitedSizeKey = "async_css_min_deferred_bytes";
+
+// The keys whose value is a number of bytes.
+bool IsSizeKey(std::string_view key) {
+  static constexpr std::string_view kSizeKeys[] = {
+      "max_url_length", "max_html_size",   "max_css_size",      "max_js_size",
+      "max_image_size", kUnlimitedSizeKey, "svg_max_svg_bytes",
+  };
+  return std::ranges::find(kSizeKeys, key) != std::ranges::end(kSizeKeys);
+}
+
+}  // namespace
 
 bool IsNonReloadable(const std::string& key) {
   static const char* const kNonReloadable[] = {
@@ -41,6 +84,7 @@ bool IsNonReloadable(const std::string& key) {
       "shutdown_timeout_ms",
       "max_request_size",
       "api_read_open",
+      "block_purges",
       "strip_query_extensions",
       "strip_query_groups",
       "strip_query_params",
@@ -111,7 +155,9 @@ json ConfigToJsonPersistable(const WorkerConfig& c) {
   j["disable_js"] = c.disable_js;
   j["disable_image"] = c.disable_image;
   j["disable_lazy_load"] = c.disable_lazy_load;
-  j["disable_image_dimensions"] = c.disable_image_dimensions;
+  j["enable_image_dimensions"] = c.enable_image_dimensions;
+  // Derived, like disable_html above, and so is disable_script_deferral below.
+  j["disable_image_dimensions"] = !c.enable_image_dimensions;
   j["disable_lcp_preload"] = c.disable_lcp_preload;
   j["disable_preconnect_injection"] = c.disable_preconnect_injection;
   j["enable_speculation_rules"] = c.enable_speculation_rules;
@@ -119,7 +165,8 @@ json ConfigToJsonPersistable(const WorkerConfig& c) {
   j["disable_async_css"] = c.disable_async_css;
   j["async_css_min_coverage"] = c.async_css_min_coverage;
   j["async_css_min_deferred_bytes"] = c.async_css_min_deferred_bytes;
-  j["disable_script_deferral"] = c.disable_script_deferral;
+  j["enable_script_deferral"] = c.enable_script_deferral;
+  j["disable_script_deferral"] = !c.enable_script_deferral;
   j["disable_css_import_flattening"] = c.disable_css_import_flattening;
   // SVG auto-vectorization
   switch (c.svg_mode) {
@@ -196,11 +243,55 @@ ConfigApplyResult ApplyConfigJson(const json& body, WorkerConfig* config) {
     explicit_html_mode = ParseHtmlMode(it->get<std::string>());
   }
 
-  for (auto& [key, value] : body.items()) {
+  // The former name of an enable_... setting; see the header.
+  const bool complete_settings = IsCompleteSettings(body);
+  auto apply_former_name = [&](const std::string& key, const char* name,
+                               bool disable, bool* enabled) {
+    if (auto it = body.find(name); it != body.end() && it->is_boolean()) {
+      if (it->get<bool>() == disable) {
+        warnings.push_back(key + ": ignored because " + name +
+                           " is also set and takes precedence");
+      } else {
+        applied[key] = disable;
+      }
+      return;
+    }
+    if (!disable && complete_settings) {
+      warnings.push_back(key +
+                         ": false was saved as the default of an earlier "
+                         "release and is ignored; set " +
+                         name + " to true to switch the feature on");
+      return;
+    }
+    *enabled = !disable;
+    applied[key] = disable;
+  };
+
+  for (auto& [key, given] : body.items()) {
     if (IsNonReloadable(key)) {
       rejected[key] = "Cannot change at runtime";
       continue;
     }
+
+    // A size may be text with a unit ("5M"); from here on it is the number of
+    // bytes, and that number is what is applied, reported and saved.
+    json bytes;
+    if (given.is_string() && IsSizeKey(key)) {
+      const std::string text = given.get<std::string>();
+      const std::optional<uint64_t> size = ParseSize(text);
+      if (!size.has_value()) {
+        rejected[key] =
+            "\"" + text + "\" is not a size; write " + std::string(kSizeSyntax);
+        continue;
+      }
+      // Some of these are read as a signed number below: keep a larger value
+      // from wrapping into the valid range.  Only async_css_min_deferred_bytes
+      // has no upper limit, and it is read as 64 bits.
+      bytes = std::min<uint64_t>(
+          *size, key == kUnlimitedSizeKey ? std::numeric_limits<int64_t>::max()
+                                          : std::numeric_limits<int>::max());
+    }
+    const json& value = bytes.is_null() ? given : bytes;
 
     // Retired 2.0 licensing settings: a stale pagespeed.json or an
     // old console may still send them.  Never fatal — surface them as
@@ -344,8 +435,11 @@ ConfigApplyResult ApplyConfigJson(const json& body, WorkerConfig* config) {
       config->disable_lazy_load = value.get<bool>();
       applied[key] = config->disable_lazy_load;
     } else if (key == "disable_image_dimensions" && value.is_boolean()) {
-      config->disable_image_dimensions = value.get<bool>();
-      applied[key] = config->disable_image_dimensions;
+      apply_former_name(key, "enable_image_dimensions", value.get<bool>(),
+                        &config->enable_image_dimensions);
+    } else if (key == "enable_image_dimensions" && value.is_boolean()) {
+      config->enable_image_dimensions = value.get<bool>();
+      applied[key] = config->enable_image_dimensions;
     } else if (key == "disable_lcp_preload" && value.is_boolean()) {
       config->disable_lcp_preload = value.get<bool>();
       applied[key] = config->disable_lcp_preload;
@@ -362,8 +456,11 @@ ConfigApplyResult ApplyConfigJson(const json& body, WorkerConfig* config) {
       config->disable_async_css = value.get<bool>();
       applied[key] = config->disable_async_css;
     } else if (key == "disable_script_deferral" && value.is_boolean()) {
-      config->disable_script_deferral = value.get<bool>();
-      applied[key] = config->disable_script_deferral;
+      apply_former_name(key, "enable_script_deferral", value.get<bool>(),
+                        &config->enable_script_deferral);
+    } else if (key == "enable_script_deferral" && value.is_boolean()) {
+      config->enable_script_deferral = value.get<bool>();
+      applied[key] = config->enable_script_deferral;
     } else if (key == "disable_css_import_flattening" && value.is_boolean()) {
       config->disable_css_import_flattening = value.get<bool>();
       applied[key] = config->disable_css_import_flattening;

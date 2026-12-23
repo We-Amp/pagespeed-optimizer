@@ -49,6 +49,9 @@ RestampVerdict EvaluateRestampStorability(
   if (RefreshedHeadersForbidSharedStorage(inputs.refreshed_cc_flags)) {
     return RestampVerdict::kEvict;
   }
+  if (inputs.request_no_store) {
+    return RestampVerdict::kSkipRestamp;
+  }
   // RFC 9111 §3.5 over the REFRESHED flags: an Authorization-bearing
   // exchange may only extend a shared-cache entry's life while the
   // response still carries an explicit permit.  A 304 that withdraws the

@@ -30,22 +30,11 @@ export const navItems: NavItem[] = [
     href: '/metrics',
     description: 'All counters and stats',
   },
-  // Logs, Waterfall, and Visual Diff are hidden from the nav until their
-  // UX is finalized. The routes (`/logs`, `/waterfall`, `/diff`) remain
-  // reachable by URL. The guard in `__tests__/nav-items.test.ts` prevents
-  // accidental re-introduction — update it if you re-enable any entry.
+  // Logs is hidden from the nav until its UX is finalized. The route
+  // (`/logs`) remains reachable by URL. The guard in
+  // `__tests__/nav-items.test.ts` prevents accidental re-introduction —
+  // update it if you re-enable the entry.
   // { label: 'Logs', href: '/logs', description: 'Real-time log stream' },
-  // {
-  //   label: 'Waterfall',
-  //   href: '/waterfall',
-  //   description: 'Network waterfall capture',
-  //   separator: true,
-  // },
-  // {
-  //   label: 'Visual Diff',
-  //   href: '/diff',
-  //   description: 'Screenshot comparison',
-  // },
   {
     label: 'About',
     href: '/about',

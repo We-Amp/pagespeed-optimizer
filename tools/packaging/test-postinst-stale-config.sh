@@ -6,7 +6,8 @@
 # ACTION REQUIRED half of the cold-start notice).
 #
 # The warning must be earned: it may fire only when a file the web server
-# actually LOADS still names a pre-2.1 path (/var/lib/pagespeed*).
+# LOADS, or a file elsewhere in /etc/nginx that it may include, still names
+# a pre-2.1 path (/var/lib/pagespeed*).
 # Operator backups and package leftovers (*.bak*, *.dpkg-*, *.rpmsave,
 # *.rpmnew, *.orig, *~) are never loaded, and under Debian's Apache
 # layout *-available/ counts only through its *-enabled/ symlink -- so a
@@ -75,13 +76,15 @@ check "rpm %post carries the scan helper" "nonempty" \
   "$([[ -n "$rpm_helper" ]] && echo nonempty || echo empty)"
 check "deb and rpm ship the same helper" "same" \
   "$([[ -n "$deb_helper" && "$deb_helper" == "$rpm_helper" ]] && echo same || echo differ)"
-check "deb helper excludes the six backup/leftover name patterns" "6" \
+check "both searches of the deb helper exclude the six backup/leftover name patterns" "12" \
   "$(grep -o -- '--exclude=' <<<"$deb_helper" | wc -l | tr -d ' ')"
 check "deb helper reads Apache through its *-enabled/ trees only" "1" \
   "$(grep -c 'apache2/conf-enabled apache2/sites-enabled apache2/mods-enabled' \
     <<<"$deb_helper" || true)"
-check "deb helper enumerates nginx load paths, not the whole tree" "5" \
-  "$(grep -o 'nginx/' <<<"$deb_helper" | wc -l | tr -d ' ')"
+check "deb helper follows links only in the nginx load paths" "5" \
+  "$(sed -n '/for ps_dir in/,/; do$/p' <<<"$deb_helper" | grep -o 'nginx/' | wc -l | tr -d ' ')"
+check "deb helper searches the rest of /etc/nginx without following links" "1 0" \
+  "$(grep -c 'grep -q -r -I -D skip ' <<<"$deb_helper" || true) $(grep -A9 'grep -q -r ' <<<"$deb_helper" | grep -c -- ' -R' || true)"
 check "deb gates the repoint warning on the scan" "1" \
   "$(grep -c 'if ps_stale_web_config; then' <<<"$deb_postinst" || true)"
 check "rpm gates the repoint warning on the scan" "1" \
@@ -143,7 +146,8 @@ ln -s ../conf-available/gone.conf "$fx/etc/apache2/conf-enabled/gone.conf"
 check "dangling symlink cannot hide a stale enabled file" "stale" \
   "$(stale "$fx")"
 
-# nginx loads nginx.conf, conf.d/, sites-enabled/, modules-enabled/ and default.d/;
+# nginx loads nginx.conf, conf.d/, sites-enabled/, modules-enabled/ and default.d/
+# by default;
 # sites-available/ is read only when linked from sites-enabled/. The live config
 # warns, dpkg leftovers do not.
 fx="$tmp/nginx"
@@ -170,6 +174,47 @@ check "nginx disabled site in sites-available only stays silent" "clean" \
   "$(stale "$fx")"
 ln -s ../sites-available/mysite "$fx/etc/nginx/sites-enabled/mysite"
 check "nginx site linked from sites-enabled warns" "stale" "$(stale "$fx")"
+
+# The rest of /etc/nginx is searched as well, for files that the
+# configuration includes from an administrator's own place, without following
+# links.
+fx="$tmp/nginx-elsewhere"
+stale_at() { # path below /etc/nginx -> what a file there with an old path gives
+  rm -rf "$fx"
+  mkdir -p "$fx/etc/nginx/conf.d" "$(dirname "$fx/etc/nginx/$1")"
+  echo "user www-data;" > "$fx/etc/nginx/nginx.conf"
+  printf '%s\n' "pagespeed_cache_path /var/lib/pagespeed-optimizer/cache;" \
+    > "$fx/etc/nginx/$1"
+  stale "$fx"
+}
+for at in conf.d/customer/a.conf snippets/pagespeed.conf pagespeed.inc \
+    "own sites/a.conf"; do
+  check "nginx $at with old paths warns" "stale" "$(stale_at "$at")"
+done
+for at in sites-available/a sites-disabled/a snippets/a.conf.bak \
+    snippets/a.conf.dpkg-old snippets/a.conf~ conf.d.bak/a.conf \
+    conf.d.bak-2026/a.conf sites-available.orig/a conf.d~/a.conf \
+    snippets.rpmsave/a.conf snippets.rpmnew/a.conf snippets.dpkg-old/a.conf; do
+  check "nginx $at with old paths stays silent" "clean" "$(stale_at "$at")"
+done
+check "nginx with old paths in no file stays silent" "clean" \
+  "$(stale_at snippets/a.conf >/dev/null; : > "$fx/etc/nginx/snippets/a.conf"; stale "$fx")"
+stale_at sites-available/a >/dev/null
+mkdir -p "$fx/usr/lib/nginx/modules" "$fx/etc/nginx/snippets"
+echo "/var/lib/pagespeed" > "$fx/usr/lib/nginx/modules/a.so"
+ln -s ../../usr/lib/nginx/modules "$fx/etc/nginx/modules"
+ln -s ../../../usr/lib/nginx/modules/a.so "$fx/etc/nginx/snippets/a.conf"
+mkfifo "$fx/etc/nginx/snippets/a-fifo"
+check "links and FIFOs in the rest of /etc/nginx are not read" "clean" "$(stale "$fx")"
+stale_at sites-available/a >/dev/null
+mkdir -p "$fx/etc/nginx/modules"
+printf 'ELF\0/var/lib/pagespeed\0' > "$fx/etc/nginx/modules/a.so"
+check "a binary file in the rest of /etc/nginx stays silent" "clean" "$(stale "$fx")"
+stale_at snippets/a.conf >/dev/null
+printf '# caf\351\npagespeed_cache_path /var/lib/pagespeed-optimizer/cache;\n' \
+  > "$fx/etc/nginx/snippets/a.conf"
+check "a comment that is not UTF-8 does not make a file binary" "stale" \
+  "$(LC_ALL=C.UTF-8 stale "$fx")"
 
 # RHEL httpd: the live conf.d file warns; rpm leftovers and editor
 # backups (anywhere) do not.
@@ -202,6 +247,30 @@ printf '%s\n' "pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v1/cach
   > "$fx/etc/nginx/nginx.conf"
 check "configured v1 path matches the v1 needle" "stale" "$(needle_v1 "$fx")"
 check "configured v1 path does not match the v2 needle" "clean" "$(needle "$fx")"
+
+# The notice itself, with the shipped loop: one line, the same in deb and rpm.
+notice() { # script-text, root -> what it prints
+  { cat "$tmp/helper.sh"
+    printf '%s\n' "$1" | sed -n '/^ *for ps_old in /,/^ *done$/p' \
+      | sed "s#%{name}#pagespeed-optimizer#; s#ps_stale_web_config / #ps_stale_web_config $2 #"
+  } > "$tmp/notice.sh"
+  sh "$tmp/notice.sh"
+}
+fx="$tmp/notice"
+mkdir -p "$fx/etc/apache2/conf-enabled"
+printf '%s\n' "ModPagespeedDaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache" \
+  > "$fx/etc/apache2/conf-enabled/pagespeed_daemon.conf"
+out="$(notice "$deb_postinst" "$fx")"
+check "deb and rpm print the same notice" "$out" "$(notice "$rpm_post" "$fx")"
+check "the notice is one line" "1" "$(grep -c . <<<"$out" || true)"
+check "the notice does not demand action for a file the module package updates" "0" \
+  "$(grep -c 'ACTION REQUIRED' <<<"$out" || true)"
+check "it says who updates the file, what to change and what to restart" "1" \
+  "$(grep 'updates pagespeed_daemon.conf itself if you did not edit it; if you did, change v3 to v4' <<<"$out" \
+    | grep -c 'restart the web server, and after it pagespeed-optimizer' || true)"
+printf '%s\n' "ModPagespeedDaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache" \
+  > "$fx/etc/apache2/conf-enabled/pagespeed_daemon.conf"
+check "no notice for the current path" "" "$(notice "$deb_postinst" "$fx")"
 
 # A host with no web-server configuration at all: nothing to warn about.
 fx="$tmp/no-webserver"
@@ -359,6 +428,22 @@ check "the stale-path scan has a time limit too" "clean 1" \
   "$(SLOW_GREP=1 PATH="$fake:$PATH" sh -c '. "$1"
     if ps_stale_web_config "$2"; then echo stale; else echo "clean ${ps_scan_ended:-}"; fi' \
     _ "$tmp/helper-short.sh" "$fx")"
+# The same for the rest of /etc/nginx, with a grep that ignores the first signal.
+cat > "$fake/grep" <<SH
+#!/bin/sh
+case " \$* " in *snippets*|*" -r "*) trap '' TERM; exec sleep 20 ;; esac
+exec "$(command -v grep)" "\$@"
+SH
+echo "user www-data;" > "$fx/etc/nginx/nginx.conf"
+mkdir -p "$fx/etc/nginx/snippets"
+echo "$OLD_PATH" > "$fx/etc/nginx/snippets/a.conf"
+started=$SECONDS
+check "a grep that ignores SIGTERM is ended too" "clean 1" \
+  "$(PATH="$fake:$PATH" sh -c '. "$1"
+    if ps_stale_web_config "$2"; then echo stale; else echo "clean ${ps_scan_ended:-}"; fi' \
+    _ "$tmp/helper-short.sh" "$fx")"
+check "and within the time limit" "yes" \
+  "$([[ $((SECONDS - started)) -lt 10 ]] && echo yes || echo "$((SECONDS - started)) s")"
 rm "$fake/grep"
 
 reclaim_fixture symlink

@@ -10,7 +10,7 @@
 
   const connectionManager = getContext<ConnectionManager>('connection');
 
-  const SUPPORT_URL = 'https://we-amp.com/licensing/';
+  const SUPPORT_URL = 'https://modpagespeed.com/support/';
 
   // -- Health data subscription -----------------------------------------------
 
@@ -60,7 +60,7 @@
     <h2 class="section-title">Support</h2>
     <p class="support-text">
       mod_pagespeed is licensed under the Apache License 2.0.
-      Support subscriptions:
+      Questions, bugs and paid support:
       <a href={SUPPORT_URL} target="_blank" rel="noopener" class="support-link">{SUPPORT_URL}</a>
     </p>
   </section>

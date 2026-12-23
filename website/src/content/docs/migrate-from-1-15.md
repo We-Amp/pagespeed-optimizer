@@ -1,6 +1,6 @@
 ---
 title: 'Migrate from mod_pagespeed 1.15'
-description: 'Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, most directives carry over, the old cache stays.'
+description: 'Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, most directives carry over; the cache starts new.'
 order: 12
 group: 'Upgrade and migrate'
 menu: true
@@ -9,8 +9,8 @@ datePublished: 2026-10-08
 faq:
   - q: 'Does my 1.15 configuration carry over?'
     a: 'Most of it. The current mod_pagespeed keeps the same directives and the same filter names, and most 1.14 and 1.15 directives carry over; the [upgrade guide](/docs/upgrade/#settings-to-check-after-upgrading) lists the exceptions. On Apache, check your `.htaccess` files before you upgrade: since 2.9.0, `ModPagespeedMapOriginDomain`, `ModPagespeedMapProxyDomain` and `ModPagespeedCustomFetchHeader` give a 500 error there. The Apache packages add one file, `pagespeed_daemon.conf`, which points the module at the optimizer worker.'
-  - q: 'Is the cache purged?'
-    a: 'No. The optimizer worker opens its own volume under `/var/cache/pagespeed-optimizer/v3` and never touches the Cyclone volume a 1.15 install kept under its file-cache path. The first requests are cold; the old file stays where it is and makes a rollback warm.'
+  - q: 'Does the cache carry over?'
+    a: 'No. The current release uses a newer cache format, so the cache starts empty and refills as traffic arrives. From 2.14.0 on, the module normally deletes the cache files 1.15 left under its file-cache path, so plan for an empty cache after a rollback too.'
 ---
 
 The move from a 1.15 install is a package upgrade in place. The current mod_pagespeed
@@ -27,7 +27,7 @@ gain is the worker.
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The module optimizes in process                   | The module still serves and rewrites in process; the `pagespeed-optimizer` worker builds optimized variants beside it and the module serves them from the shared cache |
 | One package per web server                        | The Apache module package depends on `pagespeed-optimizer` at the same version; one upgrade command moves both                                                   |
-| A Cyclone volume under the module's file-cache path | The module's own cache stays where it was; the worker keeps its volume under `/var/cache/pagespeed-optimizer/v3`                                             |
+| A Cyclone volume under the module's file-cache path | The module's own cache stays under the same path but starts empty; the worker keeps its volume under `/var/cache/pagespeed-optimizer/v4`                      |
 | `X-Mod-Pagespeed` / `X-Page-Speed` headers        | Same names; the value is `on` instead of the version unless `ExposeVersionInHeaders on` is set                                                                  |
 | Admin console at `/pagespeed_admin`               | Unchanged, plus an Overview page and panels for the worker                                                                                                     |
 
@@ -92,14 +92,18 @@ remove it before upgrading, or install with
 
 ## The cache
 
-Nothing is purged. A 1.15 install stores its cache in a Cyclone volume under
-the module's file-cache path; the optimizer worker opens its own volume under
-`/var/cache/pagespeed-optimizer/v3` and never touches the old file. The first
-requests after the upgrade are misses and the cache refills as traffic
-arrives, so pick a quiet hour if your origin is sensitive to that. Both files
-exist during the upgrade, so the disk needs room for the second volume. The
-old file is what makes a rollback warm; delete it yourself once you are
-confident you will not roll back.
+The cache starts empty. A 1.15 install stores its cache in a Cyclone volume
+under the module's file-cache path. The current module opens a new volume there,
+in a newer format, and the optimizer worker opens its own under
+`/var/cache/pagespeed-optimizer/v4`. The first requests after the upgrade are
+misses and the cache refills as traffic arrives, so pick a quiet hour if your
+origin is sensitive to that. The disk needs room for the old and the new
+volumes during the upgrade.
+
+From 2.14.0 on, the module normally deletes the old volume once no process has
+it open, so plan for an empty cache after a rollback too.
+[What happens to the old cache files](/docs/uninstall/#old-cache-files) lists
+the exceptions.
 
 ## Platform notes
 
@@ -128,6 +132,6 @@ from the worker's cache. [Is it working?](/docs/is-it-working/) has the rest.
 ## Roll back
 
 Roll the module and `pagespeed-optimizer` back together to the 1.15 packages
-you ran; the old Cyclone volume reopens still warm unless you deleted it.
+you ran. The cache starts empty again.
 [Uninstall and rollback](/docs/uninstall/#roll-back-to-the-previous-release)
 has the commands.

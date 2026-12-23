@@ -24,7 +24,7 @@ bug report names:
   `curl -I`), and any relevant log lines.
 
 **Security vulnerabilities:** do not open a public issue. Follow
-[SECURITY.md](SECURITY.md). For commercial support see [SUPPORT.md](SUPPORT.md).
+[SECURITY.md](SECURITY.md). For questions and paid support see [SUPPORT.md](SUPPORT.md).
 
 ## Building and testing
 

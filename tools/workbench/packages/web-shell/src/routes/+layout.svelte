@@ -4,7 +4,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { onMount, onDestroy, setContext } from 'svelte';
-  import { get } from 'svelte/store';
   import '@pagespeed/ui/common/theme.css';
   import '@pagespeed/ui/common/base.css';
   import { DirectTransport, ConnectionManager } from '@pagespeed/api-client';
@@ -36,6 +35,7 @@
   // -- Reactive state from stores ------------------------------------------
 
   let authRequired = $state(false);
+  let tokenRequested = $state(false);
   let connectionState = $state<ConnectionState>('disconnected');
   let connectionError = $state<string | null>(null);
   let errorDismissed = $state(false);
@@ -87,12 +87,12 @@
   }
 
   /**
-   * One-time informational notice about the Apache-2.0 license and support
-   * subscriptions. Shown until dismissed; the dismissal persists per browser
+   * One-time informational notice about the Apache-2.0 license and where
+   * to find help. Shown until dismissed; the dismissal persists per browser
    * in localStorage so it is seen once, not on every load.
    */
   const SUPPORT_NOTICE_KEY = 'ps.support-notice.dismissed';
-  const SUPPORT_URL = 'https://we-amp.com/licensing/';
+  const SUPPORT_URL = 'https://modpagespeed.com/support/';
   let supportNoticeVisible = $state(false);
 
   function readSupportNoticeDismissed(): boolean {
@@ -116,6 +116,12 @@
   const unsubAuth = connectionManager.authRequired.subscribe((val) => {
     authRequired = val;
   });
+
+  const unsubTokenRequested = connectionManager.tokenRequested.subscribe(
+    (val) => {
+      tokenRequested = val;
+    },
+  );
 
   const unsubState = connectionManager.state.subscribe((val) => {
     connectionState = val;
@@ -245,6 +251,7 @@
 
   onDestroy(() => {
     unsubAuth();
+    unsubTokenRequested();
     unsubState();
     unsubError();
     unsubReconnectAttempt();
@@ -262,18 +269,27 @@
 
   function handleLoginSubmit(tokenValue: string) {
     loginError = '';
-    // setToken() re-probes auth and resolves (it never rejects), so the check
-    // must run in .then(), not .catch(). Only persist the token after the worker
-    // accepts it — otherwise a bad token is written to sessionStorage and
-    // replayed on the next reload.
-    connectionManager.setToken(tokenValue).then(() => {
-      if (get(connectionManager.authRequired)) {
-        loginError = 'Invalid token. Please try again.';
+    // Only persist the token after the worker accepts it — otherwise a bad
+    // token is written to sessionStorage and replayed on the next reload.
+    connectionManager.setToken(tokenValue).then(
+      (accepted) => {
+        if (accepted) {
+          storeToken(tokenValue);
+        } else {
+          loginError = 'Invalid token. Please try again.';
+          clearToken();
+        }
+      },
+      () => {
+        loginError = 'The token could not be checked. Please try again.';
         clearToken();
-      } else {
-        storeToken(tokenValue);
-      }
-    });
+      },
+    );
+  }
+
+  function handleLoginCancel() {
+    loginError = '';
+    connectionManager.cancelTokenRequest();
   }
 
   function handleMenuToggle() {
@@ -336,7 +352,7 @@
         <div class="support-notice" role="status" data-testid="support-notice">
           <span class="support-notice-text">
             mod_pagespeed is licensed under the Apache License 2.0.
-            Support subscriptions:
+            Questions, bugs and paid support:
             <a href={SUPPORT_URL} target="_blank" rel="noopener" class="support-notice-link">{SUPPORT_URL}</a>
           </span>
           <button
@@ -398,9 +414,10 @@
     {/if}
   </div>
 
-  {#if authRequired}
+  {#if authRequired || tokenRequested}
     <LoginForm
       onSubmit={handleLoginSubmit}
+      onCancel={authRequired ? undefined : handleLoginCancel}
       errorMessage={loginError}
     />
   {/if}

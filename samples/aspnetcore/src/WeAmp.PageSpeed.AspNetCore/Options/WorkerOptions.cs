@@ -129,6 +129,18 @@ public sealed class WorkerOptions
     public int ApiPort { get; set; }
 
     /// <summary>
+    /// Which purges the worker's management API refuses, also when they come
+    /// through the console: <c>none</c>, <c>all</c>, or a comma-separated list
+    /// of <c>api</c> (every purge and reprocess request) and <c>whole</c>
+    /// (only purges of the whole cache). <c>method</c> and <c>console</c> are
+    /// accepted and have no effect in the worker. Passed as
+    /// <c>--block-purges</c> to the worker this package starts; a worker you
+    /// run yourself (<see cref="AutoStart"/> false) needs the flag itself.
+    /// Read when the worker starts. Default: <c>none</c>.
+    /// </summary>
+    public string BlockPurges { get; set; } = "none";
+
+    /// <summary>
     /// Worker log level: debug, info, warning, error.
     /// Null uses the worker's default (info).
     /// </summary>

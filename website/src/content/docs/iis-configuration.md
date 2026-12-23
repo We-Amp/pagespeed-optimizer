@@ -138,6 +138,8 @@ Use match rules to apply different settings based on the request hostname or URL
 
 Write a rule as `hostname:` or `path:` followed directly by the regex, with no space after the colon: everything after the colon up to the end of the line, spaces included, is the regex. The regex must match the whole value (an RE2 full match), so `path:^/blog/` matches only the exact path `/blog/`; end a prefix rule with `.*` to match everything under it. `hostname` is matched against the request's host name and `path` against the URL path without the query string. Trailing spaces are part of the regex too, so a rule that ends in `$ ` never matches. The host name is lowercased before it is matched, so write a `hostname` pattern in lowercase or prefix it with `(?i)`.
 
+Write the word before the colon exactly as shown, in lowercase: the module gives no warning for a word it does not know. A block under `host:^www\.example\.com$`, for example, applies to no request, because the word is `hostname:`.
+
 ### hostname
 
 Match by hostname:
@@ -333,6 +335,33 @@ Add MIME types for file formats that benefit from compression but are not compre
   </staticContent>
 </system.webServer>
 ```
+
+#### Files that you store compressed {#files-stored-compressed}
+
+You can store a file already compressed, such as `site.css.br`, and link to it directly. IIS then needs its type and its `Content-Encoding`. For a file `css/site.css.br`, add this to the `web.config` in the root of the site, directly inside `<configuration>`. Each file needs its own `<location>` block:
+
+```xml
+<location path="css/site.css.br">
+  <system.webServer>
+    <staticContent>
+      <remove fileExtension=".br" />
+      <mimeMap fileExtension=".br" mimeType="text/css" />
+    </staticContent>
+    <urlCompression doStaticCompression="false" doDynamicCompression="false" />
+    <httpProtocol>
+      <customHeaders>
+        <add name="Content-Encoding" value="br" />
+      </customHeaders>
+    </httpProtocol>
+  </system.webServer>
+</location>
+```
+
+For a script, use the type `application/javascript`, and for an SVG image `image/svg+xml`. For `.gz` and `.zst` files, use that extension and the value `gzip` or `zstd`.
+
+Give the file a name that ends in `.br`, `.gz` or `.zst`. Since 2.14.0, IIS then sends it as it is to every client, also to one that does not accept that encoding. mod_pagespeed does not optimize brotli and zstd files. It can still optimize a gzip file that a page links to. To have a file optimized everywhere, link to the uncompressed one.
+
+Version 2.13.0 could make such files unreadable. See [A file that you store compressed is unreadable in the browser](/docs/troubleshooting/#compressed-files) for what to do.
 
 ### CDN integration
 

@@ -10,8 +10,8 @@ What it does:
 
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to 37 variants per image (36 raster plus one SVG)
 - CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
-- JavaScript optimization: safe minification and browser-analysis-driven script deferral, no AST transforms
-- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, preconnect hints. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
+- JavaScript optimization: safe minification, no AST transforms; optional script deferral based on browser analysis
+- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
 - Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served from the shared, memory-mapped Cyclone Cache; zero-copy serving is opt-in in the module
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
@@ -54,7 +54,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 
 - [Upgrade and migrate](https://modpagespeed.com/docs/upgrade/): Upgrade mod_pagespeed per shape: apt or dnf, Docker tag, Helm, the Windows installer and NuGet; what to read first, security updates, rollback.
 - [Migrate from ModPageSpeed 2.0](https://modpagespeed.com/docs/migrating-to-2-1/): Move a ModPageSpeed 2.0 Docker Compose or Helm deployment to mod_pagespeed: unprivileged worker, loopback-bound API, configuration carries over.
-- [Migrate from mod_pagespeed 1.15](https://modpagespeed.com/docs/migrate-from-1-15/): Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, most directives carry over, the old cache stays.
+- [Migrate from mod_pagespeed 1.15](https://modpagespeed.com/docs/migrate-from-1-15/): Move a 1.15 install to the current mod_pagespeed in place: one package upgrade adds the optimizer worker, most directives carry over; the cache starts new.
 - [Migrate from ngx_pagespeed](https://modpagespeed.com/docs/migrate-from-ngx-pagespeed/): Replace an open-source ngx_pagespeed build, compiled in or from a third-party package, with the signed mod_pagespeed nginx module: what carries over.
 - [nginx: unknown directive pagespeed after Plesk 18.0.79](https://modpagespeed.com/docs/nginx-unknown-directive-pagespeed/): Why nginx reports unknown directive "pagespeed": a Plesk update removed ngx_pagespeed, or the module is not loaded. How to get nginx starting again.
 - [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/): Move from IISpeed to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, put the server file back, run the MSI, verify, roll back.
@@ -140,7 +140,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [mod_pagespeed admin console](https://modpagespeed.com/docs/admin-console/): mod_pagespeed admin console: alerts, statistics, cache inspection, message history and config, with setup and access control for nginx, Apache and IIS.
 - [Use the web console](https://modpagespeed.com/docs/workbench/): Inspect cache contents, monitor live throughput and bandwidth savings, and hot-reload configuration from the mod_pagespeed web console at /console/.
 - [Browser analysis with headless Chrome](https://modpagespeed.com/docs/browser-analysis/): How the optimizer worker renders pages in headless Chrome to extract critical CSS, find the LCP element, measure JS coverage and gate visual regressions.
-- [Monitoring](https://modpagespeed.com/docs/monitoring/): Monitor mod_pagespeed: the admin console, the worker health socket and /v1/health, /v1/stats and Prometheus /v1/metrics, logs, and what to alert on.
+- [Monitoring](https://modpagespeed.com/docs/monitoring/): Monitor mod_pagespeed: the admin console, the worker health checks, Prometheus metrics of the module and the worker, logs, and what to alert on.
 - [Uninstall and rollback](https://modpagespeed.com/docs/uninstall/): Remove mod_pagespeed per shape (apt, dnf, cPanel, Docker, Helm, IIS, NuGet), what each leaves behind, cache cleanup, and rolling back a release.
 - [Security hardening guide](https://modpagespeed.com/docs/security/): Security guidance for mod_pagespeed: restricting admin pages, domain authorization, untrusted content, CSS/XSS, cache poisoning, HTTPS, CVE patching.
 - [Troubleshoot common issues](https://modpagespeed.com/docs/troubleshooting/): Fix common mod_pagespeed issues: cache misses, images not converting to WebP or AVIF, the optimizer worker not processing, and socket diagnostics.

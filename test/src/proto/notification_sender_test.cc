@@ -29,6 +29,7 @@ using ssize_t = intptr_t;
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -45,21 +46,26 @@ inline std::string ToPipeName(const std::string& path) {
   return std::string(kPrefix) + path;
 }
 
-// Create a named pipe server instance with overlapped I/O support.
-// Returns HANDLE (as intptr_t) or -1.
+// Create a named pipe server instance with overlapped I/O support. Clients can
+// connect to it from this moment on, before any accept.
+// Returns HANDLE (as intptr_t), or -1 after failing the test.
 inline intptr_t CreatePipeServer(const std::string& socket_path) {
   std::string pipe_name = ToPipeName(socket_path);
   HANDLE h = CreateNamedPipeA(
       pipe_name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
       PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, PIPE_UNLIMITED_INSTANCES,
       4096, 4096, 50, nullptr);
-  return (h == INVALID_HANDLE_VALUE)
-             ? -1
-             : static_cast<intptr_t>(reinterpret_cast<uintptr_t>(h));
+  if (h == INVALID_HANDLE_VALUE) {
+    const DWORD error = GetLastError();
+    ADD_FAILURE() << "CreateNamedPipe failed, error " << error;
+    return -1;
+  }
+  return static_cast<intptr_t>(reinterpret_cast<uintptr_t>(h));
 }
 
 // Accept a client on the pipe using overlapped I/O with a timeout.
-// Returns server_handle on success, or -1 on failure/timeout.
+// Returns server_handle on success, or -1 on failure/timeout; the instance
+// then still waits for a client.
 inline intptr_t AcceptPipeClient(intptr_t server_handle,
                                  DWORD timeout_ms = 10000) {
   HANDLE h = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(server_handle));
@@ -68,42 +74,27 @@ inline intptr_t AcceptPipeClient(intptr_t server_handle,
   ov.hEvent = CreateEvent(nullptr, TRUE, FALSE, nullptr);
   if (ov.hEvent == nullptr) return -1;
 
-  BOOL ok = ConnectNamedPipe(h, &ov);
-  if (!ok) {
+  BOOL connected = ConnectNamedPipe(h, &ov);
+  if (!connected) {
     DWORD err = GetLastError();
-    if (err == ERROR_PIPE_CONNECTED) {
-      // Client already connected before ConnectNamedPipe was called.
-      CloseHandle(ov.hEvent);
-      return server_handle;
-    }
     if (err == ERROR_IO_PENDING) {
-      // Wait for a client with a timeout.
-      DWORD wait = WaitForSingleObject(ov.hEvent, timeout_ms);
-      if (wait != WAIT_OBJECT_0) {
-        // Timed out or error — cancel the pending ConnectNamedPipe.
+      // Wait for a client with a timeout, then cancel. The result decides in
+      // both cases: a client may connect just before the cancel.
+      if (WaitForSingleObject(ov.hEvent, timeout_ms) != WAIT_OBJECT_0) {
         CancelIo(h);
-        // Must wait for the cancelled I/O to complete.
-        DWORD dummy;
-        GetOverlappedResult(h, &ov, &dummy, TRUE);
-        CloseHandle(ov.hEvent);
-        return -1;
       }
-      // ConnectNamedPipe completed — verify success.
-      DWORD dummy;
-      if (!GetOverlappedResult(h, &ov, &dummy, FALSE)) {
-        CloseHandle(ov.hEvent);
-        return -1;
-      }
+      DWORD unused;
+      connected = GetOverlappedResult(h, &ov, &unused, TRUE);
     } else {
-      // Some other error.
-      CloseHandle(ov.hEvent);
-      return -1;
+      // The client connected before this call (ERROR_PIPE_CONNECTED), and may
+      // have closed its end again (ERROR_NO_DATA): what it wrote is readable.
+      connected = err == ERROR_PIPE_CONNECTED || err == ERROR_NO_DATA;
     }
   }
 
   CloseHandle(ov.hEvent);
-  // Return same handle — on named pipes, the server handle IS the connection.
-  return server_handle;
+  // Return same handle: on named pipes, the server handle IS the connection.
+  return connected ? server_handle : -1;
 }
 
 inline ssize_t PipeRead(intptr_t handle, void* buf, size_t len) {
@@ -121,43 +112,38 @@ inline void ClosePipeHandle(intptr_t handle) {
   CloseHandle(h);
 }
 
-// For the accept loop, we need a new pipe instance per connection.
-inline intptr_t CreateAndAcceptPipe(const std::string& socket_path,
-                                    DWORD timeout_ms = 10000) {
-  intptr_t h = CreatePipeServer(socket_path);
-  if (h == -1) return -1;
-  if (AcceptPipeClient(h, timeout_ms) == -1) {
-    ClosePipeHandle(h);
-    return -1;
-  }
-  return h;
-}
-
 #endif  // _WIN32
 
 // =============================================================================
 // Cross-platform accept/read/close wrappers (work with intptr_t handles).
 // =============================================================================
 #ifdef _WIN32
-// On Windows Named Pipes, each ConnectNamedPipe handles one client.
-// AcceptClient creates a fresh pipe instance for each connection.
-// The caller keeps the returned handle and closes it via CloseClient.
-inline intptr_t AcceptClient(intptr_t /*server*/, const std::string& path) {
-  return CreateAndAcceptPipe(path);
+// A pipe instance serves one client, so `server` is the instance that waits for
+// the next one. Accepting turns it into the connection, which the caller closes
+// with CloseClient. With `more`, a new instance waits in `server` before this
+// returns, so there is always one while the test expects another client. Without
+// it `server` becomes -1: no client can reach an instance nobody accepts on.
+// After a timeout the same instance keeps waiting.
+inline intptr_t AcceptClient(intptr_t& server, const std::string& path,
+                             bool more = false, int timeout_ms = 10000) {
+  intptr_t client = AcceptPipeClient(server, static_cast<DWORD>(timeout_ms));
+  if (client != -1) server = more ? CreatePipeServer(path) : -1;
+  return client;
 }
 inline ssize_t ReadClient(intptr_t h, void* buf, size_t len) {
   return PipeRead(h, buf, len);
 }
 inline void CloseClient(intptr_t h) { ClosePipeHandle(h); }
 inline void CloseServer(intptr_t h) {
-  // StartListener returns a sentinel (no-op) on Windows; skip close for it.
-  if (h != 0) ClosePipeHandle(h);
+  // -1: the last accept took over the instance.
+  if (h != -1) ClosePipeHandle(h);
 }
 #else
-inline intptr_t AcceptClient(intptr_t server, const std::string& /*path*/) {
+inline intptr_t AcceptClient(intptr_t& server, const std::string& /*path*/,
+                             bool /*more*/ = false, int timeout_ms = 10000) {
   // Fail fast instead of blocking forever when no client ever connects.
   struct pollfd pfd = {static_cast<int>(server), POLLIN, 0};
-  if (poll(&pfd, 1, 10000) <= 0) return -1;
+  if (poll(&pfd, 1, timeout_ms) <= 0) return -1;
   return static_cast<intptr_t>(
       accept(static_cast<int>(server), nullptr, nullptr));
 }
@@ -188,14 +174,10 @@ class NotificationSenderTest : public ::testing::Test {
   }
 
   // Helper: start a listening endpoint. Returns a server handle (fd on POSIX,
-  // sentinel on Windows), or -1 on failure.
-  // On Windows, StartListener is a no-op that returns a sentinel value (0)
-  // because AcceptClient creates its own pipe instance via CreateAndAcceptPipe.
-  // The old approach created a disconnected pipe instance that was never used
-  // by AcceptClient, causing ConnectNamedPipe to block indefinitely.
+  // the first pipe instance on Windows), or -1 on failure. Clients can connect
+  // as soon as this returns.
 #ifdef _WIN32
-  static constexpr intptr_t kWinServerSentinel = 0;
-  intptr_t StartListener() { return kWinServerSentinel; }
+  intptr_t StartListener() { return CreatePipeServer(socket_path_); }
 #else
   intptr_t StartListener() {
     int server_fd = socket(AF_UNIX, SOCK_STREAM, 0);
@@ -282,9 +264,6 @@ TEST_F(NotificationSenderTest, SendToListeningSocket) {
     }
   });
 
-  // Give listener time to start
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
-
   // Send notification
   CacheNotification notification;
   notification.url = "http://example.com/page.html";
@@ -322,8 +301,6 @@ TEST_F(NotificationSenderTest, SuccessfulSendSetsFieldsCorrectly) {
       CloseClient(client_fd);
     }
   });
-
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   auto result = SendNotification(socket_path_, MakeNotification());
   EXPECT_TRUE(result.success);
@@ -494,6 +471,7 @@ TEST_F(NotificationSenderTest, WriteFailsWhenPeerClosesImmediately) {
     }
   });
 
+  // Let the acceptor wait first, so that its close races with the write.
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Send a notification with a reasonably large payload to increase
@@ -543,6 +521,7 @@ TEST_F(NotificationSenderTest, WriteFailsWithLargePayload) {
     }
   });
 
+  // Let the acceptor wait first, so that its close races with the write.
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // kMaxUrlLength is 16384; use it fully to create a large serialized message
@@ -596,6 +575,7 @@ TEST_F(NotificationSenderTest, WriteFailsWhenPeerResets) {
     }
   });
 
+  // Let the acceptor wait first, so that its close races with the write.
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Largest URL the wire format accepts: a longer one fails to serialize, so
@@ -639,6 +619,8 @@ TEST_F(NotificationSenderTest, WriteLargeNotificationSucceeds) {
     }
   });
 
+  // Let the reader start: a payload that does not fit the socket buffer has to
+  // drain within the sender's timeout.
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Use a large URL (just under kMaxUrlLength) to exercise multi-write behavior
@@ -680,8 +662,6 @@ TEST_F(NotificationSenderTest, SendMinimalNotification) {
     }
   });
 
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
-
   CacheNotification notification;
   notification.url = "";
   notification.scheme = "https";
@@ -720,8 +700,6 @@ TEST_F(NotificationSenderTest, RetryNotNeeded) {
       CloseClient(client_fd);
     }
   });
-
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   auto result = SendNotificationWithRetry(socket_path_, MakeNotification());
   EXPECT_TRUE(result.success);
@@ -915,7 +893,8 @@ TEST_F(NotificationSenderTest, MultipleSendsToSameSocket) {
   std::vector<std::string> received;
   std::thread receiver([&]() {
     for (int i = 0; i < kNumNotifications; ++i) {
-      intptr_t client_fd = AcceptClient(server_fd, socket_path_);
+      intptr_t client_fd = AcceptClient(server_fd, socket_path_,
+                                        /*more=*/i + 1 < kNumNotifications);
       if (client_fd != -1) {
         char buf[4096];
         ssize_t n = ReadClient(client_fd, buf, sizeof(buf));
@@ -926,8 +905,6 @@ TEST_F(NotificationSenderTest, MultipleSendsToSameSocket) {
       }
     }
   });
-
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
   int success_count = 0;
   for (int i = 0; i < kNumNotifications; ++i) {
@@ -1096,6 +1073,7 @@ TEST_F(NotificationSenderTest, WriteToShutdownPeerSocket) {
     }
   });
 
+  // Let the acceptor wait first, so that its close races with the write.
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Largest URL the wire format accepts: a longer one fails to serialize, so
@@ -1138,8 +1116,6 @@ TEST_F(NotificationSenderTest, SendAllContentTypes) {
         CloseClient(client_fd);
       }
     });
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
     auto notification =
         MakeNotification("/test", "h", static_cast<ContentType>(ct), ct);
@@ -1510,8 +1486,6 @@ TEST_F(NotificationSenderTest, SendToListenerThatAcceptsThenDelays) {
     }
   });
 
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
-
   auto result = SendNotification(socket_path_, MakeNotification());
   EXPECT_TRUE(result.success) << result.error_message;
 
@@ -1544,8 +1518,6 @@ TEST_F(NotificationSenderTest, SendToSlowReaderExercisesWriteLoop) {
       CloseClient(client_fd);
     }
   });
-
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Use a moderate notification to exercise write loop.
   CacheNotification notification =
@@ -1587,8 +1559,6 @@ TEST_F(NotificationSenderTest, SendToListenerWithBackpressure) {
       CloseClient(client_fd);
     }
   });
-
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Moderate payload to exercise the write loop.
   CacheNotification notification =
@@ -1662,9 +1632,10 @@ TEST_F(NotificationSenderTest, ConcurrentSendsToSameSocket) {
   // On Windows Named Pipes, each client connection needs its own pipe
   // instance. Pre-create all pipe instances so they are available when
   // the senders connect concurrently. Each receiver thread accepts on
-  // its own pre-created pipe instance.
+  // its own pre-created pipe instance; the listener's is the first.
   std::vector<intptr_t> pipe_instances(kNumSenders);
-  for (int i = 0; i < kNumSenders; ++i) {
+  pipe_instances[0] = std::exchange(server_fd, -1);
+  for (int i = 1; i < kNumSenders; ++i) {
     pipe_instances[i] = CreatePipeServer(socket_path_);
     ASSERT_NE(pipe_instances[i], -1) << "Failed to create pipe instance " << i;
   }
@@ -1701,8 +1672,6 @@ TEST_F(NotificationSenderTest, ConcurrentSendsToSameSocket) {
     }
   });
 #endif
-
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Launch multiple sender threads concurrently.
   std::vector<std::thread> senders;
@@ -1751,8 +1720,6 @@ TEST_F(NotificationSenderTest, SendToNullTerminatedSocketPath) {
       CloseClient(client_fd);
     }
   });
-
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Use the actual socket path (no embedded nulls) -- this is a
   // baseline test for the path-length check code path.
@@ -1829,8 +1796,6 @@ TEST_F(NotificationSenderTest, WriteZeroBytesNotification) {
       CloseClient(client_fd);
     }
   });
-
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Minimal notification: empty URL and hostname, minimal content type.
   CacheNotification notification;
@@ -1909,8 +1874,6 @@ TEST_F(NotificationSenderTest, WriteEagainAndTimeoutWhenReceiverNeverReads) {
     }
   });
 
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
-
   // Use a very large payload to fill the kernel buffer.
   // kMaxUrlLength (16384) serialized plus overhead should exceed any
   // reasonably small kernel buffer.
@@ -1971,6 +1934,8 @@ TEST_F(NotificationSenderTest, WriteEagainRecoveryWhenReceiverDrains) {
     }
   });
 
+  // Let the reader start: a payload that does not fit the socket buffer has to
+  // drain within the sender's timeout.
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   CacheNotification notification =
@@ -2031,8 +1996,6 @@ TEST_F(NotificationSenderTest, WriteTimeoutWithTinyBuffer) {
       CloseClient(client_fd);
     }
   });
-
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Send multiple large notifications rapidly. At least one should time out.
   bool got_timeout = false;
@@ -2162,6 +2125,7 @@ TEST_F(NotificationSenderTest, WriteErrorEpipeWithLargePayload) {
     }
   });
 
+  // Let the acceptor wait first, so that its close races with the write.
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Large payload to maximize chance of hitting write after RST.
@@ -2248,8 +2212,6 @@ TEST_F(NotificationSenderTest, RapidSendsToOverwhelmedReceiver) {
     for (int fd : accepted_fds) close(fd);
   });
 
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
-
   // Launch multiple senders with large payloads in rapid succession.
   std::vector<std::thread> senders;
   senders.reserve(kNumSenders);
@@ -2328,6 +2290,8 @@ TEST_F(NotificationSenderTest, PartialWriteWithSlowDrain) {
     }
   });
 
+  // Let the reader start: a payload that does not fit the socket buffer has to
+  // drain within the sender's timeout.
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Send a large notification (not kMaxUrlLength, to stay within timeout).
@@ -2564,6 +2528,7 @@ TEST_F(NotificationSenderTest, WriteReturnsZeroBytesNoCrash) {
     }
   });
 
+  // Let the acceptor wait first, so that its close races with the write.
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   // Minimal notification to test the write path with a small buffer.
@@ -2609,7 +2574,8 @@ TEST_F(NotificationSenderTest, RapidReconnectionStress) {
       int ready = poll(&pfd, 1, 30000);  // 30s per-accept timeout
       if (ready <= 0) break;             // timeout or error — stop waiting
 #endif
-      intptr_t client_fd = AcceptClient(server_fd, socket_path_);
+      intptr_t client_fd =
+          AcceptClient(server_fd, socket_path_, /*more=*/i + 1 < kNumMessages);
       if (client_fd != -1) {
         char buf[4096];
         while (true) {
@@ -2621,8 +2587,6 @@ TEST_F(NotificationSenderTest, RapidReconnectionStress) {
       }
     }
   });
-
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   int success_count = 0;
   for (int i = 0; i < kNumMessages; ++i) {
@@ -2656,11 +2620,8 @@ class PersistentListenerHelper {
   void Start(const std::string& socket_path) {
     socket_path_ = socket_path;
 #ifdef _WIN32
-    // On Windows, don't create a pipe instance here. AcceptClient creates
-    // its own pipe instance via CreateAndAcceptPipe, so a pipe created here
-    // would be an extra unused instance that the sender might connect to
-    // instead of the one AcceptClient is waiting on, causing data loss.
-    // server_fd_ stays -1; AcceptLoop manages pipe lifecycle entirely.
+    server_fd_ = CreatePipeServer(socket_path);
+    ASSERT_NE(server_fd_, -1);
 #else
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     ASSERT_GE(fd, 0);
@@ -2680,23 +2641,16 @@ class PersistentListenerHelper {
   // Each connection can carry multiple length-prefixed notifications.
   void AcceptLoop() {
     thread_ = std::thread([this]() {
-      while (!stop_.load()) {
-#ifdef _WIN32
-        // On Windows: create a fresh pipe instance for each accept attempt.
-        // Use a short timeout (200ms) so we can check stop_ frequently,
-        // rather than blocking for the full 10s default timeout.
-        intptr_t client_fd = CreateAndAcceptPipe(socket_path_, 200);
+      while (true) {
+        // Read before the accept: a client that connected before Stop() is
+        // still served, however late this thread runs.
+        const bool stopping = stop_.load();
+        intptr_t client_fd = AcceptClient(server_fd_, socket_path_,
+                                          /*more=*/true, stopping ? 0 : 50);
         if (client_fd == -1) {
-          // Timed out or failed. Retry (checking stop_).
+          if (stopping || server_fd_ == -1) break;
           continue;
         }
-#else
-        struct pollfd pfd = {static_cast<int>(server_fd_), POLLIN, 0};
-        int rc = poll(&pfd, 1, 50);
-        if (rc <= 0) continue;
-        intptr_t client_fd = AcceptClient(server_fd_, socket_path_);
-        if (client_fd == -1) continue;
-#endif
         accepts_.fetch_add(1, std::memory_order_relaxed);
         // Read all data from this connection.
         std::string buf;
@@ -2727,8 +2681,6 @@ class PersistentListenerHelper {
           }
         }
         CloseClient(client_fd);
-        // On Windows, no need to recreate server_fd_: AcceptClient creates
-        // a fresh pipe instance on every call via CreateAndAcceptPipe.
       }
     });
   }
@@ -2738,12 +2690,10 @@ class PersistentListenerHelper {
   void Stop() {
     stop_.store(true);
     if (thread_.joinable()) thread_.join();
-#ifndef _WIN32
     if (server_fd_ != -1) {
       CloseServer(server_fd_);
       server_fd_ = -1;
     }
-#endif
   }
 
   [[nodiscard]] int accept_count() const {
@@ -2772,7 +2722,6 @@ TEST_F(NotificationSenderTest, PersistentSendBasic) {
   PersistentListenerHelper listener;
   listener.Start(socket_path_);
   listener.AcceptLoop();
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   auto result =
       SendNotificationPersistent(socket_path_, MakeNotification("/p1"));
@@ -2794,7 +2743,6 @@ TEST_F(NotificationSenderTest, PersistentConnectionReuse) {
   PersistentListenerHelper listener;
   listener.Start(socket_path_);
   listener.AcceptLoop();
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   for (int i = 0; i < 5; ++i) {
     auto result = SendNotificationPersistent(
@@ -2833,7 +2781,6 @@ TEST_F(NotificationSenderTest, PersistentReconnectOnPeerClose) {
     PersistentListenerHelper listener;
     listener.Start(socket_path_);
     listener.AcceptLoop();
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
     auto result =
         SendNotificationPersistent(socket_path_, MakeNotification("/phase1"));
@@ -2854,7 +2801,6 @@ TEST_F(NotificationSenderTest, PersistentReconnectOnPeerClose) {
     PersistentListenerHelper listener;
     listener.Start(socket_path_);
     listener.AcceptLoop();
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
     auto result =
         SendNotificationPersistent(socket_path_, MakeNotification("/phase2"));
@@ -2882,7 +2828,6 @@ TEST_F(NotificationSenderTest, PersistentSocketPathChange) {
   PersistentListenerHelper listener1;
   listener1.Start(path1);
   listener1.AcceptLoop();
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   auto r1 = SendNotificationPersistent(path1, MakeNotification("/on-path1"));
   EXPECT_TRUE(r1.success) << r1.error_message;
@@ -2891,7 +2836,6 @@ TEST_F(NotificationSenderTest, PersistentSocketPathChange) {
   PersistentListenerHelper listener2;
   listener2.Start(path2);
   listener2.AcceptLoop();
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   auto r2 = SendNotificationPersistent(path2, MakeNotification("/on-path2"));
   EXPECT_TRUE(r2.success) << r2.error_message;
@@ -2917,15 +2861,11 @@ TEST_F(NotificationSenderTest, PersistentResetClearsConnection) {
   PersistentListenerHelper listener;
   listener.Start(socket_path_);
   listener.AcceptLoop();
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   auto r1 = SendNotificationPersistent(socket_path_, MakeNotification("/a"));
   EXPECT_TRUE(r1.success) << r1.error_message;
 
   ResetPersistentConnection();
-  // Give the accept loop thread time to detect the broken pipe, close the
-  // old connection, and create a new pipe instance before we reconnect.
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
   auto r2 = SendNotificationPersistent(socket_path_, MakeNotification("/b"));
   EXPECT_TRUE(r2.success) << r2.error_message;
@@ -2972,6 +2912,8 @@ TEST_F(NotificationSenderTest, PersistentLargeNotification) {
   PersistentListenerHelper listener;
   listener.Start(socket_path_);
   listener.AcceptLoop();
+  // Let the reader start: a payload that does not fit the socket buffer has to
+  // drain within the sender's timeout.
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   std::string large_url(8192, 'L');
@@ -3008,7 +2950,7 @@ TEST_F(NotificationSenderTest, PersistentReconnectAfterWriteError) {
   // Accept first connection, read one message, then close to force EPIPE.
   std::string first_msg;
   std::thread first_accept([&]() {
-    intptr_t client_fd = AcceptClient(server_fd, socket_path_);
+    intptr_t client_fd = AcceptClient(server_fd, socket_path_, /*more=*/true);
     if (client_fd != -1) {
       char buf[4096];
       ssize_t n = ReadClient(client_fd, buf, sizeof(buf));
@@ -3016,8 +2958,6 @@ TEST_F(NotificationSenderTest, PersistentReconnectAfterWriteError) {
       CloseClient(client_fd);  // Force close → sender gets EPIPE on next write.
     }
   });
-
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   auto r1 = SendNotificationPersistent(socket_path_, MakeNotification("/msg1"));
   EXPECT_TRUE(r1.success) << r1.error_message;
@@ -3044,10 +2984,6 @@ TEST_F(NotificationSenderTest, PersistentReconnectAfterWriteError) {
       CloseClient(client_fd);
     }
   });
-
-  // Give the accept thread time to create the pipe instance (Windows) or
-  // become ready to accept (POSIX) before the sender tries to reconnect.
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
   auto r2 = SendNotificationPersistent(socket_path_, MakeNotification("/msg2"));
   EXPECT_TRUE(r2.success) << r2.error_message;

@@ -45,7 +45,7 @@ enum class ApiErrorCode : std::uint8_t {
   kInternalError,
   kServiceUnavailable,
   kGatewayTimeout,
-  kBadGateway,
+  kGone,
 };
 
 // Returns the string name for an error code (e.g., "BAD_REQUEST").
@@ -53,6 +53,12 @@ const char* ApiErrorCodeString(ApiErrorCode code);
 
 // Returns the HTTP status code for an error code (e.g., 400).
 int ApiErrorCodeStatus(ApiErrorCode code);
+
+// A proxy that serves the API to the public sets this header on the requests it
+// passes on.  Its presence counts, whatever the value, on every transport and
+// also next to a valid token.  It only takes rights away, so it needs no trust.
+inline constexpr std::string_view kPublicReaderHeader =
+    "X-PageSpeed-Public-Reader";
 
 // Parsed HTTP request.
 struct HttpRequest {
@@ -67,6 +73,15 @@ struct HttpRequest {
 
   // Parsed query parameters (decoded).
   std::unordered_map<std::string, std::string> query_params;
+
+  // Set by the server: --api-read-open let this request in and it carries no
+  // valid token, or it is ForPublicReader().  The answer must not show the
+  // query values of URLs.
+  bool read_without_token = false;
+
+  // Whether a proxy marked this request as one for a reader who may see no more
+  // than --api-read-open shows without the token (kPublicReaderHeader).
+  bool ForPublicReader() const;
 
   // Helper to get a header value (empty string if not present).
   std::string_view Header(std::string_view name) const;
@@ -306,12 +321,15 @@ class HttpServer {
   // Dispatch a parsed request to the router.  Returns nullopt when the
   // request matched an async route: the handler now owns the Responder and
   // the response is sent later through CompleteAsync.
-  std::optional<HttpResponse> DispatchRequest(const HttpRequest& request,
+  std::optional<HttpResponse> DispatchRequest(HttpRequest& request,
                                               HttpConnection* conn);
 
   // Deliver a deferred response.  Looks the connection up by id and drops the
   // response if it is gone, closing, or no longer waiting for this response.
   void CompleteAsync(uint64_t conn_id, HttpResponse response);
+
+  // Whether the request carries the configured token.
+  bool HasValidToken(const HttpRequest& request) const;
 
   // Check authentication for a request.  `read_open_applies` is true only
   // when the request targets a route registered with RouteAuth::kReadOpenOk.

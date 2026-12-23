@@ -80,9 +80,35 @@ gtest_test(
 )
 
 gtest_test(
+    name = "cache_open_failure_test",
+    deps = [
+        "//lib/base:last_problem_handler",
+        "//lib/cache:pagespeed_cache",
+        "//src/nginx:cache_open_failure",
+        "//test/test_util:temp_dir",
+    ],
+)
+
+gtest_test(
     name = "cache_volume_wait_test",
     deps = [
         "//src/nginx:cache_volume_wait",
+    ],
+)
+
+gtest_test(
+    name = "file_stamp_test",
+    deps = [
+        "//src/nginx:file_stamp",
+        "//test/test_util:temp_dir",
+    ],
+)
+
+gtest_test(
+    name = "shared_config_problem_log_test",
+    deps = [
+        "//src/nginx:shared_config_problem_log",
+        "//src/worker:shared_config",
     ],
 )
 

@@ -15,8 +15,14 @@ public sealed class HtmlProcessingOptions
     /// <summary>Enable lazy loading for below-the-fold images.</summary>
     public bool EnableLazyLoad { get; set; } = true;
 
-    /// <summary>Enable explicit width/height on images.</summary>
-    public bool EnableImageDimensions { get; set; } = true;
+    /// <summary>
+    /// Add missing width and height attributes to images. Off by default since
+    /// 2.14: a style rule that sets only one of the two stretches an image that
+    /// has both attributes. Set to true for sites whose rules with only a width
+    /// also have <c>height: auto</c>, and those with only a height
+    /// <c>width: auto</c>.
+    /// </summary>
+    public bool EnableImageDimensions { get; set; } = false;
 
     /// <summary>Enable LCP image preload hint generation.</summary>
     public bool EnableLcpPreload { get; set; } = true;

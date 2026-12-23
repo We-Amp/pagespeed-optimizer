@@ -67,6 +67,18 @@ rm -rf /tmp/test-ps-400-locked
 mkdir -p /tmp/test-ps-400-locked
 chmod 000 /tmp/test-ps-400-locked
 
+# TEST 7: a volume every user can access.
+rm -rf /tmp/test-ps-400-open
+mkdir -p /tmp/test-ps-400-open
+"$SEED" "${SITE[@]}" --cache /tmp/test-ps-400-open/cache.vol --create_only
+chmod 0666 /tmp/test-ps-400-open/cache-*.vol
+# The module attaches by the size the optimizer publishes (the default size of
+# the seed tool), and then leaves the permissions as they are.
+GEN="$(sed -n 's/.*kCacheDirGeneration *= *\([0-9][0-9]*\) *;.*/\1/p' \
+  "$REPO_ROOT/src/worker/shared_config.h" | head -n 1)"
+printf 'version=1\ncache_dir_generation=%s\nvolume_size=1073741824\n' "$GEN" \
+  > /tmp/test-ps-400-open/pagespeed-shared.conf
+
 # TESTS 5 and 6: a volume at its real name whose content is not a volume (16
 # bytes, too short for a header).
 for dir in /tmp/test-ps-400-damaged /tmp/test-ps-400-repair; do

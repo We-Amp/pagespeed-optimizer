@@ -108,14 +108,45 @@ Default `max-age` in seconds for CSS and JavaScript the origin serves without a
 Default `max-age` in seconds for images the origin serves without a
 `Cache-Control` header. The default follows the cache mode.
 
+## pagespeed_ignore_client_directives
+
+What a client asks for in its own `Cache-Control` or `Pragma` request header and
+the module ignores: `none`, `all`, or a comma-separated list of these words.
+
+- `reload-html`: a reload (`no-cache`, `max-age=0`, or `Pragma: no-cache` without
+  a `Cache-Control` header) of a page.
+- `reload-files`: the same for every other type, such as stylesheets, scripts and
+  images.
+- `no-transform`: accepted so the list reads the same as in the native module.
+  This module never acts on a client's `no-transform`; leaving the word out
+  changes nothing and is logged once.
+
+A list replaces the inherited one. With the default, a reload of a page is
+checked at the origin and a reload of any other file is answered from the cache.
+The response to a request with `Cache-Control: no-store` is never stored,
+whatever this is set to. An unknown word stops nginx from starting. See
+[Browser force-refresh](/docs/cache-control/#browser-force-refresh).
+
 ## pagespeed_force_refresh_html
 
 Revalidates HTML at the origin when the browser force-refreshes (Ctrl+F5 /
 `Cache-Control: no-cache` on the request).
 
+:::next-release{after="2.13.0"}
+This is an older name for one word of `pagespeed_ignore_client_directives`: `on`
+takes `reload-html` off the inherited list, `off` puts it on. Where both names
+are set at one level, the newer one wins and nginx logs a warning.
+:::
+
 ## pagespeed_force_refresh
 
 Revalidates every non-HTML type at the origin on a browser force-refresh.
+
+:::next-release{after="2.13.0"}
+This is an older name for one word of `pagespeed_ignore_client_directives`: `on`
+takes `reload-files` off the inherited list, `off` puts it on. Where both names
+are set at one level, the newer one wins and nginx logs a warning.
+:::
 
 ## pagespeed_trust_x_forwarded_proto
 

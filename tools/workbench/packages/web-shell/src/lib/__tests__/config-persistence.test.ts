@@ -8,6 +8,7 @@ import {
   exportConfigFile,
   generateCliFlags,
   validateImport,
+  withoutFormerNames,
   createSnapshot,
   loadSnapshots,
   saveSnapshots,
@@ -16,6 +17,7 @@ import {
   diffSnapshots,
 } from '../config-persistence';
 import type { ConfigExportFile, ConfigSnapshot } from '../config-persistence';
+import { changedFields } from '../config-presets';
 
 /** Build a full ConfigResponse with optional overrides. */
 function makeConfig(
@@ -43,11 +45,13 @@ function makeConfig(
     disable_html: false,
     disable_css: false,
     disable_js: false,
-    disable_script_deferral: false,
+    enable_script_deferral: false,
+    disable_script_deferral: true,
     disable_async_css: false,
     disable_image: false,
     disable_lazy_load: false,
-    disable_image_dimensions: false,
+    enable_image_dimensions: false,
+    disable_image_dimensions: true,
     disable_lcp_preload: false,
     disable_preconnect_injection: false,
     enable_speculation_rules: false,
@@ -151,7 +155,7 @@ describe('validateImport', () => {
     };
     const result = validateImport(data);
     expect(result.valid).toBe(true);
-    expect(result.config).toEqual(cfg);
+    expect(result.config).toEqual(withoutFormerNames(cfg));
     expect(result.description).toBe('Test export');
     expect(result.errors).toEqual([]);
   });
@@ -211,6 +215,42 @@ describe('validateImport', () => {
     expect(result.errors.some((e) => e.includes('disable_html'))).toBe(
       true,
     );
+  });
+
+  it('does not switch on features from an export of an earlier release', () => {
+    // Such an export lists every setting under its former name.
+    const old: Record<string, unknown> = {
+      ...makeConfig({ jpeg_quality: 70 }),
+      disable_image_dimensions: false,
+      disable_script_deferral: true,
+    };
+    delete old.enable_image_dimensions;
+    delete old.enable_script_deferral;
+    const result = validateImport({
+      format: 'pagespeed-config',
+      version: 1,
+      config: old,
+    });
+    expect(result.valid).toBe(true);
+    const patch = changedFields(
+      result.config!,
+      makeConfig({ enable_script_deferral: true }),
+    );
+    expect(patch).toEqual({ jpeg_quality: 70, enable_script_deferral: false });
+  });
+
+  it('keeps the choice of an export that has the current names', () => {
+    const result = validateImport({
+      format: 'pagespeed-config',
+      version: 1,
+      config: makeConfig({
+        enable_image_dimensions: true,
+        disable_image_dimensions: false,
+      }),
+    });
+    expect(changedFields(result.config!, makeConfig())).toEqual({
+      enable_image_dimensions: true,
+    });
   });
 
   it('accepts config with extra unknown fields', () => {

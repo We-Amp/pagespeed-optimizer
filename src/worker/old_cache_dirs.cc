@@ -138,9 +138,8 @@ constexpr std::string_view kKeyFiles[] = {
 // The other files the daemon writes beside its volume, except its volumes, its
 // shared config and the saved settings.  Each is also staged as "<name>.tmp".
 constexpr std::string_view kRemovableFiles[] = {
-    ".pagespeed-serve-stats",
-    "cache.gen",
-    "pagespeed-hosts.conf",
+    ".pagespeed-serve-stats", "cache.gen",
+    "pagespeed-hosts.conf",   "pagespeed-integrity-pins.conf",
     "pagespeed-sites.conf",
 };
 

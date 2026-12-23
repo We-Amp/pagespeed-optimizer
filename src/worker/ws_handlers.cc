@@ -16,6 +16,7 @@
 #include "lib/base/message_handler.h"
 #include "lib/base/string_util.h"
 #include "src/worker/json_dump.h"
+#include "src/worker/query_mask.h"
 #include "src/worker/uv_helpers.h"
 #include "src/worker/websocket.h"
 
@@ -192,6 +193,12 @@ struct WsConnection {
   bool timers_initialized = false;
   bool authenticated = false;
   bool auth_required = false;
+  // Let in by read_open without a token: events are sent with the query
+  // values of their URLs hidden until the client sends the token.
+  bool mask_queries = false;
+  // The upgrade was marked as one for a public reader: mask_queries stays set,
+  // also when the client sends the token.
+  bool public_reader = false;
   // True while this connection is counted in manager->preauth_budget_.
   // Set at most once (in AcceptUpgrade, when auth_required is true) and
   // cleared at most once (in HandleAuthMessage on successful auth, or in
@@ -323,8 +330,11 @@ int WsManager::active_connections() const {
 // ---------------------------------------------------------------------------
 
 void WsManager::AcceptUpgrade(uv_stream_t* handle, std::string_view endpoint,
-                              std::string_view client_key, int interval_ms) {
-  if (!running_) {
+                              std::string_view client_key, int interval_ms,
+                              bool public_reader) {
+  const bool open_stream =
+      config_.read_open_streams.contains(std::string(endpoint));
+  if (!running_ || (public_reader && !open_stream)) {
     uv_close(reinterpret_cast<uv_handle_t*>(handle), [](uv_handle_t* h) {
       delete reinterpret_cast<uv_any_handle*>(h);
     });
@@ -355,9 +365,7 @@ void WsManager::AcceptUpgrade(uv_stream_t* handle, std::string_view endpoint,
   // the worker passes none) every stream is open.
   const bool tokenless_open =
       config_.auth_token.empty() && config_.allow_unauthenticated;
-  const bool read_open_applies =
-      config_.read_open &&
-      config_.read_open_streams.contains(std::string(endpoint));
+  const bool read_open_applies = config_.read_open && open_stream;
   // Whether THIS connection will need in-band authentication -- computed
   // before allocating it, so the pre-authentication budget below can
   // refuse the upgrade the same way the max_connections cap above does.
@@ -414,6 +422,8 @@ void WsManager::AcceptUpgrade(uv_stream_t* handle, std::string_view endpoint,
   conn->endpoint = std::string(endpoint);
   conn->auth_required = needs_preauth;
   conn->authenticated = tokenless_open || read_open_applies;
+  conn->public_reader = public_reader;
+  conn->mask_queries = public_reader || (!tokenless_open && read_open_applies);
   if (conn->auth_required) {
     conn->counted_preauth = true;
     conn->preauth_peer_key = std::move(preauth_peer_key);
@@ -521,6 +531,16 @@ void WsManager::OnAsyncEvent(uv_async_t* async) {
   }
 }
 
+// Hides the query values in every text of an event, whatever its name, so an
+// event added later does not show them either.
+static void MaskEventQueries(json* value) {
+  if (value->is_string()) {
+    *value = MaskQueryValues(value->get_ref<const std::string&>());
+  } else if (value->is_structured()) {
+    for (json& child : *value) MaskEventQueries(&child);
+  }
+}
+
 void WsManager::DrainPendingEvents() {
   // Events are batched by the event batch timer, but we drain the
   // pending queue into per-connection buffers here.
@@ -530,11 +550,18 @@ void WsManager::DrainPendingEvents() {
     events.swap(pending_events_);
   }
 
+  // The same events for readers without the token; made when one is there.
+  std::vector<json> masked_events;
+
   for (auto* conn : connections_) {
     if (conn->closing || !conn->authenticated) continue;
     if (conn->endpoint != "events") continue;
 
-    for (const auto& evt : events) {
+    if (conn->mask_queries && masked_events.empty()) {
+      masked_events = events;
+      for (json& evt : masked_events) MaskEventQueries(&evt["data"]);
+    }
+    for (const auto& evt : conn->mask_queries ? masked_events : events) {
       std::string serialized = DumpJson(evt);
       if (conn->event_buffer_bytes + serialized.size() > config_.event_hwm) {
         // High-water mark exceeded, drop oldest events.
@@ -812,6 +839,9 @@ void WsManager::HandleFrame(WsConnection* conn, const WsFrame& frame) {
     case WsOpcode::kText:
       if (!conn->authenticated) {
         HandleAuthMessage(conn, frame.payload);
+      } else if (conn->mask_queries && !conn->public_reader &&
+                 HasValidToken(frame.payload)) {
+        conn->mask_queries = false;
       }
       // After auth, clients don't send meaningful text frames.
       break;
@@ -844,8 +874,7 @@ void WsManager::HandleFrame(WsConnection* conn, const WsFrame& frame) {
   }
 }
 
-void WsManager::HandleAuthMessage(WsConnection* conn,
-                                  std::string_view payload) {
+bool WsManager::HasValidToken(std::string_view payload) const {
   // Expected: {"auth": "<token>"}
   // Guard against deeply nested JSON to prevent stack overflow in json::parse.
   {
@@ -853,8 +882,7 @@ void WsManager::HandleAuthMessage(WsConnection* conn,
     for (char c : payload) {
       if (c == '{' || c == '[') {
         if (++depth > 32) {
-          CloseWs(conn, 4001);
-          return;
+          return false;
         }
       } else if (c == '}' || c == ']') {
         --depth;
@@ -863,12 +891,16 @@ void WsManager::HandleAuthMessage(WsConnection* conn,
   }
   auto msg = json::parse(payload, nullptr, false);
   if (msg.is_discarded() || !msg.contains("auth") || !msg["auth"].is_string()) {
-    CloseWs(conn, 4001);
-    return;
+    return false;
   }
 
-  std::string token = msg["auth"].get<std::string>();
-  if (!net_instaweb::ConstantTimeCompare(token, config_.auth_token)) {
+  return net_instaweb::ConstantTimeCompare(msg["auth"].get<std::string>(),
+                                           config_.auth_token);
+}
+
+void WsManager::HandleAuthMessage(WsConnection* conn,
+                                  std::string_view payload) {
+  if (!HasValidToken(payload)) {
     CloseWs(conn, 4001);
     return;
   }

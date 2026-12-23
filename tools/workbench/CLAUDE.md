@@ -36,9 +36,8 @@ npx playwright test --headed          # Watch in browser
 ```
 
 Test files in `tests/e2e/`: audit, auth, config, console, critical-css, demo-sites,
-error-states, exports, logs, metrics, navigation, reconnection, urls.
-Capture-heavy tests use `test.slow()` (3x timeout). URLs passed to capture endpoints
-must be reachable from inside Docker (e.g., `http://nginx:8080/...`).
+error-states, exports, hidden-queries, logs, metrics, navigation, reconnection, urls.
+Slow tests use `test.slow()` (3x timeout).
 
 ## Key Design Decisions
 

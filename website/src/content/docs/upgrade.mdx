@@ -37,15 +37,52 @@ one-time steps a release needs are listed under "Before you upgrade" in the
 
 ## Before you upgrade
 
+**nginx with the optimizer: one line to change for 2.14.0.** If you followed our
+installation guide, your nginx configuration contains this line:
+
+```nginx
+pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;
+```
+
+The packages do not change your nginx configuration. After the upgrade, change
+the line everywhere it occurs to:
+
+```nginx
+pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
+```
+
+If you come from a release before 2.5, the line has `v2` or `v1`; change that to
+`v4` as well. `sudo grep -rn DaemonVolumePath /etc/nginx` finds the lines.
+
+Then restart nginx, and after that the optimizer, which frees the disk space of
+the old cache:
+
+```bash
+sudo nginx -t && sudo systemctl restart nginx
+sudo systemctl restart pagespeed-optimizer
+```
+
+Until you do this, pages are served and rewritten as before, but images,
+stylesheets and scripts requested at their own address are not optimized. The
+nginx error log then says "in-place optimization is OFF" and names the new path.
+There is nothing to change on Apache with the packaged `pagespeed_daemon.conf`,
+on IIS, or on nginx without a `DaemonVolumePath` line.
+
 - **Read the release notes.** A release that changes the cache format starts
   the cache empty once: the new optimizer opens a new volume beside the old one
   and never reads the old one, so the first requests after the upgrade are
-  misses and the hit rate dips until the cache refills. The old files stay on
-  disk, which is what makes a rollback warm; delete them once you will not
-  roll back.
-- **Check free space.** Both volumes exist during such an upgrade, so the cache
-  directory needs free space at least equal to the configured cache size on
-  top of what the current volume occupies.
+  misses and the hit rate dips until the cache refills. From 2.14.0 on, the old
+  cache files are deleted, so a rollback starts with an empty cache too.
+  [Which files are deleted](/docs/uninstall/#old-cache-files) has the details.
+- **Check free space.** The new volume is opened before the old one is deleted,
+  so the cache directory needs free space at least equal to the configured
+  cache size on top of what the current volume occupies.
+- **Other configurations that name the old cache path.** The same change, from
+  `.../v3/cache` to `.../v4/cache`, applies to `pagespeed_cache_path` in the
+  reverse-proxy nginx and to `ModPagespeedDaemonVolumePath` in an Apache
+  `pagespeed_daemon.conf` that you edited. Make it once the new optimizer runs,
+  then restart the web server. Until then the module runs without the
+  optimizer's cache.
 - **Pick a quiet hour** if your origin is sensitive to the refill.
 - **Plan to purge cached HTML in your CDN** once the upgrade is done. See
   [Hydrated pages](/docs/hydrated-pages/).
@@ -332,10 +369,154 @@ One default changed in 2.11.0:
   or identity after `UsePageSpeed()`, or list their paths in `ExcludePaths`;
   and call `UseRouting()` after `UsePageSpeed()`.
 
-## Release by release: 2.9 to 2.13
+## Release by release: 2.9 to 2.14
 
 The operator actions each release asks for, newest first. Upgrading across
 several releases, read every section between yours and the current one.
+
+### Upgrading to 2.14.0
+
+- **Read [Before you upgrade](#before-you-upgrade) first.** Every cache starts
+  empty once, and the old and the new cache files are on disk together for a
+  while. On nginx with the optimizer, change `v3` to `v4` in the
+  `DaemonVolumePath` line after the upgrade.
+- **Behind a CDN or other shared cache, purge stylesheets, scripts and images.**
+  Files that your pages name with an `integrity` hash, and files whose origin
+  sends `Cache-Control: no-transform`, now keep their original bytes. A copy the
+  CDN stored earlier can still be the optimized one, and a browser refuses a
+  file that does not match its `integrity` hash. Without a purge that lasts
+  until the stored copy expires. With `DisableRewriteOnNoTransform off`, files
+  with `no-transform` are still optimized: remove that setting if they must keep
+  their original bytes.
+- **Sites that store files compressed, such as `site.css.br`: after the upgrade,
+  purge the pages and these files in a CDN or another shared cache.** Pages
+  stored there before the upgrade can still link to an address that is broken.
+  If you added `Disallow` lines for these files, you can remove most of them
+  now. See
+  [A file that you store compressed is unreadable in the browser](/docs/troubleshooting/#compressed-files).
+- **nginx with `gzip on;` and no other gzip directives: more is compressed.**
+  This is the stock `nginx.conf` on Debian and Ubuntu. Stylesheets, scripts and
+  SVG images in blocks with `pagespeed on;` are now compressed too, also for
+  requests that come through a proxy and for HTTP/1.0 clients. A configuration
+  that sets `gzip_types`, `gzip_proxied`, `gzip_vary` or `gzip_http_version`
+  does not change, with one exception: your own `gzip_proxied` below
+  `pagespeed on;`, which could be ignored before, now works. Check two things:
+  - A proxy in front of nginx that edits these files, for example with
+    `sub_filter`, can no longer read them when it passes on the browser's
+    `Accept-Encoding`. Let it ask for uncompressed files:
+    `proxy_set_header Accept-Encoding "";`.
+  - Compressed files have no `Content-Length` and no byte ranges, and nginx
+    compresses them again for each request. In our test that took about 0.13 ms
+    more CPU for a 28 KB stylesheet, which was sent at a fifth of its size. To
+    keep the earlier behavior in a block, add `pagespeed gzip off;` there. See
+    [Compression](/docs/installation-module/#nginx-compression).
+- **memcached and Redis start empty too; you do not have to flush them.** The new
+  release does not read what an earlier one stored, and servers on both releases
+  can share one memcached or Redis during the upgrade. The old entries stay until
+  memcached needs the room or, in Redis, until `RedisTTLSec` ends. If you run
+  Redis without `RedisTTLSec` and without an eviction policy such as
+  `allkeys-lru`, the old entries keep taking up memory, and a Redis that reaches
+  its memory limit refuses new entries. Remove them once no server runs the
+  earlier release. If only mod_pagespeed uses this Redis database, delete every
+  key that does not start with `v10/`. If other applications use it too, do not
+  delete by that rule: their keys do not start with `v10/` either. After a
+  rollback, the earlier release finds its old entries again, including any you
+  purged in the meantime: flush memcached or Redis when you roll back.
+- **Sites that share a `FileCachePath` but set different sizes:** the cache now
+  gets the largest `FileCacheSizeKb` and the largest `FileCacheSmallTierPercent`
+  that any of them sets. Before, the site that was set up first decided, so the
+  cache can now be larger or smaller. A size set by one site also applies to
+  sites on the same path that set none. The log warns about each site that sets a
+  smaller value. Set the size once at the top level, or give a site its own
+  `FileCachePath`.
+- **Optimizer settings saved in the admin console or through the API:** the Linux
+  packages copy them to the new cache directory. Search the optimizer's log for
+  "Saved settings were not carried over" after the upgrade. If it is there, the
+  optimizer runs with default settings and saved access rules are not in force:
+  copy `pagespeed.json` from `/var/cache/pagespeed-optimizer/v3` to `v4` as the
+  optimizer's user, and restart the optimizer.
+- **The optimizer's savings counters start from zero once,** also when you keep
+  your own `--cache-dir`. From then on they survive restarts, and the web console
+  says since when they count.
+- **Check an optimizer cache size that you wrote with a unit.** `CACHE_SIZE=2G`
+  or `--cache-size 2G` was read as 2 bytes, and the optimizer ran without a
+  cache. It now creates a cache of 2 GiB, so check that the disk or the container
+  volume has room. `K`, `M` and `G` are units; `T` is not, and a value such as
+  `2T` now gives the default size and a warning in the log.
+- **Helm: `worker.cacheSize` must be smaller than `cache.sizeLimit`.** Otherwise
+  `helm upgrade` now stops with an error. Set `cache.sizeLimit` to at least 1.5
+  times `worker.cacheSize`.
+- **Give each optimizer its own cache directory, and stop the old optimizer
+  before you start the new one.** The packages do this for you. If you start the
+  optimizer yourself, two of them with different `--cache-size` values in one
+  directory now delete each other's cache file while the other is stopped. When a
+  new optimizer uses `v4` beside a `v3` that an old one still works in, the web
+  servers of the old optimizer run without its cache until that optimizer
+  restarts.
+- **Scripts and proxies that use the admin pages or the optimizer's API:**
+  - The admin console's `v1/daemon/cache/alternates` and
+    `v1/daemon/cache/content` paths answer a URL without a record with 404 and
+    `no_record_returned`; it was `not_in_index`. Change scripts that check for the
+    old code.
+  - The console reads the purge list as `cache?purge_set`; it was
+    `cache?new_set`. If a proxy in front of it allows requests by query, allow the
+    new name.
+  - With `--api-read-open`, requests without the token see `***` in place of the
+    query values of URLs, and get a 401 for the variants and the content of a URL
+    with a query. Send the token where a script needs them.
+  - With `PublicAdminAccess on`, the console purges, deletes a cache entry and
+    re-arms the HTML cache breaker only for requests from the server itself; from
+    elsewhere they get a 403. Run such scripts on the server and let them connect
+    to `127.0.0.1` or `::1`, for example with
+    `curl --connect-to "::127.0.0.1:"`. On nginx and Apache, a request to the
+    server's public address does not count as coming from the server itself.
+    `BlockPurges none` allows purging and deleting from everywhere again, but not
+    the re-arm. On Envoy no request counts as coming from the server itself.
+    `PURGE` requests are not restricted by this option: where you turned them on
+    (`EnableCachePurge` and `PurgeMethod`), they are still accepted from
+    elsewhere, unless `BlockPurges method`, your access rules or, on IIS,
+    `InfoUrlsLocalOnly` refuse them.
+  - With `PublicAdminAccess on`, the console also hides the query values of URLs
+    from readers who are not on the server itself. This needs the 2.14.0
+    optimizer as well; an older one still shows them. If a proxy on the same machine
+    serves the console, it must pass on the visitor's address, or its visitors
+    count as the server itself: in nginx, add
+    `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` next to
+    `proxy_pass`.
+  - The server-wide console refuses to look up a URL whose host is not configured
+    by its exact name, such as one that only a wildcard matches. A server with
+    only one site, which has no exact name, still looks up every host.
+- **Scripts that fill the cache must not send `Cache-Control: no-store`.** The
+  answers to such requests are no longer stored.
+- **Alerts on `image_rewrites_dropped_mime_type_unknown`:** SVG and ICO images no
+  longer count there but in `image_rewrites_dropped_unsupported_format`. Lower
+  the threshold if you set it with those images included.
+- **nginx with key directories fetched from a URL** (`WebBotAuthKeyDirectoryUrl`
+  or `RslCapKeyDirectoryUrl`). Apache now fetches the first kind too, under the
+  same rules.
+  - `WebBotAuthKeyDirectoryUrl` now takes a comma-separated list of https URLs,
+    one per host. Any other value is a configuration error, so test the
+    configuration before you restart.
+  - These fetches now always verify the certificate and the host name. If
+    `FetchHttps` contains an `allow_` keyword such as `allow_self_signed`, the
+    server no longer fetches key directories and logs one line at startup. Remove
+    the keyword, or use a local key file. Without either, signatures that need a
+    fetched key are no longer verified.
+  - They also go directly to the key directory's host, not through `FetchProxy`
+    or a proxy from the environment. Where direct connections are blocked, use a
+    local key file.
+  - When you change to a local key file, remove the key-directory URL, and change
+    any `@<directory host>` in `WebBotAuthVerifiedBots` or `RslCapIssuer` to
+    `@file`.
+  - A `WebBotAuthKeyDirectoryUrl` that is on `WebBotAuthKeyDirectoryAllowlist` is
+    now fetched without `WebBotAuthDirectoryHost` too. To keep a URL configured
+    but not fetched, take it off the allowlist.
+- **Screenshot and waterfall captures are removed.** Remove calls to
+  `/v1/capture/screenshot` and `/v1/capture/waterfall` from your scripts: the
+  optimizer answers them with `410 Gone`, and behind the ASP.NET Core middleware
+  they reach your own application, which normally answers 404. Also remove
+  `--allow-private-urls` and `PAGESPEED_ALLOW_PRIVATE_URLS` from your
+  configuration; the optimizer ignores them and logs a warning.
 
 ### Upgrading to 2.13.0
 
@@ -629,9 +810,9 @@ and both are also in the source tree.
 ## Roll back
 
 Roll the module and the optimizer back together, optimizer first, to the
-previous release you ran. After a release that changed the cache format, the
-previous release's cache files are still on disk, so the rollback starts with
-a warm cache (on nginx, only until you ran the one-time flush that release
-asked for).
+previous release you ran. Going back past a release that changed the cache
+format, as 2.14.0 did, starts with an empty cache: plan for the same refill as
+after an upgrade. If your configuration names the cache path, change that back
+as well.
 [Uninstall and rollback](/docs/uninstall/#roll-back-to-the-previous-release)
 has the commands per shape.

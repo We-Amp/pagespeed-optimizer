@@ -6,7 +6,7 @@ group: 'Upgrade and migrate'
 lastUpdated: 2026-12-23
 faq:
   - q: 'Do I have to recreate my cache volume?'
-    a: 'No. On its first start, the optimizer worker (2.1.0 and later) migrates a volume created by 2.0 in place: it adopts the cache files into the unprivileged `pagespeed` user and keeps the warm cache, deleting nothing. Native-package installs are different: there the cache lives in a versioned directory and a package upgrade starts it cold by design.'
+    a: 'No. On its first start, the optimizer worker (2.1.0 and later) takes over a volume created by 2.0: it adopts the files into the unprivileged `pagespeed` user. The cache itself starts empty, because the current release uses a newer cache format, and from 2.14.0 on the old cache files are deleted. On native-package installs the cache lives in a versioned directory and also starts empty.'
   - q: 'Do I have to migrate right away?'
     a: 'No — migrate on your own schedule. Migrating earlier moves you onto the current release sooner.'
 ---
@@ -50,9 +50,11 @@ cache volume is owned by it: `/data` is group-readable (`2750`), cache files
 and sockets are `0660`, and the serving side reaches them through membership
 in group `pagespeed` — the nginx image already joins it.
 
-A volume created by 2.0 is **migrated in place on first start**: the
-entrypoint adopts the cache files into the `pagespeed` user, logs each file it
-takes over, and keeps your warm cache. If it finds content it cannot safely
+A volume created by 2.0 is **taken over on first start**: the entrypoint
+adopts the cache files into the `pagespeed` user and logs each file it takes
+over. The cache then starts empty, because the current release uses a newer
+cache format; from 2.14.0 on the optimizer deletes the old cache files. If the
+entrypoint finds content it cannot safely
 adopt, it refuses **before** the worker starts, exits with status **78**,
 names the path, and prints the one-line remedy. Exit 78 always means the
 configuration or the volume rather than a transient fault — worth
@@ -113,7 +115,7 @@ empty `podSecurityContext: {}` will **not** override the chart default.
 mod_pagespeed also ships as native web-server packages: the module plus the
 `pagespeed-optimizer` worker, installed and upgraded as a matching pair. On a
 package install the worker keeps its cache in a versioned directory
-(`/var/cache/pagespeed-optimizer/v3`), and a package upgrade starts that
+(`/var/cache/pagespeed-optimizer/v4`), and a package upgrade starts that
 cache cold by design. See [downloads](/download/) for packages and
 platforms.
 
@@ -136,7 +138,7 @@ What to review is operational defaults, not directives:
 | Browser analysis | Sandbox required                                                            | Your runtime's seccomp profile blocks user namespaces: allow them, or opt out deliberately           |
 | Helm pod         | `seccompProfile.type: RuntimeDefault`                                       | A workload needs blocked syscalls: set `seccompProfile: null`                                        |
 | Worker identity  | `pagespeed` (UID/GID 918)                                                   | You set an explicit `user:`, bind-mount the cache, or share it with a third container                |
-| Package paths    | Worker cache directory `/var/cache/pagespeed-optimizer/v3`; module `DaemonVolumePath` `/var/cache/pagespeed-optimizer/v3/cache`; socket `/run/pagespeed-optimizer/notify.sock` | Your web-server config names the worker's paths by hand: set `DaemonVolumePath` to the worker cache directory followed by `/cache` (not the directory itself) and `DaemonSocketPath` to the socket |
+| Package paths    | Worker cache directory `/var/cache/pagespeed-optimizer/v4`; module `DaemonVolumePath` `/var/cache/pagespeed-optimizer/v4/cache`; socket `/run/pagespeed-optimizer/notify.sock` | Your web-server config names the worker's paths by hand: set `DaemonVolumePath` to the worker cache directory followed by `/cache` (not the directory itself) and `DaemonSocketPath` to the socket |
 
 :::note
 If every request is a cache MISS after upgrading, the usual cause is a path
@@ -164,18 +166,19 @@ is, fully supported on 2.0, and this guide applies when the coverage lands.
 3. **Watch the first start.** The entrypoint logs each cache file it adopts.
    An exit status of 78 names the offending path and prints the remedy — it
    is a configuration or volume fault, not a transient one.
-4. **Verify.** Responses carry the `X-PageSpeed` header, and cached
-   optimizations begin serving warm — the migrated volume keeps its contents.
+4. **Verify.** Responses carry the `X-PageSpeed` header. The cache starts
+   empty, so expect `MISS` at first and `HIT` as it refills.
 5. **Roll back if needed** by returning to your previous 2.0 image tags or
    chart version. On package installs, the module and `pagespeed-optimizer`
-   move together as a matching pair — roll both back together.
+   move together as a matching pair — roll both back together. The cache
+   starts empty after a rollback too.
 
 ## Upgrading from mod_pagespeed 1.15 {#upgrading-from-1-15}
 
 The 1.15 upgrade has its own page:
 [Migrate from mod_pagespeed 1.15](/docs/migrate-from-1-15/). It is a package
 upgrade in place: most directives carry over, the Apache packages wire the
-module to the worker, and the old cache stays on disk for a rollback.
+module to the worker, and the cache starts empty.
 
 ## Coming from open-source mod_pagespeed {#coming-from-open-source}
 

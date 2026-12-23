@@ -45,7 +45,7 @@ public class ConfigurationTests
 
         Assert.True(options.EnableCriticalCss);
         Assert.True(options.EnableLazyLoad);
-        Assert.True(options.EnableImageDimensions);
+        Assert.False(options.EnableImageDimensions);
         Assert.True(options.EnableLcpPreload);
         Assert.True(options.EnablePreconnect);
         Assert.False(options.EnableSpeculationRules);
@@ -240,6 +240,28 @@ public class ConfigurationTests
     }
 
     [Fact]
+    public void Binder_ImageDimensions_IsOffUntilSwitchedOn()
+    {
+        static HtmlProcessingOptions Bind(string html)
+        {
+            var cfg = new ConfigurationBuilder()
+                .AddJsonStream(new MemoryStream(Encoding.UTF8.GetBytes(
+                    $$"""{ "PageSpeed": { "Html": {{html}} } }""")))
+                .Build();
+            var services = new ServiceCollection();
+            services.AddSingleton<IConfiguration>(cfg);
+            services.AddOptions<PageSpeedOptions>()
+                .BindConfiguration(PageSpeedOptions.SectionName);
+            using var sp = services.BuildServiceProvider();
+            return sp.GetRequiredService<IOptions<PageSpeedOptions>>().Value.Html;
+        }
+
+        Assert.False(Bind("""{ "EnableLazyLoad": true }""").EnableImageDimensions);
+        Assert.True(Bind("""{ "EnableImageDimensions": true }""").EnableImageDimensions);
+        Assert.False(new WeAmp.PageSpeed.HtmlProcessingOptions().EnableImageDimensions);
+    }
+
+    [Fact]
     public void PageSpeedCacheOptions_HasCorrectDefaults()
     {
         var options = new PageSpeedCacheOptions();
@@ -274,7 +296,7 @@ public class ConfigurationTests
         {
             EnableCriticalCss = false,
             EnableLazyLoad = false,
-            EnableImageDimensions = false,
+            EnableImageDimensions = true,
             EnableLcpPreload = false,
             EnablePreconnect = false,
             EnableSpeculationRules = true,
@@ -285,7 +307,7 @@ public class ConfigurationTests
 
         Assert.False(options.EnableCriticalCss);
         Assert.False(options.EnableLazyLoad);
-        Assert.False(options.EnableImageDimensions);
+        Assert.True(options.EnableImageDimensions);
         Assert.False(options.EnableLcpPreload);
         Assert.False(options.EnablePreconnect);
         Assert.True(options.EnableSpeculationRules);

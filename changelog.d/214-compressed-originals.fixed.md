@@ -1,0 +1,1 @@
+Fixed: **Files that are stored compressed:** a stylesheet, script or SVG whose stored copy is compressed with brotli or zstd is now left as it is. Before, only gzip was recognized, and the worker could change the compressed bytes or compress them again, which made the file unreadable.

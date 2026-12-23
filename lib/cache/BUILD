@@ -100,6 +100,14 @@ cc_library(
 )
 
 cc_library(
+    name = "operator_policy",
+    srcs = ["operator_policy.cc"],
+    hdrs = ["operator_policy.h"],
+    visibility = ["//:internal"],
+    deps = ["@com_google_absl//absl/strings"],
+)
+
+cc_library(
     name = "html_withheld_marker",
     srcs = ["html_withheld_marker.cc"],
     hdrs = ["html_withheld_marker.h"],

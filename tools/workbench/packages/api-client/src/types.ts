@@ -180,9 +180,15 @@ export interface ConfigResponse {
   disable_html: boolean;
   disable_css: boolean;
   disable_js: boolean;
+  /** Add `defer` to scripts browser analysis finds idle. Off by default. */
+  enable_script_deferral: boolean;
+  /** Former, inverted name of `enable_script_deferral`; always its opposite. */
   disable_script_deferral: boolean;
   disable_image: boolean;
   disable_lazy_load: boolean;
+  /** Add missing `width` and `height` to images. Off by default. */
+  enable_image_dimensions: boolean;
+  /** Former, inverted name of `enable_image_dimensions`; always its opposite. */
   disable_image_dimensions: boolean;
   disable_lcp_preload: boolean;
   disable_preconnect_injection: boolean;
@@ -335,6 +341,11 @@ export interface CacheUrlEntry {
    */
   site?: string;
   alternate_count: number;
+  /**
+   * The worker hid query values in `url`, because the request had no token.
+   * Such a `url` is for display: it names no cache entry.
+   */
+  query_masked?: boolean;
 }
 
 export interface CacheUrlsResponse {
@@ -345,6 +356,8 @@ export interface CacheUrlsResponse {
   next_offset: number;
   /** Whether there are more pages after this one. */
   has_more: boolean;
+  /** The request had no token: query values are hidden in the whole answer. */
+  query_values_hidden?: boolean;
   urls: CacheUrlEntry[];
 }
 
@@ -426,6 +439,14 @@ export interface ApiErrorResponse {
   error: ApiErrorDetail;
 }
 
+/** 403 body of a purge or reprocess request that --block-purges refuses. */
+export interface BlockedPurgeResponse {
+  success: false;
+  error: 'purge_blocked';
+  kind: 'api' | 'whole';
+  setting: string;
+}
+
 // ---- WebSocket /v1/ws/stats -----------------------------------------------
 
 export interface WsStatsSnapshot {
@@ -452,83 +473,6 @@ export interface WsStatsSetInterval {
 }
 
 export type WsStatsClientMessage = WsStatsAuth | WsStatsSetInterval;
-
-// ---- POST /v1/capture/waterfall -------------------------------------------
-
-/** Resource type classification for waterfall entries. */
-export type CaptureResourceType =
-  | 'document'
-  | 'stylesheet'
-  | 'script'
-  | 'image'
-  | 'font'
-  | 'xhr'
-  | 'other';
-
-/** Per-request timing phases (milliseconds). */
-export interface CaptureRequestTiming {
-  dns: number;
-  connect: number;
-  tls: number;
-  ttfb: number;
-  download: number;
-}
-
-/** One network request in the captured waterfall. */
-export interface CaptureWaterfallEntry {
-  url: string;
-  method: string;
-  resourceType: CaptureResourceType;
-  startTime: number;
-  timing: CaptureRequestTiming;
-  size: number;
-  decodedSize: number;
-  status: number;
-  mimeType: string;
-  fromCache: boolean;
-  fromServiceWorker: boolean;
-  protocol: string;
-}
-
-/** Navigation timing milestones (ms from navigation start). */
-export interface CaptureNavigationTiming {
-  domContentLoaded: number;
-  loadEvent: number;
-  firstPaint: number;
-  firstContentfulPaint: number;
-  largestContentfulPaint: number;
-}
-
-export interface CaptureWaterfallRequest {
-  url: string;
-  viewport_width?: number;
-  through_proxy?: boolean;
-}
-
-export interface CaptureWaterfallResponse {
-  url: string;
-  viewport_width: number;
-  entries: CaptureWaterfallEntry[];
-  navigation_timing: CaptureNavigationTiming;
-  total_transfer_size: number;
-  total_decoded_size: number;
-}
-
-// ---- POST /v1/capture/screenshot ------------------------------------------
-
-export interface CaptureScreenshotRequest {
-  url: string;
-  viewport_width?: number;
-  through_proxy?: boolean;
-  full_page?: boolean;
-}
-
-export interface CaptureScreenshotResponse {
-  url: string;
-  viewport_width: number;
-  viewport_height: number;
-  png_base64: string;
-}
 
 // ---- WebSocket /v1/ws/events ----------------------------------------------
 

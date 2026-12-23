@@ -92,6 +92,17 @@ public sealed class PageSpeedOptions
     public int HtmlMaxAgeSeconds { get; set; } = 0;
 
     /// <summary>
+    /// Which reload requests of a client (<c>Cache-Control: no-cache</c> or
+    /// <c>Pragma: no-cache</c>) are ignored: <c>none</c>, <c>all</c>, or a
+    /// comma-separated list of <c>reload-html</c> (pages) and
+    /// <c>reload-files</c> (stylesheets, scripts and images). An ignored
+    /// reload is answered from the cache while the stored copy is valid; one
+    /// that is not ignored goes to the application. Supports hot-reload.
+    /// Default: <c>none</c>.
+    /// </summary>
+    public string IgnoreClientDirectives { get; set; } = "none";
+
+    /// <summary>
     /// No longer used; the setting is ignored. Kept so existing configuration
     /// keeps binding.
     /// </summary>

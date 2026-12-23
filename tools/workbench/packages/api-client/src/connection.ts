@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2024-2026 We-Amp B.V.
 
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import type { Readable } from 'svelte/store';
 import type { ApiTransport } from './transport.js';
 import type { HealthResponse } from './types.js';
@@ -9,6 +9,11 @@ import { ApiError } from './direct-transport.js';
 
 /** Possible states for the connection lifecycle. */
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'error';
+
+/** Whether a proxy marked the refused request as one for a public reader. */
+function isPublicReader(err: unknown): boolean {
+  return err instanceof ApiError && err.details?.reason === 'public_reader';
+}
 
 /** Options for constructing a ConnectionManager. */
 export interface ConnectionManagerOptions {
@@ -35,6 +40,9 @@ export class ConnectionManager {
   private readonly _workerReady = writable(false);
   private readonly _healthData = writable<HealthResponse | null>(null);
   private readonly _authRequired = writable(false);
+  private readonly _tokenRequested = writable(false);
+  private readonly _tokenAccepted = writable(0);
+  private readonly _publicReader = writable<boolean | null>(null);
   private readonly _error = writable<string | null>(null);
   private readonly _reconnectAttempt = writable(0);
 
@@ -66,6 +74,27 @@ export class ConnectionManager {
 
   get authRequired(): Readable<boolean> {
     return this._authRequired;
+  }
+
+  /** Whether the user asked to enter the token (see requestToken). */
+  get tokenRequested(): Readable<boolean> {
+    return this._tokenRequested;
+  }
+
+  /**
+   * Whether a proxy serves this console to public readers: the API token then
+   * changes nothing. null until checkPublicReader() has found out.
+   */
+  get publicReader(): Readable<boolean | null> {
+    return this._publicReader;
+  }
+
+  /**
+   * How many tokens the worker has accepted from setToken. A change means that
+   * what was read before may be incomplete and is to be read again.
+   */
+  get tokenAccepted(): Readable<number> {
+    return this._tokenAccepted;
   }
 
   get error(): Readable<string | null> {
@@ -152,10 +181,71 @@ export class ConnectionManager {
   }
 
   /**
-   * Supply an auth token after receiving authRequired=true.
-   * Forwards the token to the transport and re-probes auth.
+   * Ask the user for the API token, also on a worker that is open for reading
+   * without one. Sets tokenRequested; the shell shows its login form.
    */
-  async setToken(token: string): Promise<void> {
+  requestToken(): void {
+    this._tokenRequested.set(true);
+  }
+
+  /** Finds out what publicReader says, from a route that is not public. */
+  async checkPublicReader(): Promise<void> {
+    if (get(this._publicReader) !== null) return;
+    try {
+      await this._transport.get('/v1/logs', { limit: '1' });
+      this._publicReader.set(false);
+    } catch (err) {
+      // Not a refusal: not known, so the next call asks again.
+      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) {
+        this._publicReader.set(isPublicReader(err));
+      }
+    }
+  }
+
+  /** The user closed the login form that requestToken() opened. */
+  cancelTokenRequest(): void {
+    this._tokenRequested.set(false);
+  }
+
+  /**
+   * Supply an auth token.
+   *
+   * The token is checked on a route that always needs it: a worker that is
+   * open for reading answers the other routes whatever the token is.
+   *
+   * @returns whether the worker accepted the token. A refused token is not
+   * kept. Rejects, also without keeping the token, when it could not be
+   * checked.
+   */
+  async setToken(token: string): Promise<boolean> {
+    this.applyToken(token);
+    try {
+      await this._transport.get('/v1/logs', { limit: '1' });
+    } catch (err) {
+      const status = err instanceof ApiError ? err.status : 0;
+      if (status !== 404) {
+        this.applyToken(undefined);
+        if (isPublicReader(err)) {
+          this._publicReader.set(true);
+          this._tokenRequested.set(false);
+        }
+        if (status === 401 || status === 403) return false;
+        throw err;
+      }
+      // No such route behind this host: the stats answer has to do.
+      await this.probeAuth();
+      if (get(this._authRequired)) {
+        this.applyToken(undefined);
+        return false;
+      }
+    }
+    this._authRequired.set(false);
+    this._tokenRequested.set(false);
+    this._tokenAccepted.update((count) => count + 1);
+    return true;
+  }
+
+  private applyToken(token: string | undefined): void {
     // DirectTransport exposes setToken; VsCodeTransport handles auth via the
     // extension host. We call it if available.
     if (
@@ -163,13 +253,12 @@ export class ConnectionManager {
       typeof (this._transport as Record<string, unknown>)['setToken'] ===
         'function'
     ) {
-      (this._transport as unknown as { setToken(t: string): void }).setToken(
-        token,
-      );
+      (
+        this._transport as unknown as {
+          setToken(t: string | undefined): void;
+        }
+      ).setToken(token);
     }
-
-    // Re-probe auth to clear the authRequired flag.
-    await this.probeAuth();
   }
 
   /** Update the reconnect attempt count and sync the public store. */

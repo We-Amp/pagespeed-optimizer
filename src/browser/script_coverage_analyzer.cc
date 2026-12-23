@@ -34,7 +34,9 @@
 #include "absl/container/flat_hash_map.h"
 #include "absl/container/flat_hash_set.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/ascii.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/strip.h"
 #include "nlohmann/json.hpp"
 #include "src/browser/cdp_client.h"
 #include "src/browser/cdp_types.h"
@@ -69,7 +71,8 @@ static constexpr std::string_view kCollectScriptsScript = R"JS(
     }
     var hasDocWrite = false;
     if (s.textContent) {
-      hasDocWrite = /document\.write/.test(s.textContent);
+      // Keep in step with MayCallDocumentWrite.
+      hasDocWrite = /[.'"`]\s*write(ln)?(?![\w$])/.test(s.textContent);
     }
     result.push({
       url: url,
@@ -425,8 +428,20 @@ struct ScriptCoverageAnalyzer::Session
           // a script that was never served has no coverage data. The
           // request URL carries no fragment, so the element's is dropped
           // for this check only.
-          const bool received = self->served_urls.contains(
-              info.url.substr(0, info.url.find('#')));
+          const std::string request_url =
+              info.url.substr(0, info.url.find('#'));
+          const bool received = self->served_urls.contains(request_url);
+
+          // The page's DOM does not hold the text of an external script; the
+          // bytes it was served do. Browsers ignore document.write in a
+          // deferred script, so its output would be missing.
+          if (received) {
+            const auto body = self->cached_resources->find(request_url);
+            if (body != self->cached_resources->end() &&
+                ScriptCoverageAnalyzer::MayCallDocumentWrite(body->second)) {
+              info.has_document_write = true;
+            }
+          }
 
           // Look up FCP coverage.  A join with total_bytes > 0 is the only
           // execution evidence — V8 reports every COMPILED script (including
@@ -488,6 +503,29 @@ struct ScriptCoverageAnalyzer::Session
 
 ScriptCoverageAnalyzer::ScriptCoverageAnalyzer(CdpClient* client)
     : client_(client) {}
+
+// static
+bool ScriptCoverageAnalyzer::MayCallDocumentWrite(std::string_view script) {
+  // Keep in step with the expression in kCollectScriptsScript.
+  constexpr std::string_view kWrite = "write";
+  for (size_t at = script.find(kWrite); at != std::string_view::npos;
+       at = script.find(kWrite, at + 1)) {
+    // A member: `.write`, or a quoted name, for `document["write"]`.
+    const std::string_view before =
+        absl::StripTrailingAsciiWhitespace(script.substr(0, at));
+    if (before.empty() || std::string_view(".'\"`").find(before.back()) ==
+                              std::string_view::npos) {
+      continue;
+    }
+    std::string_view after = script.substr(at + kWrite.size());
+    absl::ConsumePrefix(&after, "ln");
+    if (after.empty() || !(absl::ascii_isalnum(after.front()) ||
+                           after.front() == '_' || after.front() == '$')) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // static
 DeferralAdvice ScriptCoverageAnalyzer::Classify(const ScriptInfo& info) {

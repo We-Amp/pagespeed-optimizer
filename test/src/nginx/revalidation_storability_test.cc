@@ -56,6 +56,17 @@ TEST(RevalidationStorabilityTest, NoStoreOn304Evicts) {
                                                  Meta::kCCOriginNoStore)));
 }
 
+// The response to a no-store request stores nothing, a new date included; the
+// origin's own no-store still removes the entry.
+TEST(RevalidationStorabilityTest, ANoStoreRequestDoesNotExtendTheEntry) {
+  RestampStorabilityInputs in = Anonymous(kPublicFresh);
+  EXPECT_EQ(RestampVerdict::kRestamp, EvaluateRestampStorability(in));
+  in.request_no_store = true;
+  EXPECT_EQ(RestampVerdict::kSkipRestamp, EvaluateRestampStorability(in));
+  in.refreshed_cc_flags |= Meta::kCCOriginNoStore;
+  EXPECT_EQ(RestampVerdict::kEvict, EvaluateRestampStorability(in));
+}
+
 TEST(RevalidationStorabilityTest, PrivateOn304Evicts) {
   EXPECT_EQ(RestampVerdict::kEvict,
             EvaluateRestampStorability(Anonymous(Meta::kCCOriginHeaderPresent |

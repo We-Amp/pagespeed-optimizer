@@ -15,8 +15,6 @@ const TOKEN_KEY = 'pagespeed.apiToken';
 
 let currentBridge: WebviewBridge | undefined;
 let dashboardPanel: vscode.WebviewPanel | undefined;
-let waterfallPanel: vscode.WebviewPanel | undefined;
-let diffPanel: vscode.WebviewPanel | undefined;
 let configPanel: vscode.WebviewPanel | undefined;
 let connectionView: ConnectionViewProvider;
 let urlTreeProvider: UrlTreeViewProvider;
@@ -75,12 +73,6 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('pagespeed.showDashboard', () =>
       showDashboardCommand(context),
     ),
-    vscode.commands.registerCommand('pagespeed.showWaterfall', () =>
-      showWaterfallCommand(context),
-    ),
-    vscode.commands.registerCommand('pagespeed.showDiff', () =>
-      showDiffCommand(context),
-    ),
     vscode.commands.registerCommand('pagespeed.showConfig', () =>
       showConfigCommand(context),
     ),
@@ -122,10 +114,6 @@ export function deactivate(): void {
   currentBridge = undefined;
   dashboardPanel?.dispose();
   dashboardPanel = undefined;
-  waterfallPanel?.dispose();
-  waterfallPanel = undefined;
-  diffPanel?.dispose();
-  diffPanel = undefined;
   configPanel?.dispose();
   configPanel = undefined;
 }
@@ -219,10 +207,6 @@ function disconnectCommand(statusBar: vscode.StatusBarItem): void {
 
   dashboardPanel?.dispose();
   dashboardPanel = undefined;
-  waterfallPanel?.dispose();
-  waterfallPanel = undefined;
-  diffPanel?.dispose();
-  diffPanel = undefined;
   configPanel?.dispose();
   configPanel = undefined;
 
@@ -345,90 +329,6 @@ async function inspectUrlCommand(): Promise<void> {
   void vscode.window.showInformationMessage(
     `URL inspection for "${url}" will be available in a future update.`,
   );
-}
-
-// ---------------------------------------------------------------------------
-// Command: showWaterfall
-// ---------------------------------------------------------------------------
-
-function showWaterfallCommand(context: vscode.ExtensionContext): void {
-  if (waterfallPanel) {
-    waterfallPanel.reveal(vscode.ViewColumn.One);
-    return;
-  }
-
-  const config = vscode.workspace.getConfiguration('pagespeed');
-  const apiUrl = getApiUrl(config);
-
-  waterfallPanel = vscode.window.createWebviewPanel(
-    'pagespeed.waterfall',
-    'PageSpeed Waterfall',
-    vscode.ViewColumn.One,
-    {
-      enableScripts: true,
-      retainContextWhenHidden: true,
-    },
-  );
-
-  const bridge = new WebviewBridge(
-    waterfallPanel.webview,
-    apiUrl,
-    () => context.secrets.get(TOKEN_KEY),
-  );
-
-  waterfallPanel.webview.html = getFeatureHtml(
-    waterfallPanel.webview,
-    'Waterfall Viewer',
-    'Capture and compare network waterfalls for any URL. ' +
-      'Use side-by-side mode to see the impact of PageSpeed optimizations.',
-  );
-
-  waterfallPanel.onDidDispose(() => {
-    bridge.dispose();
-    waterfallPanel = undefined;
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Command: showDiff
-// ---------------------------------------------------------------------------
-
-function showDiffCommand(context: vscode.ExtensionContext): void {
-  if (diffPanel) {
-    diffPanel.reveal(vscode.ViewColumn.One);
-    return;
-  }
-
-  const config = vscode.workspace.getConfiguration('pagespeed');
-  const apiUrl = getApiUrl(config);
-
-  diffPanel = vscode.window.createWebviewPanel(
-    'pagespeed.diff',
-    'PageSpeed Visual Diff',
-    vscode.ViewColumn.One,
-    {
-      enableScripts: true,
-      retainContextWhenHidden: true,
-    },
-  );
-
-  const bridge = new WebviewBridge(
-    diffPanel.webview,
-    apiUrl,
-    () => context.secrets.get(TOKEN_KEY),
-  );
-
-  diffPanel.webview.html = getFeatureHtml(
-    diffPanel.webview,
-    'Visual Diff',
-    'Compare original and optimized page screenshots with ' +
-      'slider, blink, and pixel-diff modes.',
-  );
-
-  diffPanel.onDidDispose(() => {
-    bridge.dispose();
-    diffPanel = undefined;
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -667,9 +567,8 @@ function getDashboardHtml(webview: vscode.Webview): string {
 }
 
 /**
- * Returns placeholder HTML for a feature webview panel.  Used for waterfall,
- * visual diff, and configuration panels until shared Svelte rendering is
- * connected.
+ * Returns placeholder HTML for a feature webview panel.  Used for the
+ * configuration panel until shared Svelte rendering is connected.
  */
 function getFeatureHtml(
   webview: vscode.Webview,

@@ -17,7 +17,10 @@
 namespace pagespeed {
 
 struct SvgVectorizerConfig {
-  int color_precision = 6;            // VTracer color precision (1-8)
+  int color_precision = 6;  // VTracer color precision (1-8)
+  // True: use color_precision (1 acts as 2, because 1 merges every color).
+  // False: adapt it to the number of colors in the image.
+  bool fixed_color_precision = false;
   int filter_speckle = 4;             // Minimum region size in pixels
   int max_paths = 500;                // Reject SVGs with more paths
   size_t max_svg_bytes = 100 * 1024;  // Reject SVGs larger than this
@@ -31,6 +34,7 @@ struct SvgVectorizeResult {
   std::string error_message;  // On failure
   size_t path_count = 0;      // Number of <path> elements
   int actual_colors = 0;      // Unique colors after preprocessing
+  int color_precision = 0;    // Color precision passed to VTracer
 };
 
 // Convert a raster pixel buffer to a sanitized SVG.

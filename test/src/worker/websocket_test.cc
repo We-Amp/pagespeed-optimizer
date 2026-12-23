@@ -312,7 +312,8 @@ class WsManagerTest : public ::testing::Test {
                 if (uv_accept(server, &client->stream) == 0) {
                   self->manager_->AcceptUpgrade(
                       &client->stream, self->pending_endpoint_,
-                      "dGhlIHNhbXBsZSBub25jZQ==", self->pending_interval_);
+                      "dGhlIHNhbXBsZSBub25jZQ==", self->pending_interval_,
+                      self->pending_public_reader_);
                 } else {
                   uv_close(&client->handle, [](uv_handle_t* h) {
                     delete reinterpret_cast<uv_any_handle*>(h);
@@ -464,6 +465,7 @@ class WsManagerTest : public ::testing::Test {
   std::atomic<bool> loop_running_{false};
   std::string pending_endpoint_ = "stats";
   int pending_interval_ = 0;
+  bool pending_public_reader_ = false;
   int stats_call_count_ = 0;
 };
 
@@ -1852,6 +1854,98 @@ TEST_F(WsManagerTest, LogsStreamWithTheTokenUnderReadOpen) {
 
   test::CloseSocket(sock);
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
+}
+
+// An events client without the token gets the events with the query values of
+// their URLs hidden, until it sends the token; a wrong token changes nothing.
+TEST_F(WsManagerTest, EventsHideQueryValuesWithoutTheTokenUnderReadOpen) {
+  ws_config_.auth_token = "secret-token";
+  ws_config_.allow_unauthenticated = false;
+  ws_config_.read_open = true;
+  StopLoopThread();
+  manager_->Stop();
+  uv_run(loop_, UV_RUN_NOWAIT);
+  manager_ = std::make_unique<WsManager>(loop_, ws_config_, handler_.get());
+  manager_->Start();
+  StartLoopThread();
+
+  pending_endpoint_ = "events";
+  int sock = ConnectRawSocket();
+  ASSERT_GE(sock, 0);
+  ReadHandshake(sock);
+
+  auto send = [&](std::string_view text) {
+    const std::string frame = BuildMaskedTextFrame(text);
+    ASSERT_EQ(test::SocketWrite(sock, frame.data(), frame.size()),
+              static_cast<ssize_t>(frame.size()));
+  };
+  auto post_and_read = [&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    manager_->PostEvent("svg_written",
+                        json{{"url", "/a.png?id=secret1"}, {"size", 5}});
+    return ReadTextFrameByType(sock, "events");
+  };
+
+  std::string message = post_and_read();
+  EXPECT_NE(message.find("/a.png?id=***"), std::string::npos) << message;
+  EXPECT_EQ(message.find("secret1"), std::string::npos) << message;
+
+  send(R"({"auth":"wrong-token"})");
+  message = post_and_read();
+  EXPECT_NE(message.find("/a.png?id=***"), std::string::npos) << message;
+  EXPECT_EQ(message.find("secret1"), std::string::npos) << message;
+
+  send(R"({"auth":"secret-token"})");
+  message = post_and_read();
+  EXPECT_NE(message.find("/a.png?id=secret1"), std::string::npos) << message;
+
+  test::CloseSocket(sock);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+}
+
+// An upgrade marked as one for a public reader keeps the query values hidden,
+// also on an open server and also after the token.
+TEST_F(WsManagerTest, EventsHideQueryValuesFromAPublicReader) {
+  for (const std::string token : {"", "secret-token"}) {
+    ws_config_.auth_token = token;
+    ws_config_.allow_unauthenticated = token.empty();
+    ws_config_.read_open = !token.empty();
+    StopLoopThread();
+    manager_->Stop();
+    uv_run(loop_, UV_RUN_NOWAIT);
+    manager_ = std::make_unique<WsManager>(loop_, ws_config_, handler_.get());
+    manager_->Start();
+    pending_endpoint_ = "events";
+    pending_public_reader_ = true;
+    StartLoopThread();
+
+    int sock = ConnectRawSocket();
+    ASSERT_GE(sock, 0);
+    ReadHandshake(sock);
+    const std::string frame =
+        BuildMaskedTextFrame(R"({"auth":"secret-token"})");
+    ASSERT_EQ(test::SocketWrite(sock, frame.data(), frame.size()),
+              static_cast<ssize_t>(frame.size()));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    manager_->PostEvent("svg_written",
+                        json{{"url", "/a.png?id=secret1"}, {"size", 5}});
+    const std::string message = ReadTextFrameByType(sock, "events");
+    EXPECT_NE(message.find("/a.png?id=***"), std::string::npos) << message;
+    EXPECT_EQ(message.find("secret1"), std::string::npos) << message;
+    test::CloseSocket(sock);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+}
+
+TEST_F(WsManagerTest, LogsStreamIsClosedForAPublicReader) {
+  StopLoopThread();
+  pending_endpoint_ = "logs";
+  pending_public_reader_ = true;
+  StartLoopThread();
+  int sock = ConnectRawSocket();
+  ASSERT_GE(sock, 0);
+  EXPECT_EQ(ReadHandshake(sock).find("101"), std::string::npos);
+  test::CloseSocket(sock);
 }
 
 // The other streams keep read_open's behaviour: a stats client gets its

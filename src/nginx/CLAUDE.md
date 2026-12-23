@@ -178,8 +178,8 @@ fall back to a full 200 (correct per RFC 9110).
 - `pagespeed_html_max_age N;` — default max-age for HTML when origin sends no CC (default: 0)
 - `pagespeed_css_max_age N;` — default max-age for CSS/JS when origin sends no CC (default: 300 in safe cache mode, 86400 in aggressive)
 - `pagespeed_image_max_age N;` — default max-age for images when origin sends no CC (default: 1800 in safe cache mode, 86400 in aggressive)
-- `pagespeed_force_refresh_html on|off;` — force revalidation on browser Ctrl+F5 for HTML (default: on)
-- `pagespeed_force_refresh on|off;` — force revalidation on browser Ctrl+F5 for all non-HTML types (default: off)
+- `pagespeed_ignore_client_directives none|all|LIST;` — which of a client's `reload-html`, `reload-files` and `no-transform` are ignored (default: `reload-files,no-transform`); verdicts in `lib/cache/operator_policy.h`. A request's `no-store` never leads to storing, whatever the list says
+- `pagespeed_force_refresh_html on|off;`, `pagespeed_force_refresh on|off;` — older names, each for one word of the inherited list (`on` = not ignored); resolved at merge, the new name wins at one level
 
 **Vary headers** emitted on cache-served responses:
 - Images: `Vary: Accept, Save-Data, User-Agent`

@@ -23,7 +23,7 @@ const installPlatforms = [
     command: `${REPOSITORY_INSTALL_COMMAND}\nsudo apt-get install pagespeed-optimizer\nsudo apt-get install nginx-module-pagespeed`,
     turnOn: 'Turn it on, in a server block',
     config:
-      'pagespeed on;\npagespeed FileCachePath /var/cache/ngx_pagespeed;\npagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;\npagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v3/cache;',
+      'pagespeed on;\npagespeed FileCachePath /var/cache/ngx_pagespeed;\npagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;\npagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;',
     restart: {
       deb: 'sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx',
       rpm: 'sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx',

@@ -4,7 +4,7 @@ description: 'Run mod_pagespeed in production: Docker Compose, Kubernetes with o
 order: 50
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-22
 ---
 
 import ImageTag from '../../components/release/ImageTag.astro';
@@ -24,7 +24,7 @@ the NuGet package ship the binary as `factory_worker`; the deb and rpm packages
 install it as `/usr/bin/pagespeed-optimizer`, with the
 `pagespeed-optimizer.service` unit, host overrides in
 `/etc/default/pagespeed-optimizer` and its cache under
-`/var/cache/pagespeed-optimizer/v3`. Compose files and container logs say
+`/var/cache/pagespeed-optimizer/v4`. Compose files and container logs say
 `factory_worker`; `systemctl` and `journalctl` say `pagespeed-optimizer`. Same
 process.
 :::
@@ -385,7 +385,7 @@ value has a working default in the unit, so uncomment only what you change:
 
 ```bash
 # /etc/default/pagespeed-optimizer
-# CACHE_DIR=/var/cache/pagespeed-optimizer/v3
+# CACHE_DIR=/var/cache/pagespeed-optimizer/v4
 # SOCKET_PATH=/run/pagespeed-optimizer/notify.sock
 # CACHE_SIZE=536870912
 # LOG_LEVEL=info
@@ -465,6 +465,18 @@ memory limit. How you set it depends on how the worker runs:
   `mem_limit: 2g` on the `worker` service in Compose.
 - **Helm:** `worker.resources.limits.memory`, `1Gi` by default.
 
+:::next-release{after="2.13.0"}
+The default in the Helm chart is `2Gi`.
+:::
+
+With a memory limit, set the number of threads to match it: allow 700 MiB per
+thread plus 300 MiB, and more with browser analysis. That is enough for most
+large images. A Docker memory limit does not
+change the number of threads, which follows the CPUs. So for 2 GB, limit the
+CPUs too (`docker run --memory=2g --cpus=2`, or `mem_limit: 2g` and `cpus: 2` in
+Compose), or pass `--num-threads 2` after the image name (in Compose:
+`command: ['--num-threads', '2']`).
+
 When the limit is reached, the kernel stops one process. The packaged unit
 sets `OOMPolicy=continue`, so if that process belongs to the browser, the
 worker keeps running: a stopped page renderer fails only the page it was
@@ -520,7 +532,7 @@ each one explicitly after creating the file.
 
 | Path                                   | Owner:group           | Mode | Reason                                                                                                                                           |
 | -------------------------------------- | --------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/var/cache/pagespeed-optimizer/v3/`   | `pagespeed:pagespeed` | 3770 | Cache dir (tmpfiles.d) — setgid so the group is inherited by everything created inside, sticky so one group member cannot delete another's files |
+| `/var/cache/pagespeed-optimizer/v4/`   | `pagespeed:pagespeed` | 3770 | Cache dir (tmpfiles.d) — setgid so the group is inherited by everything created inside, sticky so one group member cannot delete another's files |
 | volume files (`cache-*`)               | `pagespeed:pagespeed` | 0660 | Both processes read and write cache entries                                                                                                      |
 | `pagespeed-shared.conf`                | `pagespeed:pagespeed` | 0640 | nginx reads socket path / sizing / toggles                                                                                                       |
 | `.pagespeed-serve-stats`               | `pagespeed:pagespeed` | 0660 | Shared serve-stats mmap                                                                                                                          |
@@ -540,11 +552,12 @@ rather than recreating the modes by hand.
 
 ### Upgrading from an earlier release
 
-The worker's default cache and socket paths moved to
-`/var/cache/pagespeed-optimizer/v3/cache` and
-`/run/pagespeed-optimizer/notify.sock`; a web-server configuration that still
-names the old paths attaches to an abandoned cache and reports the socket as
-absent. The worker also refuses to start, naming the cause, when its cache
+The worker's default cache path is `/var/cache/pagespeed-optimizer/v4/cache`
+since 2.14.0; 2.5 through 2.13 used `.../v3/cache`. If your web-server
+configuration names the old path, change it and restart the web server. Until
+then the module runs without the optimizer's cache and logs the path to set. A
+configuration from before 2.1.0 that names `/var/lib/pagespeed-optimizer/...`
+also needs the socket path `/run/pagespeed-optimizer/notify.sock`. The worker also refuses to start, naming the cause, when its cache
 directory is missing, unwritable or holds content owned by another uid; no
 install path ever chowns or migrates pre-existing content. The upgrade steps
 per shape are on [Upgrade](/docs/upgrade/), and the move from the 2.0 images
@@ -556,7 +569,7 @@ If you see persistent `MISS` responses or worker processing errors, check
 permissions:
 
 ```bash
-ls -la /var/cache/pagespeed-optimizer/v3/
+ls -la /var/cache/pagespeed-optimizer/v4/
 # Expected:
 # drwxrws--T  pagespeed pagespeed  .
 # -rw-rw----  pagespeed pagespeed  cache-<n>-<hash>

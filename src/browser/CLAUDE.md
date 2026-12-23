@@ -262,9 +262,10 @@ but block all network via offline mode + Fetch interception + DNS blocking.
 - **`modifies_dom_before_paint` never populated**: ScriptCoverageAnalyzer's
   `ScriptInfo::modifies_dom_before_paint` field is always false. Detecting DOM
   mutations before paint would require MutationObserver injection, deferred.
-- **`document.write` detection inline-only**: Only checks inline script text
-  content, not external script source. External scripts that call
-  `document.write` are not flagged.
+- **`document.write` detection reads text**: a `.write`, `.writeln` or a quoted
+  `write` in an inline script or in the served bytes of an external one
+  (`MayCallDocumentWrite`) keeps it synchronous. A name put together at run time
+  is not seen.
 - **Visual regression JS limitation**: VisualRegressionGate disables JS
   (SSRF defense), so CSS-in-JS pages may show false positives.
 - **`<noscript>` and the JS-off renders**: with script execution

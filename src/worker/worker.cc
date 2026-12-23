@@ -36,7 +36,6 @@
 
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_format.h"
-#include "absl/strings/str_join.h"
 #include "lib/base/authority_host.h"
 #include "lib/base/message_handler.h"
 #include "lib/base/string_util.h"
@@ -45,6 +44,7 @@
 #include "lib/base/url_util.h"
 #include "lib/cache/html_withheld_marker.h"
 #include "lib/cache/markdown_coding.h"
+#include "lib/cache/operator_policy.h"
 #include "lib/cache/route_index.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
@@ -59,6 +59,7 @@
 #include "lib/html/html_parse.h"
 #include "lib/html/html_writer_filter.h"
 #include "lib/html/markdown_extractor_filter.h"
+#include "lib/html/safe_entity_decode.h"
 #include "lib/image/content_analyzer.h"
 #include "lib/image/image_util.h"
 #include "lib/image/svg_vectorizer.h"
@@ -79,7 +80,6 @@
 #include "src/worker/browser_analysis_manager_internal.h"
 #include "src/worker/cache_dir.h"
 #include "src/worker/cache_handlers.h"
-#include "src/worker/capture_handlers.h"
 #include "src/worker/critical_css_extractor.h"
 #include "src/worker/font_preload.h"
 #include "src/worker/host_aliases.h"
@@ -87,6 +87,7 @@
 #include "src/worker/html_scanner.h"
 #include "src/worker/html_transform_filter.h"
 #include "src/worker/http_server.h"
+#include "src/worker/integrity_pin_file.h"
 #include "src/worker/known_sites.h"
 #include "src/worker/layer_order_sources.h"
 #include "src/worker/llms_txt_builder.h"
@@ -95,6 +96,7 @@
 #include "src/worker/posix_compat.h"
 #include "src/worker/serve_stats.h"
 #include "src/worker/shared_config.h"
+#include "src/worker/sheet_charset.h"
 #include "src/worker/static_file_handler.h"
 #include "src/worker/syscall_filter.h"
 #include "src/worker/text_compressor.h"
@@ -218,11 +220,6 @@ static bool SetPipeDacl(uv_pipe_t* pipe, const std::string& sddl,
 }
 #endif  // _WIN32
 
-// Callback for closing handles during cleanup
-void CloseWalkCallback(uv_handle_t* handle, void* /*arg*/) {
-  SafeClose(handle);
-}
-
 // Context for health check write requests
 struct HealthWriteContext {
   uv_write_t req;
@@ -247,12 +244,30 @@ struct NotificationWorkContext {
   PurgeDispatchGen purge_gen;      // Purge-fence baseline at dispatch time
 };
 
+// Context for a PURGE-ALL that runs on the thread pool.
+struct MgmtPurgeAllContext {
+  uv_work_t req;
+  Worker* worker;
+  // The connection that waits for the answer; null once it is gone.  Loop
+  // thread only.
+  uv_pipe_t* client;
+  // Why the cache was not emptied; empty on success.
+  std::string error = "cancelled";
+};
+
 // Context for management socket connections
 struct MgmtClientContext {
   Worker* worker;
   std::string buffer;
   bool closing = false;        // guard against double-close
   bool authenticated = false;  // AUTH token accepted on this connection
+  // The PURGE-ALL this connection waits for, if any.  No further command is
+  // read until it is answered.
+  MgmtPurgeAllContext* purge_all = nullptr;
+
+  ~MgmtClientContext() {
+    if (purge_all != nullptr) purge_all->client = nullptr;
+  }
 };
 
 // Records one image job's wall time, from `start` to the end of the scope,
@@ -451,10 +466,29 @@ void StampSourceBinding(AlternateMetadata* m,
   m->origin_html_hash = h;
 }
 
-// Detect gzip-compressed content by checking the magic bytes (RFC 1952).
-bool IsGzipCompressed(std::string_view content) {
-  return content.size() >= 2 && static_cast<uint8_t>(content[0]) == 0x1f &&
-         static_cast<uint8_t>(content[1]) == 0x8b;
+// Whether a stored text original (HTML, CSS, JS, SVG) is compressed.  Gzip
+// (RFC 1952) and zstd (RFC 8878) have a signature.  Brotli has none, but its
+// bytes are no text: either one of the first four is a control character that
+// text does not use, or there is one later together with bytes that are not
+// UTF-8.  Text in another character set, UTF-16 with a byte order mark
+// included, and a script with a raw control character are still optimized.
+bool IsCompressed(std::string_view content) {
+  if (content.starts_with("\x1f\x8b") ||
+      content.starts_with("\x28\xb5\x2f\xfd")) {
+    return true;
+  }
+  if (content.starts_with("\xff\xfe") || content.starts_with("\xfe\xff")) {
+    return false;
+  }
+  auto has_control_character = [](std::string_view text) {
+    return std::any_of(text.begin(), text.end(), [](char c) {
+      return static_cast<unsigned char>(c) < 0x20 && c != '\t' && c != '\n' &&
+             c != '\f' && c != '\r';
+    });
+  };
+  return has_control_character(content.substr(0, 4)) ||
+         (has_control_character(content) &&
+          !net_instaweb::IsWellFormedUtf8(content));
 }
 
 // Compose internal key for dedup/purge/cooldown tracking.
@@ -1457,6 +1491,8 @@ Worker::ClientContext* Worker::GetClientContext(uv_stream_t* stream) {
 Worker::Worker(const WorkerConfig& config, MessageHandler* handler)
     : config_(config),
       handler_(handler),
+      integrity_pins_(std::make_unique<IntegrityPinSet>(
+          kMaxIntegrityPinnedEntries, kMaxIntegrityPinsPerSite)),
       start_time_(std::chrono::steady_clock::now()),
       started_at_ms_(std::chrono::duration_cast<std::chrono::milliseconds>(
                          std::chrono::system_clock::now().time_since_epoch())
@@ -1485,7 +1521,7 @@ Worker::~Worker() {
   // Clean up libuv resources
   if (loop_) {
     // Close all remaining handles
-    uv_walk(loop_.get(), CloseWalkCallback, nullptr);
+    uv_walk(loop_.get(), CloseWalkCallback, this);
 
     // Run until all close callbacks complete
     while (uv_loop_alive(loop_.get())) {
@@ -1620,23 +1656,8 @@ bool Worker::Initialize() {
 
   // Write shared config file for nginx.
   if (!config_.cache_path.empty()) {
-    SharedConfig shared;
+    SharedConfig shared = StartupSharedConfig(config_);
     shared.socket_path = config_.socket_path;
-    // Publish the size this worker opens its cache volume with — the same
-    // value handed to PageSpeedCache below, which is what Cyclone derives the
-    // volume's on-disk filename from.  A peer that has to open the same
-    // volume can then inherit the number instead of assuming one, which is
-    // the difference between sharing the cache and silently creating a
-    // second, permanently cold one next to it.
-    //
-    // The REQUESTED size, deliberately, not anything measured off the opened
-    // file: the request is what the filename is derived from, so it is what a
-    // peer has to match to land on the same file.
-    shared.volume_size = config_.cache_size_bytes;
-    // Publish the cache-directory generation this build was
-    // compiled with, so a peer built against a different N fails the
-    // handshake loudly instead of cold-starting in a silent split-brain.
-    shared.cache_dir_generation = kCacheDirGeneration;
     shared.html_mode = config_.html_mode;
     const bool derives_module_markdown = WorkerDerivesModuleMarkdown(
         config_.html_mode, config_.browser_analysis.agent_optimize);
@@ -1651,50 +1672,6 @@ bool Worker::Initialize() {
     shared.agent_optimize_llms_txt_enabled =
         shared.agent_optimize_entitled &&
         config_.browser_analysis.agent_optimize_llms_txt;
-    // Web Bot Auth: publish the observe-only classify toggle,
-    // the operator verified-bot registry, and the directory hosts nginx
-    // resolves keyids under.  All default off/empty — nginx does no
-    // signature work unless the operator opted in.
-    shared.web_bot_auth = config_.web_bot_auth;
-    shared.web_bot_auth_verified_bots = config_.web_bot_auth_verified_bots;
-    {
-      std::string hosts;
-      for (const auto& host :
-           WebBotAuthDirectoryHosts(config_.web_bot_auth_key_directories)) {
-        if (!hosts.empty()) hosts += ',';
-        hosts += host;
-      }
-      shared.web_bot_auth_directory_hosts = std::move(hosts);
-    }
-    shared.web_bot_auth_shared_directory_hosts = absl::StrJoin(
-        WebBotAuthSharedDirectoryHosts(config_.web_bot_auth_key_directories),
-        ",");
-    // Web Bot Auth opt-in counter (experimental): publish the
-    // non-secret mode (off/private/public) nginx reads to expose the
-    // well-known counter endpoint.  Default off — the endpoint is invisible
-    // and no counting is published unless the operator opted in.  The gating
-    // bearer token is NOT published here (it rides an env var read by nginx);
-    // pagespeed-shared.conf is group-readable by the daemon's peers by design.
-    shared.web_bot_auth_public_counter = config_.web_bot_auth_public_counter;
-    // RSL-CAP enforcement (experimental): publish the toggle, the
-    // required license/scope, the optional issuer pin, and the RSL issuer
-    // directory hosts (realm "rsl").  All default off/empty — nginx does no
-    // token work unless the operator opted in.
-    shared.rsl_cap_enforcement = config_.rsl_cap_enforcement;
-    shared.rsl_cap_requested_license = config_.rsl_cap_requested_license;
-    shared.rsl_cap_requested_scope = config_.rsl_cap_requested_scope;
-    shared.rsl_cap_issuer = config_.rsl_cap_issuer;
-    {
-      std::string hosts;
-      for (const auto& host :
-           WebBotAuthDirectoryHosts(config_.rsl_cap_key_directories)) {
-        if (!hosts.empty()) hosts += ',';
-        hosts += host;
-      }
-      shared.rsl_cap_directory_hosts = std::move(hosts);
-    }
-    shared.rsl_cap_shared_directory_hosts = absl::StrJoin(
-        WebBotAuthSharedDirectoryHosts(config_.rsl_cap_key_directories), ",");
     shared.cache_mode = config_.cache_mode;
     // Build comma-separated extensions (including expanded groups).
     {
@@ -1748,6 +1725,21 @@ bool Worker::Initialize() {
   if (purge_env != nullptr && purge_env[0] != '\0') {
     purge_token_ = purge_env;
     LogInfo("PURGE authentication enabled (token configured)");
+  }
+
+  if (config_.block_purges != 0) {
+    LogInfo(
+        "--block-purges %s: the management API refuses these purges (method "
+        "and console have no effect here)",
+        KeywordMaskToString(config_.block_purges, BlockPurgesKeywords())
+            .c_str());
+    if ((config_.block_purges & (kBlockPurgeApi | kBlockPurgeWhole)) != 0 &&
+        purge_token_.empty()) {
+      LogWarning(
+          "--block-purges is set and PAGESPEED_PURGE_TOKEN is not: PURGE-ALL "
+          "on the management socket cannot be used either. Set the token in "
+          "the worker's environment to keep a local way to empty the cache.");
+    }
   }
 
   // Open cache if cache_path is configured
@@ -2427,6 +2419,22 @@ bool Worker::Initialize() {
   // Initialize URL registry for cache URL enumeration.
   url_registry_ = std::make_unique<UrlRegistry>();
 
+  // The files that pages name with an integrity hash, as earlier runs saw.
+  if (const std::string path = IntegrityPinFilePath(config_.cache_path);
+      !path.empty()) {
+    if (!integrity_pins_->Open(path)) {
+      LogWarning(
+          "%s cannot be used: after a restart, files that pages name with an "
+          "integrity hash may be optimized until the page is seen again",
+          path.c_str());
+    }
+    if (const size_t sites = integrity_pins_->Status().sites.size();
+        sites > 0) {
+      LogWarning("SRI: %s leaves all CSS and JavaScript of %zu site%s alone",
+                 path.c_str(), sites, sites == 1 ? "" : "s");
+    }
+  }
+
   // Known sites: every site this worker has stored work for, kept in a file
   // beside the cache so a purge after a restart still reaches each site's
   // entries.  Loaded here; written off the receive thread when the set
@@ -2567,6 +2575,7 @@ bool Worker::Initialize() {
           return ws_manager_->BuildLogsResponse(since, has_since, limit);
         },
         .config_persister = config_persister_.get(),
+        .integrity_pins = [this] { return integrity_pins_->Status(); },
     });
     RegisterOperationalRoutes(*http_server_, *api_ctx_);
 
@@ -2637,17 +2646,10 @@ bool Worker::Initialize() {
             return result;
           },
           .known_sites_incomplete = [this] { return KnownSitesIncomplete(); },
+          .block_purges = config_.block_purges,
       });
       RegisterCacheRoutes(*http_server_, *cache_api_ctx_);
     }
-
-    // Wire up capture API context (browser screenshots + waterfall).
-    capture_ctx_ = std::make_unique<CaptureContext>(CaptureContext{
-        .browser_manager = browser_manager_.get(),
-        .navigation_timeout_ms = 30000,
-        .allow_private_urls = config_.allow_private_urls,
-    });
-    RegisterCaptureRoutes(*http_server_, *capture_ctx_);
 
     // Wire up WebSocket handlers.
     WsConfig ws_cfg;
@@ -2736,7 +2738,8 @@ bool Worker::Initialize() {
         }
       }
 
-      ws_manager_->AcceptUpgrade(handle, endpoint, ws_key, interval_ms);
+      ws_manager_->AcceptUpgrade(handle, endpoint, ws_key, interval_ms,
+                                 request.ForPublicReader());
     });
 
     // Load web console static files if configured.
@@ -2906,6 +2909,14 @@ void Worker::BeginGracefulShutdown() {
                  config_.shutdown_timeout_ms, 0);
 }
 
+void Worker::CloseWalkCallback(uv_handle_t* handle, void* arg) {
+  auto* worker = static_cast<Worker*>(arg);
+  // Nothing else frees a management connection that is still open here.
+  const bool mgmt_client =
+      worker->mgmt_clients_.contains(reinterpret_cast<uv_pipe_t*>(handle));
+  SafeClose(handle, mgmt_client ? OnMgmtClientClosed : nullptr);
+}
+
 void Worker::OnShutdownTimeout(uv_timer_t* timer) {
   auto* worker = static_cast<Worker*>(timer->data);
   if (worker->handler_ != nullptr) {
@@ -2915,7 +2926,7 @@ void Worker::OnShutdownTimeout(uv_timer_t* timer) {
   }
 
   // Force close all remaining handles and stop the loop
-  uv_walk(worker->loop_.get(), CloseWalkCallback, nullptr);
+  uv_walk(worker->loop_.get(), CloseWalkCallback, worker);
   uv_stop(worker->loop_.get());
 }
 
@@ -3837,6 +3848,9 @@ void Worker::SetWriteFailureCooldown(const std::string& url,
 
 void Worker::RegisterIntegrityPinnedUrls(
     const HtmlScanResult& scan_result, const CacheNotification& notification) {
+  if (scan_result.import_map_too_long) {
+    integrity_pins_->PinSite(notification.site);
+  }
   // When the document base is not known (HtmlScanResult::base_known: the
   // scan passed through before any <base href>, or a table, select or
   // frameset leaves it open which <base> browsers use), each reference is
@@ -3857,6 +3871,16 @@ void Worker::RegisterIntegrityPinnedUrls(
     for (std::string& form : FrontEndKeyUrlForms(resolved)) {
       RegisterIntegrityPinnedUrl(std::move(form), notification, hostless);
     }
+  }
+  for (const IntegritySitePin& pin : integrity_pins_->TakeNewlyPinnedSites()) {
+    LogWarning(
+        "SRI: no CSS or JavaScript of site \"%s\" is optimized from now on "
+        "(%s, at %s)",
+        pin.site.c_str(), IntegritySitePinReasonName(pin.reason),
+        notification.url.c_str());
+  }
+  if (!integrity_pins_->StoreSites()) {
+    LogWarning("SRI: could not store the pin of a site for after a restart");
   }
 }
 
@@ -3881,33 +3905,39 @@ void Worker::RegisterIntegrityPinnedUrl(std::string resolved,
   std::string norm_host =
       res_host.empty() ? notification.hostname
                        : NormalizeCacheHostname(res_host, url_norm_config_);
-  std::string key = ComposeInternalKey(norm_url, norm_host, notification.scheme,
-                                       notification.site);
-  bool inserted = false;
-  {
-    std::lock_guard<std::mutex> lock(integrity_pinned_mutex_);
-    if (integrity_pinned_urls_.size() >= kMaxIntegrityPinnedEntries &&
-        !integrity_pinned_urls_.contains(key)) {
-      return;  // Bounded; new pins beyond the cap are dropped.
-    }
-    inserted = integrity_pinned_urls_.insert(key).second;
-  }
-  if (inserted) {
-    // A minified variant may already exist (the subresource notification
-    // can be processed before the first HTML scan registers the pin).
-    // Drop the whole cache key so nginx re-caches the original on the
-    // next request, and clear dedup so that path isn't blocked.
-    if (cache_) {
+  // The page's own host name is the client's choice: such a file is pinned
+  // under every name of its site, and a page under many names adds one key.
+  const std::string key = IntegrityPinKey(
+      norm_url, norm_host == notification.hostname ? std::string() : norm_host);
+  const bool added = integrity_pins_->Add(key, notification.site);
+  bool removed = false;
+  if (cache_) {
+    if (added) {
+      // A minified variant may already exist (the subresource notification
+      // can be processed before the first HTML scan registers the pin).
+      // Drop the whole cache key so nginx re-caches the original on the
+      // next request, and clear dedup so that path isn't blocked.
       (void)cache_->Remove(norm_url, norm_host, notification.scheme,
                            notification.site);
-      // Remove changed this subresource's alternate set; refresh its cached
-      // count so /v1/cache/urls does not report a stale-high value.  The
-      // HandleNotification count guard only refreshes notification.url, not
-      // this resolved subresource key, and a now-pinned subresource may not
-      // re-notify promptly.  No-op if the subresource is not tracked.
-      RefreshAlternateCount(norm_url, norm_host, notification.scheme,
-                            notification.site);
+      removed = true;
+    } else {
+      // It may have been pinned under another host name or scheme, or with
+      // its site: an optimized copy goes, and the original stays.
+      const auto copies = cache_->RemoveDerivedAlternates(
+          norm_url, norm_host, notification.scheme, notification.site);
+      removed = copies.value_or(0) > 0;
     }
+  }
+  if (removed) {
+    // The alternate set of this subresource changed; refresh its cached
+    // count so /v1/cache/urls does not report a stale-high value.  The
+    // HandleNotification count guard only refreshes notification.url, not
+    // this resolved subresource key, and a now-pinned subresource may not
+    // re-notify promptly.  No-op if the subresource is not tracked.
+    RefreshAlternateCount(norm_url, norm_host, notification.scheme,
+                          notification.site);
+  }
+  if (added || removed) {
     ClearDedupAndCooldown(norm_url, norm_host, notification.scheme,
                           notification.site);
     LogInfo(
@@ -3915,14 +3945,22 @@ void Worker::RegisterIntegrityPinnedUrl(std::string resolved,
         "integrity attribute)",
         norm_url.c_str());
   }
+  // After the removal: a pin in the file promises that no variant made
+  // before it is left.
+  if (added && !integrity_pins_->Store(key, notification.site)) {
+    LogWarning("SRI: could not store the pin of %s for after a restart",
+               norm_url.c_str());
+  }
 }
 
 bool Worker::IsIntegrityPinned(const CacheNotification& notification) const {
   // notification.url/hostname were normalized at dispatch time.
-  std::string key = ComposeInternalKey(notification.url, notification.hostname,
-                                       notification.scheme, notification.site);
-  std::lock_guard<std::mutex> lock(integrity_pinned_mutex_);
-  return integrity_pinned_urls_.contains(key);
+  return integrity_pins_->Contains(
+             IntegrityPinKey(notification.url, std::string()),
+             notification.site) ||
+         integrity_pins_->Contains(
+             IntegrityPinKey(notification.url, notification.hostname),
+             notification.site);
 }
 
 bool Worker::WasPurgedSinceDispatch(std::string_view url,
@@ -4906,9 +4944,18 @@ std::optional<ReadResult> Worker::ReadAdmittedSubresourceAnyKey(
   // "/a/b.css"): nothing is read.
   const std::optional<std::string> form = FrontEndReadKeyUrl(url);
   if (!form.has_value()) return std::nullopt;
-  return ReadAdmittedSubresource(notification,
-                                 NormalizeCacheUrl(*form, url_norm_config_),
-                                 read_host, may_fetch, refused);
+  std::optional<ReadResult> result = ReadAdmittedSubresource(
+      notification, NormalizeCacheUrl(*form, url_norm_config_), read_host,
+      may_fetch, refused);
+  // A compressed stylesheet cannot be joined with others: it counts as absent.
+  if (result.has_value()) {
+    const auto content = result->content();
+    if (IsCompressed(
+            {reinterpret_cast<const char*>(content.data()), content.size()})) {
+      return std::nullopt;
+    }
+  }
+  return result;
 }
 
 Worker::CombinedCssResult Worker::BuildCombinedCss(
@@ -4942,6 +4989,27 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
   static constexpr size_t kMaxCombinedCssBytes =
       static_cast<size_t>(10 * 1024 * 1024);
 
+  // The page's encoding in a browser's order: byte order mark, Content-Type,
+  // <meta>.  Read once, for the first sheet whose fit depends on it.
+  std::optional<std::string> known_page_charset;
+  const auto page_charset = [&]() -> std::string {
+    if (!known_page_charset.has_value()) {
+      std::string charset;
+      if (scan_result.utf8_byte_order_mark) {
+        charset = "utf-8";
+      } else if (auto page = cache_->ReadBestAlternate(
+                     notification.url, notification.hostname,
+                     notification.scheme, CapabilityMask(),
+                     /*agent_request_entitled=*/false, notification.site);
+                 page.has_value()) {
+        charset = CharsetOfContentType(page->metadata.origin_content_type);
+      }
+      if (charset.empty()) charset = scan_result.meta_charset;
+      known_page_charset = std::move(charset);
+    }
+    return *known_page_charset;
+  };
+
   // Shared lookup for @import flattening — resolves import URLs from
   // cache, under the import's own host (ReadHostFor) to handle
   // cross-origin @imports correctly (e.g. CDN-hosted CSS), falling
@@ -4955,8 +5023,13 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
                                                   gate_may_fetch);
       if (!result.has_value()) return std::nullopt;
       auto span = result->content();
-      return std::string(reinterpret_cast<const char*>(span.data()),
-                         span.size());
+      std::string css(reinterpret_cast<const char*>(span.data()), span.size());
+      // One in another encoding than the page stays an @import.
+      if (!SheetFitsPageCharset(result->metadata.origin_content_type, css,
+                                page_charset)) {
+        return std::nullopt;
+      }
+      return css;
     };
 
     // Flatten @imports in inline CSS against the document's base URL: the page
@@ -5086,6 +5159,17 @@ Worker::CombinedCssResult Worker::BuildCombinedCss(
     }
     if (css_read.has_value()) {
       auto css_span = css_read->content();
+      // A sheet in another encoding than the page would read differently in
+      // it, so it stays a link.  That does not heal on a re-notify.
+      if (!SheetFitsPageCharset(
+              css_read->metadata.origin_content_type,
+              std::string_view(reinterpret_cast<const char*>(css_span.data()),
+                               css_span.size()),
+              page_charset)) {
+        external_css_missing = true;
+        out.other_charset = true;
+        continue;
+      }
       if (!css_span.empty()) {
         // Cap combined CSS to prevent excessive memory use.
         if (combined_css.size() +
@@ -5655,7 +5739,7 @@ void Worker::HandleModuleHtmlNotification(const CacheNotification& notification,
   stored.reset();
   if (test_hook_module_html_after_copy_) test_hook_module_html_after_copy_();
 
-  if (IsGzipCompressed(html)) {
+  if (IsCompressed(html)) {
     stats_.errors_origin_misconfiguration.fetch_add(1,
                                                     std::memory_order_relaxed);
     LogWarning("Stored HTML for %s is compressed; no Markdown copy",
@@ -6853,16 +6937,15 @@ void Worker::HandleNotification(const CacheNotification& notification,
           reinterpret_cast<const char*>(html_content_span.data()),
           html_content_span.size());
 
-      // Guard: reject gzip-compressed content.  PageSpeed caches raw
+      // Guard: reject compressed content.  PageSpeed caches raw
       // (uncompressed) bytes.  If compressed content leaked into cache
       // (e.g. origin sent Content-Encoding: gzip), parsing it as HTML
       // produces corrupt output.  Skip processing entirely.
-      // Note: this magic-byte check is defense-in-depth for gzip only;
-      // the primary protection is nginx's Content-Encoding header check
-      // which strips encoding for all formats before caching.
-      if (IsGzipCompressed(html_content)) {
+      // Note: this check is defense-in-depth; the primary protection is the
+      // web server module, which does not store compressed bytes.
+      if (IsCompressed(html_content)) {
         LogError(
-            "Cached content appears gzip-compressed, skipping "
+            "Cached content appears compressed, skipping "
             "HTML processing for %s. Ensure origin sends "
             "uncompressed responses (proxy_set_header "
             "Accept-Encoding \"\").",
@@ -7319,7 +7402,9 @@ void Worker::HandleNotification(const CacheNotification& notification,
             // through; harmless only because an empty sheet hashes to nothing
             // matchable, so deferral is refused by that mechanism instead (see
             // the #1216 review, finding 2).
-            critical_css = vp->critical_css;
+            // Not when a sheet was left out for its encoding: the browser read
+            // it, so its text may be in the block.
+            if (!combined.other_charset) critical_css = vp->critical_css;
           }
           // Issue #1216: bind the validation record to the block it was
           // produced about, BEFORE anything else can take that block's place.
@@ -7435,7 +7520,7 @@ void Worker::HandleNotification(const CacheNotification& notification,
       // Determine if any HTML transformations will apply.
       bool has_critical_css = !critical_css.empty();
       bool has_lazy_load = !cfg->disable_lazy_load;
-      bool has_image_dims = !cfg->disable_image_dimensions;
+      bool has_image_dims = cfg->enable_image_dimensions;
       bool has_lcp_preload = !cfg->disable_lcp_preload;
       bool has_preconnect = !cfg->disable_preconnect_injection &&
                             !scan_result.third_party_origins.empty();
@@ -7757,13 +7842,13 @@ void Worker::HandleNotification(const CacheNotification& notification,
         }
       }
 
-      // Script deferral: use browser analysis to identify safe-to-defer scripts.
+      // Script deferral: opt-in, for the scripts browser analysis proposes.
       std::vector<std::string> defer_scripts;
       if (browser_profile) {
         defer_scripts = browser_profile->defer_safe_scripts;
       }
       bool has_script_deferral =
-          !cfg->disable_script_deferral && !defer_scripts.empty();
+          cfg->enable_script_deferral && !defer_scripts.empty();
 
       // Speculation rules: get hot URLs for this hostname.
       std::vector<std::string> speculation_urls;
@@ -8145,6 +8230,15 @@ void Worker::HandleNotification(const CacheNotification& notification,
         // cache-full).  Matches the image-transcode de-alias below.
         const std::string svg_data(
             reinterpret_cast<const char*>(svg_span.data()), svg_span.size());
+        // Compressed again, it would reach the browser as compressed data.
+        if (IsCompressed(svg_data)) {
+          LogError("Cached SVG appears compressed, skipping %s",
+                   notification.url.c_str());
+          stats_.errors.fetch_add(1, std::memory_order_relaxed);
+          stats_.errors_origin_misconfiguration.fetch_add(
+              1, std::memory_order_relaxed);
+          return;
+        }
         AlternateMetadata svg_origin_meta = img_read_result->metadata;
         const AlternateMetadata svg_read_meta = svg_origin_meta;
         // Only a front end's own recording may seed the change oracle.
@@ -8675,6 +8769,7 @@ void Worker::HandleNotification(const CacheNotification& notification,
                 }
               } else {
                 vec_cfg.color_precision = cfg->svg_color_precision;
+                vec_cfg.fixed_color_precision = true;
               }
 
               auto svg_start = std::chrono::steady_clock::now();
@@ -8956,12 +9051,12 @@ void Worker::HandleNotification(const CacheNotification& notification,
           reinterpret_cast<const char*>(css_content_span.data()),
           css_content_span.size());
 
-      // Guard: reject gzip-compressed content (see HTML guard above).
-      // Defense-in-depth for gzip only; nginx's Content-Encoding check
-      // is the primary protection for all encodings.
-      if (IsGzipCompressed(css_input)) {
+      // Guard: reject compressed content (see HTML guard above).
+      // Defense-in-depth; the web server module's own checks are the
+      // primary protection.
+      if (IsCompressed(css_input)) {
         LogError(
-            "Cached content appears gzip-compressed, skipping "
+            "Cached content appears compressed, skipping "
             "CSS processing for %s. Ensure origin sends "
             "uncompressed responses (proxy_set_header "
             "Accept-Encoding \"\").",
@@ -8993,6 +9088,8 @@ void Worker::HandleNotification(const CacheNotification& notification,
             notification.url.c_str());
         return;
       }
+      std::string css_charset = DeclaredSheetCharset(
+          css_read_result->metadata.origin_content_type, owned_css);
       css_read_result->release();
       css_input = owned_css;
 
@@ -9013,8 +9110,14 @@ void Worker::HandleNotification(const CacheNotification& notification,
                                                       /*may_fetch=*/true);
           if (!result.has_value()) return std::nullopt;
           auto span = result->content();
-          return std::string(reinterpret_cast<const char*>(span.data()),
-                             span.size());
+          std::string css(reinterpret_cast<const char*>(span.data()),
+                          span.size());
+          // One in another encoding than this sheet stays an @import.
+          if (!SheetFitsPageCharset(result->metadata.origin_content_type, css,
+                                    [&] { return css_charset; })) {
+            return std::nullopt;
+          }
+          return css;
         };
         auto flatten_result =
             css::FlattenImports(css_input, PageUrlBase(notification.url),
@@ -9103,12 +9206,12 @@ void Worker::HandleNotification(const CacheNotification& notification,
           reinterpret_cast<const char*>(js_content_span.data()),
           js_content_span.size());
 
-      // Guard: reject gzip-compressed content (see HTML guard above).
-      // Defense-in-depth for gzip only; nginx's Content-Encoding check
-      // is the primary protection for all encodings.
-      if (IsGzipCompressed(js_input)) {
+      // Guard: reject compressed content (see HTML guard above).
+      // Defense-in-depth; the web server module's own checks are the
+      // primary protection.
+      if (IsCompressed(js_input)) {
         LogError(
-            "Cached content appears gzip-compressed, skipping "
+            "Cached content appears compressed, skipping "
             "JS processing for %s. Ensure origin sends "
             "uncompressed responses (proxy_set_header "
             "Accept-Encoding \"\").",
@@ -10642,9 +10745,19 @@ void Worker::OnMgmtConnection(uv_stream_t* server, int status) {
   auto* ctx = new MgmtClientContext();
   ctx->worker = worker;
   client->data = ctx;
+  worker->mgmt_clients_.insert(client);
 
   uv_read_start(reinterpret_cast<uv_stream_t*>(client), OnMgmtAlloc,
                 OnMgmtRead);
+}
+
+void Worker::OnMgmtClientClosed(uv_handle_t* handle) {
+  auto* client = reinterpret_cast<uv_pipe_t*>(handle);
+  auto* ctx = static_cast<MgmtClientContext*>(client->data);
+  ctx->worker->mgmt_clients_.erase(client);
+  ctx->worker->mgmt_active_connections_.fetch_sub(1, std::memory_order_relaxed);
+  delete ctx;
+  delete client;
 }
 
 void Worker::OnMgmtAlloc(uv_handle_t* /*handle*/, size_t suggested_size,
@@ -10661,14 +10774,7 @@ void Worker::OnMgmtRead(uv_stream_t* client, ssize_t nread,
     delete[] buf->base;
     if (ctx->closing) return;  // Already being closed by OnMgmtWriteDone
     ctx->closing = true;
-    uv_close(reinterpret_cast<uv_handle_t*>(client), [](uv_handle_t* h) {
-      auto* c = static_cast<MgmtClientContext*>(
-          reinterpret_cast<uv_pipe_t*>(h)->data);
-      c->worker->mgmt_active_connections_.fetch_sub(1,
-                                                    std::memory_order_relaxed);
-      delete c;
-      delete reinterpret_cast<uv_pipe_t*>(h);
-    });
+    uv_close(reinterpret_cast<uv_handle_t*>(client), OnMgmtClientClosed);
     return;
   }
 
@@ -10677,7 +10783,8 @@ void Worker::OnMgmtRead(uv_stream_t* client, ssize_t nread,
 
     // Process complete lines
     size_t pos;
-    while ((pos = ctx->buffer.find('\n')) != std::string::npos) {
+    while (ctx->purge_all == nullptr &&
+           (pos = ctx->buffer.find('\n')) != std::string::npos) {
       std::string command = ctx->buffer.substr(0, pos);
       ctx->buffer.erase(0, pos + 1);
       ctx->worker->HandleMgmtCommand(client, command);
@@ -10689,14 +10796,7 @@ void Worker::OnMgmtRead(uv_stream_t* client, ssize_t nread,
     if (ctx->buffer.size() > 16384) {
       if (ctx->closing) return;
       ctx->closing = true;
-      uv_close(reinterpret_cast<uv_handle_t*>(client), [](uv_handle_t* h) {
-        auto* c = static_cast<MgmtClientContext*>(
-            reinterpret_cast<uv_pipe_t*>(h)->data);
-        c->worker->mgmt_active_connections_.fetch_sub(
-            1, std::memory_order_relaxed);
-        delete c;
-        delete reinterpret_cast<uv_pipe_t*>(h);
-      });
+      uv_close(reinterpret_cast<uv_handle_t*>(client), OnMgmtClientClosed);
     }
   }
 
@@ -10716,19 +10816,15 @@ void Worker::OnMgmtWriteDone(uv_write_t* req, int /*status*/) {
 
   // Close after response (one-shot for non-AUTH commands)
   auto* mgmt_ctx = static_cast<MgmtClientContext*>(ctx->client->data);
-  if (mgmt_ctx->closing) {
-    // Already being closed by OnMgmtRead (EOF/error)
+  if (mgmt_ctx->closing ||
+      uv_is_closing(reinterpret_cast<uv_handle_t*>(ctx->client)) != 0) {
+    // Already being closed by OnMgmtRead (EOF/error), or by the worker's own
+    // end when the answer was still being written
     delete ctx;
     return;
   }
   mgmt_ctx->closing = true;
-  uv_close(reinterpret_cast<uv_handle_t*>(ctx->client), [](uv_handle_t* h) {
-    auto* c =
-        static_cast<MgmtClientContext*>(reinterpret_cast<uv_pipe_t*>(h)->data);
-    c->worker->mgmt_active_connections_.fetch_sub(1, std::memory_order_relaxed);
-    delete c;
-    delete reinterpret_cast<uv_pipe_t*>(h);
-  });
+  uv_close(reinterpret_cast<uv_handle_t*>(ctx->client), OnMgmtClientClosed);
   delete ctx;
 }
 
@@ -10739,7 +10835,7 @@ void Worker::HandleMgmtCommand(uv_stream_t* client,
   auto* ctx = static_cast<MgmtClientContext*>(
       reinterpret_cast<uv_pipe_t*>(client)->data);
 
-  // AUTH <token> — authenticate this connection for PURGE commands.
+  // AUTH <token> — authenticate this connection for the purge commands.
   // The connection stays open after AUTH so the client can follow up
   // with PURGE on the same authenticated connection.
   if (command.starts_with("AUTH ")) {
@@ -10754,6 +10850,19 @@ void Worker::HandleMgmtCommand(uv_stream_t* client,
       } else {
         response = "ERR invalid token\n";
       }
+    }
+  } else if (command == "PURGE-ALL" || command.starts_with("PURGE-ALL ")) {
+    // Same credential as PURGE.  --block-purges is about the management API
+    // and does not apply to this socket.
+    if (!ctx->authenticated) {
+      response = purge_token_.empty() ? "ERR no purge token configured\n"
+                                      : "ERR authentication required\n";
+    } else if (command != "PURGE-ALL") {
+      response = "ERR usage: PURGE-ALL\n";
+    } else if (QueueMgmtPurgeAll(client)) {
+      return;  // OnMgmtPurgeAllDone answers.
+    } else {
+      response = "ERR cannot start the purge\n";
     }
   } else if (command.starts_with("PURGE ")) {
     // PURGE requires authentication (fail-closed).  When no token is
@@ -10994,7 +11103,72 @@ void Worker::HandleMgmtCommand(uv_stream_t* client,
     response = "ERR unknown command\n";
   }
 
-  // Send response
+  SendMgmtResponse(client, response, keep_alive);
+}
+
+bool Worker::QueueMgmtPurgeAll(uv_stream_t* client) {
+  auto* ctx = new MgmtPurgeAllContext();
+  ctx->worker = this;
+  ctx->client = reinterpret_cast<uv_pipe_t*>(client);
+  ctx->req.data = ctx;
+  // Counted, so that a graceful shutdown waits for it.
+  in_flight_work_.fetch_add(1, std::memory_order_relaxed);
+  const int rc = uv_queue_work(loop_.get(), &ctx->req, OnMgmtPurgeAllWork,
+                               OnMgmtPurgeAllDone);
+  if (rc != 0) {
+    in_flight_work_.fetch_sub(1, std::memory_order_relaxed);
+    LogWarning("Failed to queue PURGE-ALL: %s", uv_strerror(rc));
+    delete ctx;
+    return false;
+  }
+  static_cast<MgmtClientContext*>(ctx->client->data)->purge_all = ctx;
+  return true;
+}
+
+void Worker::OnMgmtPurgeAllWork(uv_work_t* req) {
+  auto* ctx = static_cast<MgmtPurgeAllContext*>(req->data);
+  Worker* worker = ctx->worker;
+  // The same steps as the management API's whole purge: when the reset fails,
+  // the old volume keeps serving and its URL list must stay.
+  ctx->error = worker->ResetCache();
+  if (ctx->error.empty()) {
+    worker->url_registry_->ClearAll();
+    worker->url_registry_->ClearKnownSites();
+  }
+}
+
+void Worker::OnMgmtPurgeAllDone(uv_work_t* req, int /*status*/) {
+  auto* ctx = static_cast<MgmtPurgeAllContext*>(req->data);
+  Worker* worker = ctx->worker;
+  if (ctx->error.empty()) {
+    worker->LogInfo("PURGE-ALL on the management socket emptied the cache");
+  } else {
+    worker->LogWarning("PURGE-ALL on the management socket failed: %s",
+                       ctx->error.c_str());
+  }
+  if (ctx->client != nullptr) {
+    auto* mgmt_ctx = static_cast<MgmtClientContext*>(ctx->client->data);
+    mgmt_ctx->purge_all = nullptr;
+    // A forced shutdown closes the handle without setting `closing`.
+    if (!mgmt_ctx->closing &&
+        uv_is_closing(reinterpret_cast<uv_handle_t*>(ctx->client)) == 0) {
+      worker->SendMgmtResponse(reinterpret_cast<uv_stream_t*>(ctx->client),
+                               ctx->error.empty()
+                                   ? "OK cache emptied\n"
+                                   : absl::StrCat("ERR ", ctx->error, "\n"),
+                               /*keep_alive=*/false);
+    }
+  }
+  delete ctx;
+
+  worker->in_flight_work_.fetch_sub(1, std::memory_order_relaxed);
+  if (worker->shutting_down_) {
+    worker->CheckShutdownComplete();
+  }
+}
+
+void Worker::SendMgmtResponse(uv_stream_t* client, const std::string& response,
+                              bool keep_alive) {
   auto* wctx = new MgmtWriteContext();
   wctx->buf.base = new char[response.size()];
   memcpy(wctx->buf.base, response.data(), response.size());
@@ -11011,14 +11185,7 @@ void Worker::HandleMgmtCommand(uv_stream_t* client,
     if (!mgmt_ctx->closing) {
       mgmt_ctx->closing = true;
       uv_close(reinterpret_cast<uv_handle_t*>(wctx->client),
-               [](uv_handle_t* h) {
-                 auto* c = static_cast<MgmtClientContext*>(
-                     reinterpret_cast<uv_pipe_t*>(h)->data);
-                 c->worker->mgmt_active_connections_.fetch_sub(
-                     1, std::memory_order_relaxed);
-                 delete c;
-                 delete reinterpret_cast<uv_pipe_t*>(h);
-               });
+               OnMgmtClientClosed);
     }
     delete wctx;
   }

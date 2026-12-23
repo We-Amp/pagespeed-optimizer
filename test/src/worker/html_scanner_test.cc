@@ -2875,6 +2875,87 @@ TEST(HtmlScannerTest, TooManyCandidateBasesFailTheScan) {
 
 // More pin keys than one page may register (pinned URLs times the bases
 // each may resolve against) fail the scan rather than pin only some.
+// The "integrity" member of an import map names modules with their hashes.
+TEST(HtmlScannerTest, CollectsImportMapIntegrity) {
+  const auto pins = [](const std::string& map, const std::string& type) {
+    HtmlScanner scanner;
+    const HtmlScanResult result = scanner.Scan(
+        "http://example.com/", "<html><head><script type=\"" + type + "\">" +
+                                   map + "</script></head></html>");
+    EXPECT_TRUE(result.success);
+    return result.integrity_pinned_urls;
+  };
+  const std::string map =
+      R"({"imports":{"a":"/a.js"},"integrity":{"/a.js":"sha384-x"}})";
+  EXPECT_EQ(std::vector<std::string>{"/a.js"}, pins(map, "importmap"));
+  EXPECT_EQ(std::vector<std::string>{"/a.js"}, pins(map, " ImportMap "));
+  EXPECT_TRUE(pins(map, "application/json").empty());
+  EXPECT_EQ(std::vector<std::string>{"/a.js"},
+            pins(R"({"\u0069ntegrity":{"\/a.js":"x"}})", "importmap"));
+  for (const char* ignored : {"", "x", "[]", R"({"integrity":["/a.js"]})",
+                              R"({"integrity":{"/a.js":"x"},})",
+                              R"({"imports":{"integrity":"/a.js"}})"}) {
+    EXPECT_TRUE(pins(ignored, "importmap").empty()) << ignored;
+  }
+}
+
+TEST(HtmlScannerTest, AnImportMapThatIsTooLongFailsTheScan) {
+  HtmlScanner scanner;
+  const HtmlScanResult result = scanner.Scan(
+      "http://example.com/",
+      "<script src=/b.js integrity=x></script><script type=importmap>" +
+          std::string(1024 * 1024, ' ') +
+          R"({"integrity":{"/a.js":"x"}}</script>)");
+  EXPECT_FALSE(result.success);
+  EXPECT_TRUE(result.import_map_too_long);
+  EXPECT_EQ(std::vector<std::string>{"/b.js"}, result.integrity_pinned_urls);
+}
+
+// A map past a limit counts as not read, like one that is too long.
+TEST(HtmlScannerTest, ImportMapLimits) {
+  // The URLs of the scan, or nothing when the map was not read.
+  const auto pins =
+      [](const std::string& integrity,
+         const std::string& more) -> std::optional<std::vector<std::string>> {
+    HtmlScanner scanner;
+    HtmlScanResult result = scanner.Scan(
+        "http://example.com/",
+        absl::StrCat("<script type=importmap>{\"integrity\":{", integrity,
+                     "},\"more\":", more, "}</script>"));
+    EXPECT_NE(result.success, result.import_map_too_long);
+    if (result.import_map_too_long) return std::nullopt;
+    return std::move(result.integrity_pinned_urls);
+  };
+  const std::string name = R"("/a.js":"x")";
+  const std::vector<std::string> read = {"/a.js"};
+  // The map itself is a level too.
+  const auto nested = [](size_t levels) {
+    return std::string(levels - 1, '[') + std::string(levels - 1, ']');
+  };
+  EXPECT_EQ(read, pins(name, nested(100)));
+  EXPECT_EQ(std::nullopt, pins(name, nested(101)));
+  // Also when it is not valid.
+  EXPECT_EQ(std::nullopt, pins(name, std::string(500000, '[')));
+  // The map, two members, their two brackets and the commas in the second.
+  const auto wide = [](int values) {
+    std::string list = "[0";
+    for (int i = 5; i < values; ++i) list += ",0";
+    return list + "]";
+  };
+  EXPECT_EQ(read, pins(name, wide(65536)));
+  EXPECT_EQ(std::nullopt, pins(name, wide(65537)));
+  // Brackets and commas in a name or a hash do not count.
+  EXPECT_EQ(read, pins(name, "\"\\\"" + std::string(1000, '[') +
+                                 std::string(70000, ',') + "\""));
+  // About as many names with a real hash as fit in the longest map.
+  std::string hashes = R"("/0":"")";
+  for (int i = 1; i <= 12000; ++i) {
+    absl::StrAppend(&hashes, ",\"/", i, "\":\"sha384-", std::string(64, 'x'),
+                    "\"");
+  }
+  EXPECT_EQ(read, pins(name, "{" + hashes + "}"));
+}
+
 TEST(HtmlScannerTest, TooManyIntegrityPinsFailTheScan) {
   auto scripts = [](size_t n) {
     std::string html;

@@ -289,6 +289,9 @@ Lines that name a cause:
 - `pagespeed: cache-directory generation mismatch`: module and worker are from
   different releases, so the module serves with its cache off and every
   response is a `MISS`.
+- `the optimizer's cache has moved` or `the optimizer worker's cache has moved`:
+  the configured cache path is from an earlier release. The line names the path
+  to set; change it and restart the web server.
 - `rule pack <path> (sha256=<64 hex>) failed to load: <path>: <json path>: <reason>`:
   the pack did not load; the line names the reason.
 - "permission denied" or "socket absent" in the worker log: the web server user

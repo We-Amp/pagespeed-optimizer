@@ -1,16 +1,16 @@
 ---
 title: 'Monitoring'
-description: 'Monitor mod_pagespeed: the admin console, the worker health socket and /v1/health, /v1/stats and Prometheus /v1/metrics, logs, and what to alert on.'
+description: 'Monitor mod_pagespeed: the admin console, the worker health checks, Prometheus metrics of the module and the worker, logs, and what to alert on.'
 order: 55
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-22
 datePublished: 2026-10-08
 faq:
   - q: 'What is the one probe to wire into a load balancer or Kubernetes?'
     a: 'The worker health socket, the notification socket path with `.health` appended, which answers one line starting with `OK` while the worker is up (`DEGRADED` when its cache is unavailable); or `GET /v1/health` on the management API, which needs no token and reports `ready: true` while the worker has capacity. One of them is enough.'
   - q: 'Where do Prometheus metrics come from?'
-    a: 'From `GET /v1/metrics` on the worker management API, in text exposition format, or from the `METRICS` command on the management socket. Most counters and gauges in `/v1/stats` are exposed; a few blocks, such as `serve_classes`, are JSON-only.'
+    a: 'From two places. The module answers on its statistics page with `?format=prometheus` (since 2.14.0); its metrics start with `pagespeed_module_`. The optimizer worker answers at `GET /v1/metrics` on its management API, or to the `METRICS` command on the management socket. Scrape both for the full picture.'
 ---
 
 Three places tell you how mod_pagespeed is doing: the module's admin
@@ -298,8 +298,9 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
   and per host, and the serve classes.
   [Call the worker HTTP API](/docs/http-api/#get-v1stats) lists every field.
 - **`GET /v1/metrics`**: most of the same counters and gauges in Prometheus text
-  exposition format (the `serve_classes`, `known_sites`, `subresource_refusals`
-  and `agent_markdown` blocks of `/v1/stats` are JSON-only) (`pagespeed_notifications_total`,
+  exposition format (the `serve_classes`, `known_sites`, `url_index`,
+  `subresource_refusals` and `agent_markdown` blocks of `/v1/stats` are
+  JSON-only) (`pagespeed_notifications_total`,
   `pagespeed_variants_written_total`, `pagespeed_cache_entries`, the per-host
   `pagespeed_host_*_total` series, and so on). Scrape it over TCP
   (`--api-port`, loopback by default) or through a reverse proxy onto the unix
@@ -316,7 +317,132 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
   [Use the web console](/docs/workbench/).
 - **The module's own statistics** are on the admin console's Statistics page
   and, on nginx, at `StatisticsPath`; `StatisticsLogging` feeds the console's
-  historical graphs.
+  historical graphs. Since 2.14.0 the module also gives them as
+  [Prometheus metrics](#module-prometheus-metrics).
+
+### Prometheus metrics of the module {#module-prometheus-metrics}
+
+Since 2.14.0 a statistics page answers in the Prometheus text format when you
+add `?format=prometheus`. There is nothing to switch on besides the page
+itself. The usual addresses:
+
+| Server      | One site                                          | The whole server                                         |
+| ----------- | ------------------------------------------------- | -------------------------------------------------------- |
+| nginx       | your `StatisticsPath`                             | your `GlobalStatisticsPath`                              |
+| Apache      | `/mod_pagespeed_statistics`                       | `/mod_pagespeed_global_statistics`                       |
+| IIS, Envoy  | `/pagespeed_statistics`                           | `/pagespeed_global_statistics`                           |
+| All servers | `statistics` below the admin path                 | `statistics` below the global admin path                 |
+
+```bash
+curl 'http://localhost/pagespeed_global_admin/statistics?format=prometheus'
+```
+
+**Access.** The rules of the page apply unchanged: whoever may open it may
+scrape it. Most setups allow the local host only, so either run the scraper on
+the same machine or add its address to the rule; see
+[Setup](/docs/admin-console/#setup) and
+[Access control](/docs/admin-console/#access-control). Don't open the page to
+everyone for this: it also shows the configuration.
+
+**Scrape configuration** for the module and the worker on one machine, with
+the worker's API on port 9880 (`--api-port 9880`) and its
+[token](/docs/http-api/#authentication) in a file that Prometheus can read:
+
+```yaml
+scrape_configs:
+  - job_name: pagespeed-module
+    metrics_path: /pagespeed_global_admin/statistics
+    params:
+      format: [prometheus]
+    static_configs:
+      - targets: ['localhost:80']
+  - job_name: pagespeed-optimizer
+    metrics_path: /v1/metrics
+    authorization:
+      credentials_file: /etc/prometheus/pagespeed-api-token
+    static_configs:
+      - targets: ['localhost:9880']
+```
+
+Scrape the whole server or the single sites, not both in one job: they have
+the same metric names, and a sum would count everything twice. The label
+`scope` of `pagespeed_module_info` says which one an answer is (`server` or
+`site`). Without per-virtual-host statistics, both pages show the whole server.
+
+**The metrics.** Every name starts with `pagespeed_module_`, left out below. A
+metric, or one value of a label, is absent when the server doesn't keep that
+statistic; the table says where.
+
+| Metric                                | Labels             | What it counts                                                                                       |
+| ------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------- |
+| `info`                                | `version`, `server`, `scope` | always 1                                                                                   |
+| `start_time_seconds`                  |                    | since when the counters count: the last start or reload of the web server                            |
+| `html_rewrites_total`                 |                    | HTML pages rewritten                                                                                 |
+| `html_rewrite_duration_seconds`       |                    | histogram: time to rewrite a page, waiting for the site included                                     |
+| `rewrites_total`                      | `result`           | resource optimizations `executed`, or `dropped` because the server was busy                          |
+| `page_optimizations_total`            | `result`           | optimizations wanted for a page: the result, stored or new, was there `in_time`, or `missed_deadline`. Not a cache hit rate |
+| `rewrite_cache_misses_total`          |                    | lookups of a stored optimization where nothing usable was stored. An expired or outdated result is not counted, and there is no matching count of hits, so don't divide it by `page_optimizations_total` |
+| `optimizations_total`                 | `type`             | images, stylesheets and scripts optimized (`image`, `css`, `js`); `js` counts every script minified without an error, also one that did not get smaller                                     |
+| `original_bytes_served_total`, `optimized_bytes_served_total` | `type` | size of the originals, and of what was sent, for responses the module optimized itself   |
+| `host_original_bytes_served_total`, `host_optimized_bytes_served_total` | `host` | the same per host name (Apache with per-virtual-host statistics)               |
+| `inplace_requests_total`              | `result`           | requests for a resource under its own URL: `served`, `not_in_cache`, `not_rewritable` (nginx and Apache). Not on Envoy |
+| `optimizer_requests_total`            | `result`           | requests looked up in the optimizer's cache: `optimized`, `original`, `declined`. Not on Envoy |
+| `optimizer_notifications_total`       | `reason`, `result` | follow-up notifications to the optimizer: `fallback`, `refresh`, `heal`; `sent` or `failed`. Not on Envoy |
+| `http_cache_lookups_total`            | `result`           | lookups in the module's HTTP cache: `hit`, `miss`; an expired entry counts as a miss                                                    |
+| `disk_cache_lookups_total`            | `result`           | lookups in the module's cache on disk: `hit`, `miss`; always the whole server's |
+| `disk_cache_write_failures_total`     |                    | writes that cache could not store; always the whole server's |
+| `resource_fetches_total`              | `result`           | resources fetched in order to optimize them: `success`, `failure`                                    |
+| `backend_first_byte_seconds`          |                    | histogram: time to the first byte of a response the module fetched from another server to answer a request, as a proxy does (`MapProxyDomain`). nginx and Apache |
+| `purges_refused_total`                |                    | purges over the network that were refused: by `BlockPurges`, or because a public console purges only for the server itself |
+| `html_responses_total`                | `client`           | HTML pages and Markdown answers sent with status 200, to a `signed_agent` (nginx and Apache), another AI `agent`, or `other` clients. Stays 0 with `AgentClassCounters off` |
+| `html_cache_stored_total`             |                    | pages stored in the HTML cache. Not on Envoy |
+| `html_cache_served_total`             | `format`           | pages answered from the HTML cache, as `html` (nginx and Apache) or `markdown`. Not on Envoy |
+| `html_cache_breaker_trips_total`      | `class`            | times the HTML cache's circuit breaker tripped: `hit_path`, `content`. Each server process counts for itself, so one incident can add more than one. Not on Envoy |
+| `html_response_duration_seconds`      | `outcome`, `client` | histogram: response time of pages with the HTML cache and `AgentClassCounters` on, for `served` (as HTML; nginx and Apache), `miss`, `ineligible`, `uncached`, and for the clients `any_agent` and `other`. `any_agent` is `agent` plus `signed_agent` as `html_responses_total` tells them apart. Not on Envoy |
+| `beacon_page_load_seconds`, `beacon_lcp_seconds`, `beacon_ttfb_seconds`, `beacon_inp_seconds`, `beacon_cls` | | histograms of what browsers report with `add_instrumentation` on. Not on Envoy |
+
+**Queries to start with:**
+
+```promql
+# Bytes per second saved in delivery by the module itself
+sum(rate(pagespeed_module_original_bytes_served_total[5m]))
+  - sum(rate(pagespeed_module_optimized_bytes_served_total[5m]))
+
+# Hit rate of the module's HTTP cache
+sum(rate(pagespeed_module_http_cache_lookups_total{result="hit"}[5m]))
+  / sum(rate(pagespeed_module_http_cache_lookups_total[5m]))
+
+# 75th percentile of the Largest Contentful Paint
+histogram_quantile(0.75, sum by (le) (rate(pagespeed_module_beacon_lcp_seconds_bucket[1h])))
+
+# Notifications that don't reach the optimizer: a reason for an alert
+sum(rate(pagespeed_module_optimizer_notifications_total{result="failed"}[5m])) > 0
+```
+
+**Good to know:**
+
+- The counters start at zero when the web server starts or reloads. Use
+  `rate()` and `increase()`, which handle that.
+- Responses answered from the optimizer's cache are in the worker's
+  `pagespeed_original_bytes_served_total` and
+  `pagespeed_optimized_bytes_served_total`, and not in the module's byte
+  counters. Both count sizes before compression, with one exception: with
+  `DaemonServeStoredEncodings` on, a response sent as a stored compressed copy
+  counts in the worker's optimized bytes with its compressed size. The original
+  still counts uncompressed, so that saving includes the compression.
+- At most 32 host names appear, the first ones in the configuration. The
+  others are added up under `host="(other)"`. With `PublicAdminAccess` on,
+  internal host names are masked, as on the console.
+- An Apache virtual host without a PageSpeed directive of its own shares the
+  statistics of the main server, so its bytes appear under the main server's
+  name.
+- With statistics off, the page answers 404 and the target shows as down. The
+  page of the whole server does so only when no site has statistics on.
+- An IIS application pool with more than one worker process answers with the
+  numbers of whichever process takes the scrape. Use one worker process per
+  pool for usable numbers.
+- A version before 2.14.0 ignores the parameter and answers with JSON, which
+  Prometheus reports as a failed scrape.
 
 ## Logs
 

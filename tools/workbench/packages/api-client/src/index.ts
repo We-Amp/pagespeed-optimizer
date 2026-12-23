@@ -14,7 +14,6 @@ export type {
 } from './connection.js';
 export {
   createCacheClient,
-  createCaptureClient,
 } from './client.js';
 export {
   ImageFormat,

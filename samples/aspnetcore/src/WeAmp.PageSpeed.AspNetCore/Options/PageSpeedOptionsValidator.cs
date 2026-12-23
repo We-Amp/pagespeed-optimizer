@@ -56,6 +56,17 @@ public sealed class PageSpeedOptionsValidator : IValidateOptions<PageSpeedOption
                 $"{Internal.AgentMarkdownHeaders.MaxContentSignalBytes} characters of printable " +
                 "ASCII on one line, not starting or ending with a space or tab.");
 
+        var error = Internal.OperatorPolicy.Error(
+            options.IgnoreClientDirectives,
+            Internal.OperatorPolicy.ClientDirectiveWords);
+        if (error != null)
+            failures.Add($"IgnoreClientDirectives: {error}");
+
+        error = Internal.OperatorPolicy.Error(
+            options.Worker.BlockPurges, Internal.OperatorPolicy.BlockPurgesWords);
+        if (error != null)
+            failures.Add($"Worker.BlockPurges: {error}");
+
         return failures.Count > 0
             ? ValidateOptionsResult.Fail(failures)
             : ValidateOptionsResult.Success;

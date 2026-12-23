@@ -508,9 +508,9 @@ export function buildConfigSnippet20(items: AggregatedAudit[]): string {
 
   lines.push('');
   lines.push('# factory_worker — image transcoding, CSS/JS minification,');
-  lines.push('# critical CSS, lazy-load, LCP preload, preconnect, async');
-  lines.push('# CSS, and script deferral are all on by default. Add');
-  lines.push('# --no-<transform> flags to disable any of them.');
+  lines.push('# critical CSS, lazy-load, LCP preload, preconnect and async');
+  lines.push('# CSS are on by default. Add --no-<transform> flags to');
+  lines.push('# disable any of them.');
   lines.push('factory_worker \\');
   lines.push('  --cache-path /var/lib/pagespeed/cache.vol \\');
   lines.push('  --socket /var/lib/pagespeed/pagespeed.sock');

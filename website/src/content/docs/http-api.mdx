@@ -42,6 +42,11 @@ apply; see [Console](/docs/aspnet-configuration/#console-pagespeedconsole) to
 turn them off or gate them.
 :::
 
+:::next-release{after="2.13.0"}
+The in-process middleware no longer forwards `/v1/capture`: page captures were
+removed. Requests to that path reach your app.
+:::
+
 All endpoints are prefixed with `/v1/`. The server supports HTTP/1.1 only
 (no HTTP/2). Keep-alive connections are supported.
 
@@ -91,6 +96,28 @@ paths is what controls who can read the cached-URL list, cached content and the
 worker log (see [Admin console](/docs/admin-console/)). The console
 panels require a 2.1.0 worker or later; against an older or unreachable worker
 the panel reports it as such instead of failing the console.
+
+:::next-release{after="2.13.0"}
+#### Requests for a public reader
+
+A peer on the socket sees everything. A proxy that serves a public, read-only
+console over it can mark the requests it makes for the public with a header:
+
+```http
+X-PageSpeed-Public-Reader: 1
+```
+
+The optimizer then answers as `--api-read-open` answers a request without the
+token: query values of URLs are hidden, and everything outside the
+[read-open list](#authentication-modes), such as `GET /v1/logs`, a purge or a
+config change, gets 401 with `"reason": "public_reader"` in the `details` of the
+error. An events stream opened with the header keeps the values hidden for as
+long as it lasts, and a log stream is closed.
+
+Any presence of the header counts, whatever its value, on the socket and on TCP,
+and also next to a valid token. The header only takes rights away. The proxy has
+to set it itself on every such request. An optimizer before 2.14.0 ignores it.
+:::
 
 `--api-port PORT` binds TCP, `127.0.0.1` by default.
 
@@ -153,6 +180,26 @@ optimizer serves, so `GET /v1/logs` still requires the token on TCP, and the
 `/v1/ws/logs` stream requires it too — send it as the first message after the
 handshake (see [WebSocket Endpoints](#websocket-endpoints)), since a browser
 cannot carry the token on the handshake itself.
+
+:::next-release{after="2.13.0"}
+Without the token, read-open hides the query values of URLs. The cached-URL
+list, the cooldown table and the `/v1/ws/events` stream show `/page?id=***` in
+place of `/page?id=42`. The name of a parameter stays only where a part of the
+query is clearly a name and a value; any other part becomes `***` as a whole.
+Paths are shown as they are, so a path that holds something private stays
+visible. The list and the cooldown table then carry
+`"query_values_hidden": true`, and a row of the list with a hidden value has
+`"query_masked": true`; its `url` is for display and names no cache entry.
+
+`GET /v1/cache/alternates`, `/select` and `/content` answer 401 for every URL
+with a query, whether it is stored or not, with `"reason": "query_hidden"` in
+the `details` of the error. This includes a page whose request the web server
+rewrote to a target with a query. A request with the token, and an events stream
+that has sent it as a message, get the full URLs. A wrong token counts as no
+token on these endpoints. The unix socket and `--api-no-auth` show everything,
+unless a request is marked as one
+[for a public reader](#requests-for-a-public-reader).
+:::
 
 `--api-read-open` is an explicit allow-list, not an opt-out. In earlier
 releases an *absent* token opened reads as a side effect; it no longer does,
@@ -320,6 +367,7 @@ curl http://localhost:9880/v1/stats
   "cache_read_retries": 5,
   "cache_read_failures": 1,
   "started_at_ms": 1759230000000, "uptime_seconds": 3600,
+  "counters_since_ms": 1758000000000,
   "svg": {
     "candidates_evaluated": 500,
     "candidates_rejected": 350,
@@ -439,26 +487,26 @@ Key fields:
 | `image_jobs.heavy`               | Jobs whose estimate was 8 MiB or more                         |
 | `image_jobs.inflight.estimated_bytes` / `.heavy` | The estimate summed over the jobs decoding now, and how many of them are heavy |
 | `image_jobs.inflight.estimated_bytes_max` | The highest `inflight.estimated_bytes` since the worker started |
+| `url_index.stale_rows_removed`   | URLs the background check removed from `GET /v1/cache/urls` because nothing was stored for them any more |
+| `integrity_pins.files` / `.max_files` / `.max_files_per_site` | Files that pages name with an `integrity` hash and that are therefore not optimized, and the limits |
+| `integrity_pins.sites_not_optimized` | Sites whose CSS and JavaScript are not optimized at all because of a limit. See [Troubleshooting](/docs/troubleshooting/#integrity) |
+| `integrity_pins.sites`           | The first 100 of these sites: `site` (the site id, empty for a front end without one, `*` for all sites), `since` (seconds since 1970) and `reason`: `many_files` (the limit of one site), `list_full` (the limit of all sites together) or `import_map_too_long` |
 | `serve_savings.*.original_bytes`  | Origin bytes for worker-processed HITs of this type     |
 | `serve_savings.*.optimized_bytes` | Bytes served from cache for those HITs                  |
 | `serve_savings.*.hits`            | Optimized HITs served, per content type                 |
 | `serve_savings.*.by_encoding.<enc>.hits` / `.bytes` | The same serves split by the transfer encoding actually served: `identity`, `gzip`, `br` |
 | `serve_savings.*.split.original_bytes` / `.compressed_original_bytes` / `.optimized_bytes` | For the HITs whose entry recorded how large the origin bytes are in the encoding they were served in: the origin bytes, those bytes encoded the same way, and the bytes served. `original_bytes - compressed_original_bytes` is what the encoding saved and `compressed_original_bytes - optimized_bytes` what the rewrite saved (negative when the rewritten response is larger than the encoded origin); the two add up to `original_bytes - optimized_bytes` of those HITs. All three are 0 until entries written by this version are served; `split.original_bytes` divided by `original_bytes` is the share of HITs the split covers |
-| `serve_savings_by_host.hosts[]`  | Up to `limit` (32) hosts, drawn from the first 64 distinct hosts seen since the optimizer started, ordered by optimized HITs (most first): `host`, `hits`, `original_bytes`, `optimized_bytes` |
+| `serve_savings_by_host.hosts[]`  | Up to `limit` (32) hosts, drawn from the first 64 distinct hosts seen since the counters were last reset, ordered by optimized HITs (most first): `host`, `hits`, `original_bytes`, `optimized_bytes` |
 | `serve_savings_by_host.other`    | Every other HIT: the remaining hosts, and HITs the front end recorded without a host |
 | `verdicts.*.already_optimal.count` / `.bytes` | Entries judged already optimal (no smaller variant produced) and their original bytes; counted once per entry, per worker restart |
 | `started_at_ms` / `uptime_seconds` | When this worker process started (epoch milliseconds) and how long it has been up |
+| `counters_since_ms`               | Since when `serve_savings`, `serve_savings_by_host`, `serve_classes`, `zerocopy`, `stale_serves` and `svg.served` count (epoch milliseconds). They survive a restart of the optimizer; every other counter starts again at `started_at_ms`. From 2.14; absent when unknown |
 | `serve_classes.optimized`         | Serves answered from a worker-produced alternate        |
 | `serve_classes.original_*`        | Serves of origin bytes, split by cause (`cold`, `pending`, `declined`, `skew`) |
 | `serve_classes.notify_suppressed` | Optimizer notifications suppressed by front-end dedup/cooldown |
 | `serve_classes.*_unrecognized`    | Serve-class writes dropped (`class`) or partially ignored (`flags`) |
 
 :::next-release{after="2.13.0"}
-`counters_since_ms` says since when `serve_savings`, `serve_savings_by_host`,
-`serve_classes`, `zerocopy`, `stale_serves` and `svg.served` count (epoch
-milliseconds); it is absent when unknown. Every other counter starts again at
-`started_at_ms`.
-
 Counters read from the serve statistics file are kept when the optimizer
 restarts. They start again from zero when that file is created anew (an empty
 or new cache directory, or an upgrade that moves the cache directory), after an
@@ -473,9 +521,6 @@ when yours is not the default. When the optimizer starts and finds a value in
 the file that cannot be right, it resets the counters that belong together with
 that value, keeps the others, and logs one warning naming what it reset; the
 sums below can then differ. An impossible start time resets them all.
-
-The 64 hosts of `serve_savings_by_host` are then the first ones seen since the
-counters were last reset, not since the optimizer started.
 :::
 
 `serve_savings` and `serve_classes` are present when serve-time statistics are
@@ -500,8 +545,8 @@ brackets is not accepted). Any other value — empty, longer, containing any
 other character, with a malformed bracket, or still ending in `.`
 (`www.example.com..`) — is never stored or reported: that HIT counts under
 `other`. The optimizer keeps a row for each of the first 64 distinct hosts it
-sees after it starts and reports up to 32 of them, ordered by HITs; a host seen
-after those 64 counts under `other` until the optimizer restarts. The hosts and
+sees after the counters were last reset and reports up to 32 of them, ordered by
+HITs; a host seen after those 64 counts under `other` until the next reset. The hosts and
 `other` together add up to the `serve_savings` totals.
 
 ### GET /v1/metrics
@@ -533,9 +578,10 @@ including SVG stats, learned quality and content analysis. Browser analysis
 counters (`pagespeed_browser_*`) are in `/v1/metrics`, and `/v1/stats` carries
 them in its `browser` block when browser analysis is on; `/v1/health` reports
 Chrome's state. These blocks are in `/v1/stats` only: `serve_classes`,
-`known_sites`, `subresource_refusals`, `agent_markdown`, the `by_encoding`
-split of `serve_savings`, and the `rejected_empty_site`, `rejected_hostname`,
-`rejected_module_render` and `legacy_ex_caller` notification counters.
+`known_sites`, `url_index`, `integrity_pins`, `subresource_refusals`, `agent_markdown`, the
+`by_encoding` split of `serve_savings`, and the `rejected_empty_site`,
+`rejected_hostname`, `rejected_module_render` and `legacy_ex_caller`
+notification counters.
 
 Image job cost is `pagespeed_image_job_duration_seconds` (a histogram labelled
 `outcome`, `decoded` or `skipped`, with buckets from 0.01 to 300 seconds),
@@ -645,6 +691,15 @@ request are still applied. A startup-only field is rejected with
 `"Cannot change at runtime"`. All boolean toggle fields (`disable_async_css`,
 `disable_script_deferral`, etc.) are hot-reloadable via `PATCH /v1/config`.
 
+:::next-release{after="2.13.0"}
+`enable_image_dimensions` and `enable_script_deferral`, both `false` by default,
+replace `disable_image_dimensions` and `disable_script_deferral`. The former
+names are still accepted with their meaning, and the response carries both, each
+the opposite of the other. When one request has both names, the `enable_...`
+name wins. See
+[HTML transforms](/docs/worker-configuration/#html-optimization-flags).
+:::
+
 ```json
 {
   "applied": {
@@ -665,7 +720,12 @@ request are still applied. A startup-only field is rejected with
 ### GET /v1/cache/urls
 
 Paginated list of all cached URLs. The worker tracks URLs in memory as they are
-processed.
+processed. A URL whose stored entries are gone leaves the list after two
+"not found" answers in a row for it, from a lookup (`GET /v1/cache/alternates`
+or `/select`) or from a background check that looks at eight listed URLs every
+two seconds and also corrects their `alternate_count`. One answer alone can be
+a read that raced a write, so it does not unlist the URL. On a large index
+(hundreds of thousands of URLs) the background check takes hours to go round.
 
 ```bash
 curl "http://localhost:9880/v1/cache/urls?offset=0&limit=50"
@@ -721,7 +781,7 @@ curl "http://localhost:9880/v1/cache/alternates?url=/images/hero.jpg&hostname=ex
 | `url`      | string | Yes      | The URL path           |
 | `hostname` | string | No       | Hostname for cache key |
 | `scheme`   | string | No       | `http` or `https` (default `https`). Entries stored under `http://` are found only with `scheme=http`; any other value returns 400 |
-| `site`     | string | No       | Site id (64 lowercase hex characters) as listed by `GET /v1/cache/urls`; required to find an entry stored per site. A malformed id returns 400, an id this instance never served returns 403 |
+| `site`     | string | No       | Site id (64 lowercase hex characters) as listed by `GET /v1/cache/urls`. A malformed id returns 400, an id this instance never served returns 403. Without `site`, a URL not stored without a site is looked up in the site that holds the listed URLs of its `hostname`, if they are all in one site; the response then carries that `site`. Other sites are never searched. `site=` (empty) reads only entries stored without a site |
 
 **Response:**
 
@@ -795,20 +855,13 @@ curl "http://localhost:9880/v1/cache/alternates?url=/images/hero.jpg&hostname=ex
 Sentinel entries (Early Hints, warmup, browser profile) are included with
 `is_sentinel: true` and a `sentinel_name` field.
 
+Although it is a `GET`, this lookup can change the URL list: a URL listed by
+`GET /v1/cache/urls` that is found with nothing stored twice in a row leaves
+the list, and a found URL's `alternate_count` there is updated. The same holds
+for `GET /v1/cache/select`, which updates no count.
+
 The optional `cooldown` object appears when the URL is in a processing cooldown
 period. See [Cooldowns](#get-v1cachecooldowns) for details.
-
-:::next-release{after="2.13.0"}
-A URL whose stored entries are gone leaves the list of `GET /v1/cache/urls`
-after two "not found" answers in a row, from a lookup
-(`GET /v1/cache/alternates` or `/select`) or from a background check. A found URL's
-`alternate_count` is updated by the check and by `/alternates`.
-`url_index.stale_rows_removed` in `/v1/stats` counts the URLs the check
-removed. Without `site`, a URL not stored without a site is looked up in the
-site that holds the listed URLs of its `hostname`, if they are all in one site;
-the response then carries that `site`. `site=` (empty) reads only entries
-stored without a site.
-:::
 
 ### GET /v1/cache/select
 
@@ -979,6 +1032,24 @@ curl -X POST http://localhost:9880/v1/cache/purge \
 
 Omitting the `confirm` field or providing the wrong value returns a 400 error.
 
+:::next-release{after="2.13.0"}
+When the worker runs with
+[`--block-purges`](/docs/worker-configuration/#--block-purges), a refused purge
+answers `403` with `Cache-Control: no-store`, also when the token is valid:
+
+```json
+{
+  "success": false,
+  "error": "purge_blocked",
+  "kind": "api",
+  "setting": "--block-purges"
+}
+```
+
+`api` refuses every purge and `POST /v1/cache/reprocess`; `whole` refuses only a
+purge with `"scope": "all"` and answers with `"kind": "whole"`.
+:::
+
 ### POST /v1/cache/reprocess
 
 Clear the dedup set and cooldown for a URL, then enqueue it for reprocessing.
@@ -1067,6 +1138,25 @@ The capture endpoints currently answer `504` for every page. The analysis
 browser runs with its network locked down, so it cannot load the requested
 page. No option turns the lockdown off. `--allow-private-urls` allows private
 and loopback URLs past the request check; captures still answer `504`.
+:::
+
+:::next-release{after="2.13.0"}
+Page captures are removed. `POST /v1/capture/waterfall` and
+`POST /v1/capture/screenshot` answer `410 Gone` with the error code `GONE` and
+a short reason, whatever the request body says:
+
+```json
+{
+  "error": {
+    "code": "GONE",
+    "message": "Page captures were removed: the optimizer's browser has no network access. Use your browser's developer tools instead."
+  }
+}
+```
+
+Remove calls to them from your scripts; the paths will not come back. For a waterfall or a screenshot, use your browser's developer tools.
+Browser analysis itself (critical CSS, page measurements, font and script
+coverage, rendered Markdown) is unchanged.
 :::
 
 ### POST /v1/capture/waterfall
@@ -1450,6 +1540,15 @@ Some errors include a `details` field with additional context:
 | 503         | `SERVICE_UNAVAILABLE` | Feature not enabled or dependency unavailable        |
 | 504         | `GATEWAY_TIMEOUT`     | Request timed out, or the browser could not load the page for a capture |
 
+:::next-release{after="2.13.0"}
+| HTTP Status | Code   | Description                                                   |
+| ----------- | ------ | ------------------------------------------------------------- |
+| 410         | `GONE` | The endpoint was removed: the two `/v1/capture` paths          |
+
+`BAD_GATEWAY` (502) is no longer used: only the captures answered it.
+`GATEWAY_TIMEOUT` (504) now only means that the request timed out.
+:::
+
 When the connection limit (32) is reached, new connections are closed without
 a response, so there is no status code for it.
 
@@ -1477,6 +1576,13 @@ a response, so there is no status code for it.
 | WS     | `/v1/ws/events`          | Yes  | Real-time optimization events  |
 | WS     | `/v1/ws/logs`            | Yes  | Real-time log streaming        |
 | GET    | `/console/*`             | No   | Web console static files       |
+
+:::next-release{after="2.13.0"}
+| Method | Path                     | Auth | Description                    |
+| ------ | ------------------------ | ---- | ------------------------------ |
+| POST   | `/v1/capture/waterfall`  | Yes  | Removed; answers `410`         |
+| POST   | `/v1/capture/screenshot` | Yes  | Removed; answers `410`         |
+:::
 
 ## Next steps
 

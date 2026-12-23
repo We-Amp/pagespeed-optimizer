@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "absl/strings/ascii.h"
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "lib/base/string_util.h"
 #include "lib/cache/cache.h"
@@ -36,24 +37,10 @@ namespace pagespeed {
 
 namespace {
 
-// Decimal digits allowed in a width/height pixel dimension, and the largest
-// value that many digits can express.  Both the author-input validator and
-// the header-inference path are held to this same limit.
-//
-// Tradeoff, accepted deliberately: a genuine image wider than this (a
-// 150000x80 panorama, say) loses its inferred dimensions entirely.  That is
-// the pre-existing no-dimensions behavior for that image, not corruption, and
-// it is the price of the self-consistency rule -- we never emit via inference
-// a value we would have rejected as author input.
-constexpr size_t kMaxPixelDimensionDigits = 5;
-
-// Derived, not asserted: 10^digits - 1 (== 99999).  Computing it from the
-// digit count makes an inconsistent pair unrepresentable.
-constexpr int kMaxPixelDimension = [] {
-  int v = 1;
-  for (size_t i = 0; i < kMaxPixelDimensionDigits; ++i) v *= 10;
-  return v - 1;
-}();
+// The largest width or height taken from an image header. libpng accepts up to
+// 1,000,000, which a crafted or corrupt file can declare; a real image this
+// large loses only its attributes.
+constexpr int kMaxPixelDimension = 99999;
 
 // HTML whitespace, for splitting a rel token list.
 bool IsHtmlSpace(char c) {
@@ -175,6 +162,7 @@ HtmlTransformFilter::HtmlTransformFilter(
       font_urls_(font_urls) {}
 
 void HtmlTransformFilter::StartDocument() {
+  script_deferral_unsafe_ = false;
   modified_ = false;
   critical_css_injected_ = false;
   critical_css_context_refused_ = false;
@@ -200,7 +188,30 @@ void HtmlTransformFilter::StartDocument() {
   deferred_css_links_.clear();
   async_css_injected_nodes_.clear();
   meta_csps_.clear();
+  deferrable_scripts_.clear();
+  author_deferred_script_seen_ = false;
 }
+
+namespace {
+
+// Whether an attribute of the element holds script: an event handler, or a
+// javascript: URL.
+bool HasInlineScriptAttribute(const net_instaweb::HtmlElement& element) {
+  for (auto it = element.attributes().begin(); it != element.attributes().end();
+       ++it) {
+    const std::string_view name(it->name_str().data(), it->name_str().size());
+    if (name.size() > 2 && net_instaweb::StringCaseStartsWith(name, "on")) {
+      return true;
+    }
+    const char* value = it->DecodedValueOrNull();
+    if (value != nullptr && absl::StrContainsIgnoreCase(value, "javascript:")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
 
 void HtmlTransformFilter::StartElement(net_instaweb::HtmlElement* element) {
   using net_instaweb::HtmlName;
@@ -326,6 +337,9 @@ void HtmlTransformFilter::StartElement(net_instaweb::HtmlElement* element) {
   // Skipping the conversion keeps the sheet render-blocking = safe baseline,
   // consistent with the critical-CSS gate.
   //
+  // The loader's own <script> must be allowed as well (script-src): a browser
+  // that blocks it never applies the deferred sheet.
+  //
   // Ordering: this runs at StartElement, so a <link rel=stylesheet> appearing
   // in source order BEFORE the CSP <meta> is converted without seeing that
   // policy — yet the meta still governs the inline <style> whose injection is
@@ -343,7 +357,8 @@ void HtmlTransformFilter::StartElement(net_instaweb::HtmlElement* element) {
   // InsideNonDocumentSubtree, which walks the ancestors, misses one the
   // parser has already closed.
   if (config_.enable_async_css && !critical_css_.empty() &&
-      MetaCspAllowsInlineStyle() && keyword == HtmlName::kLink &&
+      keyword == HtmlName::kLink && MetaCspAllowsInlineStyle() &&
+      CspAllowsAsyncCssLoader() &&
       element->FindAttribute("data-pagespeed-async-fallback") == nullptr &&
       !InSelect() && !plaintext_seen_ && !InsideNonDocumentSubtree(element)) {
     ApplyAsyncCss(element);
@@ -357,9 +372,12 @@ void HtmlTransformFilter::StartElement(net_instaweb::HtmlElement* element) {
     modified_ = true;
   }
 
-  // Apply script deferral to <script> elements.
-  if (config_.enable_script_deferral && keyword == HtmlName::kScript) {
-    ApplyScriptDeferral(element);
+  if (config_.enable_script_deferral) {
+    if (HasInlineScriptAttribute(*element)) script_deferral_unsafe_ = true;
+    // Any <script>, an SVG one included, which has no HTML keyword.
+    if (net_instaweb::StringCaseEqual(element->name_str(), "script")) {
+      TrackScriptForDeferral(element);
+    }
   }
 
   // Apply lazy loading to <img> and <iframe>.
@@ -464,6 +482,7 @@ void HtmlTransformFilter::EndDocument() {
   if (!critical_css_injected_) {
     RevertAsyncCss();
   }
+  ApplyScriptDeferral();
 }
 
 void HtmlTransformFilter::InjectCriticalCss(
@@ -485,6 +504,12 @@ void HtmlTransformFilter::InjectCriticalCss(
   // render-blocking (the safe baseline, no FOUC), instead of substituting a
   // dead inline copy for a deferred sheet.
   if (!MetaCspAllowsInlineStyle()) return;
+
+  // The block stands in for deferred stylesheets. When the policy blocks the
+  // loader that applies them, they stay render-blocking and the block would
+  // only repeat their rules; EndDocument then reverts any deferral made
+  // before the policy was seen.
+  if (config_.enable_async_css && !CspAllowsAsyncCssLoader()) return;
 
   // Strip null bytes first (before XSS check to prevent bypass).
   std::string sanitized;
@@ -768,11 +793,7 @@ void HtmlTransformFilter::InjectFontPreload(
   font_preload_injected_ = true;
   if (font_urls_.empty()) return;
 
-  const std::string origin =
-      font_preload_origin_.empty()
-          ? absl::StrCat(scheme_.empty() ? "https" : scheme_, "://",
-                         absl::AsciiStrToLower(hostname_))
-          : font_preload_origin_;
+  const std::string origin = PageOrigin();
   std::vector<std::string> csps = header_csps_;
   csps.insert(csps.end(), meta_csps_.begin(), meta_csps_.end());
   // Headers not read: a header CSP may forbid the font.
@@ -981,29 +1002,42 @@ void HtmlTransformFilter::ApplyImageDimensions(
     net_instaweb::HtmlElement* element) {
   using net_instaweb::HtmlName;
 
-  // Check existing width and height attributes.
-  bool has_valid_width = false;
-  bool has_valid_height = false;
-
-  const auto* width_attr = element->FindAttribute(HtmlName::kWidth);
-  if (width_attr != nullptr) {
-    has_valid_width = IsValidPixelDimension(width_attr->DecodedValueOrNull());
+  // An author who gave one dimension, in any form, left the other to follow
+  // from the image's ratio; adding it would stretch the image.
+  if (element->FindAttribute(HtmlName::kWidth) != nullptr ||
+      element->FindAttribute(HtmlName::kHeight) != nullptr) {
+    return;
   }
 
-  const auto* height_attr = element->FindAttribute(HtmlName::kHeight);
-  if (height_attr != nullptr) {
-    has_valid_height = IsValidPixelDimension(height_attr->DecodedValueOrNull());
+  // A style attribute can size the image in many ways and spellings, so none
+  // is told apart: an image with one is left alone.
+  const net_instaweb::HtmlElement::Attribute* style =
+      element->FindAttribute(HtmlName::kStyle);
+  if (style != nullptr) {
+    const char* value = style->DecodedValueOrNull();
+    if (value == nullptr || !absl::StripAsciiWhitespace(value).empty()) return;
   }
 
-  if (has_valid_width && has_valid_height) return;
+  // The size of the file in src says nothing about the rendered size when the
+  // browser picks another file (srcset, a <picture>'s sources) or a loader puts
+  // the real one in later.
+  if (element->FindAttribute(HtmlName::kSrcset) != nullptr ||
+      element->FindAttribute("sizes") != nullptr ||
+      HasLazySourceAttribute(*element)) {
+    return;
+  }
+  if (element->parent() != nullptr &&
+      element->parent()->keyword() == HtmlName::kPicture) {
+    return;
+  }
 
-  // Need at least one dimension. Get image URL from src.
   const char* src = element->AttributeValue(HtmlName::kSrc);
   if (src == nullptr || src[0] == '\0') return;
 
-  // Skip data: URLs and inline images.
+  // Skip data: URLs and inline images, and a file named like a stand-in for
+  // the real one.
   std::string_view src_view(src);
-  if (src_view.starts_with("data:")) return;
+  if (src_view.starts_with("data:") || IsLazyStandInSrc(src_view)) return;
 
   if (cache_ == nullptr) return;
 
@@ -1058,29 +1092,18 @@ void HtmlTransformFilter::ApplyImageDimensions(
   ImageDimensions dims = ReadImageDimensions(std::span<const uint8_t>(
       reinterpret_cast<const uint8_t*>(content_span.data()),
       content_span.size()));
-  // Hold header-inferred dimensions to the SAME range we demand of author
-  // input: without this the filter would emit, via inference, a value it
-  // would have rejected had the page supplied it (a crafted or corrupt PNG
-  // can declare dimensions up to libpng's default 1,000,000 user limit).
-  // Out-of-range means SKIP, never clamp -- a clamped value is a confidently
-  // wrong aspect ratio, which is worse than emitting nothing and letting the
-  // browser fall back to its normal behavior.  Both dimensions drop together
-  // because they come from the same distrusted header.
+  // Out of range means skip, never clamp: a clamped value is a wrong ratio.
   if (!dims.valid || dims.width <= 0 || dims.height <= 0 ||
       dims.width > kMaxPixelDimension || dims.height > kMaxPixelDimension) {
     return;
   }
+  // A 1x1 file stands in for something else.
+  if (dims.width == 1 && dims.height == 1) return;
 
-  if (!has_valid_width) {
-    parser_->AddAttribute(element, HtmlName::kWidth,
-                          std::to_string(dims.width));
-    modified_ = true;
-  }
-  if (!has_valid_height) {
-    parser_->AddAttribute(element, HtmlName::kHeight,
-                          std::to_string(dims.height));
-    modified_ = true;
-  }
+  parser_->AddAttribute(element, HtmlName::kWidth, std::to_string(dims.width));
+  parser_->AddAttribute(element, HtmlName::kHeight,
+                        std::to_string(dims.height));
+  modified_ = true;
 }
 
 void HtmlTransformFilter::ApplyAsyncCss(net_instaweb::HtmlElement* element) {
@@ -1326,47 +1349,80 @@ void HtmlTransformFilter::RevertAsyncCss() {
   async_css_loader_injected_ = false;
 }
 
-void HtmlTransformFilter::ApplyScriptDeferral(
+bool HtmlTransformFilter::IsProposedForDeferral(std::string_view src) const {
+  // Path-boundary suffix match: "analytics.js" matches ".../analytics.js" but
+  // not ".../xanalytics.js".
+  for (const auto& pattern : defer_scripts_) {
+    if (pattern.empty()) continue;
+    if (src == pattern) return true;
+    if (src.ends_with(pattern) && src.size() > pattern.size()) {
+      const char preceding = src[src.size() - pattern.size() - 1];
+      if (preceding == '/' || preceding == '?' || preceding == '=') return true;
+    }
+  }
+  return false;
+}
+
+void HtmlTransformFilter::TrackScriptForDeferral(
     net_instaweb::HtmlElement* element) {
   using net_instaweb::HtmlName;
 
-  // Only defer scripts with a src attribute (not inline scripts).
-  const char* src = element->AttributeValue(HtmlName::kSrc);
-  if (src == nullptr || src[0] == '\0') return;
+  // An SVG script has another keyword. It is never deferred, and it can run
+  // while the page is parsed.
+  if (element->keyword() != HtmlName::kScript) {
+    deferrable_scripts_.clear();
+    return;
+  }
 
-  // Skip if already async, defer, or type="module".
-  if (element->FindAttribute(HtmlName::kAsync) != nullptr) return;
-  if (element->FindAttribute(HtmlName::kDefer) != nullptr) return;
-  const char* type_val = element->AttributeValue(HtmlName::kType);
-  if (type_val != nullptr && std::string_view(type_val) == "module") return;
-
-  // Skip if already marked by us.
-  if (element->FindAttribute("data-pagespeed-defer") != nullptr) return;
-
-  // Match src URL against defer_scripts_ using path-boundary suffix matching.
-  // Pattern "analytics.js" matches ".../analytics.js" but not ".../xanalytics.js".
-  std::string_view src_sv(src);
-  bool matched = false;
-  for (const auto& pattern : defer_scripts_) {
-    if (pattern.empty()) continue;
-    if (src_sv == pattern) {
-      matched = true;
-      break;
+  const char* type = element->AttributeValue(HtmlName::kType);
+  if (type != nullptr && net_instaweb::StringCaseEqual(
+                             absl::StripAsciiWhitespace(type), "module")) {
+    if (element->FindAttribute(HtmlName::kAsync) != nullptr) {
+      script_deferral_unsafe_ = true;
+    } else {
+      author_deferred_script_seen_ = true;
     }
-    if (src_sv.ends_with(pattern) && src_sv.size() > pattern.size()) {
-      char preceding = src_sv[src_sv.size() - pattern.size() - 1];
-      if (preceding == '/' || preceding == '?' || preceding == '=') {
-        matched = true;
-        break;
-      }
+    return;
+  }
+  // A data block (JSON-LD, an import map, a template) does not run.
+  if (type != nullptr && !IsJavaScriptMimeType(type)) return;
+
+  if (element->FindAttribute(HtmlName::kSrc) != nullptr) {
+    // `async` and `defer` count only on a script with a src.
+    if (element->FindAttribute(HtmlName::kAsync) != nullptr) {
+      script_deferral_unsafe_ = true;
+      return;
+    }
+    if (element->FindAttribute(HtmlName::kDefer) != nullptr) {
+      author_deferred_script_seen_ = true;
+      return;
+    }
+    const char* src = element->AttributeValue(HtmlName::kSrc);
+    if (src != nullptr && !author_deferred_script_seen_ &&
+        IsProposedForDeferral(src)) {
+      deferrable_scripts_.push_back(element);
+      return;
     }
   }
-  if (!matched) return;
 
-  // Add defer + marker attribute.
-  parser_->AddAttribute(element, HtmlName::kDefer, "");
-  parser_->AddAttribute(element, "data-pagespeed-defer", "");
-  modified_ = true;
+  // This one runs while the page is parsed and may use any script before it.
+  deferrable_scripts_.clear();
+}
+
+void HtmlTransformFilter::ApplyScriptDeferral() {
+  // The rest of the page went through as text and may hold scripts that run
+  // while the page is parsed.
+  if (parser_->passing_through() || script_deferral_unsafe_) {
+    deferrable_scripts_.clear();
+  }
+  for (net_instaweb::HtmlElement* script : deferrable_scripts_) {
+    // The whole document is one flush window (see RevertAsyncCss).
+    if (!parser_->IsRewritable(script)) continue;
+    parser_->AddAttribute(script, net_instaweb::HtmlName::kDefer, "");
+    parser_->AddAttribute(script, "data-pagespeed-defer", "");
+    modified_ = true;
+  }
+  deferrable_scripts_.clear();
 }
 
 void HtmlTransformFilter::CollectMetaCsp(net_instaweb::HtmlElement* element) {
@@ -1425,6 +1481,19 @@ bool HtmlTransformFilter::MetaCspAllowsInlineStyle() const {
   return true;
 }
 
+std::string HtmlTransformFilter::PageOrigin() const {
+  if (!font_preload_origin_.empty()) return font_preload_origin_;
+  return absl::StrCat(scheme_.empty() ? "https" : scheme_, "://",
+                      absl::AsciiStrToLower(hostname_));
+}
+
+bool HtmlTransformFilter::CspAllowsAsyncCssLoader() const {
+  if (header_csps_refused_) return false;
+  std::vector<std::string> csps = header_csps_;
+  csps.insert(csps.end(), meta_csps_.begin(), meta_csps_.end());
+  return SameOriginScriptAllowedByCsps(csps, PageOrigin());
+}
+
 bool HtmlTransformFilter::MetaCspAllowsInlineScript() const {
   if (header_csps_refused_) return false;
   for (const std::string& csp : header_csps_) {
@@ -1434,32 +1503,6 @@ bool HtmlTransformFilter::MetaCspAllowsInlineScript() const {
     if (!net_instaweb::InlineScriptAllowed(csp)) return false;
   }
   return true;
-}
-
-// static
-bool HtmlTransformFilter::IsValidPixelDimension(const char* value) {
-  if (value == nullptr || value[0] == '\0') return false;
-
-  // Reject percentage values.
-  std::string_view sv(value);
-  if (sv.find('%') != std::string_view::npos) return false;
-
-  // Must parse as a positive integer of at most kMaxPixelDimensionDigits
-  // digits.  The length check is what enforces the range, and it bounds the
-  // accumulation below so it cannot overflow.  (It does NOT canonicalize:
-  // a zero-padded form longer than the cap, like "099999", is rejected by
-  // length alone, but a shorter one like "0999" parses to 999 and is
-  // accepted -- validated strings are not guaranteed canonical decimal.)
-  // Given it, v can never exceed kMaxPixelDimension, so no numeric upper
-  // bound is tested here -- see ApplyImageDimensions for the range check on
-  // the header-inferred path, which has no such length to lean on.
-  if (sv.size() > kMaxPixelDimensionDigits) return false;
-  int v = 0;
-  for (char c : sv) {
-    if (c < '0' || c > '9') return false;
-    v = v * 10 + (c - '0');
-  }
-  return v > 0;
 }
 
 // static

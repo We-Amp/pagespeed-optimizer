@@ -21,7 +21,7 @@ namespace WeAmp.PageSpeed.AspNetCore.Tests;
 /// <summary>
 /// Integration tests for <see cref="ConsoleMiddleware"/>'s reverse-proxy
 /// of the SPA's <em>data</em> endpoints — <c>/v1/cache/*</c>,
-/// <c>/v1/stats</c>, <c>/v1/capture/*</c>, <c>/v1/config</c>.
+/// <c>/v1/stats</c>, <c>/v1/config</c>.
 /// <para>
 /// v2.0.12 only proxied <c>/v1/license</c>, <c>/v1/health</c> and
 /// <c>/v1/ws</c>, so the SPA's Dashboard / Configuration / URLs /
@@ -335,45 +335,27 @@ public class ConsoleMiddlewareDataProxyTests : IAsyncLifetime
     }
 
     // -------------------------------------------------------------------
-    // /v1/capture/screenshot — POST, mutating (Savings / capture flow).
-    // Body + CSRF header reach the worker.
+    // /v1/capture — removed. The path belongs to the application again.
     // -------------------------------------------------------------------
-    [Fact]
-    public async Task CaptureScreenshot_PostProxies_BodyAndCsrfHeaderReachWorker()
+    [Theory]
+    [InlineData("/v1/capture/screenshot")]
+    [InlineData("/v1/capture/waterfall")]
+    public async Task RemovedCapturePath_IsNotProxiedToWorker(string path)
     {
-        _stubHandler = async ctx =>
-        {
-            ctx.Response.StatusCode = 202;
-            ctx.Response.ContentType = "application/json";
-            await ctx.Response.WriteAsync("{\"job\":\"queued\"}");
-        };
-
         var (host, client, _) = await BuildAppAsync();
         try
         {
-            var body = "{\"url\":\"https://example.com/\"}";
-            using var request = new HttpRequestMessage(
-                HttpMethod.Post, "/v1/capture/screenshot")
+            using var request = new HttpRequestMessage(HttpMethod.Post, path)
             {
                 Content = new StringContent(
-                    body, Encoding.UTF8, "application/json"),
+                    "{\"url\":\"https://example.com/\"}",
+                    Encoding.UTF8, "application/json"),
             };
-            request.Headers.TryAddWithoutValidation(
-                "X-Requested-With", "XMLHttpRequest");
-
             var response = await client.SendAsync(request);
-            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-            var responseBody = await response.Content.ReadAsStringAsync();
-            Assert.Equal("{\"job\":\"queued\"}", responseBody);
 
-            Assert.Single(_stubRequests);
-            var captured = _stubRequests[0];
-            Assert.Equal("POST", captured.Method);
-            Assert.Equal("/v1/capture/screenshot", captured.PathAndQuery);
-            Assert.Equal(body, Encoding.UTF8.GetString(captured.Body));
-            Assert.True(captured.Headers.ContainsKey("X-Requested-With"),
-                "X-Requested-With must propagate to the worker CSRF gate");
-            Assert.Equal("XMLHttpRequest", captured.Headers["X-Requested-With"]);
+            // The 404 is the application's own, from BuildAppAsync.
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Empty(_stubRequests);
         }
         finally
         {

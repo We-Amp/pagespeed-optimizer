@@ -62,7 +62,7 @@ describe('console-facing product facts (shared/product-facts.mjs)', () => {
   it('2a. the identity facts are internally consistent', () => {
     expect(shared.PRIVACY_URL).toBe(`${shared.WEBSITE}/privacy/`);
     expect(shared.TERMS_URL).toBe(`${shared.WEBSITE}/terms/`);
-    expect(shared.SUPPORT_URL).toBe(`${shared.WEBSITE}/pricing/`);
+    expect(shared.SUPPORT_URL).toBe(`${shared.WEBSITE}/support/`);
     // Trailing slash is canonical on every URL that has a path; the bare site
     // origin has none (it is composed into paths).
     expect(shared.WEBSITE).not.toMatch(/\/$/);

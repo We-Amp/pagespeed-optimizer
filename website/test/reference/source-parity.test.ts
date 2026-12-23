@@ -65,8 +65,8 @@ describe('thin-module-directives.json equals a fresh parse of src/nginx/ngx_page
     expect(committed.source.path).toBe('src/nginx/ngx_pagespeed_module.cc');
   });
 
-  it('lists the 18 thin-module directives', () => {
-    expect(parsed.length).toBe(18);
+  it('lists the 19 thin-module directives', () => {
+    expect(parsed.length).toBe(19);
   });
 
   it('matches directive for directive', () => {

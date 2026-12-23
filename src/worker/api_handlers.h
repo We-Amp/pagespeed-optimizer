@@ -20,6 +20,8 @@
 
 #include "nlohmann/json.hpp"
 #include "src/worker/http_server.h"
+#include "src/worker/integrity_pin_file.h"
+#include "src/worker/shared_config.h"
 #include "src/worker/worker.h"
 
 namespace pagespeed {
@@ -82,6 +84,9 @@ struct ApiContext {
   // build an ApiContext by hand).  Same default-initializer rationale as
   // browser_manager above.  Not owned; must outlive the registered routes.
   ConfigPersister* config_persister = nullptr;
+  // The files that pages name with an integrity hash, for GET /v1/stats. May
+  // be unset. Same default-initializer rationale as browser_manager above.
+  std::function<IntegrityPinStatus()> integrity_pins = nullptr;
 };
 
 // Builds the complete /v1/stats JSON document from live worker state.
@@ -144,6 +149,10 @@ struct PrometheusMetricsInputs {
 // (#877); both surfaces now emit the union.
 std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in);
 
+// The part of pagespeed-shared.conf that no runtime change touches: the size
+// and generation of the cache, and the Web Bot Auth and RSL-CAP settings.
+SharedConfig StartupSharedConfig(const WorkerConfig& config);
+
 // Register all operational routes on the server.
 //   GET  /v1/health   - Health check (always unauthenticated)
 //   GET  /v1/stats    - Full JSON statistics
@@ -151,6 +160,7 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in);
 //   GET  /v1/config   - Current configuration
 //   PATCH /v1/config  - Hot-reload configuration fields
 //   GET  /v1/logs     - Recent log entries (registered when ctx.read_logs is set)
+//   POST /v1/capture/waterfall, /v1/capture/screenshot - Removed; answer 410
 void RegisterOperationalRoutes(HttpServer& server, ApiContext& ctx);
 
 }  // namespace pagespeed
