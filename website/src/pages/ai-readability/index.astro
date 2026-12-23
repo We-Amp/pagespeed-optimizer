@@ -152,7 +152,7 @@ const jsonLd = [webApp, faqPage];
       <Bookmarklet />
     </div>
 
-    <p class="mt-10 text-sm text-text-muted leading-relaxed" data-airead-audience>
+    <p class="mt-10 text-body text-text-body" data-airead-audience>
       This tool checks one page: how much of its text an AI crawler can read without running
       JavaScript, and how clearly the page describes itself to machines. It does not measure whether
       ChatGPT, Perplexity or Google mention your site in their answers. The check works for any
@@ -161,7 +161,7 @@ const jsonLd = [webApp, faqPage];
       can change is in the builder's settings.
     </p>
 
-    <p class="mt-4 text-sm text-text-muted leading-relaxed">
+    <p class="mt-4 text-body text-text-body">
       As far as published measurements show, most AI crawlers read your raw HTML and do not run your
       JavaScript, so anything your scripts render is invisible to them. Scan a page to see the gap.
       The mod_pagespeed optimizer worker, which serves this site, then optimizes that HTML on your
@@ -259,14 +259,11 @@ const jsonLd = [webApp, faqPage];
          top-1,000 study on /blog/can-ai-read-your-website/ (numbers as published
          there). -->
     <div class="mt-14">
-      <SectionHeading
-        id="can-ai-crawlers-execute-javascript"
-        class="text-xl font-semibold text-text-body"
-      >
+      <SectionHeading id="can-ai-crawlers-execute-javascript" class="h2-article text-text-body">
         Can AI crawlers execute JavaScript?
       </SectionHeading>
       <!-- prettier-ignore -->
-      <p class="mt-2 text-sm text-text-annotation leading-relaxed">
+      <p class="mt-2 text-body text-text-muted">
         Most do not, as far as published measurements show.
         <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler" target="_blank" rel="noopener noreferrer" class="text-interactive underline underline-offset-2">A December 2024 study by Vercel and MERJ<span class="sr-only"> (opens in new tab)</span></a> of crawler traffic found that the crawlers of OpenAI, Anthropic and Perplexity fetched HTML
         without running the scripts in it. Googlebot does run JavaScript, and
@@ -286,13 +283,10 @@ const jsonLd = [webApp, faqPage];
     <!-- Per-bot rendering matrix: the measured behavior of three AI crawlers and
          the documented behavior of Googlebot. -->
     <div class="mt-14">
-      <SectionHeading
-        id="which-ai-crawlers-render-javascript"
-        class="text-xl font-semibold text-text-body"
-      >
+      <SectionHeading id="which-ai-crawlers-render-javascript" class="h2-article text-text-body">
         Which AI crawlers render JavaScript?
       </SectionHeading>
-      <p class="mt-2 text-sm text-text-annotation leading-relaxed">
+      <p class="mt-2 text-body text-text-muted">
         The table lists what is known for four crawlers. For the first three it rests on the 2024
         study of crawler traffic, because their operators do not document whether they run
         JavaScript. Google documents that Googlebot does. Crawler behavior can change, so scan your
@@ -344,22 +338,22 @@ const jsonLd = [webApp, faqPage];
          FAQPage JSON-LD (single source of truth). Native <details>/<summary>
          accordion; the disclosure marker is hidden via the scoped <style> below. -->
     <div class="mt-14">
-      <SectionHeading id="frequently-asked-questions" class="text-xl font-semibold text-text-body">
+      <SectionHeading id="frequently-asked-questions" class="h2-article text-text-body">
         Frequently asked questions
       </SectionHeading>
-      <div class="mt-6 space-y-3">
+      <div class="mt-6 border-b-2 border-border-strong">
         {faqEntries.map((item) => (
-          <details class="group rounded-2xl border border-border bg-bg-elevated">
-            <summary class="flex cursor-pointer items-center justify-between gap-4 px-5 py-4 text-sm font-semibold text-text-body">
+          <details class="group border-t-2 border-border-strong">
+            <summary class="flex cursor-pointer items-center justify-between min-h-14 gap-4 py-3 text-[1.125rem] font-semibold text-text-body">
               {item.q}
               <Icon
                 name="chevron-down"
                 class="h-5 w-5 shrink-0 text-text-annotation group-open:rotate-180"
               />
             </summary>
-            <p class="px-5 pb-5 text-sm text-text-annotation leading-relaxed">{item.a}</p>
+            <p class="max-w-[45rem] pb-5 text-body text-text-body">{item.a}</p>
             {item.more && (
-              <p class="-mt-3 px-5 pb-5 text-sm text-text-annotation leading-relaxed" data-faq-more>
+              <p class="-mt-3 max-w-[45rem] pb-5 text-body text-text-body" data-faq-more>
                 The{' '}
                 <a
                   href={item.more.href}
@@ -372,7 +366,7 @@ const jsonLd = [webApp, faqPage];
           </details>
         ))}
       </div>
-      <p class="mt-6 text-sm text-text-muted leading-relaxed">
+      <p class="mt-6 text-body text-text-body">
         Two related free tools: the
         <a href="/ai-crawler-cost/" class="text-interactive underline underline-offset-2">
           AI crawler cost meter
@@ -391,14 +385,14 @@ const jsonLd = [webApp, faqPage];
         </a>
         .
       </p>
-      <SectionHeading id="focused-checks" class="mt-10 text-xl font-semibold text-text-body">
+      <SectionHeading id="focused-checks" class="mt-10 h2-article text-text-body">
         Focused checks
       </SectionHeading>
-      <p class="mt-2 text-sm text-text-muted leading-relaxed">
+      <p class="mt-2 text-body text-text-body">
         Each runs the same scan and shows one part of it first, with what that part checks and what
         it does not.
       </p>
-      <ul class="mt-3 list-disc space-y-2 pl-5 text-sm text-text-muted" data-airead-tools>
+      <ul class="mt-3 list-disc space-y-2 pl-5 text-body text-text-body" data-airead-tools>
         {AI_READABILITY_TOOLS.map((t) => (
           <li>
             <a href={t.path} class="text-interactive underline underline-offset-2">
@@ -408,7 +402,7 @@ const jsonLd = [webApp, faqPage];
           </li>
         ))}
       </ul>
-      <p class="mt-3 text-sm text-text-muted">
+      <p class="mt-3 text-body text-text-body">
         Docs:{' '}
         <a href="/docs/agent-optimize/" class="text-interactive underline">
           Serve Markdown to AI agents
