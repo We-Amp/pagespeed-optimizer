@@ -2102,8 +2102,8 @@ The worker is CPU-intensive (image encoding) and needs memory for the
 decode/encode pipeline. Nginx is lightweight.
 
 The worker starts one thread per CPU of its limit, and at least two. Each thread
-can work on one large image at a time. Allow 700Mi of memory per thread plus
-300Mi: 1700Mi for two threads, 3100Mi for four. That is enough for most large
+can work on one large image at a time. As a starting point, allow 700Mi of memory
+per thread plus 300Mi: 1700Mi for two threads, 3100Mi for four. That is enough for most large
 images. Browser analysis needs extra memory for
 the browser.
 
