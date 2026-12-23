@@ -75,7 +75,9 @@ async function resolveUrl(page: Page, route: Route): Promise<string> {
 // Runs in the page. Returns human-readable violations for the current width.
 function measure(minLogoWidth: number): string[] {
   const out: string[] = [];
-  const vw = document.documentElement.clientWidth;
+  // The layout width, as in helpers/layout-width.ts: clientWidth can include the
+  // room kept for a scrollbar.
+  const vw = document.documentElement.getBoundingClientRect().width;
   const rect = (el: Element) => el.getBoundingClientRect();
   const shown = (el: Element) => {
     const cs = getComputedStyle(el);

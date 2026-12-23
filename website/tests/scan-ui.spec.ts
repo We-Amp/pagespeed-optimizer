@@ -2,6 +2,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 import { test, expect, type Page } from '@playwright/test';
+import { sidewaysOverflow } from './helpers/layout-width';
 import { mockScan } from './helpers/scan-mock';
 import { stubUmami, trackedEvents } from './helpers/umami';
 
@@ -391,10 +392,7 @@ test.describe('layout', () => {
         .locator('[data-scan-tile]')
         .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
       expect(new Set(lefts).size).toBe(columns);
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow).toBeLessThanOrEqual(0);
+      expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
       const box = await page.locator('[data-scan-tile="speed"]').boundingBox();
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }

@@ -623,15 +623,28 @@ html {
     border-radius: 0.375rem;
   }
 
+  /* A long word (a package, a path) that does not fit a line of its own breaks
+     instead of widening the page. */
+  body {
+    overflow-wrap: break-word;
+  }
+
   /* Inline code should read at full body contrast even when its parent uses
      text-text-muted. .prose overrides below handle typography-plugin content. */
   :not(pre) > code {
+    /* As above, and it does not hold a grid or flex item wide either. */
+    overflow-wrap: anywhere;
     padding: 0.1em 0.35em;
     background-color: var(--color-bg-secondary);
     color: var(--color-text-body);
     /* A code chip that wraps keeps its padding and corners on each line. */
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+  }
+
+  /* In a table the name stays whole while its column has room for it. */
+  :is(td, th) code {
+    overflow-wrap: break-word;
   }
 
   /* Any <pre> that holds code: a 2px ink frame. Inside a code-block figure or
