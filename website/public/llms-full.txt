@@ -9924,8 +9924,9 @@ that aggressive mode advertises to downstream caches.
 - **Context:** http, server, location
 
 Default `max-age` in seconds for HTML the origin serves without a
-`Cache-Control` header. `0` keeps such HTML uncached; set it to opt an origin
-into [HTML caching](https://modpagespeed.com/docs/worker-configuration/#html-caching).
+`Cache-Control` header, for [HTML caching](https://modpagespeed.com/docs/worker-configuration/#html-caching). A page from the cache
+is sent with this `max-age`, so browsers and shared caches can reuse it for that
+time without asking your server. With `0` it is sent with `no-cache`.
 
 #### pagespeed_css_max_age
 
@@ -10049,10 +10050,12 @@ pagespeed_cache_mode safe;        # default: short TTLs, must-revalidate
 pagespeed_cache_mode aggressive;  # long TTLs, public, stale-if-error
 ```
 
-In safe mode, `must-revalidate` is added to all non-HTML responses, SWR
+In safe mode, `must-revalidate` is added to every response with a `max-age`, SWR
 synthesis is suppressed, and `immutable` is stripped from transformed content.
 In aggressive mode, `public` and `stale-if-error=86400` are added, and SWR
-synthesis is allowed. HTML always gets `no-cache` in both modes. The per-type
+synthesis is allowed. HTML gets `no-cache` in both modes, unless the origin or
+[`pagespeed_html_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_html_max_age) gives it a lifetime: a page
+from the cache is then sent with that `max-age`. The per-type
 defaults of [`pagespeed_css_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_css_max_age) and
 [`pagespeed_image_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_image_max_age) follow the mode. See
 [Cache modes](https://modpagespeed.com/docs/cache-modes/) for the full reference.
@@ -12236,8 +12239,8 @@ slow origin TTFB on repeat visits. The first request to a URL still
 hits origin, and the origin's `Cache-Control` headers decide whether
 HTML is eligible. `no-store` is always respected (the response
 is not cached at all). For origins that send no `Cache-Control` on
-HTML, set [`pagespeed_html_max_age N;`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_html_max_age) to
-opt that origin in; for origins that do send `Cache-Control: public,
+HTML, [`pagespeed_html_max_age N;`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_html_max_age) sets the
+lifetime; for origins that do send `Cache-Control: public,
 max-age=N`, HTML caching honours the origin's max-age (capped by
 [`pagespeed_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_max_age)).
 
@@ -12252,9 +12255,11 @@ origin, so signed-in visitors and shoppers see their own page. Analytics
 cookies such as `_ga` or `_fbp` are not session cookies: a request carrying
 only those is still served a page marked `public` or `s-maxage`.
 
-The `Cache-Control` header on the optimized HTML response is always
-`no-cache` regardless of cache mode, so downstream browsers and CDNs
-revalidate on every navigation. Conditional revalidation
+A page from the cache is sent with the `max-age` of its lifetime: the one the
+origin sent, or `pagespeed_html_max_age`. Browsers and CDNs can reuse it for that
+time without asking your server, so choose a value you can accept for a page that
+has changed. A page without a lifetime is sent with `no-cache`, so they
+revalidate it on every navigation. Conditional revalidation
 ([`pagespeed_conditional_revalidation on`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_conditional_revalidation),
 the default) keeps that cheap by answering with `304 Not Modified` when
 the cached body still matches. HTML caching runs in the optimizer worker; the
@@ -12986,7 +12991,7 @@ Example: `OK 5/128 notifs=1542 variants=986 proactive=724 errors=3 cache_entries
 
 ### What is the difference between safe and aggressive cache modes?
 
-Safe mode adds `must-revalidate` to non-HTML responses, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML always gets `no-cache` in both modes.
+Safe mode adds `must-revalidate` to responses with a `max-age`, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML gets `no-cache` in both modes, unless the origin or `pagespeed_html_max_age` gives it a lifetime.
 
 ### How do I disable PageSpeed for specific URLs?
 
@@ -13039,19 +13044,26 @@ serves `.pagespeed.` resources with a `max-age` of one year.
 | ----------------- | ------------------------------- | --------------------------------------------- |
 | **CSS / JS**      | `max-age=300, must-revalidate`  | `public, max-age=86400, stale-if-error=86400` |
 | **Images**        | `max-age=1800, must-revalidate` | `public, max-age=86400, stale-if-error=86400` |
-| **HTML**          | `no-cache`                      | `no-cache`                                    |
+| **HTML**          | `no-cache` by default           | `no-cache` by default                         |
 | **Recovery time** | 5–30 minutes                    | Up to 24 hours (or CDN purge)                 |
 | **SWR synthesis** | Suppressed                      | Allowed                                       |
 | **`immutable`**   | Stripped                        | Stripped                                      |
 
 In the nginx module, the 300 and 1800 second lifetimes apply when the origin
 sends no `Cache-Control` header. When the origin sends one, its `max-age` is
-used, capped at `pagespeed_max_age` (default 86400), and an HTML response with
-an origin `Cache-Control` gets that `max-age` instead of `no-cache`. Safe mode
+used, capped at `pagespeed_max_age` (default 86400). Safe mode
 always adds `must-revalidate`. Aggressive mode adds `public` only when the
 origin sent it, and adds `stale-while-revalidate` unless `pagespeed_synthesize_swr`
 is off. The ASP.NET Core middleware uses the fixed values in the table and does
 not synthesize `stale-while-revalidate`.
+
+A page from the cache of the nginx module is sent with a `max-age` instead of
+`no-cache` when it has a lifetime: the `max-age` the origin sent, or the value of
+[`pagespeed_html_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_html_max_age)
+when the origin sent no `Cache-Control`. With `pagespeed_html_max_age 300;` that
+is `must-revalidate, max-age=300` in safe mode. Browsers and shared caches can
+then reuse the page for that time without asking your server. The ASP.NET Core
+middleware always sends `no-cache` with a page from its cache.
 
 Aggressive mode lets downstream caches serve optimized content without
 revalidation for the full TTL. This matches typical production CDN-backed
@@ -13060,7 +13072,7 @@ broken output.
 
 ## Safe mode (default)
 
-Safe mode adds `must-revalidate` to all non-HTML responses and uses short
+Safe mode adds `must-revalidate` to every response with a `max-age` and uses short
 max-age values. After the TTL expires, downstream caches **must** revalidate
 with the origin — they cannot serve stale content.
 
@@ -13068,7 +13080,8 @@ This means:
 
 - With the default lifetimes, broken CSS self-corrects within 5 minutes and
   broken images within 30 minutes.
-- HTML is always fresh (revalidated on every request).
+- Browsers ask your server for HTML on every visit, unless the origin or
+  `pagespeed_html_max_age` gives it a lifetime.
 - If the origin is unreachable after TTL expiry, caches return 504 rather than
   serving stale content. This is intentional — a visible error is better than
   silently serving corrupted content.
@@ -13139,7 +13152,7 @@ max-age value. The safety mechanism is `must-revalidate`, not the TTL.
 | `CacheMode`          | string | `Safe`                           | `Safe` or `Aggressive`.                          |
 | `CssMaxAgeSeconds`   | int    | 300 (safe) / 86400 (aggressive)  | Max-age for CSS and JS cache hits.               |
 | `ImageMaxAgeSeconds` | int    | 1800 (safe) / 86400 (aggressive) | Max-age for image cache hits.                    |
-| `HtmlMaxAgeSeconds`  | int    | 0                                | Max-age for HTML cache hits. 0 means `no-cache`. |
+| `HtmlMaxAgeSeconds`  | int    | 0                                | Not used. HTML always gets `no-cache`.           |
 
 ## What about `immutable`?
 
@@ -15784,7 +15797,7 @@ The middleware binds to a `PageSpeedOptions` instance with four nested sections:
 | `CacheMode`              | enum     | `Safe`                                                | Cache-Control header strategy on cache HIT. `Safe` adds `must-revalidate` on assets; `Aggressive` adds `public, stale-if-error`. HTML always gets `no-cache`. See [Choose a cache mode](https://modpagespeed.com/docs/cache-modes/). |
 | `CssMaxAgeSeconds`       | int      | `300`                                                 | Max-age for CSS and JS cache HIT responses, in seconds.                                                                                                                                                      |
 | `ImageMaxAgeSeconds`     | int      | `1800`                                                | Max-age for image cache HIT responses, in seconds.                                                                                                                                                           |
-| `HtmlMaxAgeSeconds`      | int      | `0`                                                   | Reserved. HTML always receives `no-cache` regardless of this value.                                                                                                                                          |
+| `HtmlMaxAgeSeconds`      | int      | `0`                                                   | Not used. HTML always receives `no-cache` regardless of this value.                                                                                                                                          |
 | `MaxResponseBufferBytes` | int      | `5242880` (5 MB)                                      | Max response body size to buffer. Larger responses pass through unmodified.                                                                                                                                  |
 | `MaxAssetCacheBytes`     | int      | `10485760` (10 MB)                                    | Max asset (image/CSS/JS) size to cache. Larger assets pass through without caching or worker notification.                                                                                                   |
 | `ExcludePaths`           | string[] | `["/api/", "/signalr/", "/_blazor/", "/_framework/"]` | URL path prefixes the middleware skips entirely. Override to add your own prefixes.                                                                                                                          |
