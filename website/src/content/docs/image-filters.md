@@ -4,7 +4,7 @@ seoTitle: 'PageSpeed image optimization filters: WebP, AVIF, lazy load'
 description: 'Image filters in mod_pagespeed for Apache, nginx and IIS: recompression, WebP and opt-in AVIF conversion, resizing, lazy loading and responsive images.'
 order: 43
 group: 'Filters'
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 ---
 
 ## Overview
@@ -115,6 +115,7 @@ When `rewrite_images` is active, the following sub-filters are enabled automatic
 
 - Recompression is lossy. The default quality levels are conservative, but check quality-critical imagery such as logos and screenshots with text after enabling.
 - The first optimization of each image costs server CPU; `ImageMaxRewritesAtOnce` (default 8) bounds how many run in parallel on a cold cache.
+- Known issue: JPEG photos that carry an EXIF orientation can come out turned or mirrored. See [Photos come out turned](/docs/troubleshooting/#turned-photos).
 - Verify with the `X-Mod-Pagespeed` response header and a `?PageSpeedFilters=-rewrite_images` comparison; [Is it working?](/docs/is-it-working/) has the steps.
 
 ### Directives
@@ -344,6 +345,10 @@ With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_ani
 
 `convert_to_avif_animated` re-encodes animated GIFs as animated AVIF for clients that advertise AVIF. It is the AVIF counterpart of `convert_to_webp_animated`. The frames are encoded at `AvifAnimatedRecompressionQuality` (50 by default), or at `AvifQualityForSaveData` when the request carries `Save-Data: on`. The animated AVIF is kept only when it is smaller than what the module would otherwise send, such as an animated WebP. Animated GIF is a poor format for video-like content, so the savings can be large: in the captured [demo](/examples/convert_to_avif_animated/), a 583,374-byte animated GIF was served as a 22,201-byte animated AVIF, under 4 percent of the original.
 
+:::next-release{after="2.13.0"}
+An animation of more than 36 frames is not converted to AVIF. It is served as animated WebP where `convert_to_webp_animated` is on and the client accepts it, and otherwise unchanged. `ImageMaxAnimatedFrames` (default 200) still limits both formats and cannot raise the limit for AVIF.
+:::
+
 `convert_to_avif_animated` encodes many frames, so animated sources are the ones most likely to reach `AvifTimeoutMs`. Two statistics on the admin console show whether that happens: `image_avif_conversion_gif_animated_timeouts` counts encodes abandoned without output, and `image_avif_conversion_gif_animated_overruns` counts encodes that finished but took longer than the budget. A timeout raises no error: the GIF, or the other format the module produced, keeps serving.
 
 `recompress_avif` decodes an AVIF image your page already references and encodes it again at the AVIF quality for the request: `AvifRecompressionQuality`, the small-screen value or the Save-Data value. It is the AVIF counterpart of `recompress_webp` and `recompress_jpeg`. The output stays AVIF, and the source's EXIF, ICC color profile and XMP data are carried through the transcode unless you [strip them](#strip_metadata). Use it when you publish AVIF at a high quality, for example straight from an export tool, and want the delivered file smaller.
@@ -452,6 +457,7 @@ pagespeed EnableFilters jpeg_subsampling;
 
 - Stripping color profiles can cause subtle color shifts on wide-gamut displays or for images authored in non-sRGB color spaces. This affects a small fraction of web images.
 - Stripping metadata removes copyright and attribution information embedded in the file. The metadata is removed from the served variant only; original files on disk are not modified.
+- JPEG photos that carry an EXIF orientation, as many phones store them, can come out turned or mirrored. See [Photos come out turned](/docs/troubleshooting/#turned-photos) for two ways around it.
 
 ## Resizing filters {#resize_images}
 

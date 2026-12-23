@@ -955,6 +955,60 @@ After the update to 2.14.0 you can remove the lines. Two cases are left, both fo
 
 The module recognizes brotli and zstd files by their name or their contents. Always send the matching `Content-Encoding` header: without it browsers cannot read the file. For IIS, see [Files that you store compressed](/docs/iis-configuration/#files-stored-compressed).
 
+### Photos come out turned {#turned-photos}
+
+**Symptom:** A JPEG photo is shown turned by a quarter or half turn, or mirrored, on a page that mod_pagespeed optimizes. With [`?PageSpeed=off`](/pagespeed-markers/#pagespeed-off) added to the address of the page, it is shown the right way up. If the page sets a width and a height, the photo can also look stretched.
+
+**Cause:** This is a known issue. Many phones store a photo sideways and add an EXIF orientation that tells the browser how to turn it. When the module itself optimizes the photo, the result can lose that orientation without its pixels being turned. JPEG files without an orientation, or with the normal one, are not affected.
+
+**Fix:** use one of these two workarounds. Both were tested on nginx and Apache.
+
+1. **Leave those photos alone** with a [`Disallow`](/docs/configuration/#disallow) line that matches their addresses. They are then served as you stored them, without optimization.
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed Disallow */photos/*;
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedDisallow */photos/*
+```
+
+</div>
+
+2. **Let the optimizer handle images at their own address.** Run the [optimizer worker](/docs/worker-configuration/), connected to the module, and turn on [`ImagePreserveURLs`](/docs/configuration/#imagepreserveurls). The worker turns the pixels, so the photo is right and still optimized. The addresses of images in your pages then stay as they are, and images are not resized to the size in the HTML.
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed ImagePreserveURLs on;
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedImagePreserveURLs on
+```
+
+</div>
+
+Reload the web server after the change. Purge pages and photos that a CDN or another cache still holds.
+
 ### mod_pagespeed is not picking up file changes
 
 **Cause:** Resources are cached with their original TTL or mod_pagespeed's implicit cache TTL.
