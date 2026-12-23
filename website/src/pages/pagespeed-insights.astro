@@ -477,7 +477,15 @@ const autoFixCount = featured.filter((m) => m.coverage === 'full').length;
                   <p class="mt-3 text-sm text-text-muted">
                     {m.workerEnv.what} is off by default in the Docker images. To switch it on, set{' '}
                     <code class="break-words">{m.workerEnv.setting}</code> in the environment of the
-                    worker container.
+                    worker container. Under Docker's default settings it does not start without the
+                    seccomp profile described under{' '}
+                    <a
+                      href="/docs/browser-analysis/#sandbox"
+                      class="text-interactive hover:text-interactive-hover underline"
+                    >
+                      Sandbox
+                    </a>
+                    .
                   </p>
                 )}
                 {ex && (
