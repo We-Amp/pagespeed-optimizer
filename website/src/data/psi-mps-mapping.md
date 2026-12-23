@@ -39,6 +39,12 @@ high coverage count.
 | `partial` | MPS reduces the problem but does not eliminate it (e.g., minify but not tree-shake). |
 | `none`    | Structural or application-level — MPS cannot help without rewriting authored code.   |
 
+An entry with `full` coverage and `conditional: true` is one a default install
+does not fix by itself: a filter is off by default and needs testing, or the fix
+needs a width and height in the markup. The audit tables on
+`/pagespeed-insights/` and `/aspnet-core-performance/` show it as "Partly"
+(`psiServerFix()`), as `/pagespeed-optimization/` does.
+
 ## Confidence rubric
 
 | Confidence     | Trigger                                                                               |
@@ -138,7 +144,7 @@ Each mapping was classified into one of three buckets:
    metric-level (FCP/LCP/CLS) wins. The `snippet11` uses
    `pagespeed EnableFilters …;` form; the `snippet20` uses
    `pagespeed on;` + `pagespeed_cache_path …;` plus any non-default
-   directive the audit specifically motivates.
+   directive the audit specifically motivates. See "Snippets by install type".
 2. **2.0 only (`availableIn: ['2.0']`)** — currently two audits:
    `server-response-time` (TTFB) and `document-latency-insight`. Both rely
    on 2.0's HTML caching in the Cyclone shared-memory cache (1.15 never
@@ -147,6 +153,23 @@ Each mapping was classified into one of three buckets:
    `efficient-animated-content`. The 1.15 filter
    `convert_to_webp_animated` is "test first" / experimental in the 1.15
    reference and was not ported to the 2.0 worker.
+
+### Snippets by install type
+
+Two nginx modules exist, and each rejects the directives of the other. Every
+snippet a page shows is labelled with the install type it is for.
+
+- **Package install** (`nginx-module-pagespeed`): `snippet11`, one
+  `EnableFilters` line that goes below `PACKAGE_NGINX_BASE`, the configuration
+  from the install guide. The line alone fails `nginx -t` on a fresh install,
+  because no `FileCachePath` is set.
+- **Docker image (pagespeed-nginx)**: `snippet20`, which starts with
+  `DOCKER_NGINX_BASE`, the lines from the Docker guide. A package-installed
+  nginx stops at `pagespeed_cache_path` with "unknown directive".
+
+Both base blocks are in `nginx-base-config.ts`. A transform that is off by
+default in the worker needs `workerEnv`, a variable for the worker container.
+`snippetNote` says what differs when one install type has no equivalent. `test/psi-snippets.test.ts` checks both forms.
 
 ### 2.0's HTML caching
 
