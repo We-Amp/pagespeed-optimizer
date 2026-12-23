@@ -3663,6 +3663,24 @@ several releases, read every section between yours and the current one.
     more CPU for a 28 KB stylesheet, which was sent at a fifth of its size. To
     keep the earlier behavior in a block, add `pagespeed gzip off;` there. See
     [Compression](https://modpagespeed.com/docs/installation-module/#nginx-compression).
+- **Docker, Helm and ASP.NET Core: image dimensions are off by default. Docker
+  and Helm: script deferral too.** The optimizer adds `width` and `height` to
+  images, or `defer` to scripts, only when you switch that on, because both could
+  break pages. Script deferral only ran with browser analysis on. Nothing changes
+  for the Apache, nginx and IIS modules, where `insert_image_dimensions` and
+  `defer_javascript` were already off by default.
+  - If your pages counted on the added `width` and `height`, layout shift can go
+    up. Before you switch them on again, check your stylesheet: a rule that sets
+    only a width needs `height: auto`, and a rule that sets only a height needs
+    `width: auto`.
+  - To switch them on, use `--enable-image-dimensions` and
+    `--enable-script-deferral`. In the containers, set
+    `PAGESPEED_ENABLE_IMAGE_DIMENSIONS=true` and
+    `PAGESPEED_ENABLE_SCRIPT_DEFERRAL=true`; in ASP.NET Core, set
+    `EnableImageDimensions` to `true` under `PageSpeed:Html`.
+  - ASP.NET Core: if your `appsettings.json` started as a copy of our
+    `BasicWebApp` sample, it can contain `"EnableImageDimensions": true`, and the
+    feature stays on. Remove the line unless you want it.
 - **memcached and Redis start empty too; you do not have to flush them.** The new
   release does not read what an earlier one stored, and servers on both releases
   can share one memcached or Redis during the upgrade. The old entries stay until
@@ -16780,6 +16798,7 @@ When `rewrite_images` is active, the following sub-filters are enabled automatic
 
 - Recompression is lossy. The default quality levels are conservative, but check quality-critical imagery such as logos and screenshots with text after enabling.
 - The first optimization of each image costs server CPU; `ImageMaxRewritesAtOnce` (default 8) bounds how many run in parallel on a cold cache.
+- Known issue: JPEG photos that carry an EXIF orientation can come out turned or mirrored. See [Photos come out turned](https://modpagespeed.com/docs/troubleshooting/#turned-photos).
 - Verify with the `X-Mod-Pagespeed` response header and a `?PageSpeedFilters=-rewrite_images` comparison; [Is it working?](https://modpagespeed.com/docs/is-it-working/) has the steps.
 
 ### Directives
@@ -17003,6 +17022,10 @@ With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_ani
 
 `convert_to_avif_animated` re-encodes animated GIFs as animated AVIF for clients that advertise AVIF. It is the AVIF counterpart of `convert_to_webp_animated`. The frames are encoded at `AvifAnimatedRecompressionQuality` (50 by default), or at `AvifQualityForSaveData` when the request carries `Save-Data: on`. The animated AVIF is kept only when it is smaller than what the module would otherwise send, such as an animated WebP. Animated GIF is a poor format for video-like content, so the savings can be large: in the captured [demo](https://modpagespeed.com/examples/convert_to_avif_animated/), a 583,374-byte animated GIF was served as a 22,201-byte animated AVIF, under 4 percent of the original.
 
+> **From the next release**
+>
+> An animation of more than 36 frames is not converted to AVIF. It is served as animated WebP where `convert_to_webp_animated` is on and the client accepts it, and otherwise unchanged. `ImageMaxAnimatedFrames` (default 200) still limits both formats and cannot raise the limit for AVIF.
+
 `convert_to_avif_animated` encodes many frames, so animated sources are the ones most likely to reach `AvifTimeoutMs`. Two statistics on the admin console show whether that happens: `image_avif_conversion_gif_animated_timeouts` counts encodes abandoned without output, and `image_avif_conversion_gif_animated_overruns` counts encodes that finished but took longer than the budget. A timeout raises no error: the GIF, or the other format the module produced, keeps serving.
 
 `recompress_avif` decodes an AVIF image your page already references and encodes it again at the AVIF quality for the request: `AvifRecompressionQuality`, the small-screen value or the Save-Data value. It is the AVIF counterpart of `recompress_webp` and `recompress_jpeg`. The output stays AVIF, and the source's EXIF, ICC color profile and XMP data are carried through the transcode unless you [strip them](https://modpagespeed.com/docs/image-filters/#strip_metadata). Use it when you publish AVIF at a high quality, for example straight from an export tool, and want the delivered file smaller.
@@ -17111,6 +17134,7 @@ pagespeed EnableFilters jpeg_subsampling;
 
 - Stripping color profiles can cause subtle color shifts on wide-gamut displays or for images authored in non-sRGB color spaces. This affects a small fraction of web images.
 - Stripping metadata removes copyright and attribution information embedded in the file. The metadata is removed from the served variant only; original files on disk are not modified.
+- JPEG photos that carry an EXIF orientation, as many phones store them, can come out turned or mirrored. See [Photos come out turned](https://modpagespeed.com/docs/troubleshooting/#turned-photos) for two ways around it.
 
 ## Resizing filters
 
@@ -20681,6 +20705,8 @@ Available ACL directives: `StatisticsDomains`, `GlobalStatisticsDomains`, `Messa
 
 The whole-server admin path (`GlobalAdminPath`) also serves the optimizer's cached-URL list, cached content and log to whoever can open it, with no worker token, so its access restriction is what protects them.
 
+Whoever can open the console can also look up whether a URL is in the module's cache: on a site's own console for that site, and on the whole-server console for every site of the server. `PublicAdminAccess` does not change that. To close it, restrict who can reach the admin pages with the web server's own rules or the network.
+
 > **From the next release**
 >
 > **A console that is public on purpose.** With [`PublicAdminAccess`](https://modpagespeed.com/docs/configuration/#publicadminaccess) on, readers who are not on the server itself cannot purge, delete a cache entry or re-arm the HTML cache breaker: they get a 403. They also see `***` in place of the query values of URLs, which needs the optimizer of the same release or newer. The paths of URLs stay visible. `BlockPurges none`, set for the server or the site, lets everyone who can open the console purge and delete again, but not re-arm. `PURGE` requests are not restricted by this option; `BlockPurges method` refuses them for everyone. If a proxy or tunnel on the same machine serves the console, it must pass on the visitor's address, for example in `X-Forwarded-For`; nginx does not do this by default. Otherwise its visitors count as the server itself, and none of these limits apply to them. If it cannot, restrict the admin path there.
@@ -23605,6 +23631,52 @@ After the update to 2.14.0 you can remove the lines. Two cases are left, both fo
 - **A gzip file on IIS without the optimizer,** once a page links to it. Keep the line for it, or give it a name that ends in `.gz` and change the links and `web.config` to match.
 
 The module recognizes brotli and zstd files by their name or their contents. Always send the matching `Content-Encoding` header: without it browsers cannot read the file. For IIS, see [Files that you store compressed](https://modpagespeed.com/docs/iis-configuration/#files-stored-compressed).
+
+### Photos come out turned
+
+**Symptom:** A JPEG photo is shown turned by a quarter or half turn, or mirrored, on a page that mod_pagespeed optimizes. With [`?PageSpeed=off`](https://modpagespeed.com/pagespeed-markers/#pagespeed-off) added to the address of the page, it is shown the right way up. If the page sets a width and a height, the photo can also look stretched.
+
+**Cause:** This is a known issue. Many phones store a photo sideways and add an EXIF orientation that tells the browser how to turn it. When the module itself optimizes the photo, the result can lose that orientation without its pixels being turned. JPEG files without an orientation, or with the normal one, are not affected.
+
+**Fix:** use one of these two workarounds. Both were tested on nginx and Apache.
+
+1. **Leave those photos alone** with a [`Disallow`](https://modpagespeed.com/docs/configuration/#disallow) line that matches their addresses. They are then served as you stored them, without optimization.
+
+<!-- platform: nginx -->
+
+**nginx**
+
+```nginx
+pagespeed Disallow */photos/*;
+```
+
+<!-- platform: apache -->
+
+**Apache**
+
+```apache
+ModPagespeedDisallow */photos/*
+```
+
+2. **Let the optimizer handle images at their own address.** Run the [optimizer worker](https://modpagespeed.com/docs/worker-configuration/), connected to the module, and turn on [`ImagePreserveURLs`](https://modpagespeed.com/docs/configuration/#imagepreserveurls). The worker turns the pixels, so the photo is right and still optimized. The addresses of images in your pages then stay as they are, and images are not resized to the size in the HTML.
+
+<!-- platform: nginx -->
+
+**nginx**
+
+```nginx
+pagespeed ImagePreserveURLs on;
+```
+
+<!-- platform: apache -->
+
+**Apache**
+
+```apache
+ModPagespeedImagePreserveURLs on
+```
+
+Reload the web server after the change. Purge pages and photos that a CDN or another cache still holds.
 
 ### mod_pagespeed is not picking up file changes
 
@@ -40975,6 +41047,8 @@ When `rewrite_images` is active, the following sub-filters are enabled automatic
 - Recompression is lossy. The default quality levels are conservative, but check quality-critical imagery such as logos and screenshots with text after enabling.
 
 - The first optimization of each image costs server CPU; `ImageMaxRewritesAtOnce` (default 8) bounds how many run in parallel on a cold cache.
+
+- Known issue: JPEG photos that carry an EXIF orientation can come out turned or mirrored. See [Photos come out turned](https://modpagespeed.com/docs/troubleshooting/#turned-photos).
 
 - Verify with the `X-Mod-Pagespeed` response header and a `?PageSpeedFilters=-rewrite_images` comparison; [Is it working?](https://modpagespeed.com/docs/is-it-working/) has the steps.
 

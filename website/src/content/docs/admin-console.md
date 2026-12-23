@@ -248,6 +248,8 @@ Available ACL directives: `StatisticsDomains`, `GlobalStatisticsDomains`, `Messa
 
 The whole-server admin path (`GlobalAdminPath`) also serves the optimizer's cached-URL list, cached content and log to whoever can open it, with no worker token, so its access restriction is what protects them.
 
+Whoever can open the console can also look up whether a URL is in the module's cache: on a site's own console for that site, and on the whole-server console for every site of the server. `PublicAdminAccess` does not change that. To close it, restrict who can reach the admin pages with the web server's own rules or the network.
+
 :::next-release{after="2.13.0"}
 **A console that is public on purpose.** With [`PublicAdminAccess`](/docs/configuration/#publicadminaccess) on, readers who are not on the server itself cannot purge, delete a cache entry or re-arm the HTML cache breaker: they get a 403. They also see `***` in place of the query values of URLs, which needs the optimizer of the same release or newer. The paths of URLs stay visible. `BlockPurges none`, set for the server or the site, lets everyone who can open the console purge and delete again, but not re-arm. `PURGE` requests are not restricted by this option; `BlockPurges method` refuses them for everyone. If a proxy or tunnel on the same machine serves the console, it must pass on the visitor's address, for example in `X-Forwarded-For`; nginx does not do this by default. Otherwise its visitors count as the server itself, and none of these limits apply to them. If it cannot, restrict the admin path there.
 :::
