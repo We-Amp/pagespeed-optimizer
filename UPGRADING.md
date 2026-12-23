@@ -137,10 +137,15 @@ them on:
   paint. It ran only with browser analysis on. Pages whose other scripts
   needed the deferred one earlier could break.
 
+**Where it applies.** To pages that the optimizer itself rewrites: with the
+Docker images and the Helm chart, and in the ASP.NET Core package (image
+dimensions only). Nothing changes for the Apache, nginx and IIS modules: their
+filters `insert_image_dimensions` and `defer_javascript` were already off by
+default.
+
 **Who notices.** Most sites need to do nothing. If your pages counted on the
 added `width` and `height`, layout shift (CLS) can go up. If you use browser
-analysis, scripts load as your pages write them again. The mod_pagespeed filters
-`insert_image_dimensions` and `defer_javascript` do not change.
+analysis, scripts load as your pages write them again.
 
 **ASP.NET Core: check your `appsettings.json`.** The `BasicWebApp` sample up to
 2.13.0 had `"EnableImageDimensions": true`. The optimizer cannot tell a copied

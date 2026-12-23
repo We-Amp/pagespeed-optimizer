@@ -3619,6 +3619,24 @@ several releases, read every section between yours and the current one.
     more CPU for a 28 KB stylesheet, which was sent at a fifth of its size. To
     keep the earlier behavior in a block, add `pagespeed gzip off;` there. See
     [Compression](https://modpagespeed.com/docs/installation-module/#nginx-compression).
+- **Docker, Helm and ASP.NET Core: image dimensions are off by default. Docker
+  and Helm: script deferral too.** The optimizer adds `width` and `height` to
+  images, or `defer` to scripts, only when you switch that on, because both could
+  break pages. Script deferral only ran with browser analysis on. Nothing changes
+  for the Apache, nginx and IIS modules, where `insert_image_dimensions` and
+  `defer_javascript` were already off by default.
+  - If your pages counted on the added `width` and `height`, layout shift can go
+    up. Before you switch them on again, check your stylesheet: a rule that sets
+    only a width needs `height: auto`, and a rule that sets only a height needs
+    `width: auto`.
+  - To switch them on, use `--enable-image-dimensions` and
+    `--enable-script-deferral`. In the containers, set
+    `PAGESPEED_ENABLE_IMAGE_DIMENSIONS=true` and
+    `PAGESPEED_ENABLE_SCRIPT_DEFERRAL=true`; in ASP.NET Core, set
+    `EnableImageDimensions` to `true` under `PageSpeed:Html`.
+  - ASP.NET Core: if your `appsettings.json` started as a copy of our
+    `BasicWebApp` sample, it can contain `"EnableImageDimensions": true`, and the
+    feature stays on. Remove the line unless you want it.
 - **memcached and Redis start empty too; you do not have to flush them.** The new
   release does not read what an earlier one stored, and servers on both releases
   can share one memcached or Redis during the upgrade. The old entries stay until
