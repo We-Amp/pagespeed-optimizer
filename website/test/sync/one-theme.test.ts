@@ -58,6 +58,12 @@ describe('one light theme', () => {
     expect(JSON.parse(read('public/manifest.json')).theme_color).toBe(token('brand'));
   });
 
+  it('the manifest names the icons with the version the page head uses', () => {
+    const version = /ICON_VERSION = '([^']+)'/.exec(read('src/data/og-image.ts'))![1];
+    const icons: { src: string }[] = JSON.parse(read('public/manifest.json')).icons;
+    for (const { src } of icons) expect(src.split('?')[1], src).toBe(version);
+  });
+
   it('the code theme uses the ink and secondary text tokens', () => {
     const colours = JSON.stringify(codeTheme.settings).match(/#[0-9a-f]{6}/g);
     expect([...new Set(colours)].sort()).toEqual([token('text-body'), token('text-muted')].sort());

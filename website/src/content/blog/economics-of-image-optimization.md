@@ -6,7 +6,7 @@ lastUpdated: 2026-12-03
 author: 'Otto van der Schaaf'
 coverImage: '/images/economics-of-image-optimization-card.png'
 coverImageAlt: 'Chart of monthly cost against image requests per month: the image CDN cost rises with traffic while the self-hosted cost stays flat, and the two lines cross at a break-even point.'
-coverImageThumb: '/images/economics-of-image-optimization-card-384.webp'
+coverImageThumb: '/images/economics-of-image-optimization-card-384.webp?v=2'
 tags: ['image-optimization', 'image-cdn', 'gdpr', 'economics']
 draft: false
 faq:
@@ -186,7 +186,7 @@ In the worked example, the image CDN costs $18 a month for transformations plus 
 
 <figure>
   <img
-    src="/images/economics-breakeven-unique-variants.svg"
+    src="/images/economics-breakeven-unique-variants.svg?v=2"
     alt="Line chart of monthly cost against monthly image requests from 0 to 10 million. A black image CDN line starts at $18 and rises to $118 at 10 million requests. A green band shows the self-hosted VM at $30 to $60 a month. The CDN line crosses the band between 1.2 and 4.2 million requests."
     width="720"
     height="420"
