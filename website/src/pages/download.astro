@@ -204,12 +204,24 @@ const jsonLd = await productWebPageJsonLd({
     title="Install mod_pagespeed on the server you run"
   >
     <div id="install" class="mt-8 max-w-3xl">
-      <InstallTabs
-        name="install"
-        groupLabel="Select platform"
-        copyLabel="Copy install command"
-        platforms={installPlatforms}
-      />
+      <p class="mt-4 max-w-2xl text-small text-text-muted">
+        The nginx command is for your distribution's own nginx. First{' '}
+        <a
+          href="/docs/installation-module/#which-nginx"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          see which nginx you have
+        </a>
+        : nginx.org's nginx takes another package.
+      </p>
+      <div class="mt-4">
+        <InstallTabs
+          name="install"
+          groupLabel="Select platform"
+          copyLabel="Copy install command"
+          platforms={installPlatforms}
+        />
+      </div>
       <nav
         aria-label="Other ways to install"
         class="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-small text-text-muted"
@@ -257,14 +269,7 @@ const jsonLd = await productWebPageJsonLd({
         nginx steps
       </a>{' '}
       have the lines to paste. On Enterprise Linux, use <code>dnf install</code> with the same
-      package names. The nginx command is for the distribution's own nginx: first{' '}
-      <a
-        href="/docs/installation-module/#which-nginx"
-        class="text-interactive hover:text-interactive-hover underline"
-      >
-        see which nginx you have
-      </a>
-      , because nginx.org's nginx takes another package. Then check the response headers:{' '}
+      package names. Then check the response headers:{' '}
       <a
         href="/docs/is-it-working/"
         class="text-interactive hover:text-interactive-hover underline"
