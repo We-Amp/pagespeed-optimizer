@@ -202,7 +202,7 @@ export const PAGE_CARDS = [
     name: 'pages/ai-agent-traffic',
     path: '/ai-agent-traffic/',
     eyebrow: 'AI agent traffic',
-    title: 'What AI crawlers and agents cost your server, and what they need',
+    title: 'Make your site readable for AI agents, and measure what they cost',
   },
   {
     name: 'pages/pagespeed-markers',

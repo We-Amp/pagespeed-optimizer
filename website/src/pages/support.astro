@@ -27,7 +27,6 @@ import {
   RELEASE_VERIFY_URL,
   REPOSITORY_KEY,
   formatFingerprint,
-  SOURCE_PUBLICATION,
 } from '../data/product-facts.mjs';
 import '../styles/product.css';
 
@@ -113,8 +112,7 @@ const jsonLd = [
         <span class="pd-a">Signed packages{' '}</span><span class="pd-b">and images</span>
       </SectionHeading>
       <p class="pd-lede">
-        Every install of {PRODUCT} runs the same software from the same source. Here is what is
-        signed today, for everyone.
+        What is signed in each release, and how to check it.
       </p>
       <dl class="pd-rows">
         <div style="--w:850;--s:108%">
@@ -178,12 +176,9 @@ const jsonLd = [
           </dd>
         </div>
       </dl>
-      <p class="pd-lede">
-        Everything is the same software under the {SOURCE_PUBLICATION.license}.
-      </p>
 
       <div id="verify" class="mt-16">
-        <SectionHeading level={3} id="verify-what-you-install-today" class="pd-h3">Verify what you install today</SectionHeading>
+        <SectionHeading level={3} id="verify-what-you-install-today" class="pd-h3">Verify what you install</SectionHeading>
         <p class="pd-lede">
           Two keys for two jobs. For the repositories: fetch the repository key, check its
           fingerprint and pin apt to it. For files downloaded from a mod_pagespeed GitHub release:

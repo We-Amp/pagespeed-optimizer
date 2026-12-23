@@ -1,0 +1,86 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2024-2026 We-Amp B.V.
+//
+// One table of the version map (VersionMap.astro): the given rows under the
+// shared column heads, as a named region that scrolls sideways when narrow. On
+// a phone each row stacks (.table-stack in global.css); the roles keep the
+// table semantics that display: block drops in some browsers.
+
+import { VERSION_MAP, VERSION_MAP_COLUMNS, versionRowCells } from '../../data/version-map.mjs';
+
+interface Props {
+  rows: typeof VERSION_MAP;
+  /** The release to mark as current. */
+  current: string;
+  /** The name of the scrolling region. */
+  label: string;
+}
+
+const { rows, current, label } = Astro.props;
+
+// Column widths, the same in both tables so their columns line up. The NuGet
+// column is wide enough for the package name in its heading.
+// `md:table!` and `md:text-sm!` undo the block display and the larger text a
+// docs page gives its tables.
+const widths = ['14%', '11.5%', '12.5%', '10.5%', '12.5%', '25.5%', '13.5%'];
+---
+
+<div
+  class="overflow-x-auto rounded-card border border-border"
+  tabindex="0"
+  role="region"
+  aria-label={label}
+>
+  <table
+    role="table"
+    class="table-stack w-full table-fixed md:table! md:min-w-[61rem] text-left text-sm md:text-sm!"
+  >
+    <thead>
+      <tr role="row" class="bg-bg-elevated">
+        {VERSION_MAP_COLUMNS.map((col, i) => (
+          <th
+            scope="col"
+            role="columnheader"
+            style={`width: ${widths[i]}`}
+            class="py-3 px-4 font-semibold text-text-body align-bottom"
+          >
+            {col}
+          </th>
+        ))}
+      </tr>
+    </thead>
+    <tbody class="text-text-body">
+      {rows.map((row) => {
+        const cells = versionRowCells(row);
+        const isCurrent = row.release === current;
+        return (
+          <tr
+            role="row"
+            class={`max-md:px-4 border-t border-border ${isCurrent ? 'bg-interactive-wash' : ''}`}
+          >
+            <th
+              scope="row"
+              role="rowheader"
+              class="py-3 px-4 font-mono font-semibold whitespace-nowrap"
+            >
+              {cells[0]}
+              {isCurrent && (
+                <span class="ml-2 font-sans text-xs font-normal text-text-muted">current</span>
+              )}
+            </th>
+            {cells.slice(1).map((cell, i) => (
+              <td
+                role="cell"
+                data-label={VERSION_MAP_COLUMNS[i + 1]}
+                class={`py-3 px-4 ${i === 0 ? 'whitespace-nowrap' : 'font-mono'}`}
+              >
+                {cell}
+              </td>
+            ))}
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+</div>

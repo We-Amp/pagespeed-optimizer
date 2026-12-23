@@ -168,7 +168,7 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
     links: [
       { href: '/features/', label: 'Features' },
       { href: '/ai-agent-traffic/', label: 'AI agent traffic' },
-      { href: '/download/', label: 'Download & install', umamiEvent: 'cta_footer_download' },
+      { href: '/download/', label: 'Install', umamiEvent: 'cta_footer_download' },
       { href: '/how-it-works/', label: 'How it works' },
       { href: '/packs/', label: 'Rule pack catalogue' },
       {

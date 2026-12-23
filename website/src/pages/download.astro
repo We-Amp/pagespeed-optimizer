@@ -2,7 +2,6 @@
 import SectionHeading from '../components/SectionHeading.astro';
 import { OG_DEFAULT_IMAGE_URL } from '../data/og-image';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import Icon from '../components/Icon.astro';
 import TermPanel from '../components/instrument/TermPanel.astro';
 import InstallTabs from '../components/InstallTabs.astro';
 import { getRelease, artifactUrl, dockerTag } from '../lib/release';
@@ -18,6 +17,8 @@ import {
   RELEASE_KEY_PAGE_URL,
   RELEASE_VERIFY_URL,
   REPOSITORY_KEY,
+  SUPPORT_EMAIL,
+  SUPPORT_GROUPS,
   V1_LINE,
   formatFingerprint,
 } from '../data/product-facts.mjs';
@@ -115,8 +116,8 @@ const integrations = [
     name: 'nginx',
     badge: 'Native module',
     description:
-      "Prebuilt signed dynamic module from the apt/yum repository, pinned to each distro's stock nginx. Loads alongside your existing nginx binary — no rebuild, no traffic detour.",
-    requirements: `${NGINX_APT_SHORT} (amd64 + arm64); RHEL/AlmaLinux/Rocky ${NGINX_RPM_SHORT} via dnf. Each module is pinned to its distro's exact stock nginx — running a different nginx version? Contact us for a matching build.`,
+      "Prebuilt signed dynamic module from the apt/yum repository, pinned to each distro's stock nginx. It loads into your distribution's nginx, so you do not rebuild nginx and traffic takes no detour.",
+    requirements: `${NGINX_APT_SHORT} (amd64 + arm64); RHEL/AlmaLinux/Rocky ${NGINX_RPM_SHORT} via dnf. Each module is pinned to the exact nginx version its distribution ships. For another nginx version, contact us for a matching build.`,
     href: '/download/apt-yum/',
     nginxorg: true,
     cta: 'Install on nginx',
@@ -130,7 +131,7 @@ const integrations = [
       'Run the optimizer worker and an nginx with the thin nginx module as Docker containers in front of your origin. The image brings its own nginx and module, so your nginx binary and config stay as they are.',
     requirements: `Any host with Docker 24+ (Linux, macOS, Windows). Images: ${rel21.artifacts.docker.image}:${rel21DockerTag} and ${rel21.artifacts.docker.worker_image}:${rel21DockerTag}. The one-container pagespeed-combined quick try suits evaluation and small single hosts; for production, run these two images as separate services.`,
     href: '/docs/installation-docker/',
-    cta: 'Install guide',
+    cta: 'Install with Docker',
     umamiEvent: 'cta_download_nginx_docker',
   },
   {
@@ -138,10 +139,10 @@ const integrations = [
     name: 'Helm',
     badge: 'Kubernetes',
     description:
-      'Official Helm chart deploys nginx and the worker as a two-container pod, sharing a Cyclone Cache volume. Pulls the public images directly — no registry credentials required.',
+      'Official Helm chart deploys nginx and the worker as a two-container pod, sharing a Cyclone Cache volume. It pulls the public images, which need no registry credentials.',
     requirements: `Kubernetes ${rel21.compat.kubernetes.versions[0]}, Helm ${rel21.compat.kubernetes.helm_versions[0]}. Chart: ${rel21.artifacts.helm.chart} (${rel21.artifacts.helm.repository}).`,
     href: '/docs/helm-deployment/',
-    cta: 'Helm guide',
+    cta: 'Install with Helm',
     umamiEvent: 'cta_download_helm',
   },
   {
@@ -149,11 +150,11 @@ const integrations = [
     name: 'IIS',
     badge: 'Native module',
     description:
-      'MSI installer for Windows Server. Enable in IIS Manager, iisreset, and the optimization pipeline is live.',
-    note: 'Running IISpeed? Save its configuration files, then uninstall it first; both modules cannot coexist on the same host. The uninstall deletes the server-level file: put it back before the MSI. The installer takes every IIS site on the server down while it runs; see the maintenance-window note in the install guide.',
+      'A native IIS module from a signed installer. Run the installer, run iisreset, and put a pagespeed.config in the root of each site you want optimized. The installer puts one in the Default Web Site root, unless it finds IISpeed configuration.',
+    note: 'The installer takes every IIS site on the server down while it runs; see the maintenance-window note in the install guide. If the server runs IISpeed: save its configuration files, then uninstall it first, because the two modules cannot run on the same host. The uninstall deletes the server-level file, so put it back before you run the installer.',
     requirements: `${rel21.compat.iis.os.join(', ')}, IIS ${rel21.compat.iis.iis_versions.join('/')}, x64`,
     href: '/docs/install-iis/',
-    cta: 'Install guide',
+    cta: 'Install on IIS',
     umamiEvent: 'cta_download_iis',
   },
   {
@@ -161,10 +162,10 @@ const integrations = [
     name: 'ASP.NET Core',
     badge: 'NuGet middleware',
     description:
-      'Two lines in Program.cs add the optimization pipeline to any ASP.NET Core app. Runs in-process — no sidecar, no Docker.',
+      'Two lines in Program.cs add the optimization pipeline to any ASP.NET Core app. It runs inside your application process, with no sidecar and no Docker.',
     requirements: '.NET 8 or .NET 10 on Windows, Linux, or macOS.',
     href: '/docs/aspnet-getting-started/',
-    cta: 'Install guide',
+    cta: 'Install in ASP.NET Core',
     umamiEvent: 'cta_download_aspnet',
   },
   {
@@ -176,7 +177,7 @@ const integrations = [
     note: 'Your Kestrel app stays the public front door; a request the sidecar cannot optimize passes straight through.',
     requirements: '.NET 8 or .NET 10 on Linux (linux-x64, linux-arm64).',
     href: '/docs/aspnet-getting-started/#the-sidecar-weamppagespeedsidecar',
-    cta: 'Sidecar guide',
+    cta: 'Install the sidecar',
     umamiEvent: 'cta_download_aspnet_sidecar',
   },
 ];
@@ -200,7 +201,7 @@ const jsonLd = await productWebPageJsonLd({
 >
   <PageHero
     eyebrow={`Download · ${CURRENT_RELEASE}`}
-    title="Pick your integration. Install in a few minutes."
+    title="Install mod_pagespeed on the server you run"
   >
     <div id="install" class="mt-8 max-w-3xl">
       <InstallTabs
@@ -209,18 +210,72 @@ const jsonLd = await productWebPageJsonLd({
         copyLabel="Copy install command"
         platforms={installPlatforms}
       />
+      <nav
+        aria-label="Other ways to install"
+        class="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-small text-text-muted"
+      >
+        <span>Other ways to install:</span>
+        <a
+          href="#iis"
+          aria-label="IIS, further down this page"
+          class="tap-area text-text-body underline"
+        >
+          IIS
+        </a>
+        <a
+          href="#aspnet-core"
+          aria-label="ASP.NET Core, further down this page"
+          class="tap-area text-text-body underline"
+        >
+          ASP.NET Core
+        </a>
+        <a
+          href="#helm"
+          aria-label="Helm, further down this page"
+          class="tap-area text-text-body underline"
+        >
+          Helm
+        </a>
+        <a
+          href="#wordpress"
+          aria-label="WordPress, further down this page"
+          class="tap-area text-text-body underline"
+        >
+          WordPress
+        </a>
+      </nav>
     </div>
+    <p class="mt-4 max-w-2xl text-small text-text-muted">
+      On Apache the module is on after a restart. On nginx it does nothing until you add{' '}
+      <code>pagespeed on;</code> and a <code>pagespeed FileCachePath</code> to a server block. It
+      uses the worker only after you set <code>pagespeed DaemonSocketPath</code> and{' '}
+      <code>pagespeed DaemonVolumePath</code>. Then run <code>nginx -t</code> and restart nginx. The{' '}
+      <a
+        href="/docs/installation-module/#native-nginx-module"
+        class="text-interactive hover:text-interactive-hover underline"
+      >
+        nginx steps
+      </a>{' '}
+      have the lines to paste. On Enterprise Linux, use <code>dnf install</code> with the same
+      package names. Then check the response headers:{' '}
+      <a
+        href="/docs/is-it-working/"
+        class="text-interactive hover:text-interactive-hover underline"
+      >
+        Is it working?
+      </a>
+    </p>
     <p class="lede mt-8 max-w-2xl">
-      {LICENSE_CLAUSE_CAP} — free to install and run, in development and in production.
+      {LICENSE_CLAUSE_CAP}. Free to install and run on any number of servers.
     </p>
     <p class="mt-4 max-w-2xl text-small text-text-muted">
       Already running mod_pagespeed 1.x or ngx_pagespeed? Most pagespeed directives carry over.{' '}
       <a
         href="/docs/upgrade/"
         data-umami-event="cta_download_upgrade"
-        class="text-interactive hover:text-interactive-hover underline"
+        class="link-arrow whitespace-nowrap text-text-body"
       >
-        Upgrade guide <span aria-hidden="true">&rarr;</span>
+        Upgrade guide
       </a>
     </p>
   </PageHero>
@@ -228,13 +283,12 @@ const jsonLd = await productWebPageJsonLd({
   <!-- One merged "pick your integration" section: native servers + Docker/Helm + ASP.NET Core -->
   <section id="integrations" class="site-frame pt-8 lg:pt-12">
     <SectionHeading id="platforms" class="h2-section text-text-body">
-      Apache, nginx, Docker, Helm, IIS, ASP.NET Core &amp; WordPress
+      Ways to install
     </SectionHeading>
     <p class="mt-4 max-w-3xl text-text-muted">
-      Apache and nginx get a native module from the signed apt/yum repository. Docker runs a
-      container fronting nginx, with a Helm chart for Kubernetes. Windows/IIS gets a signed
-      installer. ASP.NET Core gets a NuGet middleware or a Linux sidecar. Each card shows which
-      package it comes from and how it integrates.
+      Apache and nginx get a native module from the signed apt and yum repository. IIS gets a native
+      module from a signed installer. Docker and Helm run their own nginx, with the optimizer
+      worker, in front of your own server. ASP.NET Core gets a NuGet middleware or a Linux sidecar.
     </p>
     <p class="mt-3 text-small text-text-annotation inline-flex items-center gap-3">
       <span class="inline-flex items-center rounded-md border border-border-strong bg-bg-secondary px-2 py-0.5 text-micro text-text-body">
@@ -316,6 +370,27 @@ const jsonLd = await productWebPageJsonLd({
       .
     </p>
     <p class="mt-4 text-body text-text-muted">
+      By default the Apache, nginx and IIS modules rewrite the HTML they serve and the URLs of the
+      files in it, and they replace the caching headers of that HTML with{' '}
+      <code class="rounded bg-bg-elevated px-1 py-0.5 text-small">
+        Cache-Control: max-age=0, no-cache
+      </code>
+      . A CDN or proxy cache that follows this header then stops storing those pages, unless you set
+      up{' '}
+      <a
+        href="/docs/downstream-caching/"
+        class="text-interactive hover:text-interactive-hover underline"
+      >
+        downstream caching
+      </a>
+      , which the guide describes for Apache and nginx. Your source files are not modified. To
+      remove mod_pagespeed or go back a release, see{' '}
+      <a href="/docs/uninstall/" class="text-interactive hover:text-interactive-hover underline">
+        uninstall and rollback
+      </a>
+      .
+    </p>
+    <p class="mt-4 text-body text-text-muted">
       Get notified of each release: watch the repository's{' '}
       <a
         href="https://github.com/We-Amp/mod_pagespeed/releases"
@@ -390,76 +465,82 @@ const jsonLd = await productWebPageJsonLd({
       </p>
     </div>
     <p class="mt-6 text-small text-text-annotation">
-      The Apache and nginx packages keep their existing 1.15-line names — your apt/dnf upgrades them
-      in place, no rename needed.
+      The Apache and nginx packages keep the names they had in mod_pagespeed 1.15, so apt and dnf
+      upgrade them in place.
     </p>
 
     <!-- Direct downloads -->
-    <div id="direct-downloads" class="mt-10 rounded-card border border-border bg-bg-secondary p-6">
+    <div
+      id="direct-downloads"
+      class="on-brand mt-10 rounded-card border border-border bg-bg-secondary p-6"
+    >
       <h3 class="text-base font-semibold text-text-body">Direct downloads</h3>
       <p class="mt-2 text-body text-text-muted">
-        The supported way to install is the{' '}
+        Install from the{' '}
         <a href="/download/apt-yum/" class="text-interactive underline">
           signed package repositories
         </a>
-        ; for IIS, download the{' '}
+        . For IIS, download the{' '}
         <a href={iisMsiUrl} class="text-interactive underline">
           Windows installer
         </a>{' '}
-        ({MODULE_PACKAGE_VERSION}, hosted on the module's GitHub release beside its{' '}
+        ({MODULE_PACKAGE_VERSION}) with its{' '}
         <a href={iisSumsUrl} class="text-interactive underline">
           SHA256SUMS
-        </a>
-        ) and follow the{' '}
+        </a>{' '}
+        and follow the{' '}
         <a href="/docs/install-iis/" class="text-interactive underline">
           install guide
         </a>
-        ; the installer takes every IIS site on the server down while it runs, so read its{' '}
-        <a href="/docs/install-iis/#install-the-module" class="text-interactive underline">
-          maintenance-window note
-        </a>{' '}
-        first. The worker packages (deb, rpm and Windows zip, with a checksum list) of every release
-        are on the project's{' '}
+        . Every IIS site on the server is down while the installer runs. The optimizer worker is
+        released from its own GitHub project, and its packages for every release are on{' '}
         <a
-          href="https://github.com/We-Amp/pagespeed-optimizer/releases/latest"
+          href="https://github.com/We-Amp/pagespeed-optimizer/releases"
           class="text-interactive underline"
         >
-          release listing
+          its release listing
         </a>
         .
       </p>
-      <p id="verify-the-installer" class="mt-3 text-body text-text-muted">
-        <strong class="text-text-body">Verifying the Windows installer.</strong> The release's{' '}
-        <code class="text-small">SHA256SUMS.asc</code> is a GPG signature of its{' '}
-        <code class="text-small">SHA256SUMS</code>, made with the{' '}
-        <a href={RELEASE_KEY_PAGE_URL} class="text-interactive underline">
-          release signing key
-        </a>{' '}
-        (fingerprint <code class="text-small break-all">{RELEASE_FINGERPRINT}</code>): the signature
-        verifies the checksum file, and the checksum file then verifies the MSI. The steps are in{' '}
-        <a href={RELEASE_VERIFY_URL} class="text-interactive underline">
-          Verifying a Release
-        </a>
-        . On Windows, the MSI's own Authenticode signature, publisher "We-Amp B.V.", remains the
-        check for the installer itself.
-      </p>
-      <p class="mt-3 text-body text-text-muted">
-        The apt and dnf repositories are signed with a different key, the{' '}
-        <a href={REPOSITORY_KEY.public_url} class="text-interactive underline">
-          repository signing key
-        </a>{' '}
-        (fingerprint <code class="text-small break-all">{REPOSITORY_FINGERPRINT}</code>), which the{' '}
-        <a href="/download/apt-yum/" class="text-interactive underline">
-          apt/yum page
-        </a>{' '}
-        sets up; it does not sign the GitHub release files.
-      </p>
-      <p class="mt-3 text-small text-text-annotation">
-        An older key, fingerprint <code class="break-all">{LEGACY_1X_FINGERPRINT}</code>, signed the
-        1.x direct downloads (per-file <code>.asc</code>) and the source tags v2.1.0 to v2.4.0. It
-        signs nothing new from 20 October 2026 and is being revoked: use it only to check those
-        older signatures, and treat any signature it made after that date as not ours.
-      </p>
+      <details id="verify-the-installer" class="mt-3">
+        <summary class="cursor-pointer py-2.5 text-body font-semibold text-text-body">
+          Signing keys and how to verify a download
+        </summary>
+        <p class="mt-3 text-body text-text-muted">
+          <strong class="text-text-body">Verifying the Windows installer.</strong> The release's{' '}
+          <code class="text-small">SHA256SUMS.asc</code> is a GPG signature of its{' '}
+          <code class="text-small">SHA256SUMS</code>, made with the{' '}
+          <a href={RELEASE_KEY_PAGE_URL} class="text-interactive underline">
+            release signing key
+          </a>{' '}
+          (fingerprint <code class="text-small break-all">{RELEASE_FINGERPRINT}</code>): the
+          signature verifies the checksum file, and the checksum file then verifies the MSI. The
+          steps are in{' '}
+          <a href={RELEASE_VERIFY_URL} class="text-interactive underline">
+            Verifying a Release
+          </a>
+          . On Windows, the MSI's own Authenticode signature, publisher "We-Amp B.V.", remains the
+          check for the installer itself.
+        </p>
+        <p class="mt-3 text-body text-text-muted">
+          The apt and dnf repositories are signed with a different key, the{' '}
+          <a href={REPOSITORY_KEY.public_url} class="text-interactive underline">
+            repository signing key
+          </a>{' '}
+          (fingerprint <code class="text-small break-all">{REPOSITORY_FINGERPRINT}</code>), which
+          the{' '}
+          <a href="/download/apt-yum/" class="text-interactive underline">
+            apt/yum page
+          </a>{' '}
+          sets up; it does not sign the GitHub release files.
+        </p>
+        <p class="mt-3 text-small text-text-annotation">
+          An older key, fingerprint <code class="break-all">{LEGACY_1X_FINGERPRINT}</code>, signed
+          the 1.x direct downloads (per-file <code>.asc</code>) and the source tags v2.1.0 to
+          v2.4.0. It signs nothing new from 20 October 2026 and is being revoked: use it only to
+          check those older signatures, and treat any signature it made after that date as not ours.
+        </p>
+      </details>
     </div>
   </section>
 
@@ -507,80 +588,59 @@ const jsonLd = await productWebPageJsonLd({
 
   <section class="border-t border-border section">
     <div class="site-frame">
-      <SectionHeading id="how-licensing-and-support-work" class="text-2xl font-bold text-text-body">
-        How licensing and support work
+      <SectionHeading id="how-licensing-and-support-work" class="h2-section text-text-body">
+        License and help
       </SectionHeading>
-      <dl class="mt-10 max-w-prose space-y-6 text-body text-text-muted">
-        <div>
-          <dt class="font-semibold text-text-body flex items-center gap-2">
-            <Icon name="tag" class="h-4 w-4 text-interactive shrink-0" />
-            Pricing
-          </dt>
-          <dd class="mt-1">
-            Free &mdash; {LICENSE_CLAUSE}, with no usage registration, on any number of servers. For
-            help, see{' '}
-            <a
-              href="/support/"
-              data-umami-event="cta_commercial"
-              data-umami-event-offer="support"
-              data-umami-event-surface="download"
-              data-umami-event-position="licensing_pricing"
-              class="text-interactive hover:text-interactive-hover underline"
-            >
-              support
-            </a>
-            . The software and its signed packages are the same for everyone. No per-request fees,
-            no bandwidth metering.
-          </dd>
-        </div>
-        <div>
-          <dt class="font-semibold text-text-body flex items-center gap-2">
-            <Icon name="circle-play" class="h-4 w-4 text-interactive shrink-0" />
-            Evaluation
-          </dt>
-          <dd class="mt-1">
-            There is nothing to evaluate against a clock — the software is free, in full, under
-            Apache-2.0. Install it, measure the results on your own pages, and see{' '}
-            <a
-              href="/support/"
-              data-umami-event="cta_commercial"
-              data-umami-event-offer="support"
-              data-umami-event-surface="download"
-              data-umami-event-position="licensing_evaluation"
-              class="text-interactive hover:text-interactive-hover underline"
-            >
-              where to get help
-            </a>{' '}
-            when you need it.
-          </dd>
-        </div>
-        <div>
-          <dt class="font-semibold text-text-body flex items-center gap-2">
-            <Icon name="server" class="h-4 w-4 text-interactive shrink-0" />
-            Hosting
-          </dt>
-          <dd class="mt-1">
-            Runs on your servers. No third-party proxy, no CDN dependency, no external service in
-            your request path. The software is{' '}
-            <a href="/license/" class="text-interactive hover:text-interactive-hover underline">
-              {LICENSE_CLAUSE}
-            </a>
-            .
-          </dd>
-        </div>
-      </dl>
-      <div class="mt-10">
+      <p class="mt-6 max-w-prose text-body text-text-muted">
+        mod_pagespeed is free to run on any number of servers, with no usage registration, and it is{' '}
+        <a href="/license/" class="text-interactive hover:text-interactive-hover underline">
+          {LICENSE_CLAUSE}
+        </a>
+        . There are no per-request fees and no bandwidth metering. It runs on your own servers, with
+        no external service in the request path.
+      </p>
+      <p class="mt-4 max-w-prose text-body text-text-muted">
+        Free help is in two public Google Groups:{' '}
+        <a
+          href={SUPPORT_GROUPS[0].url}
+          rel="noopener"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          {SUPPORT_GROUPS[0].name}
+        </a>{' '}
+        and, for nginx,{' '}
+        <a
+          href={SUPPORT_GROUPS[1].url}
+          rel="noopener"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          {SUPPORT_GROUPS[1].name}
+        </a>
+        . An answer is not guaranteed. For paid help, write to{' '}
+        <a
+          href={`mailto:${SUPPORT_EMAIL}`}
+          data-umami-event="cta_commercial"
+          data-umami-event-offer="support"
+          data-umami-event-surface="download"
+          data-umami-event-position="paid_support"
+          class="text-interactive hover:text-interactive-hover underline"
+        >
+          {SUPPORT_EMAIL}
+        </a>
+        . What it covers and costs is agreed individually. Bugs and security reports have their own
+        places, listed on the{' '}
         <a
           href="/support/"
           data-umami-event="cta_commercial"
           data-umami-event-offer="support"
           data-umami-event-surface="download"
-          data-umami-event-position="footer_support_plans"
-          class="link-arrow text-small"
+          data-umami-event-position="licensing_pricing"
+          class="text-interactive hover:text-interactive-hover underline"
         >
-          Get help
+          support page
         </a>
-      </div>
+        .
+      </p>
     </div>
   </section>
 </BaseLayout>

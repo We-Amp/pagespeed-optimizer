@@ -252,11 +252,11 @@ export const CURRENT_LINE = '2.1';
 // mutable array with a caller.
 const PORTS_1_15 = ['Apache', 'nginx', 'IIS']; // no Envoy — see rule 2 above
 const PORTS_2_0 = ['nginx', 'ASP.NET Core'];
-// Converged 2.1: the module ships on Apache and nginx; WebP + AVIF encode in
-// the module (carried from the 1.x line). SVG auto-vectorization runs in the
+// Converged 2.1: the module ships on Apache, nginx and IIS; WebP + AVIF encode
+// in the module (carried from the 1.x line). SVG auto-vectorization runs in the
 // optimizer worker, whose module wiring is Apache-first — VERIFY the SVG port
 // list at the GA pin before this ships (parked-PR checklist item).
-const PORTS_2_1 = ['Apache', 'nginx'];
+const PORTS_2_1 = ['Apache', 'nginx', 'IIS'];
 const PORTS_2_1_WORKER = ['Apache'];
 
 export const IMAGE_FORMAT_SUPPORT = [

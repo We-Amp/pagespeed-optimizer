@@ -418,7 +418,7 @@ export function initLeadForm(state: ScanState) {
     }
     if (!download) return;
     download.setAttribute('href', route.href);
-    download.textContent = `${route.label} \u2192`;
+    download.textContent = route.label;
     download.setAttribute('data-umami-event-route', route.id);
   }
   showRoute(INSTALL_ROUTES.download);

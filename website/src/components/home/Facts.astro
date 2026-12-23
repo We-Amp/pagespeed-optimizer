@@ -4,8 +4,15 @@
 //
 // Home: the release, the install base, and where to get help.
 import SectionHeading from '../SectionHeading.astro';
-import { LATEST_RELEASE, LATEST_RELEASE_DATE } from '../../data/release-cadence.mjs';
-import { BUILTWITH_AS_OF, BUILTWITH_SITES, SOURCE_PUBLICATION } from '../../data/product-facts.mjs';
+import {
+  FIRST_RELEASE,
+  FIRST_RELEASE_DATE,
+  LATEST_RELEASE,
+  LATEST_RELEASE_DATE,
+  RELEASE_COUNT,
+  ordinal,
+} from '../../data/release-cadence.mjs';
+import { BUILTWITH_AS_OF, BUILTWITH_SITES, LICENSE_CLAUSE } from '../../data/product-facts.mjs';
 import { roundDownDisplay } from '../../lib/instrument';
 
 // BuiltWith's count as a lower bound, rounded down to the nearest ten thousand.
@@ -17,8 +24,8 @@ const liveSites = roundDownDisplay(Number(BUILTWITH_SITES.replace(/,/g, '')), 10
       <div class="hm-maintained">
         <SectionHeading id="maintained">Maintained and open source</SectionHeading>
         <div class="hm-fact-row">
-          <p>Version <b class="hm-fact"><a href="/docs/release-notes/">{LATEST_RELEASE}</a></b> released {LATEST_RELEASE_DATE}, {SOURCE_PUBLICATION.license}.</p>
-          <p class="hm-fact-second"><b class="hm-fact">{liveSites}</b> live sites still run mod_pagespeed (<a href="https://trends.builtwith.com/Server/mod_pagespeed" rel="noopener" class="link-mark">BuiltWith</a>, {BUILTWITH_AS_OF}).</p>
+          <p>Version <b class="hm-fact"><a href="/docs/release-notes/">{LATEST_RELEASE}</a></b> was released on {LATEST_RELEASE_DATE}. It is the {ordinal(RELEASE_COUNT)} release since {FIRST_RELEASE} on {FIRST_RELEASE_DATE}. <a href="/mod-pagespeed-still-maintained/" class="link-mark">We-Amp maintains it</a>. It is {LICENSE_CLAUSE} and free to run on any number of servers.</p>
+          <p class="hm-fact-second"><a href="https://trends.builtwith.com/Server/mod_pagespeed" rel="noopener" class="link-mark">BuiltWith</a> found mod_pagespeed on <b class="hm-fact">{liveSites}</b> live sites in {BUILTWITH_AS_OF}. That was before 2.1.0, so the count is of older versions.</p>
         </div>
       </div>
       <div class="hm-help">
