@@ -28,7 +28,7 @@ import CodeBlock from '../components/CodeBlock.astro';
 
 const title = 'Make your site readable for AI agents and crawlers';
 const description =
-  'What AI crawlers, answer engines and agentic browsers cost your server, what they need, and what mod_pagespeed can do about it in your own web server.';
+  'How to make a site readable for AI agents and crawlers: what they need from a page, what they cost your server, and what mod_pagespeed can do about both.';
 const url = 'https://modpagespeed.com/ai-agent-traffic/';
 const dates = routeDates('/ai-agent-traffic/');
 
@@ -36,7 +36,7 @@ const articleJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
   ...articleDateFields(dates),
-  headline: 'What AI crawlers and agents cost your server, and what they need',
+  headline: 'Make your site readable for AI agents, and measure what they cost',
   description,
   url,
   isPartOf: { '@id': 'https://modpagespeed.com/#website' },
@@ -63,7 +63,7 @@ const articleJsonLd = {
 const faqEntries = [
   {
     q: 'Is any of this on by default?',
-    a: 'No. Markdown for agents, the HTML cache, Web Bot Auth and RSL token checks ship in every build, and each one is experimental and off until you turn it on. Start with report or observe mode in staging, read the counters, and only then serve anything.',
+    a: 'No, except for counting agent traffic, which is on by default. Markdown for agents, the HTML cache, Web Bot Auth and RSL token checks ship in every build, and each one is experimental and off until you turn it on. Start with report or observe mode in staging, read the counters, and only then serve anything.',
   },
   {
     q: 'Does serving agents a Markdown variant change what Google sees?',
@@ -190,15 +190,15 @@ const curlExample =
       as="h1"
       titleClass="h1-article"
       eyebrow="AI agent traffic"
-      title="What AI crawlers and agents cost your server, and what they need"
+      title="Make your site readable for AI agents, and measure what they cost"
     >
       <p>
-        Your server has a second audience. Training crawlers fetch pages in bulk and send few
-        visitors back. Answer engines fetch a page when someone asks a question, often without
-        running JavaScript. Agentic browsers read, click and fill in forms for a person. Each one
-        costs you bandwidth and CPU, and each one wants something different. Preparing a site for
-        them is sometimes called agentic optimization. Most tools for this sit at a CDN edge.
-        mod_pagespeed does the work in the web server you already run, behind any CDN or none.
+        To make a site readable for AI agents, send the content in the HTML. As far as published
+        measurements show, most AI crawlers do not run JavaScript. State your terms in robots.txt,
+        where crawlers look for them. With its optimizer worker, mod_pagespeed can serve agents a
+        Markdown version of a page at the same URL, from the web server you already run. That
+        feature is experimental and off by default. This traffic also costs bandwidth and CPU, and
+        the numbers from our own sites are below.
       </p>
     </SectionHeader>
 
@@ -245,14 +245,142 @@ const curlExample =
 
     <hr class="rule-ticked my-14" />
 
-    <section aria-labelledby="our-numbers">
-      <SectionHeading id="our-numbers" class="h2-section text-text-body">
-        What AI crawlers did on our own sites
+    <section aria-labelledby="daily" data-daily>
+      <SectionHeading id="daily" class="h2-section text-text-body">
+        What AI crawlers do on our own sites: the last 7 and 30 days
       </SectionHeading>
       <p class="mt-4 text-text-body">
-        We ran the cost meter on the access log of our {own.sites} sites for {own.window.days} days,
-        {fmtDay(own.window.from)} to {fmtDay(own.window.to)}. Aggregates only: no addresses or URLs
-        were kept.
+        Every night the{' '}
+        <a href="/ai-crawler-cost/" class="text-interactive underline underline-offset-2">
+          crawler cost meter
+        </a>{' '}
+        reads the previous day of the access log of our {own.sites} sites and adds that day here.
+        Only the totals and the count per crawler name are kept: no addresses and no URLs.
+      </p>
+      <p class="mt-4 text-sm text-text-muted" data-daily-status role="status">
+        Loading the daily numbers.
+      </p>
+      <noscript>
+        <p class="mt-4 text-sm text-text-muted">
+          The daily numbers load with JavaScript. The five-day read below is part of the page.
+        </p>
+      </noscript>
+      <div data-daily-body hidden>
+        <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+          {[7, 30].map((span) => (
+            <div class="card">
+              <h3 class="text-sm font-semibold text-text-body">Last {span} days</h3>
+              <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+                <div>
+                  <dt class="text-sm text-text-annotation">AI crawler requests</dt>
+                  <dd
+                    class="display-num mt-1 text-xl font-semibold text-text-body"
+                    data-stat={`${span}-requests`}
+                  />
+                  <dd class="text-sm text-text-muted" data-stat={`${span}-mb`} />
+                </div>
+                <div>
+                  <dt class="text-sm text-text-annotation">Page requests per AI-referred visit</dt>
+                  <dd
+                    class="display-num mt-1 text-xl font-semibold text-text-body"
+                    data-stat={`${span}-ratio`}
+                  />
+                  <dd class="text-sm text-text-muted" data-stat={`${span}-visits`} />
+                </div>
+                <div>
+                  <dt class="text-sm text-text-annotation">AI agents seen</dt>
+                  <dd
+                    class="display-num mt-1 text-xl font-semibold text-text-body"
+                    data-stat={`${span}-agents`}
+                  />
+                </div>
+                <div>
+                  <dt class="text-sm text-text-annotation">Top crawler</dt>
+                  <dd
+                    class="mt-1 text-base font-semibold text-text-body"
+                    data-stat={`${span}-top`}
+                  />
+                  <dd class="text-sm text-text-muted" data-stat={`${span}-top-share`} />
+                </div>
+              </dl>
+            </div>
+          ))}
+        </div>
+        <p class="mt-4 text-sm text-text-annotation">
+          A visit here is one page request that arrived from an AI assistant, counted by its
+          referrer or marker. Requests are not grouped into sessions. There are few of them on four
+          small sites, so read the ratio as an order of magnitude, and trust the 30-day figure more
+          than the 7-day one. Crawlers are counted by the name in their user agent, which the meter
+          does not verify.
+        </p>
+        <figure class="mt-8">
+          <figcaption class="text-sm font-semibold text-text-body">
+            AI crawler requests per day, last 30 days
+          </figcaption>
+          <div class="mt-3 text-interactive" data-daily-chart></div>
+          <p class="mt-2 text-sm text-text-annotation" data-daily-gaps hidden></p>
+        </figure>
+        <div class="mt-8 overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <caption class="text-left text-sm font-semibold text-text-body pb-2">
+              The AI crawlers with the most requests in the last 30 days
+            </caption>
+            <thead>
+              <tr class="border-b border-border text-text-body">
+                <th scope="col" class="py-2 pr-4">
+                  Crawler
+                </th>
+                <th scope="col" class="py-2 pr-4">
+                  Operator
+                </th>
+                <th scope="col" class="py-2 pr-4 text-right">
+                  Requests
+                </th>
+                <th scope="col" class="py-2 text-right">
+                  MB
+                </th>
+              </tr>
+            </thead>
+            <tbody class="text-text-muted" data-daily-top></tbody>
+          </table>
+        </div>
+        <details class="mt-6 text-sm">
+          <summary class="cursor-pointer text-text-body">Every day as a table</summary>
+          <div class="mt-3 overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <caption class="sr-only">AI crawler requests and visits per day</caption>
+              <thead>
+                <tr class="border-b border-border text-text-body">
+                  <th scope="col" class="py-2 pr-4">
+                    Day (UTC)
+                  </th>
+                  <th scope="col" class="py-2 pr-4 text-right">
+                    AI crawler requests
+                  </th>
+                  <th scope="col" class="py-2 pr-4 text-right">
+                    MB
+                  </th>
+                  <th scope="col" class="py-2 text-right">
+                    AI-referred visits
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="text-text-muted" data-daily-days></tbody>
+            </table>
+          </div>
+        </details>
+        <p class="mt-4 text-sm text-text-annotation" data-daily-updated></p>
+      </div>
+    </section>
+
+    <section aria-labelledby="our-numbers" class="mt-12">
+      <SectionHeading id="our-numbers" class="h2-section text-text-body">
+        The first read: five days in November 2026
+      </SectionHeading>
+      <p class="mt-4 text-text-body">
+        Before we set up the nightly count, we ran the same meter on the same {own.sites} sites for{' '}
+        {own.window.days} days, {fmtDay(own.window.from)} to {fmtDay(own.window.to)}. These numbers
+        do not change and are part of the page.
       </p>
       <dl class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div class="card">
@@ -317,123 +445,6 @@ const curlExample =
         sample: read the ratio as an order of magnitude. User-agent names are claims; the meter does
         not verify them.
       </p>
-    </section>
-
-    <section aria-labelledby="daily" class="mt-12" data-daily>
-      <SectionHeading id="daily" class="h2-section text-text-body">
-        The last 7 and 30 days
-      </SectionHeading>
-      <p class="mt-4 text-text-body">
-        Every night the same meter reads the previous day of the same {own.sites} sites and adds
-        that day here. Only the totals and the count per crawler name are kept.
-      </p>
-      <p class="mt-4 text-sm text-text-muted" data-daily-status role="status">
-        Loading the daily numbers.
-      </p>
-      <noscript>
-        <p class="mt-4 text-sm text-text-muted">
-          The daily numbers load with JavaScript. The five-day read above is part of the page.
-        </p>
-      </noscript>
-      <div data-daily-body hidden>
-        <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-          {[7, 30].map((span) => (
-            <div class="card">
-              <h3 class="text-sm font-semibold text-text-body">Last {span} days</h3>
-              <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-                <div>
-                  <dt class="text-sm text-text-annotation">AI crawler requests</dt>
-                  <dd
-                    class="display-num mt-1 text-xl font-semibold text-text-body"
-                    data-stat={`${span}-requests`}
-                  />
-                  <dd class="text-sm text-text-muted" data-stat={`${span}-mb`} />
-                </div>
-                <div>
-                  <dt class="text-sm text-text-annotation">Page requests per AI-referred visit</dt>
-                  <dd
-                    class="display-num mt-1 text-xl font-semibold text-text-body"
-                    data-stat={`${span}-ratio`}
-                  />
-                  <dd class="text-sm text-text-muted" data-stat={`${span}-visits`} />
-                </div>
-                <div>
-                  <dt class="text-sm text-text-annotation">AI agents seen</dt>
-                  <dd
-                    class="display-num mt-1 text-xl font-semibold text-text-body"
-                    data-stat={`${span}-agents`}
-                  />
-                </div>
-                <div>
-                  <dt class="text-sm text-text-annotation">Top crawler</dt>
-                  <dd
-                    class="mt-1 text-base font-semibold text-text-body"
-                    data-stat={`${span}-top`}
-                  />
-                  <dd class="text-sm text-text-muted" data-stat={`${span}-top-share`} />
-                </div>
-              </dl>
-            </div>
-          ))}
-        </div>
-        <figure class="mt-8">
-          <figcaption class="text-sm font-semibold text-text-body">
-            AI crawler requests per day, last 30 days
-          </figcaption>
-          <div class="mt-3 text-interactive" data-daily-chart></div>
-          <p class="mt-2 text-sm text-text-annotation" data-daily-gaps hidden></p>
-        </figure>
-        <div class="mt-8 overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <caption class="text-left text-sm font-semibold text-text-body pb-2">
-              The AI crawlers with the most requests in the last 30 days
-            </caption>
-            <thead>
-              <tr class="border-b border-border text-text-body">
-                <th scope="col" class="py-2 pr-4">
-                  Crawler
-                </th>
-                <th scope="col" class="py-2 pr-4">
-                  Operator
-                </th>
-                <th scope="col" class="py-2 pr-4 text-right">
-                  Requests
-                </th>
-                <th scope="col" class="py-2 text-right">
-                  MB
-                </th>
-              </tr>
-            </thead>
-            <tbody class="text-text-muted" data-daily-top></tbody>
-          </table>
-        </div>
-        <details class="mt-6 text-sm">
-          <summary class="cursor-pointer text-text-body">Every day as a table</summary>
-          <div class="mt-3 overflow-x-auto">
-            <table class="w-full text-left text-sm">
-              <caption class="sr-only">AI crawler requests and visits per day</caption>
-              <thead>
-                <tr class="border-b border-border text-text-body">
-                  <th scope="col" class="py-2 pr-4">
-                    Day (UTC)
-                  </th>
-                  <th scope="col" class="py-2 pr-4 text-right">
-                    AI crawler requests
-                  </th>
-                  <th scope="col" class="py-2 pr-4 text-right">
-                    MB
-                  </th>
-                  <th scope="col" class="py-2 text-right">
-                    AI-referred visits
-                  </th>
-                </tr>
-              </thead>
-              <tbody class="text-text-muted" data-daily-days></tbody>
-            </table>
-          </div>
-        </details>
-        <p class="mt-4 text-sm text-text-annotation" data-daily-updated></p>
-      </div>
     </section>
 
     <hr class="rule-ticked my-14" />
@@ -685,8 +696,9 @@ const curlExample =
     import type { DailyFeed, WindowSummary } from '../lib/crawler-cost/daily';
 
     const FEED_URL = '/data/own-agent-traffic-daily.json';
-    const fmt = (n: number) => n.toLocaleString('en-US');
-    const mb = (bytes: number) => (bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0);
+    const fmt = (n: number, digits = 0) =>
+      n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    const mb = (bytes: number) => fmt(bytes / 1e6, bytes < 1e7 ? 1 : 0);
     const day = (d: string) =>
       new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', {
         day: 'numeric',
@@ -815,7 +827,11 @@ const curlExample =
       if (box) box.replaceChildren(chart(feed, box.clientWidth || 600));
       const gaps = root.querySelector<HTMLElement>('[data-daily-gaps]');
       if (gaps && w30.covered < 30) {
-        gaps.textContent = `${30 - w30.covered} of the 30 days have no data yet; they are shown as a flat mark and left out of the totals.`;
+        const missing = 30 - w30.covered;
+        gaps.textContent =
+          missing === 1
+            ? '1 of the 30 days has no data yet; it is shown as a flat mark and left out of the totals.'
+            : `${missing} of the 30 days have no data yet; they are shown as a flat mark and left out of the totals.`;
         gaps.hidden = false;
       }
 
@@ -865,7 +881,7 @@ const curlExample =
         root.querySelector<HTMLElement>('[data-daily-body]')?.setAttribute('hidden', '');
         if (status)
           status.textContent =
-            'The daily numbers are not available right now. The five-day read above still stands.';
+            'The daily numbers are not available right now. The five-day read below still stands.';
       }
     }
 

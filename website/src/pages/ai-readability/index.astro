@@ -162,25 +162,23 @@ const jsonLd = [webApp, faqPage];
     </p>
 
     <p class="mt-4 text-body text-text-body">
-      As far as published measurements show, most AI crawlers read your raw HTML and do not run your
-      JavaScript, so anything your scripts render is invisible to them. Scan a page to see the gap.
-      The mod_pagespeed optimizer worker, which serves this site, then optimizes that HTML on your
-      own servers. The optimizer worker can also serve AI agents a Markdown version of a page at the
-      same URL. That is an
+      As far as published measurements show, most AI crawlers read the HTML your server sends and do
+      not run JavaScript, so text that only your scripts put on the page does not reach them. Scan a
+      page to see how much of it that is. This check comes from{' '}
+      <a href="/about/" class="text-interactive underline underline-offset-2">
+        We-Amp
+      </a>
+      , who maintain mod_pagespeed, a module for a web server you run yourself (Apache, nginx or
+      IIS). With its optimizer worker, mod_pagespeed can serve AI agents a Markdown version of a
+      page at the same URL. That is an{' '}
       <a
         href="/blog/serve-markdown-to-ai-agents/"
         class="text-interactive underline underline-offset-2"
       >
         experimental feature
-      </a>
-      and is off by default. This site's docs and blog posts are also served as Markdown at a
-      <code>.md</code> address.
-    </p>
-
-    <!-- prettier-ignore -->
-    <p class="mt-4 text-sm text-text-annotation">
-      From <a href="/about/" class="text-interactive underline underline-offset-2">We-Amp</a>,
-      who helped build ngx_pagespeed.
+      </a>{' '}
+      and is off by default. This site runs mod_pagespeed, and its docs and blog posts are also
+      served as Markdown at a <code>.md</code> address.
     </p>
   </section>
 

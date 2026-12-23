@@ -289,6 +289,24 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
 
   <div class="mt-8 flex flex-col items-center gap-3" data-scan-next data-server-offer hidden>
     <p class="text-center text-sm text-text-muted" data-scan-route-reason hidden></p>
+    {isAiread ? (
+      <>
+        <p class="max-w-prose text-center text-sm text-text-body">
+          Our guide explains what AI agents need from a page and what you can change. mod_pagespeed is for a web server you run yourself.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-4">
+          <Button variant="primary" href="/ai-agent-traffic/" class="min-h-11" data-scan-cta="guide">
+            Read the guide
+          </Button>
+          <Button variant="secondary" href="/download/#install" class="min-h-11" data-scan-cta="download">
+            Install
+          </Button>
+        </div>
+        <a href="/support/" class="inline-flex min-h-11 items-center text-sm font-medium text-interactive underline" data-scan-cta="support">
+          Get help
+        </a>
+      </>
+    ) : (
     <div class="flex flex-wrap items-center justify-center gap-4">
       <Button variant="primary" href="/download/#install" class="min-h-11" data-scan-cta="download">
         Install
@@ -297,6 +315,7 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
         Get help &rarr;
       </Button>
     </div>
+    )}
     <p class="text-xs text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </div>
 
