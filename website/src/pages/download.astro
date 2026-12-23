@@ -442,8 +442,8 @@ const jsonLd = await productWebPageJsonLd({
         so the plugin&rsquo;s headers reach that cache.
       </p>
       <p class="text-small">
-        On Apache, nginx (1.13.10 or later) and IIS, an opt-in HTML cache can also answer from
-        stored pages. By default it answers only known AI agents and AI crawlers, and only anonymous
+        On nginx (1.13.10 or later) and Apache, an opt-in HTML cache can also answer from stored
+        pages. By default it answers only known AI agents and AI crawlers, and only anonymous
         requests, so logged-in users always reach PHP. For page caching for every visitor, pick
         nginx (Docker) or add a front cache.
       </p>
