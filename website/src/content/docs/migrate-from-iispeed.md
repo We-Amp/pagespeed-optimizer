@@ -7,18 +7,38 @@ lastUpdated: 2026-12-23
 datePublished: 2026-10-08
 faq:
   - q: 'What happens to my IISpeed subscription?'
-    a: 'Request the license transfer through the form at https://modpagespeed.com/contact/?topic=iispeed-transfer. A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs. The software itself is free to install and run, in development and in production, and needs no subscription or licence. Other questions go to info@we-amp.com.'
+    a: 'You can renew it until the end of 2028, at your current rate. A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs. You carry out the move yourself. IISpeed customers can also transfer their subscription or license to mod_pagespeed at no cost, and keep the paid term they have left: request the transfer through the form at https://modpagespeed.com/contact/?topic=iispeed-transfer. A license without a paid term left does not include support. No new license is needed. Other questions go to info@we-amp.com.'
   - q: 'Do I have to rewrite my IISpeed configuration?'
     a: 'No, the directives stay the same: the module accepts the `iispeed` directive prefix and reads `iiswebspeed.config` files where no `pagespeed.config` exists. Uninstalling IISpeed deletes its server-level `iiswebspeed.config`. Save that file first and put it back before you run the MSI. The per-site files stay in place.'
 ---
 
-IISpeed is end of life and gets no further fixes, including security fixes. Its successor is the native IIS module that
-mod_pagespeed ships, from the same code lineage, and the license transfer is free. The move is an uninstall,
-an install and a check. Uninstalling IISpeed deletes its server-level
-`iiswebspeed.config`. Save that file first and put it back before you run the
-MSI (step 2). The per-site files stay in place. The IIS package ships as a signed installer on the
+IISpeed is a separate, paid product that has reached end of life. There will be
+no new IISpeed builds. Critical fixes until the end of 2028 are delivered as the current
+mod_pagespeed IIS module, a pre-built, signed installer that takes the place of IISpeed,
+starting with 2.14.0. "Critical" means security issues rated critical or high, data loss,
+and server crashes. The old IISpeed installer, from September 2022, does not contain the
+fix for CVE-2023-4863 and will not get it; the module does contain it. The
+[end-of-life advisory](/docs/end-of-life-releases/) says what is known and what to do.
+
+:::warning[Test before production]
+The module comes from the same code lineage, but it has diverged a lot from IISpeed. Do
+the whole move in an acceptance (staging) environment first, and check your own pages
+there, before you change a production server.
+:::
+
+The move is an uninstall, an install and a check. Uninstalling IISpeed deletes its
+server-level `iiswebspeed.config`. Save that file first and put it back before you run
+the MSI (step 2). The per-site files stay in place. The IIS package ships as a signed installer on the
 mod_pagespeed GitHub release. [The IIS module page](/iis/) has the requirements
 and the first-run check.
+
+## Help with the move
+
+A running IISpeed subscription includes help by email with the move and with
+mod_pagespeed, at no extra cost, for as long as it runs. You carry out the move yourself.
+
+No running IISpeed subscription? For paid help with the move, write to
+[info@modpagespeed.com](mailto:info@modpagespeed.com).
 
 ## Before you start
 
@@ -32,7 +52,7 @@ and the first-run check.
 2. **Keep the IISpeed installer** you installed from. It is your rollback.
 3. **Plan for an empty cache.** Uninstalling IISpeed deletes its cache and log
    directories. The module optimizes your resources again on the first requests
-   after the move.
+   after the move, also in your acceptance test.
 
 ## Steps
 
@@ -59,14 +79,13 @@ requests are dropped. Plan a maintenance window.
    [download page](/download/) and run it, then `iisreset`. The installer
    registers the module as a native HTTP module and creates the default cache
    directory at `%ProgramData%\We-Amp\PageSpeed\Cache`.
-   [Install on IIS](/docs/install-iis/) has the requirements. After a fresh
-   install of 2.13.0, open a page on each optimized site and run `iisreset`
-   once more, so that the disk cache is used.
+   [Install on IIS](/docs/install-iis/) has the requirements.
 4. **Check that the configuration is read.** The module reads the server-level
    file you put back and the per-site IISpeed files. In each place it looks, it
    prefers `pagespeed.config` over `iiswebspeed.config`. At the server level it
    uses the first of the `PageSpeed\` and `IISWebSpeed\` directories under
-   `%ProgramData%\We-Amp\` that has a config file.
+   `%ProgramData%\We-Amp\` that has a config file. The module only optimizes a
+   site that has its own `pagespeed.config` or `iiswebspeed.config` in its root.
    Directives with the `iispeed` prefix are accepted alongside `pagespeed` and `ModPagespeed`. A
    `FileCachePath` under `%ProgramData%\We-Amp\IISWebSpeed\cache\` keeps
    working: the module makes the directory again on the first request. If the
@@ -100,9 +119,7 @@ Put your saved file back at
 `%ProgramData%\We-Amp\PageSpeed\pagespeed.config` and the `pagespeed.config` in
 the IIS default web root, normally `C:\inetpub\wwwroot`, but only if the
 installer made them and you have not changed them. If you put your settings in
-them, keep them: the module reads them. Run `iisreset`. With 2.13.0, open a page
-on each optimized site and run `iisreset` once more, so that the disk cache is
-used. If you later use Repair on the module, remove both files again. No saved
+them, keep them: the module reads them. Run `iisreset`. If you later use Repair on the module, remove both files again. No saved
 copy? Restore the file from a backup of the server.
 
 ## Common stumbles
@@ -128,3 +145,7 @@ IISpeed installer you kept, put your saved server-level file back, rename
 any per-site files you renamed back to `iiswebspeed.config`, and run `iisreset`
 again. Nothing on our side needs undoing. Uninstalling the module takes
 every IIS site on the server down for the duration, as installing it did.
+
+Going back to IISpeed also brings back the libraries in its installer, without the fix
+for CVE-2023-4863. If you do not need optimization in the meantime, leave IISpeed
+uninstalled; see the [end-of-life advisory](/docs/end-of-life-releases/#what-to-do).

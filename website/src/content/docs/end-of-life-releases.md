@@ -31,8 +31,13 @@ Google.
 - Builds made from the original project's unreleased source after 1.14.36.1. They
   identify themselves as `1.15.0.0-` followed by a number.
 - IISpeed, We-Amp's product for IIS, which was built on these releases. It reports five
-  numbers, such as `1.14.36.1.4`. It is end of life and gets no further fixes, including
-  security fixes. The free license transfer to mod_pagespeed is the way forward.
+  numbers, such as `1.14.36.1.4`. It is a separate, paid product that has reached end of
+  life. There will be no new IISpeed builds. Critical fixes until the end of 2028 are
+  delivered as the current mod_pagespeed IIS module, a pre-built, signed installer that
+  takes the place of IISpeed, starting with 2.14.0. "Critical" means security issues rated
+  critical or high, data loss, and server crashes. The old IISpeed installer does not
+  contain the fix for CVE-2023-4863 and will not get it; the module does contain it. See
+  [what to do](#what-to-do) below.
 
 It does not cover releases of the current mod_pagespeed. For those, see the
 [security updates](/docs/release-notes/#security-updates) in the release notes and the
@@ -52,7 +57,7 @@ curl -sL -o /dev/null -D - https://www.example.com/ | grep -i -E 'x-mod-pagespee
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Four numbers up to `1.14.36.1`, such as `1.13.35.2-0` or `1.14.36.1-0` | Identifies as a release of the original project. End of life. |
 | `1.15.0.0-` and a number                                               | Identifies as a build of the original project's unreleased source. End of life.                                                   |
-| Five numbers, such as `1.14.36.1.4` | Usually IISpeed, We-Amp's product for IIS. End of life, with no further fixes, including security fixes. |
+| Five numbers, such as `1.14.36.1.4` | Usually IISpeed, We-Amp's product for IIS. End of life. It does not contain the fix for CVE-2023-4863 and will not get it. |
 | Three numbers, such as `1.19.0` or `2.8.2`                             | A release of the current mod_pagespeed. Not covered here; check it against the [security updates](/docs/release-notes/#security-updates). |
 | Any other suffix, such as `1.13.35.2-5w` | Not matched here. Ask whoever built it what it contains. |
 | `on`, `1` or other text | The version is hidden. The current mod_pagespeed shows `on` by default since 2.7.0, but any build can be set to show it. Check the installed package, as shown below. |
@@ -102,9 +107,9 @@ module's own code.
 - **What third-party builds contain.** We looked at public packaging information and
   found no packager that states it updated these libraries under an original version
   number. We have not inspected third-party binaries.
-- **Which library versions IISpeed carries.** The IISpeed installer on our download
-  page was built in September 2022, before the fixed libwebp existed. Treat IISpeed like
-  the releases above.
+- **Which library versions IISpeed carries.** The last IISpeed installer was built in September
+  2022, before the fixed libwebp existed, so it does not contain that fix. Treat IISpeed
+  like the releases above.
 
 ## What to do {#what-to-do}
 
@@ -126,8 +131,9 @@ Back up the module's configuration and test each step in staging first.
    keeps the directives and the filter names, with a few exceptions listed in the
    guides: [Migrate from the archived Google module](/docs/migrate-from-google-mod-pagespeed/)
    and [Migrate from ngx_pagespeed](/docs/migrate-from-ngx-pagespeed/). From IISpeed, see
-   [Migrate from IISpeed](/docs/migrate-from-iispeed/). Other maintained
-   builds and implementations exist; we have not assessed them.
+   [Migrate from IISpeed](/docs/migrate-from-iispeed/); the IIS module has diverged a lot
+   from IISpeed, so test it in an acceptance (staging) environment before production.
+   Other maintained builds and implementations exist; we have not assessed them.
 
 ### If you cannot do either yet {#interim}
 

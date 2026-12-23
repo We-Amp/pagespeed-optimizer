@@ -32,7 +32,7 @@ export const faqPricing: FaqEntry[] = [
     a: `Your deployment keeps running. The software is ${LICENSE_CLAUSE} and there is no kill switch in the request path, so the code stays yours to build, patch and fork.`,
   },
   {
-    q: 'I have an IISpeed or mod_pagespeed 1.x license. What now?',
-    a: `Your license moves to mod_pagespeed at no cost, and paid terms are honored to expiry. Existing customers keep their current rate when they renew their IISpeed subscription. Request the transfer through the ${link('/contact/?topic=iispeed-transfer', 'license-transfer form')}; other questions go to ${link(`mailto:${COMMERCIAL_EMAIL}`, COMMERCIAL_EMAIL)}.`,
+    q: 'I have an IISpeed or mod_pagespeed 1.x subscription or license. What now?',
+    a: `Your subscription or license moves to mod_pagespeed at no cost, and you keep the paid term you have left. A license without a paid term left does not include support. An existing IISpeed subscription can also be renewed until the end of 2028. Existing customers keep their current rate when they renew their IISpeed subscription. While it runs, it includes ${link('/docs/migrate-from-iispeed/#help-with-the-move', 'help by email')} with the move and with mod_pagespeed. Request the transfer through the ${link('/contact/?topic=iispeed-transfer', 'license-transfer form')}; other questions go to ${link(`mailto:${COMMERCIAL_EMAIL}`, COMMERCIAL_EMAIL)}.`,
   },
 ];

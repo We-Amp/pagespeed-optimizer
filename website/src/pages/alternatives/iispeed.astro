@@ -6,21 +6,21 @@ import PageHero from '../../components/PageHero.astro';
 import { techArticleJsonLd } from '../../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import NugetCmd from '../../components/release/NugetCmd.astro';
-import { COMMERCIAL_EMAIL, FREE_TO_RUN_LINE, LICENSE_CLAUSE } from '../../data/product-facts.mjs';
+import { COMMERCIAL_EMAIL, LICENSE_CLAUSE, SUPPORT_EMAIL } from '../../data/product-facts.mjs';
 import Button from '../../components/Button.astro';
 
 const faq = [
   {
     q: 'Is IISpeed still supported?',
-    a: 'No. IISpeed is end of life and gets no further fixes, including security fixes. Installed copies keep running, but they stay unpatched. Existing customers get a free license transfer to mod_pagespeed: the mod_pagespeed IIS module for IIS, and the WeAmp.PageSpeed.AspNetCore NuGet package for ASP.NET Core.',
+    a: 'IISpeed is end of life, and there will be no new IISpeed builds. Critical fixes until the end of 2028 are delivered as the current mod_pagespeed IIS module, a pre-built, signed installer that takes the place of IISpeed, starting with 2.14.0. "Critical" means security issues rated critical or high, data loss, and server crashes. The old IISpeed installer, from September 2022, does not contain the fix for CVE-2023-4863 and will not get it; the module does contain it. The advisory at https://modpagespeed.com/docs/end-of-life-releases/ has the details.',
   },
   {
-    q: 'I hold an IISpeed license. What do I need to do?',
-    a: `Request the transfer through the license-transfer form at https://modpagespeed.com/contact/?topic=iispeed-transfer, with your order number or the email address the license was bought under. The transfer is at no cost: paid terms are honored to expiry, and existing customers keep their current rate when they renew their IISpeed subscription. No new license is needed; the software is free to install and run. Other questions go to ${COMMERCIAL_EMAIL}.`,
+    q: 'I have an IISpeed subscription or license. What do I need to do?',
+    a: `You can renew an existing IISpeed subscription until the end of 2028. Existing customers keep their current rate when they renew their IISpeed subscription. A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs. You carry out the move yourself. IISpeed customers can also transfer their subscription or license to mod_pagespeed at no cost, and keep the paid term they have left: request it through the transfer form at https://modpagespeed.com/contact/?topic=iispeed-transfer, with your order number or the email address it was bought under. A license without a paid term left does not include support. No new license is needed. Other questions go to ${COMMERCIAL_EMAIL}.`,
   },
   {
     q: 'What replaces IISpeed for IIS deployments?',
-    a: 'mod_pagespeed ships a native IIS module that reads the same configuration directives as IISpeed — a modernized, secured filter stack with new optimizers, same admin console, plus security patches, current toolchain, and Cyclone Cache. The IIS package ships as a signed installer on the mod_pagespeed GitHub release.',
+    a: 'The mod_pagespeed IIS module. It reads your IISpeed configuration files, but it has diverged a lot from IISpeed, so test it in an acceptance (staging) environment before you use it in production. The IIS package ships as a signed installer on the mod_pagespeed GitHub release.',
   },
   {
     q: 'Does WeAmp.PageSpeed.AspNetCore work with classic ASP.NET?',
@@ -41,7 +41,7 @@ const jsonLd = [
     url: 'https://modpagespeed.com/alternatives/iispeed/',
     headline: 'IISpeed successor: the mod_pagespeed IIS module (2026)',
     description:
-      'IISpeed is end of life, with no further fixes, including security fixes. Move to the mod_pagespeed IIS module with a free license transfer.',
+      'IISpeed is end of life. Critical fixes until the end of 2028 are delivered as the mod_pagespeed IIS module, which takes its place.',
     image: ogCardUrl('pages/alternatives-iispeed'),
     about: [{ '@type': 'Thing', name: 'IISpeed' }],
     dates,
@@ -62,18 +62,18 @@ const jsonLd = [
   breadcrumb
   ogImage={ogCardPath('pages/alternatives-iispeed')}
   title="IISpeed successor: the mod_pagespeed IIS module (2026)"
-  description="IISpeed is end of life, with no further fixes, including security fixes. Move to the mod_pagespeed IIS module with a free license transfer."
+  description="IISpeed is end of life. Critical fixes until the end of 2028 are delivered as the mod_pagespeed IIS module, which takes its place."
   jsonLd={jsonLd}
   {...articleLayoutProps(dates)}
 >
   <PageHero eyebrow="Compare" id="iispeed-title" width="prose" title="IISpeed alternative">
     <Fragment slot="lede">
       <p>
-        IISpeed is end of life and gets no further fixes, including security fixes. We-Amp
-        consolidated two IIS code paths into one (mod_pagespeed 1.15), and existing customers get a
-        free license transfer. IISpeed was We-Amp's native IIS port of mod_pagespeed &mdash; image
-        optimization, CSS/JS minification, and critical CSS injection on the IIS pipeline for
-        Windows-hosted sites. Its successor is{' '}
+        IISpeed is a separate, paid product that has reached end of life. There will be no new
+        IISpeed builds: critical fixes until the end of 2028 are delivered as the current
+        mod_pagespeed IIS module, starting with 2.14.0. IISpeed was We-Amp's native IIS port of
+        mod_pagespeed &mdash; image optimization, CSS/JS minification, and critical CSS injection on
+        the IIS pipeline for Windows-hosted sites. Its successor is{' '}
         <a href="/iis/" class="text-interactive hover:text-interactive-hover underline">
           PageSpeed for IIS
         </a>
@@ -103,16 +103,20 @@ const jsonLd = [
         Transfer my IISpeed license
       </Button>
     </div>
-    <p class="mt-3 text-small text-text-annotation">{FREE_TO_RUN_LINE}</p>
   </PageHero>
 
   <article class="reading-column pb-16">
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive">
       <p>
-        IISpeed is end of life. Existing customers get a free license transfer to either
-        mod_pagespeed (native IIS port) or to the WeAmp.PageSpeed.AspNetCore NuGet package for
-        ASP.NET Core. IISpeed itself receives no further fixes, including security fixes: its IIS
-        integration lives on in the mod_pagespeed IIS module.
+        IISpeed customers can transfer their subscription or license to mod_pagespeed at no cost,
+        and use the mod_pagespeed IIS module or, for ASP.NET Core, the WeAmp.PageSpeed.AspNetCore
+        NuGet package. A license without a paid term left does not include support. "Critical" fixes
+        are those for security issues rated critical or high, data loss, and server crashes.
+      </p>
+      <p>
+        The old IISpeed installer, from September 2022, does not contain the fix for CVE-2023-4863
+        and will not get it; the module does contain it. Move to the module or uninstall IISpeed:
+        the <a href="/docs/end-of-life-releases/">end-of-life advisory</a> has the details.
       </p>
       <p>This page explains both forward paths.</p>
 
@@ -133,9 +137,8 @@ const jsonLd = [
           landed in the IISpeed build.
         </li>
         <li>
-          Customer demand consolidated on either a replacement that reads your IISpeed configuration
-          files (where 1.15 fits) or on ASP.NET Core (where the WeAmp.PageSpeed.AspNetCore NuGet
-          package fits).
+          Customer demand consolidated on either the native IIS module or on ASP.NET Core (where the
+          WeAmp.PageSpeed.AspNetCore NuGet package fits).
         </li>
         <li>
           One IIS code path is better than two. The IIS port now lives inside
@@ -147,10 +150,13 @@ const jsonLd = [
         Path 1 &mdash; mod_pagespeed for IIS
       </SectionHeading>
       <p>
-        If you have an IIS deployment and want a replacement that reads your IISpeed configuration
-        files, mod_pagespeed for IIS is a native IIS port with the same directives: a modernized,
-        secured filter stack with new optimizers, same admin console &mdash; plus security patches,
-        current toolchain, and Cyclone Cache.
+        The mod_pagespeed IIS module is a native IIS module from a signed MSI. It reads your IISpeed
+        configuration files, <code>iiswebspeed.config</code> included. It has diverged a lot from
+        IISpeed, so test it in an acceptance (staging) environment before you use it in production.
+        Save your IISpeed configuration files before you uninstall it: the uninstall deletes the
+        server-level one. The <a href="/docs/migrate-from-iispeed/">migration guide</a> has the
+        steps in order. Plan a maintenance window: every IIS site on the server is down while the
+        MSI runs.
       </p>
 
       <p>
@@ -216,7 +222,9 @@ app.Run();`}</code></pre>
             <td>mod_pagespeed for IIS</td>
           </tr>
           <tr>
-            <td>Existing IISpeed install that needs security fixes (IISpeed gets none)</td>
+            <td>
+              Existing IISpeed install (its installer does not contain the fix for CVE-2023-4863)
+            </td>
             <td>mod_pagespeed for IIS</td>
           </tr>
           <tr>
@@ -244,19 +252,31 @@ app.Run();`}</code></pre>
         </tbody>
       </table>
 
-      <SectionHeading id="license-transfer">License transfer</SectionHeading>
+      <SectionHeading id="license-transfer">Renewal and transfer</SectionHeading>
       <p>
-        If you hold an IISpeed license, request the transfer through the
-        <a href="/contact/?topic=iispeed-transfer">license-transfer form</a>, with your order number
-        or the email address the license was bought under. The transfer is at no cost: paid terms
-        are honored to expiry, and existing customers keep their current rate when they renew their
-        IISpeed subscription. No new license is needed; the software is free to install and run.
-        Other questions go to <a href={`mailto:${COMMERCIAL_EMAIL}`}>{COMMERCIAL_EMAIL}</a>. The
-        IISpeed transition is documented at
+        You can renew an existing IISpeed subscription until the end of 2028. Existing customers
+        keep their current rate when they renew their IISpeed subscription. IISpeed customers can
+        also transfer their subscription or license to mod_pagespeed at no cost, and keep the paid
+        term they have left: request it through the
+        <a href="/contact/?topic=iispeed-transfer">transfer form</a>, with your order number or the
+        email address it was bought under. A license without a paid term left does not include
+        support. No new license is needed. Other questions go to{' '}
+        <a href={`mailto:${COMMERCIAL_EMAIL}`}>{COMMERCIAL_EMAIL}</a>. The IISpeed transition is
+        documented at
         <a href="https://iispeed.com/" rel="noopener noreferrer">
           iispeed.com
         </a>
         .
+      </p>
+
+      <SectionHeading id="help-with-the-move">Help with the move</SectionHeading>
+      <p>
+        A running IISpeed subscription includes help by email with the move and with mod_pagespeed,
+        at no extra cost, for as long as it runs. You carry out the move yourself.
+      </p>
+      <p>
+        No running IISpeed subscription? For paid help with the move, write to{' '}
+        <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
       </p>
 
       <SectionHeading id="frequently-asked-questions">Frequently asked questions</SectionHeading>
@@ -268,10 +288,7 @@ app.Run();`}</code></pre>
       ))}
 
       <SectionHeading id="install-and-run">Install and run</SectionHeading>
-      <p>
-        Install either path and it optimizes right away. mod_pagespeed is {LICENSE_CLAUSE} &mdash;
-        free in development and in production.
-      </p>
+      <p>Install either path and it optimizes right away. mod_pagespeed is {LICENSE_CLAUSE}.</p>
       <p>The IIS package ships as a signed installer on the mod_pagespeed GitHub release.</p>
       <ul>
         <li>

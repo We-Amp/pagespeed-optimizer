@@ -223,8 +223,7 @@ IIS reads only `on`, `off` and `unplugged` as one-word switches; set standby
 with `EnableRewriting`.
 
 On IIS, use `pagespeed off` instead of `pagespeed unplugged` in 2.13.0 and
-earlier. With `unplugged`, IIS can't serve the site. This is fixed in the next
-release.
+earlier. With `unplugged`, IIS can't serve the site. This is fixed in 2.14.0.
 
 </div>
 
