@@ -5,7 +5,7 @@ date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'ai-crawlers', 'licensing', 'nginx']
 draft: false
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-23
 tool: crawler-cost
 ---
 
@@ -48,7 +48,7 @@ Enforcement is off until you turn it on. Every directive below ships empty or di
 
 You decide, per `server` block, which license and scope a caller must hold. To gate only part of a site, put that part on its own virtual host. The gate is local config plus a key file. There is no call out to a licensing service in the hot path.
 
-The optimizer worker ships the same experimental gate, configured through HTTPS JWKS key directories rather than a local file. Its verdict mapping and status codes match; see the [RSL-CAP configuration reference](/docs/rsl-cap/) for the worker's flags and environment variables.
+The Docker reverse proxy ships the same experimental gate, configured through HTTPS JWKS key directories rather than a local file. Its verdict mapping and status codes match; see the [RSL-CAP configuration reference](/docs/rsl-cap/) for the worker's flags and environment variables.
 
 ## Why pay-per-crawl belongs at the origin
 
@@ -74,6 +74,6 @@ If you need to back out fast, the master switch is one line: set `RslCapEnforcem
 
 Capability-token enforcement is the access-control layer of a larger story: deciding, at your own origin, which automated clients get in and on what terms. It is experimental and off by default; there is no product to buy here today. For the full picture of running the agentic web at the layer you control, read the pillar on [the agentic web at the origin](/blog/agentic-web-at-the-origin/).
 
-The free half of that story is identity: telling a verified crawler apart from one wearing its user-agent string. That is the Web Bot Auth verifier in the nginx module and the optimizer worker, experimental, off by default, observe-only.
+The free half of that story is identity: telling a verified crawler apart from one wearing its user-agent string. That is the Web Bot Auth verifier in the nginx module and the Docker reverse proxy, experimental, off by default, observe-only.
 
 If you are not ready to gate anything yet, start with identity instead of enforcement: read [how to verify AI crawlers with web bot auth](/blog/verify-ai-crawlers-web-bot-auth/), stand up the verifier on staging, and watch a real crawler get classified before you decide what to charge for.

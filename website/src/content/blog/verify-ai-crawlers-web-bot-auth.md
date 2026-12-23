@@ -5,11 +5,11 @@ date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'security', 'nginx']
 draft: false
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-23
 tool: crawler-cost
 ---
 
-> **Status: experimental.** The Web Bot Auth verifier ships in the mod_pagespeed nginx module and, since 2.0.34, in the optimizer worker. It is off by default and observe-only in both. The worker is configured as described in [Verify AI crawlers with Web Bot Auth](/docs/web-bot-auth/); the module's nginx directives are below.
+> **Status: experimental.** The Web Bot Auth verifier ships in the mod_pagespeed nginx module and, since 2.0.34, in the Docker reverse proxy. It is off by default and observe-only in both. The reverse proxy is configured as described in [Verify AI crawlers with Web Bot Auth](/docs/web-bot-auth/); the module's nginx directives are below.
 
 ## The user-agent string is not evidence
 
@@ -37,7 +37,7 @@ The verdict covers three cases. A signature that checks out against a known key 
 
 What you do with the verdict is your decision. Log it, route on it, or add it to a response header for debugging. The verifier labels; it never blocks.
 
-The honest framing: the Web Bot Auth verifier is available in the nginx module and the optimizer worker (2.0.34+), off by default, classification-only. The worker's surface is [documented](/docs/web-bot-auth/). It does not block bad bots. Deciding what a verified agent may reach (allow the request, or return a 401/402) is a separate, experimental layer: [pay-per-crawl at the origin](/blog/pay-per-crawl-at-the-origin/). That is not what this verifier does.
+The honest framing: the Web Bot Auth verifier is available in the nginx module and the Docker reverse proxy (2.0.34+), off by default, classification-only. The reverse proxy's surface is [documented](/docs/web-bot-auth/). It does not block bad bots. Deciding what a verified agent may reach (allow the request, or return a 401/402) is a separate, experimental layer: [pay-per-crawl at the origin](/blog/pay-per-crawl-at-the-origin/). That is not what this verifier does.
 
 ## The directives, with their real defaults
 
@@ -89,6 +89,6 @@ Those three cases are not aspirational. The repo ships an nginx smoke test that 
 
 Verification is the first step, not the whole answer. Once you can tell a real agent from an impostor, you can decide what each one is allowed to do, and whether access to your content should carry a price. That is the agentic-web problem in full, and it is the subject of the pillar piece: [the agentic web at the origin](/blog/agentic-web-at-the-origin/).
 
-The Web Bot Auth verifier gives you the identity primitive, available to enable in the nginx module and the optimizer worker, off by default, observe-only. Enable it and read the verdict instead of trusting the user-agent string. The free [AI readability checker](/ai-readability/) lists AI crawlers that your robots.txt blocks by name.
+The Web Bot Auth verifier gives you the identity primitive, available to enable in the nginx module and the Docker reverse proxy, off by default, observe-only. Enable it and read the verdict instead of trusting the user-agent string. The free [AI readability checker](/ai-readability/) lists AI crawlers that your robots.txt blocks by name.
 
 Next: enable the verifier with the snippet above, then see how identity becomes access control — allow, or a 401/402 status, and nothing more — in [pay-per-crawl at the origin](/blog/pay-per-crawl-at-the-origin/).
