@@ -98,6 +98,7 @@ describe('page test snippets', () => {
   it('does not call critical CSS a default of the Docker images', () => {
     const snippet = buildConfigSnippet([item('render-blocking-insight')], '2.0');
     expect(snippet).toContain('PAGESPEED_ENABLE_BROWSER_ANALYSIS=true');
+    expect(snippet).toContain('/docs/browser-analysis/#sandbox');
     expect(buildConfigSnippet([item('unminified-css')], '2.0')).not.toMatch(/critical|async/);
   });
 

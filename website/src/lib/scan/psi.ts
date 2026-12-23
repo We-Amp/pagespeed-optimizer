@@ -9,7 +9,7 @@
 
 import { PACKAGE_NGINX_BASE } from '../../data/nginx-base-config';
 import { psiServerFix } from '../../data/psi-server-fix';
-import type { AuditMapping, Coverage, Edition } from '../../data/psi-mps-mapping';
+import type { AuditMapping, Coverage, Edition, WorkerEnv } from '../../data/psi-mps-mapping';
 
 export type { AuditMapping, Coverage, Edition };
 
@@ -446,10 +446,10 @@ export function buildConfigSnippet20(items: AggregatedAudit[]): string {
   if (covered.length === 0) return '';
 
   const extras = new Set<string>();
-  const workerEnv = new Map<string, string>();
+  const workerEnv = new Map<string, WorkerEnv>();
   for (const { mapping } of covered) {
     if (mapping.snippet20) extras.add(mapping.snippet20);
-    if (mapping.workerEnv) workerEnv.set(mapping.workerEnv.setting, mapping.workerEnv.what);
+    if (mapping.workerEnv) workerEnv.set(mapping.workerEnv.setting, mapping.workerEnv);
   }
 
   const lines: string[] = ['# Docker image (pagespeed-nginx).'];
@@ -473,12 +473,19 @@ export function buildConfigSnippet20(items: AggregatedAudit[]): string {
     '# CSS/JS minification, lazy-load, LCP preload and preconnect on',
     '# by default.',
   );
-  for (const [setting, what] of workerEnv) {
+  for (const { setting, what, sandboxHref } of workerEnv.values()) {
     lines.push(
       `# ${what}`,
       '# is off by default. Test it first. To switch it on, set:',
       `#   ${setting}`,
     );
+    if (sandboxHref) {
+      lines.push(
+        "# With Docker's default settings it does not start: the container",
+        '# also needs a seccomp profile, see',
+        `# https://modpagespeed.com${sandboxHref}`,
+      );
+    }
   }
   return lines.join('\n');
 }

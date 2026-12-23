@@ -47,11 +47,14 @@ export interface WorkerEnv {
   what: string;
   /** The release from which it is off by default; omitted when it always was. */
   offFrom?: string;
+  /** Docs section on what the container needs besides the variable. */
+  sandboxHref?: string;
 }
 
 const BROWSER_ANALYSIS: WorkerEnv = {
   setting: 'PAGESPEED_ENABLE_BROWSER_ANALYSIS=true',
   what: 'Browser analysis, which critical CSS and async CSS need,',
+  sandboxHref: '/docs/browser-analysis/#sandbox',
 };
 const IMAGE_DIMENSIONS: WorkerEnv = {
   setting: 'PAGESPEED_ENABLE_IMAGE_DIMENSIONS=true',

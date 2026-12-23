@@ -493,6 +493,20 @@ const autoFixCount = featured.filter((m) => psiServerFix(m) === 'full').length;
                     {`${m.workerEnv.what} is off by default in the Docker images${m.workerEnv.offFrom ? ` from ${m.workerEnv.offFrom}` : ''}.`}{' '}
                     To switch it on, set <code class="break-words">{m.workerEnv.setting}</code> in
                     the environment of the worker container.
+                    {m.workerEnv.sandboxHref && (
+                      <>
+                        {' '}
+                        With Docker's default settings it does not start: the container also needs a
+                        seccomp profile, see{' '}
+                        <a
+                          href={m.workerEnv.sandboxHref}
+                          class="text-interactive hover:text-interactive-hover underline"
+                        >
+                          Sandbox
+                        </a>
+                        .
+                      </>
+                    )}
                   </p>
                 )}
                 {m.snippetNote && <p class="mt-3 text-sm text-text-muted">{m.snippetNote}</p>}
