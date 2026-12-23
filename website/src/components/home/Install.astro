@@ -9,11 +9,10 @@ import SectionHeading from '../SectionHeading.astro';
 import Command from './Command.astro';
 
 // The install commands, one per platform: the package repository line, then
-// the Debian and Ubuntu package lines of the apt/yum page, verbatim (on nginx
-// the worker goes in first, as its own command, so the module can add the
-// nginx user to the worker's group). The repository line repeats the download
-// page's command; test/sync/install-command-sync.test.ts fails when either
-// part drifts from its source.
+// the Debian and Ubuntu package lines of the apt/yum page, verbatim. The
+// repository line repeats the download page's command;
+// test/sync/install-command-sync.test.ts fails when either part drifts from
+// its source.
 const REPOSITORY_INSTALL_COMMAND =
   'curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh';
 const installPlatforms = [

@@ -106,7 +106,7 @@ sudo dnf install mod-pagespeed`,
           labelledby="apt-yum-nginx-lead"
           lines={[
             {
-              text: `# ${NGINX_APT_SHORT}: the worker first, then the module
+              text: `# ${NGINX_APT_SHORT}
 sudo apt-get install pagespeed-optimizer
 sudo apt-get install nginx-module-pagespeed
 
@@ -119,13 +119,14 @@ sudo dnf install nginx-module-pagespeed`,
         />
       </div>
       <p class="mt-4 text-sm text-text-muted">
-        Install the <code class="font-mono">pagespeed-optimizer</code> worker before the native
-        nginx module, as two separate commands: the module package adds the nginx user to the
-        worker's group only when that group already exists, and in one transaction dnf runs the
-        module's script first. If the module went in first or alongside, run{' '}
-        <code class="font-mono">sudo usermod -a -G pagespeed www-data</code> on Debian and Ubuntu or{' '}
-        <code class="font-mono">sudo usermod -a -G pagespeed nginx</code> on Enterprise Linux, and
-        restart nginx. Then{' '}
+        The worker and the module can be installed in either order, or in one command; restart nginx
+        afterwards. The packages add the nginx user to the worker's{' '}
+        <code class="font-mono">pagespeed</code> group, whichever goes in first:{' '}
+        <code class="font-mono">www-data</code> on Debian and Ubuntu,{' '}
+        <code class="font-mono">nginx</code> on Enterprise Linux. If your nginx runs as another
+        user, add that user yourself with{' '}
+        <code class="font-mono">sudo usermod -a -G pagespeed &lt;user&gt;</code> and restart nginx.
+        Then{' '}
         <a href="/docs/installation-module/#native-nginx-module" class="text-interactive underline">
           configure nginx
         </a>{' '}
