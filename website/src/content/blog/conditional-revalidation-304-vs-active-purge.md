@@ -2,7 +2,7 @@
 title: '304 revalidation vs PURGE: which invalidation is cheaper'
 description: 'When a 304 ETag round-trip beats PURGE and keeps optimized AVIF and WebP variants on an HTML-only deploy with no rebuild.'
 date: 2026-06-13
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 author: 'Otto van der Schaaf'
 tags: ['caching', 'operations', 'performance', 'deep-dive', 'image-optimization']
 draft: false
@@ -18,7 +18,7 @@ When mod_pagespeed caches a response from your origin, it stores the validators 
 
 That narrower question is a conditional request. mod_pagespeed sends `If-None-Match` with the stored ETag, or `If-Modified-Since` with the stored timestamp. If the origin's copy is unchanged, it answers `304 Not Modified` with no body. mod_pagespeed marks its cached entry fresh again and serves it. No bytes crossed the wire beyond the headers, and — this is the part that matters for an optimizing proxy — no re-optimization happened, because the input bytes are provably the same ones already optimized.
 
-In mod_pagespeed this is on by default:
+In the mod_pagespeed Docker image (`pagespeed-nginx`) this is on by default. The nginx module from the packages does not have this directive:
 
 ```nginx
 pagespeed_conditional_revalidation on;   # default: on
@@ -45,7 +45,7 @@ After the deploy, the HTML's stored ETag no longer matches origin, so its condit
 
 ## When purge is still the correct call
 
-Revalidation is the default tool, not the only one. It has a hard precondition: it only works when the origin answers conditional requests correctly. If your origin returns `200` with a fresh ETag for content that genuinely changed, revalidation will faithfully refresh the entry — but it cannot detect a change the origin lied about. And if the origin *mishandles* conditional requests (returns the wrong status, or a stale ETag for new content), the cache-control guide's escape hatch is to turn the feature off:
+Revalidation is the default tool, not the only one. It has a hard precondition: it only works when the origin answers conditional requests correctly. If your origin returns `200` with a fresh ETag for content that genuinely changed, revalidation will faithfully refresh the entry — but it cannot detect a change the origin lied about. And if the origin *mishandles* conditional requests (returns the wrong status, or a stale ETag for new content), the cache-control guide's escape hatch is to turn the feature off in the Docker image's `nginx.conf`:
 
 ```nginx
 pagespeed_conditional_revalidation off;   # only if your origin mishandles conditionals
