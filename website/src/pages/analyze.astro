@@ -54,7 +54,7 @@ const faqEntries: { q: string; a: string }[] = [
   },
   {
     q: 'How do I improve Largest Contentful Paint (LCP)?',
-    a: 'LCP is usually a hero image or above-the-fold text block. The two highest-impact moves are shrinking the LCP image (WebP or AVIF, resized to its rendered size) and removing render-blocking CSS so the browser can paint sooner. mod_pagespeed does both without markup or build changes (transcoding, resizing, inlining critical CSS); in the Apache, nginx and IIS modules, AVIF and critical CSS are filters you turn on. Origin TTFB on the first request and JavaScript-injected backgrounds stay out of reach, though the optimizer worker can mask TTFB on repeat visits by caching HTML in shared memory when the origin allows it.',
+    a: 'LCP is usually a hero image or above-the-fold text block. The two highest-impact moves are shrinking the LCP image (WebP or AVIF, resized to its rendered size) and removing render-blocking CSS so the browser can paint sooner. mod_pagespeed does both without markup or build changes (transcoding, resizing, inlining critical CSS); in the Apache, nginx and IIS modules, AVIF and critical CSS are filters you turn on, and in the Docker images critical CSS needs browser analysis. Origin TTFB on the first request and JavaScript-injected backgrounds stay out of reach. The Docker and Helm reverse proxy can mask TTFB on repeat visits: it stores anonymous HTML unless the origin forbids it.',
   },
   {
     q: 'How do I fix Cumulative Layout Shift (CLS)?',
@@ -70,11 +70,11 @@ const faqEntries: { q: string; a: string }[] = [
   },
   {
     q: 'How is mod_pagespeed different from PageSpeed Insights?',
-    a: 'PageSpeed Insights diagnoses. mod_pagespeed fixes. Insights tells you "serve images in next-gen formats" and "eliminate render-blocking resources"; mod_pagespeed does the transcoding, inlining, and cache-extension on every request — in the module inside Apache, nginx or IIS, and in the optimizer worker behind it. They are designed to work together.',
+    a: 'PageSpeed Insights diagnoses. mod_pagespeed fixes. Insights tells you "serve images in next-gen formats" and "eliminate render-blocking resources"; mod_pagespeed does the transcoding, inlining, and cache-extension on your server, in the background: in the module inside Apache, nginx or IIS, and in the optimizer worker behind it. The first requests for a file can still get the original. They are designed to work together.',
   },
   {
     q: 'Can mod_pagespeed fix every PageSpeed Insights issue?',
-    a: 'No. mod_pagespeed handles byte-level work: image transcoding, CSS/JS minification, critical-CSS inlining, cache extension, dimension inference. It cannot reduce DOM size, tree-shake legacy JavaScript bundles, or rewrite third-party scripts. Origin TTFB on the first request stays out of reach too. The optimizer worker caches HTML in shared memory when the origin allows it, so repeat visits skip the origin; the first hit always reaches it. The report from a test labels each audit accordingly.',
+    a: 'No. mod_pagespeed handles byte-level work: image transcoding, CSS/JS minification, critical-CSS inlining, cache extension, dimension inference. It cannot reduce DOM size, tree-shake legacy JavaScript bundles, or rewrite third-party scripts. Origin TTFB on the first request stays out of reach too. In the Docker and Helm reverse proxy, anonymous HTML is stored unless the origin forbids it, so repeat visits can skip the origin; the first hit always reaches it. A module install does not do this by default. The report from a test labels each audit accordingly.',
   },
   {
     q: 'Is this a PageSpeed Insights API alternative?',
@@ -166,9 +166,8 @@ const jsonLd = [
             Score your page on mobile and desktop
           </h3>
           <p class="mt-2 text-sm text-text-muted">
-            We call Google's official PageSpeed Insights v5 API for both form factors. Same engine
-            Search Console uses, same Lighthouse audits, same Core Web Vitals. Shown inline instead
-            of in a separate tab.
+            We call Google's official PageSpeed Insights v5 API for both form factors and show the
+            Lighthouse scores and audits it returns. Shown inline instead of in a separate tab.
           </p>
         </li>
         <li class="rounded-xl border border-border bg-bg-elevated p-6">
@@ -190,8 +189,9 @@ const jsonLd = [
           </div>
           <h3 class="mt-4 text-base font-semibold text-text-body">Copy a working nginx config</h3>
           <p class="mt-2 text-sm text-text-muted">
-            You get a ready-to-paste <code class="text-xs">pagespeed</code> directive block that
-            enables exactly the filters your page needs. Drop it in, reload nginx, re-run the test.
+            You get a <code class="text-xs">pagespeed</code> configuration block for a package
+            install or for our Docker image, whichever you choose. Each works only in its own nginx.
+            Add the lines you do not have yet, reload nginx, re-run the test.
           </p>
         </li>
       </ol>
@@ -207,8 +207,9 @@ const jsonLd = [
         What mod_pagespeed fixes automatically
       </SectionHeading>
       <p class="lede mt-3 max-w-2xl">
-        These are the PageSpeed Insights findings mod_pagespeed addresses on every request, with no
-        code changes on the origin. Most filters below have been production-tested in the upstream
+        These are the PageSpeed Insights findings mod_pagespeed addresses on your server, with no
+        code changes on the origin. Some need a filter that you turn on. Most filters below have
+        been production-tested in the upstream
         <code class="text-sm">mod_pagespeed</code> codebase since 2010. A few are still marked
         &ldquo;test first&rdquo;; the report from a test flags those per page.
       </p>
@@ -302,8 +303,8 @@ const jsonLd = [
           DOM size, unused JavaScript and tree-shaking, legacy-JS polyfills served to modern
           browsers, third-party script impact (analytics, tag managers, ads), Interaction to Next
           Paint (INP), forced reflows in handler code, and font-display behavior. Origin TTFB on the
-          first request is also out of reach. The optimizer worker can mask it on repeat visits by
-          caching HTML when the origin allows it, but the first hit always reaches the origin. The
+          first request is also out of reach. The Docker and Helm reverse proxy can mask it on
+          repeat visits by caching anonymous HTML, but the first hit always reaches the origin. The
           report from a test labels every one of these. The{' '}
           <a
             href="/pagespeed-optimization/"
