@@ -101,12 +101,13 @@ http {
     }
 
     # Every other server block has the blocks for the process-wide pages
-    # too, the stock default server included: add them to
-    # /etc/nginx/sites-enabled/default on Debian and Ubuntu, and to
-    # /etc/nginx/default.d/pagespeed.conf on Enterprise Linux; with
-    # nginx.org's nginx on any distribution, add them inside the server { }
-    # block of /etc/nginx/conf.d/default.conf. In a block that already
-    # includes the restriction file from the install steps, add only the
+    # too, the stock default server included. With the distribution's own
+    # nginx: on Debian and Ubuntu, add them inside the server { } block of
+    # /etc/nginx/sites-enabled/default; on Enterprise Linux, add them to
+    # /etc/nginx/default.d/pagespeed.conf. With nginx.org's nginx, on any
+    # distribution: add them inside the server { } block of
+    # /etc/nginx/conf.d/default.conf. In a block that already includes the
+    # restriction file from the install steps, add only the
     # /ngx_pagespeed_global_statistics line.
     server {
         listen 80;
