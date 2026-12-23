@@ -12,7 +12,7 @@
 import { WEBSITE } from './product-facts.mjs';
 import { titleCards, cardVersion, DEFAULT_CARD } from '../lib/title-card-list.mjs';
 
-export const OG_DEFAULT_IMAGE = '/og-default.png?v=4';
+export const OG_DEFAULT_IMAGE = '/og-default.png?v=5';
 export const OG_DEFAULT_IMAGE_URL = `${WEBSITE}${OG_DEFAULT_IMAGE}`;
 /** Alt text of the default card: the title it shows. */
 export const OG_DEFAULT_ALT = DEFAULT_CARD.title;

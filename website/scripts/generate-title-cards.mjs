@@ -13,12 +13,12 @@
 //   1200x630 (standard OG aspect), using `satori` to render an SVG tree and
 //   `@resvg/resvg-js` to rasterize.
 //
-// Card design (the site's dark instrument tokens):
-//   flat #0b0c0e ground, the capability bit-strip mark from public/logo.svg
-//   next to a Plex Mono eyebrow (`blog · <Month YYYY>`; the product name on
-//   the default card), a 1px tick-scale rule, and the Inter title
-//   bottom-anchored. The default card's title is the home page's title
-//   tagline. The .webp/.avif siblings of og-default.png are produced from
+// Card design (the site's own look):
+//   yellow ground with the tapering ink bar down the left edge, the
+//   eight-cell mark from public/logo.svg next to the eyebrow
+//   (`blog · <Month YYYY>`; the product name on the default card), and the
+//   title in heavy, wide Archivo, bottom-anchored. The default card's title is the home page's
+//   title tagline. The .webp/.avif siblings of og-default.png are produced from
 //   the PNG by scripts/optimize-rasters.mjs.
 //
 // Frontmatter contract:
@@ -61,26 +61,22 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
-// satori speaks OpenType (TTF/OTF), not WOFF2. Inter ships in this repo as
-// a WOFF2 variable font, so we decompress to a TTF buffer in-memory at
-// build time. wawoff2 is a thin WASM wrapper around Google's woff2 tool
-// and adds ~140KB of devDeps.
+// satori speaks OpenType (TTF/OTF), not WOFF2, so the fonts are decompressed
+// to TTF buffers in memory at build time. wawoff2 is a thin WASM wrapper
+// around Google's woff2 tool.
 import wawoff from 'wawoff2';
 import { DEFAULT_CARD, titleCards } from '../src/lib/title-card-list.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const websiteRoot = path.resolve(__dirname, '..');
-// satori's vendored opentype.js cannot parse variable-font fvar tables, so
-// we use static-weight Inter from @fontsource/inter (devDep) instead of
-// the variable woff2 the site ships at runtime. Plex Mono ships in this
-// repo as static-weight woff2 (src/assets/fonts/). Both formats need to be
-// decompressed to TTF via wawoff2 before satori can consume them.
-const fontsourceDir = path.join(websiteRoot, 'node_modules/@fontsource/inter/files');
+// satori's vendored opentype.js cannot parse a variable font's fvar table, so
+// the cards use two static cuts of Archivo, made from the same source as the
+// variable file the site ships. No page loads them.
+const fontDir = path.join(websiteRoot, 'src/assets/fonts');
 const fontPaths = {
-  inter400: path.join(fontsourceDir, 'inter-latin-400-normal.woff2'),
-  inter700: path.join(fontsourceDir, 'inter-latin-700-normal.woff2'),
-  plexMono500: path.join(websiteRoot, 'src/assets/fonts/plex-mono-500.woff2'),
+  title: path.join(fontDir, 'archivo-card-800.woff2'), // wght 800, wdth 112
+  eyebrow: path.join(fontDir, 'archivo-card-500.woff2'), // wght 500, wdth 100
 };
 const outDir = path.join(websiteRoot, 'public/og-cards');
 const defaultCardPath = path.join(websiteRoot, 'public/og-default.png');
@@ -92,15 +88,11 @@ const HEIGHT = 630;
 const PAD = 80;
 const CONTENT_WIDTH = WIDTH - 2 * PAD;
 
-// Card palette = the site's dark instrument tokens (see src/styles/global.css).
+// Card palette = the site's tokens (see src/styles/global.css).
 const colors = {
-  ground: '#0b0c0e', // --color-bg-primary
-  title: '#e8eaed', // --color-text-body
-  eyebrow: '#a7aeb6', // --color-text-muted
-  tick: 'rgba(255, 255, 255, 0.12)', // --color-tick
-  tickMajor: '#3a3f47', // --color-border-strong
-  bitLit: '#5eb1c9', // --color-bit-lit
-  bitClear: '#20242a', // --color-bit-clear
+  ground: '#ffd91a', // --color-brand
+  ink: '#17140c', // --color-text-body
+  bitClear: '#d8b81a', // an unlit cell on the yellow ground
 };
 
 // The capability-register mark from public/logo.svg: 8 cells = a byte of the
@@ -112,9 +104,8 @@ function bitStrip() {
       style: {
         width: 20,
         height: 20,
-        borderRadius: 3,
         flexShrink: 0,
-        backgroundColor: lit ? colors.bitLit : colors.bitClear,
+        backgroundColor: lit ? colors.ink : colors.bitClear,
       },
     },
   });
@@ -135,26 +126,19 @@ function bitStrip() {
   };
 }
 
-// The 1px chemin-de-fer tick scale (.rule-ticked-scale in global.css):
-// minor ticks 1x5 every 8px, major ticks 1x10 every 64px. Satori has no
-// repeating-linear-gradient, so the ticks are drawn as flex children.
-function tickRule() {
-  const count = Math.floor((CONTENT_WIDTH - 1) / 8); // 8px pitch, 1px tick + 7px gap
+// The ink bar down the left edge, tapering to a hairline, as on the site.
+function weightBar() {
   return {
-    type: 'div',
+    type: 'svg',
     props: {
-      style: { display: 'flex', alignItems: 'flex-end', gap: 7, height: 10 },
-      children: Array.from({ length: count }, (_, i) => ({
-        type: 'div',
-        props: {
-          style: {
-            width: 1,
-            height: i % 8 === 0 ? 10 : 5,
-            flexShrink: 0,
-            backgroundColor: i % 8 === 0 ? colors.tickMajor : colors.tick,
-          },
-        },
-      })),
+      width: 36,
+      height: HEIGHT,
+      viewBox: `0 0 36 ${HEIGHT}`,
+      style: { position: 'absolute', left: 0, top: 0 },
+      children: {
+        type: 'polygon',
+        props: { points: `0,0 36,0 2,${HEIGHT} 0,${HEIGHT}`, fill: colors.ink },
+      },
     },
   };
 }
@@ -171,16 +155,15 @@ function buildTree({ title, eyebrow }) {
         height: HEIGHT,
         display: 'flex',
         flexDirection: 'column',
-        // Flat instrument-black ground; the tick rule and the bit-strip
-        // carry the identity, not gradients or shadows.
         backgroundColor: colors.ground,
         padding: PAD,
         boxSizing: 'border-box',
-        fontFamily: 'Inter',
-        color: colors.title,
+        fontFamily: 'Archivo',
+        color: colors.ink,
       },
       children: [
-        // Top row: the bit-strip mark + the Plex Mono eyebrow.
+        weightBar(),
+        // Top row: the mark and the eyebrow.
         {
           type: 'div',
           props: {
@@ -195,23 +178,13 @@ function buildTree({ title, eyebrow }) {
                 type: 'div',
                 props: {
                   style: {
-                    fontFamily: 'IBM Plex Mono',
-                    fontSize: 26,
+                    fontSize: 30,
                     fontWeight: 500,
-                    letterSpacing: '0.08em',
-                    color: colors.eyebrow,
                   },
                   children: eyebrow,
                 },
               },
             ],
-          },
-        },
-        {
-          type: 'div',
-          props: {
-            style: { display: 'flex', marginTop: 40 },
-            children: [tickRule()],
           },
         },
         // Title, bottom-anchored. Cap at ~3 lines — satori wraps but does
@@ -221,11 +194,10 @@ function buildTree({ title, eyebrow }) {
           type: 'div',
           props: {
             style: {
-              fontSize: 64,
-              fontWeight: 700,
-              lineHeight: 1.1,
+              fontSize: 68,
+              fontWeight: 800,
+              lineHeight: 1.05,
               letterSpacing: '-0.02em',
-              color: colors.title,
               marginTop: 'auto',
             },
             children: title,
@@ -244,16 +216,14 @@ async function main() {
     const ttfBytes = await wawoff.decompress(woff2Buf);
     return Buffer.from(ttfBytes);
   }
-  const inter400 = await loadFont(fontPaths.inter400);
-  const inter700 = await loadFont(fontPaths.inter700);
-  const plexMono500 = await loadFont(fontPaths.plexMono500);
+  const title = await loadFont(fontPaths.title);
+  const eyebrow = await loadFont(fontPaths.eyebrow);
 
   // satori treats `weight` as a discrete lookup, so each weight is declared
   // as a separate static-weight font entry.
   const fonts = [
-    { name: 'Inter', data: inter400, weight: 400, style: 'normal' },
-    { name: 'Inter', data: inter700, weight: 700, style: 'normal' },
-    { name: 'IBM Plex Mono', data: plexMono500, weight: 500, style: 'normal' },
+    { name: 'Archivo', data: eyebrow, weight: 500, style: 'normal' },
+    { name: 'Archivo', data: title, weight: 800, style: 'normal' },
   ];
 
   // Render, then write only when the bytes differ (page cards: no source
@@ -283,7 +253,7 @@ async function main() {
   let skipped = 0;
 
   // The default card (og-default.png): the product name (PRODUCT_DISPLAY_NAME,
-  // no version) as the mono eyebrow
+  // no version) as the eyebrow
   // over the home page's title tagline (src/pages/index.astro).
   // The eyebrow is the product-name constant, so a name change in either
   // facts file re-renders the card.
