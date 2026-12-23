@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 // A term panel's accessible name is its command line (or nothing), never the
 // docked copy button's label; a <figcaption> head row would make it so. Hidden
 // panels (inactive quick-start tabs) have no accessible name and are skipped.
-for (const path of ['/', '/download/apt-yum/']) {
+for (const path of ['/download/', '/download/apt-yum/']) {
   test(`term panels on ${path} are not named after the copy button`, async ({ page }) => {
     await page.goto(path);
     const panels = page.locator('figure.term-panel');
