@@ -162,15 +162,19 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    | --- | --- |
    | `NGINX Packaging` | nginx.org's nginx |
    | `Debian Nginx Maintainers`, `Ubuntu Developers`, `AlmaLinux`, `Red Hat, Inc.` or `Rocky Enterprise Software Foundation` | the distribution's own nginx |
-   | nothing, `no packages found matching nginx` or `package nginx is not installed` | no nginx package yet: follow the steps for the distribution's own nginx, which install it too |
+   | nothing, `no packages found matching nginx` or `package nginx is not installed` | no nginx package. If `nginx -v` still prints a version, or nginx is already running, install neither package: see below the table. Otherwise follow the steps for the distribution's own nginx, which install it too |
 
-   With any other name, or an nginx you built yourself, install neither
-   package: [contact us](/contact/) for a matching build.
+   With any other name, install neither package: [contact us](/contact/) for a
+   matching build. For an nginx you built yourself,
+   [build the module from source](/docs/build-from-source/) or contact us.
 
    **With nginx.org's nginx**, the package is `nginx-module-pagespeed-nginxorg`.
    It is built for nginx.org's stable nginx, 1.30.9, on Debian 13, Ubuntu 24.04
-   and Enterprise Linux 9 (amd64). There is no package for a newer version or
-   for mainline.
+   and Enterprise Linux 9 (amd64). There is no package for another
+   nginx.org version (mainline included), another system or arm64. In those
+   cases install neither package:
+   [build the module from source](/docs/build-from-source/) or
+   [contact us](/contact/).
 
    ```bash
    # Debian 13, Ubuntu 24.04
@@ -214,7 +218,7 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
 
    If `dnf` lists nginx under "Downgrading", answer no. `apt-get` refuses by
    itself, with a message that the package depends on another nginx version. In
-   both cases you took the package for the other nginx: go back to the check at
+   both cases the package does not match your nginx: go back to the check at
    the start of this step.
 
 4. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
