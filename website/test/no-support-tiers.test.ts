@@ -9,10 +9,9 @@
 //   2. Built output (runs after `npm run build`, skips itself otherwise): every
 //      page in dist/client, /pricing/ and /support/ in detail.
 //
-// Two exceptions. /terms/ keeps its text on support subscriptions
-// (sync/terms-support-targets.test.ts pins it), and /contact/ keeps the one link
-// to the customer portal, where existing customers find their invoices. What a
-// running IISpeed subscription includes is on the migration page, pinned below.
+// One exception: /contact/ keeps the one link to the customer portal, where
+// existing customers find their invoices. What a running IISpeed subscription
+// includes is on the migration page and in the terms, pinned below.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -71,7 +70,7 @@ describe('no support tiers: sources', () => {
       ),
       path.join(ROOT, 'public/llms.txt'),
       path.join(ROOT, 'public/.well-known/ai-plugin.json'),
-    ].filter((f) => path.relative(ROOT, f) !== path.join('src', 'pages', 'terms.astro'));
+    ];
     expect(files.length).toBeGreaterThan(50);
     expect(files.flatMap((f) => hits(f, readFileSync(f, 'utf8').replace(PORTAL, '')))).toEqual([]);
   });
@@ -84,6 +83,17 @@ describe('existing IISpeed customers', () => {
       'A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs.',
     );
     expect(page).not.toMatch(/Standard support|first-response|business days?/i);
+  });
+
+  it('/terms/ says the same, and names no plan', () => {
+    const terms = readFileSync(path.join(ROOT, 'src/pages/terms.astro'), 'utf8').replace(
+      /\s+/g,
+      ' ',
+    );
+    expect(terms).toContain(
+      'A running IISpeed subscription includes help by email, with the move to mod_pagespeed and with mod_pagespeed itself, at no extra cost, for as long as it runs.',
+    );
+    expect(terms).not.toMatch(/\bStandard\b|\bPriority\b|\bEnterprise\b|\btiers?\b/);
   });
 
   it('the rate promise is about renewing an IISpeed subscription, wherever it stands', () => {
