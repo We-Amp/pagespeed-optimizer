@@ -1022,9 +1022,13 @@ export function topicConfig(t) {
     disable:
       t.disable && t.core === true
         ? [
-            `${t.disable.apache}   # Apache`,
-            `${t.disable.nginx}   # nginx`,
-            `${t.disable.iis}   # IIS`,
+            // Names on their own lines: Apache rejects a comment behind a directive.
+            '# Apache',
+            t.disable.apache,
+            '# nginx',
+            t.disable.nginx,
+            '# IIS (pagespeed.config)',
+            t.disable.iis,
           ].join('\n')
         : '',
     section: t.section.config.filter((c) => !('code' in c) || !enableOnly(c.code)),

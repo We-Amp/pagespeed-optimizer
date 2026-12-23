@@ -520,9 +520,12 @@ describe('topicConfig', () => {
     expect(topicConfig(topic({})).disable).toBe('');
     expect(topicConfig(topic({ core: true })).disable).toBe(
       [
-        'ModPagespeedDisableFilters foo   # Apache',
-        'pagespeed_disable_filters foo;   # nginx',
-        'pagespeed_disable_filters foo   # IIS',
+        '# Apache',
+        'ModPagespeedDisableFilters foo',
+        '# nginx',
+        'pagespeed_disable_filters foo;',
+        '# IIS (pagespeed.config)',
+        'pagespeed_disable_filters foo',
       ].join('\n'),
     );
   });
