@@ -13,6 +13,7 @@
 // a reading measure.
 
 import { test, expect, type Page } from '@playwright/test';
+import { layoutWidth } from './helpers/layout-width';
 
 const WIDTHS = [820, 1024, 1280, 1440, 1920];
 const HEIGHT = 900;
@@ -21,15 +22,17 @@ const HEIGHT = 900;
 const clamp = (lo: number, v: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const SIDE = (w: number) => clamp(20, w * 0.055, 80);
 const CONTENT = 1200;
-const frameOrigin = (w: number) => {
+// `room` is what the page is laid out in; the side space is a share of the window.
+const frameOrigin = (room: number, w: number) => {
   const side = SIDE(w);
-  return Math.max(0, (w - CONTENT - 2 * side) / 2) + side;
+  return Math.max(0, (room - CONTENT - 2 * side) / 2) + side;
 };
 // The tree column to the left of a docs article (224px), with the gap after it:
 // what the 720px article and the 184px rail leave free, at least 36px.
 const isDocs = (url: string) => url.startsWith('/docs/');
 const DOCS_TREE = (w: number) => (w >= 1280 ? 260 : 0);
-const titleOrigin = (w: number, url: string) => frameOrigin(w) + (isDocs(url) ? DOCS_TREE(w) : 0);
+const titleOrigin = (room: number, w: number, url: string) =>
+  frameOrigin(room, w) + (isDocs(url) ? DOCS_TREE(w) : 0);
 // The page grid (.page-grid in global.css): a 720px body and, from xl
 // (1280px), a rail 64px to its right.
 const BODY = 720;
@@ -176,12 +179,13 @@ for (const width of WIDTHS) {
         test(`${family}: ${url}`, async ({ page }) => {
           await page.goto(url);
           const m = await measure(page);
+          const room = await layoutWidth(page);
           expect(m.logo, 'header logo x').not.toBeNull();
           expect(
-            Math.abs(m.logo! - frameOrigin(width)),
+            Math.abs(m.logo! - frameOrigin(room, width)),
             `header logo x ${m.logo}`,
           ).toBeLessThanOrEqual(1);
-          const want = titleOrigin(width, url);
+          const want = titleOrigin(room, width, url);
           expect(m.h1, 'title x').not.toBeNull();
           expect(Math.abs(m.h1! - want), `title x ${m.h1}, want ${want}`).toBeLessThanOrEqual(1);
           if (family === 'docs') {
@@ -208,8 +212,9 @@ for (const width of WIDTHS) {
       test(`${url} body on the frame edge, rail to its right`, async ({ page }) => {
         await page.goto(url);
         const m = await measure(page);
-        const left = frameOrigin(width);
-        const wide = Math.min(BODY, width - 2 * left);
+        const room = await layoutWidth(page);
+        const left = frameOrigin(room, width);
+        const wide = Math.min(BODY, room - 2 * left);
         // The side margin is a share of the window, so positions are rounded.
         expect(Math.abs(m.bodyLeft! - left), `body left ${m.bodyLeft}`).toBeLessThanOrEqual(1);
         expect(
@@ -218,7 +223,8 @@ for (const width of WIDTHS) {
         ).toBeLessThanOrEqual(1);
         if (width >= RAIL_FROM) {
           expect(m.railLeft, 'rail left').toBe(m.bodyRight! + RAIL_GAP);
-          expect(m.railRight, 'rail right').toBe(m.headerRight);
+          // Both edges can fall on half a pixel and round apart.
+          expect(Math.abs(m.railRight! - m.headerRight!), 'rail right').toBeLessThanOrEqual(1);
         } else {
           expect(m.railLeft, 'no rail below xl').toBeNull();
         }
@@ -228,15 +234,17 @@ for (const width of WIDTHS) {
       test(`${url} article beside the tree, "On this page" to its right`, async ({ page }) => {
         await page.goto(url);
         const m = await measure(page);
+        const room = await layoutWidth(page);
         expect(
-          Math.abs(m.bodyLeft! - titleOrigin(width, url)),
+          Math.abs(m.bodyLeft! - titleOrigin(room, width, url)),
           `body left ${m.bodyLeft}`,
         ).toBeLessThanOrEqual(1);
         expect(m.bodyRight! - m.bodyLeft!, 'body width').toBeLessThanOrEqual(BODY);
         expect(m.bodyRight! - m.bodyLeft!, 'body width').toBeGreaterThanOrEqual(620);
         if (m.railLeft !== null) {
           expect(m.railRight! - m.railLeft, 'rail width').toBe(184);
-          expect(m.railRight, 'rail right').toBe(m.headerRight);
+          // Both edges can fall on half a pixel and round apart.
+          expect(Math.abs(m.railRight! - m.headerRight!), 'rail right').toBeLessThanOrEqual(1);
           expect(m.railLeft - m.bodyRight!, 'rail gap').toBeGreaterThanOrEqual(36);
         }
       });
@@ -349,7 +357,9 @@ for (const width of WIDTHS) {
             }),
         );
         expect(rights.length, 'reading columns on the page').toBeGreaterThan(0);
-        const want = frameOrigin(width) + MEASURE;
+        const room = await layoutWidth(page);
+        const left = frameOrigin(room, width);
+        const want = left + Math.min(MEASURE, room - 2 * left);
         for (const r of rights) {
           expect(Math.abs(r - want), `text right edge ${r}, want ${want}`).toBeLessThanOrEqual(1);
         }
@@ -393,7 +403,8 @@ for (const width of [390, 1024, 1440]) {
         expect(m, 'breadcrumb').not.toBeNull();
         expect(m!.count, 'one breadcrumb').toBe(1);
         expect(m!.gap, 'distance below the header').toBe(0);
-        expect(Math.abs(m!.x - titleOrigin(width, url)), `x ${m!.x}`).toBeLessThanOrEqual(1);
+        const want = titleOrigin(await layoutWidth(page), width, url);
+        expect(Math.abs(m!.x - want), `x ${m!.x}, want ${want}`).toBeLessThanOrEqual(1);
       });
     }
     for (const url of NO_BREADCRUMB_URLS) {

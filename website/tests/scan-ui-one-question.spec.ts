@@ -150,6 +150,8 @@ for (const fixture of ['full', 'ungraded'] as const) {
     await page.evaluate(() =>
       Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))),
     );
+    // A control that happens to be scrolled under the sticky header counts as covered.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     const results = await new AxeBuilder({ page })
       .include('[data-scan-results]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

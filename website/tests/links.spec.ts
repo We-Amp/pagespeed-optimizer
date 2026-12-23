@@ -159,13 +159,14 @@ test.describe('Link integrity', () => {
     // One test loads every page, so its time limit grows with their number.
     test.setTimeout(Math.max(30_000, PAGES_TO_CHECK.length * 3_000));
     for (const pagePath of PAGES_TO_CHECK) {
-      // Only the form markup is read, so the page need not finish loading.
-      await page.goto(pagePath, { waitUntil: 'domcontentloaded' });
-
-      const formActions = await page.$$eval('form[action]', (forms) =>
-        forms
-          .map((f) => f.getAttribute('action'))
-          .filter((a): a is string => a !== null && a.startsWith('/')),
+      // The markup is read without opening the page: /go/nuget/ redirects away.
+      const html = await (await page.request.get(pagePath)).text();
+      const formActions = await page.evaluate(
+        (markup) =>
+          Array.from(new DOMParser().parseFromString(markup, 'text/html').forms)
+            .map((f) => f.getAttribute('action'))
+            .filter((a): a is string => a !== null && a.startsWith('/')),
+        html,
       );
 
       for (const action of formActions) {
