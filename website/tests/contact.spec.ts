@@ -109,10 +109,9 @@ test.describe('Contact page', () => {
     expect(message).toContain('Distributions: AlmaLinux 9');
   });
 
-  test('shows what happens next and the addresses', async ({ page }) => {
+  test('shows the addresses and promises no reply time', async ({ page }) => {
     await page.goto('/contact/');
-    const steps = page.locator('ol[aria-label="What happens next"] li');
-    await expect(steps).toHaveCount(2);
+    await expect(page.locator('main')).not.toContainText(/business days?|within \d/i);
     await expect(page.locator('main a[href="mailto:info@modpagespeed.com"]')).toBeVisible();
     // Existing customers keep their way to the invoices.
     await expect(
