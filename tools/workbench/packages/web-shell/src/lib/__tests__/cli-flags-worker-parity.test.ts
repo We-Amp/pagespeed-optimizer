@@ -260,9 +260,14 @@ describe('CLI flags the worker accepts', () => {
     '/opt/two\nlines/chrome',
     '/opt/"x"\\y/*/chrome',
     '~/chrome',
-    '',
+    '=chrome',
+    '--no-lcp-preload',
   ])('passes %j through a shell unchanged', (path) => {
     const flags = flagsFor('chrome_binary', path);
     expect(parseAsWorker(flags)).toEqual([['--chrome-binary', path]]);
+  });
+
+  it('quotes a leading = sign, which zsh expands', () => {
+    expect(flagsFor('chrome_binary', '=chrome')).toBe("--chrome-binary '=chrome'");
   });
 });

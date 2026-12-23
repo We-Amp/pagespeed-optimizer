@@ -47,4 +47,18 @@ test('copies flags for the worker and names settings without one', async ({ page
     'data-copied',
     '--jpeg-quality 80 \\\n  --no-lazy-load-images',
   );
+
+  // The message is announced, and goes away when the settings change.
+  const status = page.getByRole('status').filter({ hasText: 'CLI flags copied' });
+  await expect(status).toHaveCount(1);
+  await page.getByText('Advanced').first().click();
+  await page.getByLabel('Mobile Width').first().fill('');
+  await expect(status).toHaveCount(0);
+
+  await copy.click();
+  await expect(status).toContainText('Without a value, so not copied: mobile_width.');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-copied',
+    '--jpeg-quality 80 \\\n  --no-lazy-load-images',
+  );
 });

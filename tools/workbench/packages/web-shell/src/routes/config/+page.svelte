@@ -17,14 +17,12 @@
     exportConfigFile,
     generateCliFlags,
     settingsWithoutCliFlag,
+    settingsWithoutValue,
     copyToClipboard,
     readConfigFile,
     withoutFormerNames,
   } from '#lib/config-persistence.ts';
-  import {
-    changedFields,
-    optInWarnings,
-  } from '#lib/config-presets.ts';
+  import { changedFields, optInWarnings } from '#lib/config-presets.ts';
   import { WORKER_DEFAULTS } from '#lib/worker-cli-flags.ts';
 
   // -- Context ---------------------------------------------------------------
@@ -71,25 +69,34 @@
     exportDesc = '';
   }
 
+  // The message is about the settings as they were copied.
+  $effect(() => {
+    $state.snapshot(config);
+    clipboardSuccess = null;
+  });
+
   async function handleCopyCliFlags() {
     if (!config) return;
     const flags = generateCliFlags(config, WORKER_DEFAULTS);
     const withoutFlag = settingsWithoutCliFlag(config, WORKER_DEFAULTS);
+    const withoutValue = settingsWithoutValue(config, WORKER_DEFAULTS);
+    const incomplete = withoutFlag.length > 0 || withoutValue.length > 0;
     clearTimeout(clipboardTimer);
-    if (!flags && withoutFlag.length === 0) {
+    if (!flags && !incomplete) {
       clipboardSuccess = 'No settings differ from defaults.';
     } else if (flags && !(await copyToClipboard(flags))) {
       clipboardSuccess = 'Failed to copy to clipboard.';
     } else {
-      clipboardSuccess = flags
-        ? 'CLI flags copied to clipboard.'
-        : 'Nothing to copy.';
+      clipboardSuccess = flags ? 'CLI flags copied to clipboard.' : 'Nothing to copy.';
       if (withoutFlag.length > 0) {
-        // Not in the copied text, where it could break the command, and not
-        // on a timer: these settings are missing from what was copied.
         clipboardSuccess += ` Without a flag, so set in pagespeed.json instead: ${withoutFlag.join(', ')}.`;
-        return;
       }
+      if (withoutValue.length > 0) {
+        clipboardSuccess += ` Without a value, so not copied: ${withoutValue.join(', ')}.`;
+      }
+      // Not in the copied text, where it could break the command, and not on a
+      // timer: these settings are missing from what was copied.
+      if (incomplete) return;
     }
     clipboardTimer = setTimeout(() => {
       clipboardSuccess = null;
@@ -206,9 +213,12 @@
       Copy CLI Flags
     </button>
   </div>
-  {#if clipboardSuccess}
-    <span class="toolbar-feedback toolbar-feedback-success">{clipboardSuccess}</span>
-  {/if}
+  <!-- Always present, so that a new message is announced. -->
+  <div role="status">
+    {#if clipboardSuccess}
+      <span class="toolbar-feedback toolbar-feedback-success">{clipboardSuccess}</span>
+    {/if}
+  </div>
   {#if importError}
     <span class="toolbar-feedback toolbar-feedback-error">{importError}</span>
   {/if}

@@ -173,6 +173,9 @@ export const WORKER_DEFAULTS: Readonly<Record<string, string | number | boolean>
 /** Deprecated settings the worker ignores: no flag, and nothing to report. */
 export const IGNORED_SETTINGS: ReadonlySet<string> = new Set([
   'quality_cap_margin',
+  'denoise_threshold',
+  'denoise_sigma_spatial',
+  'denoise_sigma_range',
   'enable_browser_lazy_loading',
   'enable_browser_lcp_preload',
   'enable_browser_image_sizing',
@@ -180,6 +183,7 @@ export const IGNORED_SETTINGS: ReadonlySet<string> = new Set([
 
 /** Quote one argument for a POSIX shell, unless it is safe as it is. */
 export function shellQuote(value: string): string {
-  if (/^[\w./:=@%+,-]+$/.test(value)) return value;
+  // Not with a leading `=`, which zsh expands.
+  if (/^(?!=)[\w./:=@%+,-]+$/.test(value)) return value;
   return `'${value.replaceAll("'", `'\\''`)}'`;
 }

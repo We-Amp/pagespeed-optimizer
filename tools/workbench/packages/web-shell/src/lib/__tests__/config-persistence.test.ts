@@ -7,6 +7,8 @@ import type { ConfigResponse } from '@pagespeed/api-client';
 import {
   exportConfigFile,
   generateCliFlags,
+  settingsWithoutCliFlag,
+  settingsWithoutValue,
   validateImport,
   withoutFormerNames,
   createSnapshot,
@@ -125,10 +127,7 @@ describe('generateCliFlags', () => {
   });
 
   it('uses the --no- form for a feature that is on by default', () => {
-    const flags = generateCliFlags(
-      makeConfig({ content_analysis: false }),
-      makeConfig(),
-    );
+    const flags = generateCliFlags(makeConfig({ content_analysis: false }), makeConfig());
     expect(flags).toBe('--no-content-analysis');
   });
 
@@ -138,6 +137,23 @@ describe('generateCliFlags', () => {
       makeConfig(),
     );
     expect(flags).toBe('--html-mode off');
+  });
+
+  it.each([null, undefined, NaN, ''])('writes no flag for a setting of %j', (empty) => {
+    const defaults = makeConfig({ cache_mode: 'safe' });
+    const cfg = makeConfig({ jpeg_quality: 50 });
+    const emptied = ['mobile_width', 'disable_css', 'chrome_binary', 'cache_mode'];
+    for (const key of emptied) {
+      (cfg as unknown as Record<string, unknown>)[key] = empty;
+    }
+    expect(generateCliFlags(cfg, defaults)).toBe('--jpeg-quality 50');
+    expect(settingsWithoutValue(cfg, defaults).sort()).toEqual(emptied.sort());
+    expect(settingsWithoutCliFlag(cfg, defaults)).toEqual([]);
+  });
+
+  it('keeps a setting of 0', () => {
+    const flags = generateCliFlags(makeConfig({ gzip_level: 0 }), makeConfig());
+    expect(flags).toBe('--gzip-level 0');
   });
 
   it('separates flags with backslash-newline-indent', () => {

@@ -8,11 +8,7 @@
 import type { ConfigResponse } from '@pagespeed/api-client';
 import { exportJson, timestampedFilename } from './export';
 import { changedFields } from './config-presets';
-import {
-  IGNORED_SETTINGS,
-  WORKER_CLI_FLAGS,
-  shellQuote,
-} from './worker-cli-flags';
+import { IGNORED_SETTINGS, WORKER_CLI_FLAGS, shellQuote } from './worker-cli-flags';
 
 // ---------------------------------------------------------------------------
 // Export file format
@@ -96,10 +92,16 @@ function changedSettings(
   );
 }
 
+/** Whether a setting has no value, such as a number field that was emptied. */
+function isEmpty(value: unknown): boolean {
+  return value === null || value === undefined || value === '' || Number.isNaN(value);
+}
+
 /**
  * Generate the worker's command-line flags for the settings that differ from
- * defaults, one per line, to paste into a shell. Settings that have no flag
- * are not in it; see `settingsWithoutCliFlag`.
+ * defaults, one per line, to paste into a shell. Settings that have no flag or
+ * no value are not in it; see `settingsWithoutCliFlag` and
+ * `settingsWithoutValue`.
  */
 export function generateCliFlags(
   config: ConfigResponse,
@@ -107,6 +109,7 @@ export function generateCliFlags(
 ): string {
   const flags: string[] = [];
   for (const [key, value] of changedSettings(config, defaults)) {
+    if (isEmpty(value)) continue;
     const flag = WORKER_CLI_FLAGS[key];
     if (typeof flag === 'string') {
       flags.push(`${flag} ${shellQuote(String(value))}`);
@@ -127,8 +130,19 @@ export function settingsWithoutCliFlag(
   defaults: Partial<ConfigResponse>,
 ): string[] {
   return changedSettings(config, defaults)
+    .filter(([, value]) => !isEmpty(value))
     .map(([key]) => key)
     .filter((key) => !(key in WORKER_CLI_FLAGS) && !IGNORED_SETTINGS.has(key));
+}
+
+/** The settings that were emptied, so that there is nothing to write. */
+export function settingsWithoutValue(
+  config: ConfigResponse,
+  defaults: Partial<ConfigResponse>,
+): string[] {
+  return changedSettings(config, defaults)
+    .filter(([key, value]) => isEmpty(value) && !IGNORED_SETTINGS.has(key))
+    .map(([key]) => key);
 }
 
 /**
