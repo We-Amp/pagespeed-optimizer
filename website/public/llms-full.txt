@@ -1053,8 +1053,10 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    on Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so
    add no `include` or `load_module` line.
 
-   If `apt-get` or `dnf` proposes to downgrade or remove nginx, answer no: the
-   package does not match your nginx.
+   If `dnf` lists nginx under "Downgrading", answer no. `apt-get` refuses by
+   itself, with a message that the package depends on another nginx version. In
+   both cases you took the package for the other nginx: go back to the check at
+   the start of this step.
 
 4. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
    the stock `nginx.conf` of every supported distribution includes

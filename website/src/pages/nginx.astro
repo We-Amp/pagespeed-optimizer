@@ -159,9 +159,10 @@ sudo dnf install ${PKG_NGINX_MODULE}`}
       />
       <p>
         With any other name, or an nginx you built yourself, install neither package:{' '}
-        <a href="/contact/">contact us</a> for a matching build. If <code>apt-get</code> or{' '}
-        <code>dnf</code> proposes to downgrade or remove nginx, answer no: the package does not
-        match your nginx.
+        <a href="/contact/">contact us</a> for a matching build. If <code>dnf</code> lists nginx
+        under "Downgrading", answer no. <code>apt-get</code> refuses by itself, with a message that
+        the package depends on another nginx version. In both cases you took the package for the
+        other nginx: go back to the check above.
       </p>
       <p>
         The worker and the module can be installed in either order. The packages add the nginx user
