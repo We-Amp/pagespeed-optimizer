@@ -359,7 +359,8 @@ These bind every customer-facing string: pages, docs, blog, templates, metadata.
   tier, checkout link or response target on any page. Free help is the two Google
   Groups and GitHub issues, without a promise that or when someone answers; paid
   support is one sentence with `SUPPORT_EMAIL`. The exception is `/terms/`, which keeps
-  the terms of subscriptions already sold as literal text. No "free trial" and no license
+  the terms of subscriptions already sold as literal text. Running IISpeed
+  subscriptions include help by email (`/docs/migrate-from-iispeed/`), without a response time. No "free trial" and no license
   keys anywhere on the site. Partner, consulting and transfer mail goes to
   `COMMERCIAL_EMAIL`; `security@modpagespeed.com` is for vulnerability reports only.
 - Dark mode: critical CSS is computed per page and carries the `dark:` variant rules, but it is

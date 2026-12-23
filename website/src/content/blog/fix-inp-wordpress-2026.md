@@ -168,4 +168,4 @@ WordPress INP is mostly a plugin-discipline problem. mod_pagespeed reduces the p
 - [The full INP guide](/core-web-vitals/inp/)
 - [Test your page in the analyzer](/analyze/)
 
-mod_pagespeed runs as an nginx or Apache module. It optimizes out of the box. See [support options](/pricing/) and [license terms](/license/).
+mod_pagespeed runs as an nginx or Apache module. It optimizes out of the box. See [support](/support/) and [license terms](/license/).

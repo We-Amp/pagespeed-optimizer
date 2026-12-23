@@ -9,9 +9,10 @@
 //   2. Built output (runs after `npm run build`, skips itself otherwise): every
 //      page in dist/client, /pricing/ and /support/ in detail.
 //
-// Two exceptions. /terms/ keeps the text of the subscriptions already sold
+// Two exceptions. /terms/ keeps its text on support subscriptions
 // (sync/terms-support-targets.test.ts pins it), and /contact/ keeps the one link
-// to the customer portal, where existing customers find their invoices.
+// to the customer portal, where existing customers find their invoices. What a
+// running IISpeed subscription includes is on the migration page, pinned below.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -73,6 +74,33 @@ describe('no support tiers: sources', () => {
     ].filter((f) => path.relative(ROOT, f) !== path.join('src', 'pages', 'terms.astro'));
     expect(files.length).toBeGreaterThan(50);
     expect(files.flatMap((f) => hits(f, readFileSync(f, 'utf8').replace(PORTAL, '')))).toEqual([]);
+  });
+});
+
+describe('existing IISpeed customers', () => {
+  it('the migration page says what a running subscription includes, and no response time', () => {
+    const page = readFileSync(path.join(ROOT, 'src/content/docs/migrate-from-iispeed.md'), 'utf8');
+    expect(page).toContain(
+      'A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs.',
+    );
+    expect(page).not.toMatch(/Standard support|first-response|business days?/i);
+  });
+
+  it('the rate promise is about renewing an IISpeed subscription, wherever it stands', () => {
+    for (const file of [
+      'src/data/faq-pricing.ts',
+      'src/pages/support.astro',
+      'src/pages/alternatives/iispeed.astro',
+    ]) {
+      const text = readFileSync(path.join(ROOT, file), 'utf8').replace(/\s+/g, ' ');
+      const all = text.match(/keep their current rate[^.]*\./g) ?? [];
+      expect(all.length, file).toBeGreaterThan(0);
+      for (const promise of all) {
+        expect(promise, file).toBe(
+          'keep their current rate when they renew their IISpeed subscription.',
+        );
+      }
+    }
   });
 });
 

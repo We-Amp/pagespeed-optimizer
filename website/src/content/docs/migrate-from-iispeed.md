@@ -7,7 +7,7 @@ lastUpdated: 2026-12-23
 datePublished: 2026-10-08
 faq:
   - q: 'What happens to my IISpeed subscription?'
-    a: 'Request the license transfer through the form at https://modpagespeed.com/contact/?topic=iispeed-transfer. A running IISpeed subscription counts as Standard support for mod_pagespeed, at no extra cost, for as long as it runs. Standard is a ticket and email channel with a first-response target (within 2 business days, on CET business days), for one organization and one person at your organization who can open tickets. The software itself is free to install and run, in development and in production, and needs no subscription or licence. Other questions go to info@we-amp.com.'
+    a: 'Request the license transfer through the form at https://modpagespeed.com/contact/?topic=iispeed-transfer. A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs. The software itself is free to install and run, in development and in production, and needs no subscription or licence. Other questions go to info@we-amp.com.'
   - q: 'Do I have to rewrite my IISpeed configuration?'
     a: 'No, the directives stay the same: the module accepts the `iispeed` directive prefix and reads `iiswebspeed.config` files where no `pagespeed.config` exists. Uninstalling IISpeed deletes its server-level `iiswebspeed.config`. Save that file first and put it back before you run the MSI. The per-site files stay in place.'
 ---
