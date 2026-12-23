@@ -187,8 +187,8 @@ pagespeed RewriteLevel CoreFilters;`}
       <p>
         It carries the full classic filter set: <code>combine_css</code>,
         <code>combine_javascript</code>, image spriting, in-place resource optimization, domain
-        mapping, DNS prefetch. It adds the built-in <code>/pagespeed_admin/</code> console and
-        per-filter control. It optimizes images to WebP and AVIF alongside JPEG, PNG, and GIF.
+        mapping, DNS prefetch. It adds the built-in admin console, at a path you set, and per-filter
+        control. It optimizes images to WebP and AVIF alongside JPEG, PNG, and GIF.
       </p>
       <p>
         The same module runs natively on Apache. The IIS package ships as a signed installer on the
@@ -284,7 +284,7 @@ pagespeed RewriteLevel CoreFilters;`}
       <p>
         The same product has a second integration. Instead of loading into your nginx, it runs as a
         Docker reverse proxy in front of nginx (or any HTTP origin). The proxy checks the cache and
-        serves the variant via zero-copy <code>mmap</code> on a hit. On a miss it serves the
+        serves the best copy it has from the memory-mapped file on a hit. On a miss it serves the
         original and notifies the optimizer worker. The worker decodes once and generates up to 37
         variants per asset: WebP, AVIF, viewport sizes, pixel densities, save-data, plus SVG for
         eligible images. It writes them to the variant-aware cache, which the next request reads
@@ -379,17 +379,15 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
           <tr>
             <td>Cache serving</td>
             <td>
-              Variant-aware Cyclone Cache, zero-copy <code>mmap</code> on hits
+              Variant-aware Cyclone Cache; zero-copy with <code>CycloneZeroCopy on</code>
             </td>
             <td>
-              Variant-aware Cyclone Cache, zero-copy <code>mmap</code> on hits
+              Variant-aware Cyclone Cache; zero-copy over HTTP/1.1, where the connection allows it
             </td>
           </tr>
           <tr>
             <td>Admin / stats</td>
-            <td>
-              Built-in <code>/pagespeed_admin/</code> console
-            </td>
+            <td>Built-in admin console, at a path you set</td>
             <td>Worker dashboard and stats</td>
           </tr>
           <tr>

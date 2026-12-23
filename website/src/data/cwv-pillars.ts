@@ -201,7 +201,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         q: 'Should I lazy-load the LCP image?',
-        a: 'No. The LCP image is, by definition, in the viewport at load, so lazy-loading it delays its discovery and download and makes LCP worse. Lazy-loading belongs on off-screen images. mod_pagespeed applies <code>loading=lazy</code> only to off-screen <code>&lt;img&gt;</code> and <code>&lt;iframe&gt;</code> elements and instead preloads the detected LCP candidate &mdash; both enabled by default.',
+        a: 'No. The LCP image is, by definition, in the viewport at load, so lazy-loading it delays its discovery and download and makes LCP worse. Lazy-loading belongs on off-screen images. mod_pagespeed applies <code>loading=lazy</code> only to off-screen <code>&lt;img&gt;</code> and <code>&lt;iframe&gt;</code> elements and instead preloads the detected LCP candidate. In the optimizer worker behind the reverse proxy both are on by default; in Apache, nginx and IIS, turn on <code>lazyload_images</code>.',
       },
     ],
     seeAlso: [
@@ -329,7 +329,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         q: 'Can a server-side optimizer fix all of my CLS?',
-        a: "No, and we are precise about that. It fixes the largest cause, unsized images, automatically, and inlined critical CSS stabilizes early layout. It does <strong>not</strong> fix shifts from third-party iframes (the rewriter does not know an embed's intrinsic height), web-font swap reflow (a browser concern), or content injected by JavaScript after the initial response. Those need CSS-level reserved space you write yourself.",
+        a: "No, and we are precise about that. It fixes the largest cause, unsized images (by default behind the reverse proxy, with the <code>insert_image_dimensions</code> filter in Apache, nginx and IIS), and inlined critical CSS stabilizes early layout. It does <strong>not</strong> fix shifts from third-party iframes (the rewriter does not know an embed's intrinsic height), web-font swap reflow (a browser concern), or content injected by JavaScript after the initial response. Those need CSS-level reserved space you write yourself.",
       },
       {
         q: 'Do user-triggered layout changes count against CLS?',

@@ -189,8 +189,8 @@ lists every marker and the first checks to run;
 
 1. The **module** runs inside the web server (Apache, nginx, IIS) or, in the
    Docker reverse proxy, inside the bundled nginx. It classifies each request,
-   serves an optimized variant when the cache has one, and otherwise passes
-   the original through.
+   serves an optimized variant when the cache has one, and otherwise the
+   original.
 2. The **optimizer worker** runs beside it as its own process. It reads
    originals from the shared cache, builds optimized variants (image
    transcoding, CSS and JavaScript minification, critical CSS) and writes them
@@ -207,13 +207,13 @@ itself as a child process. [How it works](/how-it-works/) covers the mechanics.
 1. The module in the bundled nginx classifies the client's capabilities (image
    format support, viewport, accepted content encoding, Save-Data) into a 32-bit
    capability mask.
-2. The cache is checked for an optimized variant matching that mask.
-3. **On a hit**, the variant is served from the memory-mapped cache file with
-   `X-PageSpeed: HIT`: no copies, no origin round-trip.
+2. The cache is checked for the copy that fits that mask best.
+3. **On a hit**, that copy is served from the memory-mapped cache file with
+   `X-PageSpeed: HIT`, without a request to your origin. It can still be the
+   original.
 4. **On a miss**, the request is proxied to your origin, the response is
    stored and served with `X-PageSpeed: MISS`, and the worker is notified. It
-   optimizes the content and writes the variants back, so later requests for
-   the same mask are hits.
+   optimizes the content and writes the variants back for later requests.
 
 ## Safe cache mode
 

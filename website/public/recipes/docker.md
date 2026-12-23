@@ -73,7 +73,8 @@ curl -s -o /dev/null -D - 'http://localhost:8080/?mps-verify=agent' | grep -i '^
 ```
 
 Pass: an `X-PageSpeed` line. `MISS` proves the module is active; `HIT` on a
-later request means the optimized variant is cached, and is informational only:
+later request means the response came from the cache (it can still be the
+original), and is informational only:
 optimization is asynchronous, and responses the origin marks uncacheable
 (`Set-Cookie`, `private`, `no-store`) stay `MISS`
 (https://modpagespeed.com/docs/troubleshooting/#cache-miss-on-every-request).

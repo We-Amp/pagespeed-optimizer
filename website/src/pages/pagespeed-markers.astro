@@ -289,12 +289,13 @@ const faqJsonLd = {
         Why these markers exist
       </SectionHeading>
       <p class="mt-3 text-text-body">
-        Every marker above is a side effect of an automatic optimization. The module recompresses
-        and resizes images, minifies and rewrites CSS and JavaScript, extends cache lifetimes on
-        static assets, and inlines critical CSS. Those rewrites cut byte weight and render-blocking
-        and change image delivery, which is what drives Largest Contentful Paint and image-driven
-        layout shift. The filters do <span class="italic">not</span> rewrite your application code,
-        so interaction responsiveness (INP) and most layout-reservation work stay in your hands.
+        Every marker above is a side effect of an optimization filter. The module recompresses and
+        resizes images, minifies and rewrites CSS and JavaScript, extends cache lifetimes on static
+        assets, and inlines critical CSS when you turn that filter on. Those rewrites cut byte
+        weight and render-blocking and change image delivery, which is what drives Largest
+        Contentful Paint and image-driven layout shift. The filters do{' '}
+        <span class="italic">not</span> rewrite your application code, so interaction responsiveness
+        (INP) and most layout-reservation work stay in your hands.
       </p>
       <ul class="mt-5 space-y-2 text-sm">
         <li>

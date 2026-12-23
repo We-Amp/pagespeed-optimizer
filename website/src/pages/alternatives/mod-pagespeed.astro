@@ -20,7 +20,7 @@ const faq = [
   },
   {
     q: 'What replaces mod_pagespeed?',
-    a: 'The current mod_pagespeed, actively maintained by We-Amp: the native in-process module for Apache and nginx, with the same configuration syntax, the classic filter set, and the built-in admin console, plus an optimizer worker, paired with the Apache or nginx module or in the reverse-proxy deployment, for variant-aware caching and zero-copy serving, and for SVG auto-vectorization in the reverse-proxy deployment. The IIS package ships as a signed installer on the mod_pagespeed GitHub release.',
+    a: 'The current mod_pagespeed, actively maintained by We-Amp: the native in-process module for Apache and nginx, with the same configuration syntax, the classic filter set, and the built-in admin console, plus an optimizer worker, paired with the Apache or nginx module or in the reverse-proxy deployment, for variant-aware caching and zero-copy serving (opt-in in the module), and for SVG auto-vectorization in the reverse-proxy deployment. The IIS package ships as a signed installer on the mod_pagespeed GitHub release.',
   },
   {
     q: 'Can I still use mod_pagespeed 1.13.35.2?',
@@ -28,7 +28,7 @@ const faq = [
   },
   {
     q: 'Which platform do I run the current mod_pagespeed on?',
-    a: 'Apache and nginx: the native in-process module with the familiar config surface, the classic filter set, and the built-in admin console, plus the optimizer worker for variant-aware caching and zero-copy serving (and, in the reverse-proxy deployment, SVG auto-vectorization). The Apache packages install the configuration that points the module at the worker; the native nginx module uses it once two directives point it there. The IIS package ships as a signed installer on the mod_pagespeed GitHub release.',
+    a: 'Apache and nginx: the native in-process module with the familiar config surface, the classic filter set, and the built-in admin console, plus the optimizer worker for variant-aware caching and zero-copy serving, opt-in in the module (and, in the reverse-proxy deployment, SVG auto-vectorization). The Apache packages install the configuration that points the module at the worker; the native nginx module uses it once two directives point it there. The IIS package ships as a signed installer on the mod_pagespeed GitHub release.',
   },
 ];
 
@@ -230,10 +230,10 @@ const jsonLd = [
         <code>pagespeed-optimizer</code> worker does its work in a separate process. The worker
         reads originals from a shared Cyclone Cache, generates up to 37 variants per asset (WebP,
         AVIF, viewport sizes, pixel densities, save-data, plus SVG for eligible images), and writes
-        them back. The serving side returns cache hits via zero-copy
-        <code>mmap</code>. On the deb and rpm channels the two install and upgrade together as a
-        matching pair, and the Apache packages install the configuration that points the module at
-        the worker. The nginx module package does not pull the worker in: install
+        them back. The module serves cache hits from that memory-mapped file. On the deb and rpm
+        channels the two install and upgrade together as a matching pair, and the Apache packages
+        install the configuration that points the module at the worker. The nginx module package
+        does not pull the worker in: install
         <code>pagespeed-optimizer</code> first, then point the native nginx module at it with two
         directives (<a href="/docs/installation-module/#native-nginx-module">nginx install steps</a>
         ).

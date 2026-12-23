@@ -5,7 +5,7 @@ order: 22
 group: 'Configure'
 menu: true
 navLabel: 'Worker configuration'
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-23
 faq:
   - q: 'What is the difference between safe and aggressive cache modes?'
     a: 'Safe mode adds `must-revalidate` to non-HTML responses, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML always gets `no-cache` in both modes.'
@@ -2273,7 +2273,7 @@ caches. Always-on under `pagespeed on;`. The TTL cap is controlled by
 ### HTML caching {#html-caching}
 
 Caches HTML responses in the Cyclone shared-memory cache and serves
-them zero-copy from the memory-mapped file on cache HIT. This masks
+them from the memory-mapped file on a cache `HIT`. This masks
 slow origin TTFB on repeat visits. The first request to a URL still
 hits origin, and the origin's `Cache-Control` headers decide whether
 HTML is eligible. `no-store` is always respected (the response

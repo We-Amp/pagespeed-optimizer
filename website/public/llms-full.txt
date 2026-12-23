@@ -11,8 +11,8 @@ What it does:
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to 37 variants per image (36 raster plus one SVG)
 - CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
 - JavaScript optimization: safe minification and browser-analysis-driven script deferral, no AST transforms
-- HTML optimization: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, preconnect hints
-- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served zero-copy from the shared Cyclone Cache
+- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, image dimensions, LCP image preload, preconnect hints. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
+- Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served from the shared, memory-mapped Cyclone Cache; zero-copy serving is opt-in in the module
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
 
@@ -578,8 +578,8 @@ lists every marker and the first checks to run;
 
 1. The **module** runs inside the web server (Apache, nginx, IIS) or, in the
    Docker reverse proxy, inside the bundled nginx. It classifies each request,
-   serves an optimized variant when the cache has one, and otherwise passes
-   the original through.
+   serves an optimized variant when the cache has one, and otherwise the
+   original.
 2. The **optimizer worker** runs beside it as its own process. It reads
    originals from the shared cache, builds optimized variants (image
    transcoding, CSS and JavaScript minification, critical CSS) and writes them
@@ -596,13 +596,13 @@ itself as a child process. [How it works](https://modpagespeed.com/how-it-works/
 1. The module in the bundled nginx classifies the client's capabilities (image
    format support, viewport, accepted content encoding, Save-Data) into a 32-bit
    capability mask.
-2. The cache is checked for an optimized variant matching that mask.
-3. **On a hit**, the variant is served from the memory-mapped cache file with
-   `X-PageSpeed: HIT`: no copies, no origin round-trip.
+2. The cache is checked for the copy that fits that mask best.
+3. **On a hit**, that copy is served from the memory-mapped cache file with
+   `X-PageSpeed: HIT`, without a request to your origin. It can still be the
+   original.
 4. **On a miss**, the request is proxied to your origin, the response is
    stored and served with `X-PageSpeed: MISS`, and the worker is notified. It
-   optimizes the content and writes the variants back, so later requests for
-   the same mask are hits.
+   optimizes the content and writes the variants back for later requests.
 
 ## Safe cache mode
 
@@ -708,10 +708,11 @@ On every integration a page never waits for an image, stylesheet or script to be
 optimized. With the Docker reverse proxy and the ASP.NET Core middleware, the first
 request for such a file serves the original bytes, stores
 them in the cache and notifies the worker; the worker builds the optimized
-variants in the background; the next request for the same URL and client
-class is served from the cache with `X-PageSpeed: HIT`. A second `MISS` a
-moment later usually means the worker had not finished yet. Wait and retry
-before you look for a fault.
+variants in the background; later requests for the same URL are
+served from the cache with `X-PageSpeed: HIT`. A `HIT` can still be the original
+while the worker is busy, so wait and retry before you look for a fault. A
+`MISS` on every request has
+[other causes](https://modpagespeed.com/docs/troubleshooting/#cache-miss-on-every-request).
 
 To see an optimization rather than a cache outcome, ask for an image in a
 format the browser would accept. The URL stays the same; the bytes and the
@@ -805,11 +806,11 @@ a page's source are explained on [PageSpeed markers](https://modpagespeed.com/pa
 
 ### Which response header tells me mod_pagespeed is active?
 
-It depends on the integration. The Apache module adds `X-Mod-Pagespeed`, the nginx and IIS modules add `X-Page-Speed`, each carrying `on` by default from 2.7.0 (the version only when you set `ExposeVersionInHeaders`). The Docker reverse proxy and the ASP.NET Core middleware add `X-PageSpeed` with the cache outcome: `MISS` on the first request, `HIT` once the worker has written the optimized variant.
+It depends on the integration. The Apache module adds `X-Mod-Pagespeed`, the nginx and IIS modules add `X-Page-Speed`, each carrying `on` by default from 2.7.0 (the version only when you set `ExposeVersionInHeaders`). The Docker reverse proxy and the ASP.NET Core middleware add `X-PageSpeed` with the cache outcome: `MISS` on the first request, `HIT` when a later response comes from the cache. A `HIT` can still be the original; the optimized variant follows once the worker has written it.
 
 ### Why is the first request a MISS and the second a HIT?
 
-A page never waits for an image, stylesheet or script to be optimized. The first request for such a file serves the original bytes, stores them in the cache and notifies the worker; the worker writes the optimized variant; the next request for the same URL and client class is served from the cache.
+A page never waits for an image, stylesheet or script to be optimized. The first request for such a file serves the original bytes, stores them in the cache and notifies the worker; the worker writes the optimized variant; later requests for the same URL are served from the cache, with the original until that variant is ready.
 
 ### How do I see a page without optimization for one request?
 
@@ -1357,8 +1358,8 @@ named `ngx_pagespeed_module.so`, but it is a different module from the native
 one above (see [Two nginx modules, one file name](https://modpagespeed.com/docs/installation-module/#native-nginx-module)). The
 pair provides
 [image transcoding](https://modpagespeed.com/blog/viewport-aware-image-optimization/),
-CSS/JS minification, critical CSS, and zero-copy serving from the Cyclone
-shared-memory cache.
+CSS/JS minification, critical CSS, and serving from the memory-mapped Cyclone
+Cache.
 
 Run your site through a [PageSpeed Insights test](https://modpagespeed.com/analyze/) to see which
 failing audits mod_pagespeed will fix, and read the
@@ -1709,7 +1710,9 @@ You should now see `X-PageSpeed: HIT`.
 
 Optimization is asynchronous. The first request caches and serves the **original**
 bytes with `X-PageSpeed: MISS` and notifies the worker, which optimizes in the
-background. Later requests serve the optimized variant with `X-PageSpeed: HIT`.
+background. Later requests are served from the cache
+with `X-PageSpeed: HIT`: the original at first, the optimized variant once the
+worker has written it.
 
 ### Verify image optimization
 
@@ -2752,14 +2755,14 @@ outcome:
 X-PageSpeed: MISS
 ```
 
-or, once the worker has built the variant:
+or, when the response comes from the cache:
 
 ```http
 X-PageSpeed: HIT
 ```
 
-`MISS` means the worker is generating the optimized variant in the background;
-you'll see `HIT` on the next request. If the header is present, PageSpeed is
+After a `MISS` the worker makes the optimized variant in the background. A `HIT`
+can still be the original until that variant is ready. If the header is present, PageSpeed is
 active. Check a content route like `/` or one of your assets — the `/console/*`
 routes are short-circuited before the middleware, so they intentionally do not
 carry `X-PageSpeed`.
@@ -11550,7 +11553,7 @@ caches. Always-on under `pagespeed on;`. The TTL cap is controlled by
 ### HTML caching
 
 Caches HTML responses in the Cyclone shared-memory cache and serves
-them zero-copy from the memory-mapped file on cache HIT. This masks
+them from the memory-mapped file on a cache `HIT`. This masks
 slow origin TTFB on repeat visits. The first request to a URL still
 hits origin, and the origin's `Cache-Control` headers decide whether
 HTML is eligible. `no-store` is always respected (the response
@@ -21385,9 +21388,9 @@ Fix common mod_pagespeed issues: cache misses, images not converting to WebP or 
 Canonical URL: https://modpagespeed.com/docs/troubleshooting/
 
 Most mod_pagespeed problems surface in one place: the `X-PageSpeed`
-response header. `HIT` means the worker served a cached response (normally an
-optimized variant); `MISS` means it served the original. Read that header first,
-then jump to the symptom
+response header. `HIT` means the response came from the cache: the optimized
+variant, or still the original while the worker has not written one. `MISS`
+means it came from your origin. Read that header first, then jump to the symptom
 below that matches what you see. Flags referenced throughout are documented in
 the [configuration reference](https://modpagespeed.com/docs/configuration/).
 
@@ -21486,11 +21489,12 @@ image on every reload, and you are not sure optimization is working.
 browser send `Cache-Control: no-cache` on every request. mod_pagespeed honors
 that by revalidating and serving the unmodified origin response
 (`X-PageSpeed: MISS`) instead of a cached optimized variant. Real visitors do
-not send `no-cache`, so they always get the optimized response.
+not send `no-cache`, so they get the
+optimized variant once the worker has written it.
 
 **Fix:** Untick **Disable cache** (or do a normal reload) and the same image URL
-returns the optimized variant with `X-PageSpeed: HIT` and a smaller
-`image/webp` or `image/avif` body. From the command line, request without the
+is served from the cache with `X-PageSpeed: HIT`. Once the worker has written
+the variant, the body is a smaller `image/webp` or `image/avif`. From the command line, request without the
 no-cache header to see the variant directly:
 
 ```bash
