@@ -257,7 +257,14 @@ const jsonLd = await productWebPageJsonLd({
         nginx steps
       </a>{' '}
       have the lines to paste. On Enterprise Linux, use <code>dnf install</code> with the same
-      package names. Then check the response headers:{' '}
+      package names. The nginx command is for the distribution's own nginx: first{' '}
+      <a
+        href="/docs/installation-module/#which-nginx"
+        class="text-interactive hover:text-interactive-hover underline"
+      >
+        see which nginx you have
+      </a>
+      , because nginx.org's nginx takes another package. Then check the response headers:{' '}
       <a
         href="/docs/is-it-working/"
         class="text-interactive hover:text-interactive-hover underline"

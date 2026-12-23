@@ -78,6 +78,7 @@ const also = [
             <ol class="hm-steps" data-server={p.id} data-distro={d.id} aria-label={`${p.label} on ${d.label}`}>
               <li>
                 <h3>Install</h3>
+                {p.id === 'nginx' && <p class="hm-small">These commands are for your distribution's nginx. Not sure, or using nginx.org's nginx? First <a href="/docs/installation-module/#which-nginx" class="link-mark">see which nginx you have</a>.</p>}
                 {d.install(p.command).split('\n').map((line) => <Command code={line} />)}
               </li>
               <li>

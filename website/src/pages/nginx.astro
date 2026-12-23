@@ -31,7 +31,7 @@ const faq = [
   },
   {
     q: 'Do I need a load_module line?',
-    a: 'Not with the package. It loads the module itself, through /etc/nginx/modules-enabled/ on Debian and Ubuntu and /usr/share/nginx/modules/ on Enterprise Linux. Only a module you install by hand needs a load_module line.',
+    a: 'Not with the packages. The one for your distribution’s own nginx loads the module itself, through /etc/nginx/modules-enabled/ on Debian and Ubuntu and /usr/share/nginx/modules/ on Enterprise Linux. With nginx.org’s nginx, add one include line for that directory at the top of nginx.conf. Only a module you install by hand needs a load_module line.',
   },
   {
     q: 'Which nginx versions does it support?',
@@ -111,8 +111,8 @@ const jsonLd = [
     <div class="prose prose-stone max-w-none prose-headings:font-semibold prose-a:text-interactive">
       <SectionHeading id="install">Install</SectionHeading>
       <p>
-        Add the signed repository, then install the optimizer worker and the module. The package
-        loads the module itself, so you add no <code>load_module</code> line.
+        Add the signed repository, install the optimizer worker, and see which nginx you have: your
+        distribution's nginx and nginx.org's nginx take different module packages.
       </p>
       <CodeBlock
         lang="bash"
@@ -120,16 +120,55 @@ const jsonLd = [
 
 # Debian / Ubuntu
 sudo apt-get install ${PKG_OPTIMIZER}
-sudo apt-get install ${PKG_NGINX_MODULE}
+dpkg-query -W -f '\${Version}  \${Maintainer}\\n' nginx
 
 # AlmaLinux / RHEL / Rocky
 sudo dnf install ${PKG_OPTIMIZER}
+rpm -q --qf '%{VERSION}-%{RELEASE}  %{VENDOR}\\n' nginx`}
+      />
+      <p>
+        If the last command names <code>NGINX Packaging</code>, you have{' '}
+        <strong>nginx.org's nginx</strong>. Install its package, built for nginx{' '}
+        {SIDECAR_NGINX_VERSION}, and add one <code>include</code> line, once, at the top of{' '}
+        <code>/etc/nginx/nginx.conf</code>, which loads the module:
+      </p>
+      <CodeBlock
+        lang="bash"
+        code={`# Debian 13, Ubuntu 24.04
+sudo apt-get install nginx-module-pagespeed-nginxorg
+sudo sed -i '1i include /etc/nginx/modules-enabled/*.conf;' /etc/nginx/nginx.conf
+
+# AlmaLinux / RHEL / Rocky 9
+sudo dnf install nginx-module-pagespeed-nginxorg
+sudo sed -i '1i include /usr/share/nginx/modules/*.conf;' /etc/nginx/nginx.conf`}
+      />
+      <p>
+        If it names your distribution (<code>Debian Nginx Maintainers</code>,{' '}
+        <code>Ubuntu Developers</code>, <code>AlmaLinux</code>, <code>Red Hat, Inc.</code> or{' '}
+        <code>Rocky Enterprise Software Foundation</code>), or shows no nginx package, use{' '}
+        <strong>the distribution's own nginx</strong>. This package loads the module itself, so you
+        add no <code>load_module</code> line:
+      </p>
+      <CodeBlock
+        lang="bash"
+        code={`# Debian / Ubuntu
+sudo apt-get install ${PKG_NGINX_MODULE}
+
+# AlmaLinux / RHEL / Rocky
 sudo dnf install ${PKG_NGINX_MODULE}`}
       />
       <p>
-        The two can be installed in either order. The packages add the nginx user to the worker's{' '}
-        <code>pagespeed</code> group, whichever goes in first; restart nginx afterwards so that the
-        membership applies. The module also runs without the worker, on its own filters. The{' '}
+        With any other name, or an nginx you built yourself, install neither package:{' '}
+        <a href="/contact/">contact us</a> for a matching build. If <code>dnf</code> lists nginx
+        under "Downgrading", answer no. <code>apt-get</code> refuses by itself, with a message that
+        the package depends on another nginx version. In both cases you took the package for the
+        other nginx: go back to the check above.
+      </p>
+      <p>
+        The worker and the module can be installed in either order. The packages add the nginx user
+        to the worker's <code>pagespeed</code> group, whichever goes in first; restart nginx
+        afterwards so that the membership applies. The module also runs without the worker, on its
+        own filters. The{' '}
         <a href="/docs/installation-module/#native-nginx-module">module installation guide</a> has
         every step, including the admin console restriction.
       </p>

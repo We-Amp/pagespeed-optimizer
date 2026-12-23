@@ -234,6 +234,10 @@ first.
 
 ## nginx
 
+First [see which nginx you have](/docs/installation-module/#which-nginx). The
+commands below are for the distribution's own nginx. With nginx.org's nginx, use
+the package name and the extra `include` line from that step instead.
+
 ```bash
 curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh &&
 if command -v apt-get >/dev/null; then

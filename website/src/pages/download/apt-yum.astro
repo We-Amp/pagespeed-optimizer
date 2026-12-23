@@ -99,7 +99,15 @@ sudo dnf install mod-pagespeed`,
         />
       </div>
       <p class="mt-4 text-sm text-text-muted" id="apt-yum-nginx-lead">
-        nginx:
+        nginx, from your distribution:
+      </p>
+      <p class="mt-2 text-sm text-text-muted">
+        First{' '}
+        <a href="/docs/installation-module/#which-nginx" class="text-interactive underline">
+          see which nginx you have
+        </a>
+        . With nginx.org's nginx, use the package name and the extra{' '}
+        <code class="font-mono">include</code> line from that step instead.
       </p>
       <div class="mt-2">
         <TermPanel

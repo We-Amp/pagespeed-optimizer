@@ -87,13 +87,17 @@ details.
 
 ### Install on nginx {#quickstart-nginx}
 
+First [see which nginx you have](/docs/installation-module/#which-nginx). The
+commands below are for the distribution's own nginx. With nginx.org's nginx, use
+the package name and the extra `include` line from that step instead.
+
 ```bash
 sudo apt-get install pagespeed-optimizer
 sudo apt-get install nginx-module-pagespeed
 sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx
 ```
 
-The package loads the module itself (through `/etc/nginx/modules-enabled/` on
+This package loads the module itself (through `/etc/nginx/modules-enabled/` on
 Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so do not
 add a `load_module` line: nginx refuses to load the module twice.
 `sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules`
