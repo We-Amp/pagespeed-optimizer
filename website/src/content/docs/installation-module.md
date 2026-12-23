@@ -121,7 +121,7 @@ module package only recommends the worker, so also skip the recommended
 package: in step 3, add `--no-install-recommends` after `apt-get install`, or
 `--setopt=install_weak_deps=False` after `dnf install`.
 
-1. **Add the repository.**
+1. <a id="add-the-repository"></a>**Add the repository.**
 
    ```bash
    curl -fsSL https://packages.modpagespeed.com/install.sh | sudo sh
@@ -365,6 +365,10 @@ signed packages also sidestep the
 that come from compiling the old module from source.
 
 ### nginx.org's nginx and the nginx Docker image
+
+On a Debian, Ubuntu or Enterprise Linux host, first
+[add the package repository](#add-the-repository) (step 1 above) and
+[see which nginx you have](#which-nginx) (step 3 above).
 
 The `nginx-module-pagespeed-nginxorg` package is the same native module, built
 for nginx.org's stable nginx on Debian 13 and Ubuntu 24.04 and on Enterprise

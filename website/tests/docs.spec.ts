@@ -504,6 +504,7 @@ test.describe('Docs structure', () => {
       ['/docs/installation-module/', 'using-the-optimizer-daemon-with-nginx'],
       ['/docs/installation-module/', 'nginx-compatibility'],
       ['/docs/installation-module/', 'native-nginx-module'],
+      ['/docs/installation-module/', 'add-the-repository'],
       ['/docs/installation-module/', 'which-nginx'],
       ['/docs/installation-module/', 'nginxorgs-nginx-and-the-nginx-docker-image'],
       ['/docs/admin-console/', 'optimizer-daemon-panels'],
