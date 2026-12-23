@@ -220,17 +220,35 @@ const tone = (f: Filter) =>
           <em>OFB</em> and leaves URLs unchanged, <strong>PassThrough</strong> enables none. Add or
           remove individual filters by name:
         </p>
-        <CodeBlock
-          lang="nginx"
-          code={`# nginx
-pagespeed EnableFilters rewrite_images,lazyload_images;
-pagespeed DisableFilters convert_jpeg_to_webp;
-# Apache
-ModPagespeedEnableFilters rewrite_images,lazyload_images
-# IIS (pagespeed.config)
-pagespeed EnableFilters rewrite_images,lazyload_images`}
-          class="mt-3"
-        />
+        <div class="mt-3 space-y-3">
+          <div>
+            <p class="text-xs font-semibold text-text-annotation">Apache</p>
+            <CodeBlock
+              lang="apache"
+              code={`ModPagespeedEnableFilters rewrite_images,lazyload_images
+ModPagespeedDisableFilters convert_jpeg_to_webp`}
+              class="mt-2"
+            />
+          </div>
+          <div>
+            <p class="text-xs font-semibold text-text-annotation">nginx</p>
+            <CodeBlock
+              lang="nginx"
+              code={`pagespeed EnableFilters rewrite_images,lazyload_images;
+pagespeed DisableFilters convert_jpeg_to_webp;`}
+              class="mt-2"
+            />
+          </div>
+          <div>
+            <p class="text-xs font-semibold text-text-annotation">IIS (pagespeed.config)</p>
+            <CodeBlock
+              lang="text"
+              code={`pagespeed EnableFilters rewrite_images,lazyload_images
+pagespeed DisableFilters convert_jpeg_to_webp`}
+              class="mt-2"
+            />
+          </div>
+        </div>
         <p class="mt-2 text-sm text-text-muted">
           Scoping per virtual host and location,{' '}
           <code class="text-sm bg-bg-elevated px-1.5 py-0.5 rounded font-mono">ForbidFilters</code>{' '}

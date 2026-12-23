@@ -995,7 +995,7 @@ export function relatedTopics(t, topics) {
  * @param {Topic} t
  * @returns {{
  *   servers: Array<{ label: string, lang: string, code: string }>,
- *   disable: string,
+ *   disable: Array<{ label: string, lang: string, code: string }>,
  *   section: Section['config'],
  * }}
  */
@@ -1011,26 +1011,15 @@ export function topicConfig(t) {
       lines.every((l) => l === t.enable?.apache || l === t.enable?.nginx || l === t.enable?.iis)
     );
   };
+  // One block per server: each server rejects the other's directives.
+  const perServer = (/** @type {{ apache: string, nginx: string, iis: string }} */ d) => [
+    { label: 'Apache', lang: 'apache', code: d.apache },
+    { label: 'nginx', lang: 'nginx', code: d.nginx },
+    { label: 'IIS (pagespeed.config)', lang: 'text', code: d.iis },
+  ];
   return {
-    servers: t.enable
-      ? [
-          { label: 'Apache', lang: 'apache', code: t.enable.apache },
-          { label: 'nginx', lang: 'nginx', code: t.enable.nginx },
-          { label: 'IIS (pagespeed.config)', lang: 'text', code: t.enable.iis },
-        ]
-      : [],
-    disable:
-      t.disable && t.core === true
-        ? [
-            // Names on their own lines: Apache rejects a comment behind a directive.
-            '# Apache',
-            t.disable.apache,
-            '# nginx',
-            t.disable.nginx,
-            '# IIS (pagespeed.config)',
-            t.disable.iis,
-          ].join('\n')
-        : '',
+    servers: t.enable ? perServer(t.enable) : [],
+    disable: t.disable && t.core === true ? perServer(t.disable) : [],
     section: t.section.config.filter((c) => !('code' in c) || !enableOnly(c.code)),
   };
 }
@@ -1175,15 +1164,10 @@ export function renderTopicMarkdown(t, topics, alsoIn) {
       for (const b of config.servers)
         out.push(`**${b.label}**`, '', '```' + b.lang, b.code, '```', '');
     }
-    if (config.disable) {
-      out.push(
-        'It is on by default under CoreFilters; to turn it off:',
-        '',
-        '```text',
-        config.disable,
-        '```',
-        '',
-      );
+    if (config.disable.length) {
+      out.push('It is on by default under CoreFilters; to turn it off:', '');
+      for (const b of config.disable)
+        out.push(`**${b.label}**`, '', '```' + b.lang, b.code, '```', '');
     }
     for (const c of config.section) {
       out.push(...('code' in c ? ['```' + c.lang, c.code, '```'] : [abs(c.md)]), '');

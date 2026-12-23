@@ -517,23 +517,18 @@ describe('topicConfig', () => {
       { label: 'nginx', lang: 'nginx', code: 'pagespeed_enable_filters foo;' },
       { label: 'IIS (pagespeed.config)', lang: 'text', code: 'pagespeed_enable_filters foo' },
     ]);
-    expect(topicConfig(topic({})).disable).toBe('');
-    expect(topicConfig(topic({ core: true })).disable).toBe(
-      [
-        '# Apache',
-        'ModPagespeedDisableFilters foo',
-        '# nginx',
-        'pagespeed_disable_filters foo;',
-        '# IIS (pagespeed.config)',
-        'pagespeed_disable_filters foo',
-      ].join('\n'),
-    );
+    expect(topicConfig(topic({})).disable).toEqual([]);
+    expect(topicConfig(topic({ core: true })).disable).toEqual([
+      { label: 'Apache', lang: 'apache', code: 'ModPagespeedDisableFilters foo' },
+      { label: 'nginx', lang: 'nginx', code: 'pagespeed_disable_filters foo;' },
+      { label: 'IIS (pagespeed.config)', lang: 'text', code: 'pagespeed_disable_filters foo' },
+    ]);
   });
 
   it('leaves a deprecated filter with no server lines and no disable block', () => {
     const off = topicConfig(topic({ enable: null, disable: null, core: true }));
     expect(off.servers).toEqual([]);
-    expect(off.disable).toBe('');
+    expect(off.disable).toEqual([]);
   });
 
   it('drops a section code block that only repeats the enable line', () => {
