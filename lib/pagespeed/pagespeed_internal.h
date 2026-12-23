@@ -69,7 +69,7 @@ struct ps_html_transform {
   std::vector<std::string> speculation_urls;
   bool enable_critical_css = true;
   bool enable_lazy_load = true;
-  bool enable_image_dimensions = true;
+  bool enable_image_dimensions = false;
   bool enable_lcp_preload = true;
   bool enable_preconnect = true;
   bool enable_speculation_rules = false;

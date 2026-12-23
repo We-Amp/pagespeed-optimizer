@@ -26,6 +26,7 @@ cc_library(
     }),
     visibility = ["//visibility:public"],
     deps = [
+        "//lib/base:last_problem_handler",
         "//lib/base:message_handler",
         "//lib/base:string_writer",
         "//lib/base:url_util",
@@ -65,6 +66,7 @@ cc_library(
         "//src/worker:html_transform_filter",
         "//src/worker:serve_stats",
         "//src/worker:shared_config",
+        "//src/worker:sheet_charset",
         # The bundled SHA-256, for the Markdown entity tag (PS_API 1.13).
         "@cyclone",
     ],

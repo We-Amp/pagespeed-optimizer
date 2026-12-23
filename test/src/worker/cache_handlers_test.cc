@@ -22,9 +22,11 @@
 #include <utility>
 #include <vector>
 
+#include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
+#include "lib/cache/operator_policy.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
@@ -193,6 +195,168 @@ class CacheHandlersTest : public ::testing::Test {
   std::thread loop_thread_;
   std::atomic<bool> loop_running_{false};
 };
+
+// --api-read-open with a token: what a reader without it, with it, and with a
+// wrong one gets to see of a URL with a query.
+class CacheHandlersReadOpenTest : public CacheHandlersTest {
+ protected:
+  void SetUp() override {
+    CacheHandlersTest::SetUp();
+    ctx_->list_cooldowns = [] {
+      std::vector<CacheApiContext::CooldownEntry> entries(1);
+      entries[0].url = "/page?id=secret1";
+      entries[0].hostname = "example.com";
+      entries[0].scheme = "https";
+      return entries;
+    };
+    StopLoopThread();
+    server_->Stop();
+    uv_run(loop_, UV_RUN_DEFAULT);
+    HttpServerConfig config;
+    config.port = 0;
+    config.auth_token = "read-open-test-token";
+    config.read_open = true;
+    server_ = std::make_unique<HttpServer>(loop_, config, handler_.get());
+    RegisterCacheRoutes(*server_, *ctx_);
+    ASSERT_TRUE(server_->Start());
+    StartLoopThread();
+
+    AlternateMetadata meta;
+    meta.content_type = ContentType::kHtml;
+    meta.origin_content_type = "text/html";
+    for (const char* url : {"/page?id=secret1", "/plain", "/q?next=/home"}) {
+      WriteTestAlternate(url, "example.com", 0, meta, "stored page");
+      url_registry_->Record(url, "example.com", "https");
+    }
+  }
+
+  // `token`: the whole Authorization header line, or nothing.
+  std::string Get(const std::string& target, const std::string& token = "") {
+    return SendRequest("GET " + target + " HTTP/1.1\r\nHost: localhost\r\n" +
+                       token + "\r\n");
+  }
+
+  static constexpr char kToken[] =
+      "Authorization: Bearer read-open-test-token\r\n";
+  static constexpr char kWrongToken[] =
+      "Authorization: Bearer some-other-token-00\r\n";
+};
+
+TEST_F(CacheHandlersReadOpenTest, ListingHidesQueryValuesWithoutTheToken) {
+  for (const std::string token : {"", kWrongToken}) {
+    const std::string response = Get("/v1/cache/urls", token);
+    EXPECT_NE(response.find("200 OK"), std::string::npos);
+    EXPECT_EQ(response.find("secret1"), std::string::npos) << response;
+    const json body = ParseJsonBody(response);
+    ASSERT_EQ(body["urls"].size(), 3u);
+    const json& row = body["urls"][2];
+    EXPECT_EQ(row["url"], "/page?id=***");
+    EXPECT_EQ(row["client_url"], "/page?id=***");
+    EXPECT_TRUE(row.value("query_masked", false));
+    EXPECT_TRUE(body.value("query_values_hidden", false));
+    EXPECT_EQ(body["urls"][1]["url"], "/plain");
+    EXPECT_FALSE(body["urls"][1].contains("query_masked"));
+  }
+}
+
+TEST_F(CacheHandlersReadOpenTest, ListingShowsQueryValuesWithTheToken) {
+  const json body = ParseJsonBody(Get("/v1/cache/urls", kToken));
+  ASSERT_EQ(body["urls"].size(), 3u);
+  EXPECT_EQ(body["urls"][2]["url"], "/page?id=secret1");
+  EXPECT_FALSE(body["urls"][2].contains("query_masked"));
+  EXPECT_FALSE(body.contains("query_values_hidden"));
+}
+
+TEST_F(CacheHandlersReadOpenTest, ListingHidesTheRewrittenTargetsQuery) {
+  url_registry_->Record(
+      RewrittenRequestKeyUrl("/client?a=secret2", "/app.php", "b=secret3"),
+      "example.com", "https");
+  const std::string response = Get("/v1/cache/urls");
+  EXPECT_EQ(response.find("secret2"), std::string::npos) << response;
+  EXPECT_EQ(response.find("secret3"), std::string::npos) << response;
+  EXPECT_EQ(ParseJsonBody(response)["urls"][0]["rewritten_target"],
+            "/app.php?b=***");
+}
+
+TEST_F(CacheHandlersReadOpenTest, CooldownsHideQueryValuesWithoutTheToken) {
+  for (const std::string token : {"", kWrongToken}) {
+    const json body = ParseJsonBody(Get("/v1/cache/cooldowns", token));
+    ASSERT_EQ(body["count"], 1);
+    EXPECT_EQ(body["cooldowns"][0]["url"], "/page?id=***");
+    EXPECT_TRUE(body.value("query_values_hidden", false));
+  }
+  const json body = ParseJsonBody(Get("/v1/cache/cooldowns", kToken));
+  EXPECT_EQ(body["cooldowns"][0]["url"], "/page?id=secret1");
+  EXPECT_FALSE(body.contains("query_values_hidden"));
+}
+
+// The answer about a URL with a query is one and the same 401, whether the URL
+// is stored or not.
+TEST_F(CacheHandlersReadOpenTest, AUrlWithAQueryNeedsTheToken) {
+  const std::string stored = "url=/page%3Fid%3Dsecret1&hostname=example.com";
+  const std::string not_stored =
+      "url=/page%3Fid%3Dsecret2&hostname=example.com";
+  // The same keys as "/q?next=/home" and "/q?next=/away", split at another
+  // place.
+  const std::string split = "url=/home&hostname=example.com/q%3Fnext%3D";
+  const std::string split_not_stored =
+      "url=/away&hostname=example.com/q%3Fnext%3D";
+  const std::string unknown_site = not_stored + "&site=no-such-site";
+  for (const auto& [route, extra] :
+       {std::pair<std::string, std::string>{"alternates", ""},
+        {"select", "&mask=0"},
+        {"content", "&alternate_id=0"}}) {
+    const std::string start = "/v1/cache/" + route + "?";
+    for (const std::string token : {"", kWrongToken}) {
+      EXPECT_NE(
+          Get(absl::StrCat(start, "url=/plain&hostname=example.com", extra),
+              token)
+              .find("200 OK"),
+          std::string::npos)
+          << route;
+      const std::string refused =
+          Get(absl::StrCat(start, stored, extra), token);
+      EXPECT_NE(refused.find(" 401 "), std::string::npos) << refused;
+      EXPECT_NE(refused.find(R"("details":{"reason":"query_hidden"})"),
+                std::string::npos)
+          << refused;
+      for (const std::string& target :
+           {not_stored, split, split_not_stored, unknown_site}) {
+        EXPECT_EQ(Get(absl::StrCat(start, target, extra), token), refused)
+            << route << " " << target;
+      }
+    }
+    for (const std::string& target : {stored, split}) {
+      EXPECT_NE(Get(absl::StrCat(start, target, extra), kToken).find("200 OK"),
+                std::string::npos)
+          << route << " " << target;
+    }
+    for (const std::string& target : {not_stored, split_not_stored}) {
+      EXPECT_NE(Get(absl::StrCat(start, target, extra), kToken).find(" 404 "),
+                std::string::npos)
+          << route << " " << target;
+    }
+  }
+}
+
+// A proxy marks its requests for public readers; the token does not help them.
+TEST_F(CacheHandlersReadOpenTest, APublicReaderSeesNoQueryValues) {
+  const std::string marked =
+      std::string(kToken) + "X-PageSpeed-Public-Reader: 1\r\n";
+  const std::string list = Get("/v1/cache/urls", marked);
+  EXPECT_NE(list.find("/page?id=***"), std::string::npos) << list;
+  EXPECT_EQ(list.find("secret1"), std::string::npos) << list;
+  const std::string cooldowns = Get("/v1/cache/cooldowns", marked);
+  EXPECT_NE(cooldowns.find("/page?id=***"), std::string::npos) << cooldowns;
+  EXPECT_NE(Get("/v1/cache/alternates?url=/page%3Fid%3Dsecret1"
+                "&hostname=example.com",
+                marked)
+                .find(" 401 "),
+            std::string::npos);
+  EXPECT_NE(Get("/v1/cache/alternates?url=/plain&hostname=example.com", marked)
+                .find("200 OK"),
+            std::string::npos);
+}
 
 // =============================================================================
 // URL Registry Tests (unit tests, no HTTP)
@@ -2742,6 +2906,78 @@ TEST_F(SiteCacheHandlersTest, PurgeWithAKnownSitePurgesOnlyThatSite) {
   EXPECT_FALSE(Exists(kSiteA));
   EXPECT_TRUE(Exists(kSiteB));
   EXPECT_TRUE(Exists(""));
+}
+
+// ---------------------------------------------------------------------------
+// --block-purges
+// ---------------------------------------------------------------------------
+
+void ExpectRefusedPurge(const std::string& resp, const std::string& kind) {
+  EXPECT_TRUE(resp.starts_with("HTTP/1.1 403")) << resp;
+  EXPECT_NE(resp.find("Cache-Control: no-store\r\n"), std::string::npos)
+      << resp;
+  EXPECT_NE(resp.find(R"({"success":false,"error":"purge_blocked","kind":")" +
+                      kind + R"(","setting":"--block-purges"})"),
+            std::string::npos)
+      << resp;
+}
+
+TEST_F(SiteCacheHandlersTest, BlockedApiRefusesEveryPurgeAndReprocess) {
+  WriteSited(kSiteA, "a{}");
+  int resets = 0;
+  int reprocessed = 0;
+  ctx_->reset_cache = [&resets]() -> std::string {
+    ++resets;
+    return {};
+  };
+  ctx_->clear_dedup = [&reprocessed](const std::string&, const std::string&,
+                                     const std::string&,
+                                     const std::string&) { ++reprocessed; };
+  ctx_->block_purges = kBlockPurgeApi;
+
+  ExpectRefusedPurge(SendRequest(PostJson("/v1/cache/purge", PurgeBody())),
+                     "api");
+  ExpectRefusedPurge(
+      SendRequest(PostJson("/v1/cache/purge",
+                           R"({"scope":"all","confirm":"purge-all"})")),
+      "api");
+  ExpectRefusedPurge(SendRequest(PostJson("/v1/cache/reprocess", PurgeBody())),
+                     "api");
+  EXPECT_TRUE(Exists(kSiteA));
+  EXPECT_EQ(url_registry_->size(), 1u);
+  EXPECT_EQ(resets, 0);
+  EXPECT_EQ(reprocessed, 0);
+
+  // Reading is not purging.
+  EXPECT_NE(SendRequest("GET /v1/cache/urls HTTP/1.1\r\nHost: x\r\n\r\n")
+                .find("200 OK"),
+            std::string::npos);
+}
+
+TEST_F(SiteCacheHandlersTest, BlockedWholeRefusesOnlyTheWholePurge) {
+  WriteSited(kSiteA, "a{}");
+  ctx_->block_purges = kBlockPurgeWhole;
+  ExpectRefusedPurge(
+      SendRequest(PostJson("/v1/cache/purge",
+                           R"({"scope":"all","confirm":"purge-all"})")),
+      "whole");
+  EXPECT_TRUE(Exists(kSiteA));
+  EXPECT_NE(
+      SendRequest(PostJson("/v1/cache/reprocess", PurgeBody())).find("200 OK"),
+      std::string::npos);
+  EXPECT_NE(
+      SendRequest(PostJson("/v1/cache/purge", PurgeBody())).find("200 OK"),
+      std::string::npos);
+  EXPECT_FALSE(Exists(kSiteA));
+}
+
+TEST_F(SiteCacheHandlersTest, MethodAndConsoleBlockNothingHere) {
+  WriteSited(kSiteA, "a{}");
+  ctx_->block_purges = kBlockPurgeMethod | kBlockPurgeConsole;
+  EXPECT_NE(
+      SendRequest(PostJson("/v1/cache/purge", PurgeBody())).find("200 OK"),
+      std::string::npos);
+  EXPECT_FALSE(Exists(kSiteA));
 }
 
 TEST_F(SiteCacheHandlersTest, PurgeWithAnUnknownSiteIsForbidden) {

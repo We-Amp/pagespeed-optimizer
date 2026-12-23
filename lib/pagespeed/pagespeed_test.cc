@@ -1018,6 +1018,7 @@ TEST(PageSpeedCApi, HtmlConfigInit) {
   EXPECT_EQ(config.struct_size, 128u);
   EXPECT_EQ(config.enable_critical_css, 1);
   EXPECT_EQ(config.enable_lazy_load, 1);
+  EXPECT_EQ(config.enable_image_dimensions, 0);  // opt-in
   EXPECT_EQ(config.enable_speculation_rules, 0);
   EXPECT_EQ(config.enable_async_css, 0);  // opt-in
   EXPECT_EQ(config.critical_css_max_elements, 300);
@@ -3841,6 +3842,51 @@ TEST_F(PageSpeedCacheApiTest, HtmlProcessWithCacheAndExternalCss) {
   }
 
   ps_html_result_free(result);
+}
+
+// A browser reads what is inlined in the page's encoding: a sheet that names
+// another one and holds more than ASCII stays a link, and caching it again
+// would not change that.
+TEST_F(PageSpeedCacheApiTest, HtmlProcessLeavesOutASheetInAnotherEncoding) {
+  OpenCache();
+  const std::string css = ".hero{color:red}.hero:before{content:\"\xE9\"}";
+  ps_write_params_t params;
+  ps_write_params_init_auto(&params);
+  params.alternate_id = 0x08;
+  params.content_length = css.size();
+  params.full_mask = 0x08;
+  params.content_type = PS_CONTENT_CSS;
+  params.origin_ct = "text/css; charset=iso-8859-1";
+  ps_write_handle_t* wh = nullptr;
+  ASSERT_EQ(ps_cache_write_begin(cache_, "/style.css", "example.com", "https",
+                                 &params, &wh),
+            PS_OK);
+  ASSERT_EQ(ps_write_data(wh, css.data(), css.size()), PS_OK);
+  ASSERT_EQ(ps_write_close(wh), PS_OK);
+
+  ps_html_config_t config;
+  ps_html_config_init(&config);
+  config.enable_critical_css = 1;
+  struct Case {
+    const char* head;
+    int has_critical_css;
+  };
+  for (const Case& c : {Case{"", 0}, Case{"<meta charset=\"utf-8\">", 0},
+                        Case{"<meta charset=\"iso-8859-1\">", 1}}) {
+    const std::string html =
+        std::string("<html><head>") + c.head +
+        "<link rel=\"stylesheet\" href=\"/style.css\"></head><body>"
+        "<div class=\"hero\">Hello</div></body></html>";
+    ps_html_result_t* result = nullptr;
+    ASSERT_EQ(
+        ps_html_process(html.data(), html.size(), "http://example.com/page",
+                        "example.com", &config, cache_, &result),
+        PS_OK);
+    EXPECT_EQ(ps_html_result_has_critical_css(result), c.has_critical_css)
+        << c.head;
+    EXPECT_EQ(ps_html_result_needs_revalidation(result), 0) << c.head;
+    ps_html_result_free(result);
+  }
 }
 
 // ================================================================

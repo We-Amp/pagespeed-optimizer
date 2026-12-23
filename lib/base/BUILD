@@ -112,6 +112,14 @@ cc_library(
     visibility = ["//:internal"],
 )
 
+# Keeps the last warning or error, for an operation that returns only a code
+cc_library(
+    name = "last_problem_handler",
+    hdrs = ["last_problem_handler.h"],
+    visibility = ["//:internal"],
+    deps = [":message_handler"],
+)
+
 # JSON structured message handler
 cc_library(
     name = "json_message_handler",

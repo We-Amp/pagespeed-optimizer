@@ -127,3 +127,15 @@ cc_library(
         "@cyclone",
     ],
 )
+
+cc_library(
+    name = "worker_process",
+    testonly = True,
+    hdrs = ["worker_process.h"],
+    visibility = ["//test:__subpackages__"],
+    deps = [
+        ":tcp_client",
+        ":temp_dir",
+        "@com_google_googletest//:gtest",
+    ],
+)

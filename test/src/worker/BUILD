@@ -177,6 +177,13 @@ gtest_test(
 )
 
 gtest_test(
+    name = "page_feature_flags_test",
+    deps = [
+        "//src/worker:page_feature_flags",
+    ],
+)
+
+gtest_test(
     name = "unsafe_force_async_css_test",
     deps = [
         "//src/worker:unsafe_force_async_css",
@@ -222,6 +229,7 @@ gtest_test(
         "//src/worker:cascade_layer_order",
         "//src/worker:html_transform_filter",
         "//src/worker:subresource_gate",
+        "@com_google_absl//absl/strings",
     ],
 )
 
@@ -352,10 +360,21 @@ gtest_test(
 )
 
 gtest_test(
+    name = "query_mask_test",
+    deps = ["//src/worker:query_mask"],
+)
+
+gtest_test(
+    name = "sheet_charset_test",
+    deps = ["//src/worker:sheet_charset"],
+)
+
+gtest_test(
     name = "cache_handlers_test",
     size = "medium",
     deps = [
         "//lib/base:message_handler",
+        "//lib/cache:operator_policy",
         "//lib/cache:pagespeed_cache",
         "//lib/classify:alternate_id",
         "//lib/classify:alternate_metadata",
@@ -370,6 +389,7 @@ gtest_test(
         "//test/test_util:temp_dir",
         "@libuv",
         "@nlohmann_json//:json",
+        "@com_google_absl//absl/strings",
     ],
 )
 
@@ -443,19 +463,6 @@ gtest_test(
 )
 
 gtest_test(
-    name = "capture_handlers_test",
-    deps = [
-        "//lib/base:message_handler",
-        "//src/browser:device_emulation",
-        "//src/worker:capture_handlers",
-        "//test/test_util:cdp_scripted_peer",
-        "//test/test_util:tcp_client",
-        "@libuv",
-        "@nlohmann_json//:json",
-    ],
-)
-
-gtest_test(
     name = "api_handlers_test",
     data = ["testdata/stats_page.golden.json"],
     deps = [
@@ -502,8 +509,40 @@ gtest_test(
         "//src/worker:serve_stats",
         "//src/worker:shared_config",
         "//test/test_util:tcp_client",
+        "//test/test_util:worker_process",
+    ],
+)
+
+# Runs the real daemon binary: how its command line is read, up to the size a
+# web server then attaches the cache by.
+gtest_test(
+    name = "worker_settings_test",
+    size = "medium",
+    data = ["//src/worker:factory_worker"],
+    env = {"FACTORY_WORKER": "$(rootpath //src/worker:factory_worker)"},
+    deps = [
+        "//lib/cache:pagespeed_cache",
+        "//lib/pagespeed:pagespeed_api",
+        "//src/nginx:cache_generation_check",
+        "//src/worker:shared_config",
+        "//test/test_util:worker_process",
+    ],
+)
+
+gtest_test(
+    name = "setting_value_test",
+    deps = [
+        "//lib/cache:pagespeed_cache",
+        "//src/worker:setting_value",
         "//test/test_util:temp_dir",
     ],
+)
+
+# Runs the real binary: which options it still accepts is decided in main().
+gtest_test(
+    name = "worker_retired_options_test",
+    data = ["//src/worker:factory_worker"],
+    env = {"FACTORY_WORKER": "$(rootpath //src/worker:factory_worker)"},
 )
 
 gtest_test(
@@ -518,6 +557,14 @@ gtest_test(
     name = "known_sites_file_test",
     deps = [
         "//src/worker:known_sites",
+        "//test/test_util:temp_dir",
+    ],
+)
+
+gtest_test(
+    name = "integrity_pin_file_test",
+    deps = [
+        "//src/worker:integrity_pin_file",
         "//test/test_util:temp_dir",
     ],
 )
@@ -542,6 +589,7 @@ gtest_test(
         "worker_lifecycle_test.cc",
         "worker_mgmt_test.cc",
         "worker_notify_test.cc",
+        "worker_opt_in_features_test.cc",
         "worker_origin_refresh_test.cc",
         "worker_peer_rewrite_test.cc",
         "worker_subresource_gate_test.cc",
@@ -568,6 +616,7 @@ gtest_test(
         "//lib/cache:headers_sidecar",
         "//lib/cache:html_withheld_marker",
         "//lib/cache:markdown_coding",
+        "//lib/cache:operator_policy",
         "//lib/cache:pagespeed_cache",
         "//lib/cache:route_index",
         "//lib/classify:alternate_id",
@@ -600,9 +649,11 @@ gtest_test(
         "//src/worker:worker_lib",
         "@com_google_absl//absl/strings",
         "@libavif",
+        "@libuv",
         "//test/lib/image:oversized_image_stubs",
         "//test/test_util:cache_test_peer",
         "//test/test_util:pipe_client",
+        "//test/test_util:png_image",
         "//test/test_util:tcp_client",
         "//test/test_util:temp_dir",
         "//test/test_util:volume_files",

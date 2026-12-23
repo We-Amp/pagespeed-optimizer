@@ -61,8 +61,8 @@ const char* ApiErrorCodeString(ApiErrorCode code) {
       return "SERVICE_UNAVAILABLE";
     case ApiErrorCode::kGatewayTimeout:
       return "GATEWAY_TIMEOUT";
-    case ApiErrorCode::kBadGateway:
-      return "BAD_GATEWAY";
+    case ApiErrorCode::kGone:
+      return "GONE";
   }
   return "UNKNOWN";
 }
@@ -91,8 +91,8 @@ int ApiErrorCodeStatus(ApiErrorCode code) {
       return 503;
     case ApiErrorCode::kGatewayTimeout:
       return 504;
-    case ApiErrorCode::kBadGateway:
-      return 502;
+    case ApiErrorCode::kGone:
+      return 410;
   }
   return 500;
 }
@@ -172,6 +172,8 @@ const char* HttpStatusText(int status_code) {
       return "Not Found";
     case 405:
       return "Method Not Allowed";
+    case 410:
+      return "Gone";
     case 413:
       return "Payload Too Large";
     case 415:
@@ -225,6 +227,12 @@ std::string_view HttpRequest::Header(std::string_view name) const {
   auto it = headers.find(lower);
   if (it != headers.end()) return it->second;
   return {};
+}
+
+bool HttpRequest::ForPublicReader() const {
+  std::string lower(kPublicReaderHeader);
+  AsciiToLowerInPlace(lower);
+  return headers.contains(lower);
 }
 
 std::string_view HttpRequest::QueryParam(std::string_view name) const {
@@ -1133,8 +1141,8 @@ int HttpServer::OnMessageComplete(llhttp_t* parser) {
 // Request dispatch and middleware
 // ---------------------------------------------------------------------------
 
-std::optional<HttpResponse> HttpServer::DispatchRequest(
-    const HttpRequest& request, HttpConnection* conn) {
+std::optional<HttpResponse> HttpServer::DispatchRequest(HttpRequest& request,
+                                                        HttpConnection* conn) {
   // Handle CORS preflight.
   if (request.method == "OPTIONS" && !config_.cors_origin.empty()) {
     return HttpResponse()
@@ -1165,10 +1173,23 @@ std::optional<HttpResponse> HttpServer::DispatchRequest(
     if (auth_error.has_value()) {
       return auth_error;
     }
+    // A request marked as one for a public reader gets what --api-read-open
+    // opens and nothing else, on every transport.
+    const bool public_reader = request.ForPublicReader();
+    if (public_reader && !ReadOpenApplies(request)) {
+      return HttpResponse::Error(ApiErrorCode::kUnauthorized,
+                                 "Not available to a public reader",
+                                 R"({"reason":"public_reader"})");
+    }
+    // Otherwise only --api-read-open lets a TCP request without the configured
+    // token get here.
+    request.read_without_token =
+        public_reader ||
+        (!is_pipe() && !config_.auth_token.empty() && !HasValidToken(request));
   }
 
   // CSRF protection for state-changing data/admin endpoints reachable via the
-  // embedded console proxy (/v1/cache/*, /v1/capture/*, /v1/config). These run
+  // embedded console proxy (/v1/cache/*, /v1/config). These run
   // with skip_auth == false, so when no API token is configured (the default
   // in-process ASP.NET host) CheckAuth() lets them through without a credential.
   // Require X-Requested-With: XMLHttpRequest — a non-simple header that forces a
@@ -1271,6 +1292,16 @@ void HttpServer::CompleteAsync(uint64_t conn_id, HttpResponse response) {
   SendResponse(conn, response);
 }
 
+bool HttpServer::HasValidToken(const HttpRequest& request) const {
+  constexpr std::string_view kBearerPrefix = "Bearer ";
+  std::string_view value = request.Header("authorization");
+  if (config_.auth_token.empty() || !value.starts_with(kBearerPrefix)) {
+    return false;
+  }
+  value.remove_prefix(kBearerPrefix.size());
+  return net_instaweb::ConstantTimeCompare(value, config_.auth_token);
+}
+
 std::optional<HttpResponse> HttpServer::CheckAuth(const HttpRequest& request,
                                                   bool read_open_applies) {
   // On the unix-socket transport the FILESYSTEM is
@@ -1326,8 +1357,7 @@ std::optional<HttpResponse> HttpServer::CheckAuth(const HttpRequest& request,
                                "Invalid authorization scheme");
   }
 
-  std::string_view token = auth_header.substr(kBearerPrefix.size());
-  if (!net_instaweb::ConstantTimeCompare(token, config_.auth_token)) {
+  if (!HasValidToken(request)) {
     return HttpResponse::Error(ApiErrorCode::kForbidden, "Invalid token");
   }
 

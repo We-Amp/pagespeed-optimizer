@@ -16,24 +16,34 @@
 #include "test/src/worker/worker_test_fixture.h"
 // clang-format on
 
+#include <algorithm>
+#include <condition_variable>
+#include <csignal>
 #include <cstdint>
+#include <mutex>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
 #include "lib/cache/freshness.h"
+#include "lib/cache/operator_policy.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/browser_analysis_manager.h"
+#include "src/worker/url_registry.h"
 #include "src/worker/worker.h"
 #include "test/test_util/pipe_client.h"
 #include "test/test_util/tcp_client.h"
 #include "test/test_util/worker_quiescence.h"
+#include "uv.h"
 
 namespace pagespeed {
 namespace {
@@ -1112,6 +1122,380 @@ TEST_F(WorkerTest, MgmtSocketBufferOverflow) {
   std::string response(buf, n);
   EXPECT_NE(response.find(R"("status":"ok")"), std::string::npos)
       << "Response: " << response;
+}
+
+// =============================================================================
+// PURGE-ALL, and --block-purges on a running worker
+// =============================================================================
+
+constexpr char kPurgeAllToken[] = "purge-all-token";
+
+// Occupies every thread of libuv's pool, which this process shares between all
+// loops, so that work a worker queues has to wait until Release().
+class PoolBlocker {
+ public:
+  PoolBlocker() {
+    uv_loop_init(&loop_);
+    for (uv_work_t& work : work_) {
+      work.data = this;
+      uv_queue_work(
+          &loop_, &work,
+          [](uv_work_t* w) {
+            auto* self = static_cast<PoolBlocker*>(w->data);
+            std::unique_lock<std::mutex> lock(self->mutex_);
+            ++self->blocked_;
+            self->changed_.notify_all();
+            self->changed_.wait(lock, [self] { return self->released_; });
+          },
+          [](uv_work_t*, int) {});
+    }
+    // One blocked thread shows nothing about the others, but every item above
+    // is ahead of whatever a worker queues from here on.
+    std::unique_lock<std::mutex> lock(mutex_);
+    changed_.wait(lock, [this] { return blocked_ > 0; });
+  }
+  ~PoolBlocker() {
+    Release();
+    uv_run(&loop_, UV_RUN_DEFAULT);
+    uv_loop_close(&loop_);
+  }
+  PoolBlocker(const PoolBlocker&) = delete;
+  PoolBlocker& operator=(const PoolBlocker&) = delete;
+
+  void Release() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    released_ = true;
+    changed_.notify_all();
+  }
+
+ private:
+  uv_loop_t loop_;
+  // More than the pool has threads (4 unless the environment says otherwise).
+  std::vector<uv_work_t> work_ = std::vector<uv_work_t>(64);
+  std::mutex mutex_;
+  std::condition_variable changed_;
+  int blocked_ = 0;
+  bool released_ = false;
+};
+
+class PurgeAllTest : public WorkerTest {
+ protected:
+  void SetUp() override {
+    WorkerTest::SetUp();
+#ifndef _WIN32
+    // As main() does: a client may be gone when its answer is written.
+    std::signal(SIGPIPE, SIG_IGN);
+#endif
+    setenv("PAGESPEED_PURGE_TOKEN", kPurgeAllToken, 1);
+    config_.socket_path = socket_path_;
+    config_.cache_path = cache_path_;
+    config_.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  }
+  void TearDown() override {
+    unsetenv("PAGESPEED_PURGE_TOKEN");
+    WorkerTest::TearDown();
+  }
+
+  static AlternateId DefaultId() {
+    return MaskToAlternateId(
+        static_cast<uint8_t>(CapabilityMask().Encode() & 0xFF));
+  }
+  static void Store(Worker& worker, const std::string& url) {
+    AlternateMetadata meta;
+    meta.full_mask = CapabilityMask().Encode();
+    meta.content_type = ContentType::kCss;
+    const std::string data = "a{}";
+    auto wh = worker.cache()->WriteAlternate(url, "example.com", "https",
+                                             DefaultId(), data.size(), meta);
+    ASSERT_TRUE(wh.has_value());
+    ASSERT_TRUE(
+        wh->write_sync(std::as_bytes(std::span(data.data(), data.size())))
+            .has_value());
+    ASSERT_TRUE(wh->close_sync().has_value());
+    const_cast<UrlRegistry*>(worker.url_registry())
+        ->Record(url, "example.com", "https");
+  }
+  static bool Stored(Worker& worker, const std::string& url) {
+    return worker.cache()->AlternateExists(url, "example.com", "https",
+                                           DefaultId());
+  }
+
+  static void Send(intptr_t fd, std::string_view text) {
+    ASSERT_EQ(pagespeed::test::PipeWrite(fd, text.data(), text.size()),
+              static_cast<ssize_t>(text.size()));
+  }
+  // A connection that has sent AUTH and read its OK.
+  static intptr_t Authenticated(const Worker& worker) {
+    const intptr_t fd = ConnectToSocket(worker.mgmt_socket_path());
+    EXPECT_GE(fd, 0);
+    Send(fd, "AUTH " + std::string(kPurgeAllToken) + "\n");
+    char buf[64];
+    const ssize_t n = pagespeed::test::PipeRead(fd, buf, sizeof(buf));
+    EXPECT_EQ(std::string(buf, std::max<ssize_t>(n, 0)), "OK\n");
+    return fd;
+  }
+  // The whole answer: the worker closes the connection after it.
+  static std::string AnswerAndClose(intptr_t fd) {
+    std::string answer = ReadMgmtResponseToEof(fd);
+    pagespeed::test::ClosePipe(fd);
+    return answer;
+  }
+  static std::string Command(const Worker& worker, std::string_view command) {
+    const intptr_t fd = ConnectToSocket(worker.mgmt_socket_path());
+    EXPECT_GE(fd, 0);
+    Send(fd, command);
+    return AnswerAndClose(fd);
+  }
+  static bool WaitForInFlight(const Worker& worker, int count) {
+    for (int i = 0; i < 1000; ++i) {
+      if (worker.in_flight_work() == count) return true;
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+  }
+
+  WorkerConfig config_;
+};
+
+TEST_F(PurgeAllTest, EmptiesTheCacheAndTheUrlListAndCloses) {
+  NullMessageHandler handler;
+  Worker worker(config_, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  Store(worker, "/a.css");
+  Store(worker, "/b.css");
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+
+  const intptr_t fd = Authenticated(worker);
+  Send(fd, "PURGE-ALL\n");
+  EXPECT_EQ(AnswerAndClose(fd), "OK cache emptied\n");
+  EXPECT_FALSE(Stored(worker, "/a.css"));
+  EXPECT_FALSE(Stored(worker, "/b.css"));
+  EXPECT_EQ(worker.url_registry()->size(), 0u);
+  // The new volume takes writes.
+  Store(worker, "/c.css");
+  EXPECT_TRUE(Stored(worker, "/c.css"));
+}
+
+TEST_F(PurgeAllTest, NeedsAuthenticationAndTakesNoArgument) {
+  NullMessageHandler handler;
+  Worker worker(config_, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  Store(worker, "/a.css");
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+
+  EXPECT_EQ(Command(worker, "PURGE-ALL\n"), "ERR authentication required\n");
+  EXPECT_EQ(Command(worker, "AUTH wrong\nPURGE-ALL\n").substr(0, 18),
+            "ERR invalid token\n");
+  const intptr_t fd = Authenticated(worker);
+  Send(fd, "PURGE-ALL example.com\n");
+  EXPECT_EQ(AnswerAndClose(fd), "ERR usage: PURGE-ALL\n");
+  EXPECT_TRUE(Stored(worker, "/a.css"));
+}
+
+TEST_F(PurgeAllTest, NeedsAConfiguredToken) {
+  unsetenv("PAGESPEED_PURGE_TOKEN");
+  NullMessageHandler handler;
+  Worker worker(config_, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  Store(worker, "/a.css");
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  EXPECT_EQ(Command(worker, "PURGE-ALL\n"), "ERR no purge token configured\n");
+  EXPECT_TRUE(Stored(worker, "/a.css"));
+}
+
+// The event loop goes on while the purge waits or runs, and two purges at
+// once are both answered.
+TEST_F(PurgeAllTest, RunsOffTheEventLoopAndTwoAtOnceAreAnswered) {
+  NullMessageHandler handler;
+  Worker worker(config_, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  Store(worker, "/a.css");
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  PoolBlocker blocker;
+
+  const intptr_t first = Authenticated(worker);
+  const intptr_t second = Authenticated(worker);
+  // A second command on the same connection is not run as well.
+  Send(first, "PURGE-ALL\nPURGE-ALL\n");
+  Send(second, "PURGE-ALL\n");
+  ASSERT_TRUE(WaitForInFlight(worker, 2));
+  EXPECT_NE(Command(worker, "STATS\n").find(R"("status":"ok")"),
+            std::string::npos);
+  EXPECT_EQ(worker.in_flight_work(), 2);
+  EXPECT_TRUE(Stored(worker, "/a.css"));
+
+  blocker.Release();
+  EXPECT_EQ(AnswerAndClose(first), "OK cache emptied\n");
+  EXPECT_EQ(AnswerAndClose(second), "OK cache emptied\n");
+  EXPECT_FALSE(Stored(worker, "/a.css"));
+}
+
+TEST_F(PurgeAllTest, AClientThatLeavesDoesNotStopIt) {
+  NullMessageHandler handler;
+  Worker worker(config_, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  Store(worker, "/a.css");
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  PoolBlocker blocker;
+
+  const intptr_t fd = Authenticated(worker);
+  Send(fd, "PURGE-ALL\n");
+  ASSERT_TRUE(WaitForInFlight(worker, 1));
+  pagespeed::test::ClosePipe(fd);
+  // Two more round trips: the worker has seen the first connection close.
+  EXPECT_FALSE(Command(worker, "STATS\n").empty());
+  EXPECT_FALSE(Command(worker, "STATS\n").empty());
+
+  blocker.Release();
+  ASSERT_TRUE(WaitForInFlight(worker, 0));
+  EXPECT_FALSE(Stored(worker, "/a.css"));
+  EXPECT_FALSE(Command(worker, "STATS\n").empty());
+}
+
+TEST_F(PurgeAllTest, AGracefulShutdownWaitsForIt) {
+  NullMessageHandler handler;
+  Worker worker(config_, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  Store(worker, "/a.css");
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  PoolBlocker blocker;
+  const intptr_t fd = Authenticated(worker);
+  Send(fd, "PURGE-ALL\n");
+  EXPECT_TRUE(WaitForInFlight(worker, 1));
+  worker.Shutdown();
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  blocker.Release();
+  worker_thread.join();
+  EXPECT_EQ(worker.in_flight_work(), 0);
+  EXPECT_FALSE(Stored(worker, "/a.css"));
+  pagespeed::test::ClosePipe(fd);
+}
+
+// The shutdown gives up waiting first: the connection is closed under the
+// purge, which then ends while the worker is being destroyed.
+TEST_F(PurgeAllTest, AForcedShutdownIsSafe) {
+  config_.shutdown_timeout_ms = 50;
+  PoolBlocker blocker;
+  intptr_t fd = -1;
+  {
+    NullMessageHandler handler;
+    Worker worker(config_, &handler);
+    ASSERT_TRUE(worker.Initialize());
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    fd = Authenticated(worker);
+    Send(fd, "PURGE-ALL\n");
+    EXPECT_TRUE(WaitForInFlight(worker, 1));
+    worker.Shutdown();
+    worker_thread.join();
+    EXPECT_EQ(worker.in_flight_work(), 1);
+    blocker.Release();
+  }
+  pagespeed::test::ClosePipe(fd);
+}
+
+int CountContaining(const std::vector<std::string>& lines,
+                    std::string_view text) {
+  return static_cast<int>(
+      std::count_if(lines.begin(), lines.end(), [text](const std::string& l) {
+        return l.find(text) != std::string::npos;
+      }));
+}
+
+std::string PurgeRequest(std::string_view token) {
+  const std::string body = R"({"scope":"all","confirm":"purge-all"})";
+  return "POST /v1/cache/purge HTTP/1.1\r\nHost: localhost\r\n"
+         "Authorization: Bearer " +
+         std::string(token) +
+         "\r\nContent-Type: application/json\r\nConnection: close\r\n"
+         "X-Requested-With: XMLHttpRequest\r\nContent-Length: " +
+         std::to_string(body.size()) + "\r\n\r\n" + body;
+}
+
+// Over TCP a valid token does not help against the block; the management
+// socket still empties the cache.
+TEST_F(PurgeAllTest, BlockedApiOverTcpLeavesTheManagementSocket) {
+  config_.api_port = -1;
+  config_.api_token = "a-valid-api-token";
+  config_.block_purges = kBlockPurgeApi | kBlockPurgeMethod;
+  WarningRecordingHandler handler;
+  Worker worker(config_, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  EXPECT_EQ(CountContaining(handler.infos(), "--block-purges method,api:"), 1);
+  EXPECT_EQ(CountContaining(handler.warnings(), "--block-purges"), 0);
+  Store(worker, "/a.css");
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  for (int i = 0; i < 200 && worker.api_port() <= 0; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  ASSERT_GT(worker.api_port(), 0);
+
+  const std::string wrong = pagespeed::test::SendRequest(
+      worker.api_port(), PurgeRequest("not-the-token"));
+  EXPECT_NE(wrong.find(" 403 "), std::string::npos) << wrong;
+  EXPECT_EQ(wrong.find("purge_blocked"), std::string::npos) << wrong;
+  const std::string refused = pagespeed::test::SendRequest(
+      worker.api_port(), PurgeRequest("a-valid-api-token"));
+  EXPECT_NE(refused.find(" 403 "), std::string::npos) << refused;
+  EXPECT_NE(refused.find(R"("error":"purge_blocked","kind":"api")"),
+            std::string::npos)
+      << refused;
+  EXPECT_TRUE(Stored(worker, "/a.css"));
+
+  const intptr_t fd = Authenticated(worker);
+  Send(fd, "PURGE-ALL\n");
+  EXPECT_EQ(AnswerAndClose(fd), "OK cache emptied\n");
+  EXPECT_FALSE(Stored(worker, "/a.css"));
+}
+
+#ifndef _WIN32
+TEST_F(PurgeAllTest, BlockedWholeOverTheApiSocket) {
+  config_.api_socket_path = temp_dir_ + "/api.sock";
+  config_.block_purges = kBlockPurgeWhole;
+  NullMessageHandler handler;
+  Worker worker(config_, &handler);
+  ASSERT_TRUE(worker.Initialize());
+  Store(worker, "/a.css");
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+
+  const intptr_t fd = ConnectToSocket(config_.api_socket_path);
+  ASSERT_GE(fd, 0);
+  Send(fd, PurgeRequest("unused"));
+  const std::string refused = AnswerAndClose(fd);
+  EXPECT_NE(refused.find(" 403 "), std::string::npos) << refused;
+  EXPECT_NE(refused.find(R"("error":"purge_blocked","kind":"whole")"),
+            std::string::npos)
+      << refused;
+  EXPECT_TRUE(Stored(worker, "/a.css"));
+}
+#endif
+
+// With the API's purges blocked and no purge token there is no way left to
+// empty the cache of a running worker; the start says so.
+TEST_F(PurgeAllTest, WarnsWhenPurgesAreBlockedAndNoTokenIsSet) {
+  unsetenv("PAGESPEED_PURGE_TOKEN");
+  for (const auto& [mask, warnings] :
+       {std::pair<uint32_t, int>{0, 0},
+        {kBlockPurgeMethod | kBlockPurgeConsole, 0},
+        {kBlockPurgeWhole, 1},
+        {kBlockPurgeApi, 1}}) {
+    SCOPED_TRACE(mask);
+    config_.block_purges = mask;
+    WarningRecordingHandler handler;
+    Worker worker(config_, &handler);
+    ASSERT_TRUE(worker.Initialize());
+    EXPECT_EQ(CountContaining(handler.infos(), "--block-purges"),
+              mask != 0 ? 1 : 0);
+    EXPECT_EQ(CountContaining(handler.warnings(), "PAGESPEED_PURGE_TOKEN"),
+              warnings);
+    worker.Shutdown();
+  }
 }
 
 }  // namespace

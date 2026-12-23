@@ -68,6 +68,18 @@ cc_library(
     deps = ["//lib/base:posix_compat"],
 )
 
+# Whether a stylesheet's bytes mean the same inside a page.
+cc_library(
+    name = "sheet_charset",
+    srcs = ["sheet_charset.cc"],
+    hdrs = ["sheet_charset.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/css:css_import_flattener",
+        "@com_google_absl//absl/strings",
+    ],
+)
+
 # HTML Scanner - read-only element collector for Critical CSS
 cc_library(
     name = "html_scanner",
@@ -81,6 +93,7 @@ cc_library(
     }),
     visibility = ["//visibility:public"],
     deps = [
+        ":sheet_charset",
         "//lib/base:authority_host",
         "//lib/base:string_util",
         "//lib/base:url_util",
@@ -93,6 +106,7 @@ cc_library(
         "//lib/html:html_node",
         "//lib/html:html_parse",
         "@com_google_absl//absl/strings",
+        "@nlohmann_json//:json",
     ],
 )
 
@@ -100,6 +114,13 @@ cc_library(
 cc_library(
     name = "agent_optimize_flags",
     hdrs = ["agent_optimize_flags.h"],
+    visibility = ["//visibility:public"],
+)
+
+# Flags of the page features that are off by default
+cc_library(
+    name = "page_feature_flags",
+    hdrs = ["page_feature_flags.h"],
     visibility = ["//visibility:public"],
 )
 
@@ -452,6 +473,18 @@ cc_library(
     ],
 )
 
+# Integrity-pin file (URLs that pages name with an integrity hash)
+cc_library(
+    name = "integrity_pin_file",
+    srcs = ["integrity_pin_file.cc"],
+    hdrs = ["integrity_pin_file.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/base:atomic_file_writer",
+        "@cyclone",
+    ],
+)
+
 # In-memory URL registry for cache URL enumeration
 cc_library(
     name = "url_registry",
@@ -464,6 +497,14 @@ cc_library(
     ],
 )
 
+# Hides the query values of a URL from a reader without the API token.
+cc_library(
+    name = "query_mask",
+    hdrs = ["query_mask.h"],
+    visibility = ["//visibility:public"],
+    deps = ["@com_google_absl//absl/strings"],
+)
+
 # Cache inspection & mutation API handlers (/v1/cache/*)
 cc_library(
     name = "cache_handlers",
@@ -473,7 +514,9 @@ cc_library(
     deps = [
         ":http_server",
         ":json_dump",
+        ":query_mask",
         ":url_registry",
+        "//lib/cache:operator_policy",
         "//lib/cache:pagespeed_cache",
         "//lib/classify:alternate_id",
         "//lib/classify:alternate_metadata",
@@ -503,6 +546,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":json_dump",
+        ":query_mask",
         ":uv_helpers",
         ":websocket",
         "//lib/base:message_handler",
@@ -548,6 +592,7 @@ cc_library(
     deps = [
         ":html_mode",
         ":json_dump",
+        ":setting_value",
         ":worker_types",
         "//lib/base:atomic_file_writer",
         "@nlohmann_json//:json",
@@ -620,6 +665,14 @@ cc_library(
     name = "cpu_budget",
     srcs = ["cpu_budget.cc"],
     hdrs = ["cpu_budget.h"],
+    visibility = ["//visibility:public"],
+)
+
+# Numbers and sizes on the command line and in the settings file
+cc_library(
+    name = "setting_value",
+    srcs = ["setting_value.cc"],
+    hdrs = ["setting_value.h"],
     visibility = ["//visibility:public"],
 )
 
@@ -723,6 +776,7 @@ cc_library(
         ":config_file",
         ":config_persister",
         ":http_server",
+        ":integrity_pin_file",
         ":json_dump",
         ":shared_config",
         ":webbotauth_warmer",
@@ -734,30 +788,6 @@ cc_library(
         "//src/product_version:build_commit",
         "//src/product_version:version",
         "@com_google_absl//absl/strings",
-        "@nlohmann_json//:json",
-    ],
-)
-
-# Capture API handlers (/v1/capture/waterfall, /v1/capture/screenshot)
-cc_library(
-    name = "capture_handlers",
-    srcs = ["capture_handlers.cc"],
-    hdrs = [
-        "capture_handlers.h",
-        "capture_handlers_internal.h",
-    ],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":browser_analysis_manager",
-        ":http_server",
-        ":json_dump",
-        "//lib/base:string_util",
-        "//src/browser:cdp_client",
-        "//src/browser:cdp_types",
-        "//src/browser:device_emulation",
-        "@com_google_absl//absl/status:statusor",
-        "@com_google_absl//absl/strings",
-        "@libuv",
         "@nlohmann_json//:json",
     ],
 )
@@ -798,7 +828,6 @@ cc_library(
         ":browser_analysis_manager",
         ":cache_dir",
         ":cache_handlers",
-        ":capture_handlers",
         ":cascade_layer_order",
         ":config_persister",
         ":critical_css_extractor",
@@ -811,6 +840,7 @@ cc_library(
         ":html_transform_filter",
         ":http_server",
         ":image_transcoder",
+        ":integrity_pin_file",
         ":known_sites",
         ":layer_order_sources",
         ":llms_txt_builder",
@@ -819,6 +849,7 @@ cc_library(
         ":pipe_dacl",
         ":posix_compat",
         ":shared_config",
+        ":sheet_charset",
         ":static_file_handler",
         ":subresource_gate",
         ":syscall_filter",
@@ -837,6 +868,7 @@ cc_library(
         "//lib/base:url_util",
         "//lib/cache:html_withheld_marker",
         "//lib/cache:markdown_coding",
+        "//lib/cache:operator_policy",
         "//lib/cache:pagespeed_cache",
         "//lib/cache:route_index",
         "//lib/classify:alternate_id",
@@ -851,6 +883,7 @@ cc_library(
         "//lib/html:html_parse",
         "//lib/html:html_writer_filter",
         "//lib/html:markdown_extractor_filter",
+        "//lib/html:safe_entity_decode",
         "//lib/image:content_analyzer",
         "//lib/image:image_util",
         "//lib/image:quality_verifier",
@@ -908,7 +941,9 @@ cc_binary(
         ":html_mode",
         ":http_server",
         ":old_cache_dirs",
+        ":page_feature_flags",
         ":serve_stats",
+        ":setting_value",
         ":shared_config",
         ":syscall_selftest",
         ":unsafe_force_async_css",
@@ -916,6 +951,7 @@ cc_binary(
         ":worker_lib",
         "//lib/base:json_message_handler",
         "//lib/base:message_handler",
+        "//lib/cache:operator_policy",
         "//lib/cache:pagespeed_cache",
         "//src/browser:agent_fetcher",
         "//src/browser:browser_sandbox",

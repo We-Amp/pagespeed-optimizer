@@ -419,7 +419,8 @@ DEFAULT_CONFIG = {
     "html_mode": "full",
     "disable_html": False,  # legacy form, derived from html_mode
     "disable_lazy_load": False,
-    "disable_image_dimensions": False,
+    "enable_image_dimensions": False,
+    "enable_script_deferral": False,
     "disable_lcp_preload": False,
     "disable_preconnect_injection": False,
     "enable_speculation_rules": False,

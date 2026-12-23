@@ -3124,6 +3124,9 @@ typedef struct {
 
   int enable_critical_css;
   int enable_lazy_load;
+  /* Add width and height to an <img> that has neither. 0 after
+   * ps_html_config_init since 2.14 (1 before): a style sheet that sets only one
+   * of the two then shows the image with the wrong proportions. */
   int enable_image_dimensions;
   int enable_lcp_preload;
   int enable_preconnect;
@@ -3212,7 +3215,11 @@ typedef struct ps_html_result ps_html_result_t;
 /* Optimizes one HTML document.  The input is read, and the output written,
  * as text/html; XHTML and other XML documents are not supported.  The page's
  * external stylesheets are read from `cache` under `hostname` and the config's
- * `scheme` ("https" when the config predates that field). */
+ * `scheme` ("https" when the config predates that field).  A stylesheet in
+ * another character encoding than the page is not inlined when it holds
+ * characters outside ASCII.  The page's encoding is read from the document only
+ * (UTF-8 byte order mark, <meta charset>); a page that names none is taken as
+ * UTF-8, whatever its Content-Type header says. */
 PS_EXPORT PS_NODISCARD ps_error_t ps_html_process(
     const char* html, size_t html_len, const char* url, const char* hostname,
     const ps_html_config_t* config, ps_cache_t* cache, ps_html_result_t** out);
@@ -3387,7 +3394,9 @@ typedef const char* (*ps_css_lookup_fn)(const char* url, size_t* out_len,
  * *out_css is the ORIGINAL input bytes (imports intact), *out_resolved
  * is 0, and *out_unresolved is a bail-fast sentinel (>= 1 on skip, NOT
  * an exhaustive count of unresolvable imports). On success
- * *out_unresolved is 0. */
+ * *out_unresolved is 0.
+ * Encodings are not compared: `lookup` returns only sheets that read the same in
+ * the character encoding of `css`. */
 PS_EXPORT PS_NODISCARD ps_error_t ps_css_flatten_imports(
     const char* css, size_t css_len, const char* css_url,
     ps_css_lookup_fn lookup, void* user_data, int max_depth, char** out_css,

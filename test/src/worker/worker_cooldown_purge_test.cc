@@ -1342,11 +1342,11 @@ TEST_F(WorkerTest, HtmlNoTransformsClearsTentativeCooldown) {
   config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
   // Disable all transforms so the "no transformations applicable" path fires.
   config.disable_lazy_load = true;
-  config.disable_image_dimensions = true;
+  config.enable_image_dimensions = false;
   config.disable_lcp_preload = true;
   config.disable_preconnect_injection = true;
   config.disable_async_css = true;
-  config.disable_script_deferral = true;
+  config.enable_script_deferral = false;
   config.enable_speculation_rules = false;
 
   NullMessageHandler handler;
@@ -1422,11 +1422,11 @@ TEST_F(WorkerTest, HtmlNoChangesClearsTentativeCooldown) {
   // Enable only lazy-load (needs <img>/<iframe> to actually modify).
   // Disable everything else.
   config.disable_lazy_load = false;  // Enabled — but no <img> in HTML
-  config.disable_image_dimensions = true;
+  config.enable_image_dimensions = false;
   config.disable_lcp_preload = true;
   config.disable_preconnect_injection = true;
   config.disable_async_css = true;
-  config.disable_script_deferral = true;
+  config.enable_script_deferral = false;
   config.enable_speculation_rules = false;
 
   NullMessageHandler handler;

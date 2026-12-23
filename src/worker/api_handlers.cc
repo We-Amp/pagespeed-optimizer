@@ -21,6 +21,7 @@
 
 #include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/str_join.h"
 #include "lib/base/message_handler.h"
 #include "lib/classify/url_normalizer.h"
 #include "nlohmann/json.hpp"
@@ -236,6 +237,23 @@ json BuildStatsJson(ApiContext& ctx) {
   }
   j["known_sites"] = {{"overflow", s.known_sites_overflow.load()},
                       {"incomplete", s.known_sites_incomplete.load() != 0}};
+  if (ctx.integrity_pins) {
+    const IntegrityPinStatus pins = ctx.integrity_pins();
+    // The count is of all of them.
+    constexpr size_t kMaxListed = 100;
+    nlohmann::json sites = nlohmann::json::array();
+    for (const IntegritySitePin& pin : pins.sites) {
+      if (sites.size() == kMaxListed) break;
+      sites.push_back({{"site", pin.site},
+                       {"since", pin.since},
+                       {"reason", IntegritySitePinReasonName(pin.reason)}});
+    }
+    j["integrity_pins"] = {{"files", pins.files},
+                           {"max_files", pins.max_files},
+                           {"max_files_per_site", pins.max_files_per_site},
+                           {"sites_not_optimized", pins.sites.size()},
+                           {"sites", std::move(sites)}};
+  }
   j["url_index"] = {
       {"stale_rows_removed", s.url_index_stale_rows_removed.load()}};
   j["variants"] = {{"written", s.variants_written.load()},
@@ -1553,16 +1571,81 @@ struct ConfigPatchState {
   bool shared_dirty = false;
 };
 
+SharedConfig StartupSharedConfig(const WorkerConfig& config) {
+  SharedConfig shared;
+  // Publish the size this worker opens its cache volume with — the same
+  // value handed to PageSpeedCache, which is what Cyclone derives the
+  // volume's on-disk filename from.  A peer that has to open the same
+  // volume can then inherit the number instead of assuming one, which is
+  // the difference between sharing the cache and silently creating a
+  // second, permanently cold one next to it.
+  //
+  // The REQUESTED size, deliberately, not anything measured off the opened
+  // file: the request is what the filename is derived from, so it is what a
+  // peer has to match to land on the same file.
+  shared.volume_size = config.cache_size_bytes;
+  // Publish the cache-directory generation this build was
+  // compiled with, so a peer built against a different N fails the
+  // handshake loudly instead of cold-starting in a silent split-brain.
+  shared.cache_dir_generation = kCacheDirGeneration;
+  // Web Bot Auth: publish the observe-only classify toggle,
+  // the operator verified-bot registry, and the directory hosts nginx
+  // resolves keyids under.  All default off/empty — nginx does no
+  // signature work unless the operator opted in.
+  shared.web_bot_auth = config.web_bot_auth;
+  shared.web_bot_auth_verified_bots = config.web_bot_auth_verified_bots;
+  {
+    std::string hosts;
+    for (const auto& host :
+         WebBotAuthDirectoryHosts(config.web_bot_auth_key_directories)) {
+      if (!hosts.empty()) hosts += ',';
+      hosts += host;
+    }
+    shared.web_bot_auth_directory_hosts = std::move(hosts);
+  }
+  shared.web_bot_auth_shared_directory_hosts = absl::StrJoin(
+      WebBotAuthSharedDirectoryHosts(config.web_bot_auth_key_directories), ",");
+  // Web Bot Auth opt-in counter (experimental): publish the
+  // non-secret mode (off/private/public) nginx reads to expose the
+  // well-known counter endpoint.  Default off — the endpoint is invisible
+  // and no counting is published unless the operator opted in.  The gating
+  // bearer token is NOT published here (it rides an env var read by nginx);
+  // pagespeed-shared.conf is group-readable by the daemon's peers by design.
+  shared.web_bot_auth_public_counter = config.web_bot_auth_public_counter;
+  // RSL-CAP enforcement (experimental): publish the toggle, the
+  // required license/scope, the optional issuer pin, and the RSL issuer
+  // directory hosts (realm "rsl").  All default off/empty — nginx does no
+  // token work unless the operator opted in.
+  shared.rsl_cap_enforcement = config.rsl_cap_enforcement;
+  shared.rsl_cap_requested_license = config.rsl_cap_requested_license;
+  shared.rsl_cap_requested_scope = config.rsl_cap_requested_scope;
+  shared.rsl_cap_issuer = config.rsl_cap_issuer;
+  {
+    std::string hosts;
+    for (const auto& host :
+         WebBotAuthDirectoryHosts(config.rsl_cap_key_directories)) {
+      if (!hosts.empty()) hosts += ',';
+      hosts += host;
+    }
+    shared.rsl_cap_directory_hosts = std::move(hosts);
+  }
+  shared.rsl_cap_shared_directory_hosts = absl::StrJoin(
+      WebBotAuthSharedDirectoryHosts(config.rsl_cap_key_directories), ",");
+  return shared;
+}
+
 // Writes pagespeed-shared.conf for `updated`.  READ-MODIFY-WRITE: it starts
 // from the file's current contents so fields owned by OTHER writers/startup
 // (web_bot_auth*, rsl_cap*) survive an unrelated runtime PATCH instead of
-// being silently reset to defaults until the next worker restart.  Touches
+// being silently reset to defaults until the next worker restart.  A file
+// that cannot be used is replaced by a full set from `updated`.  Touches
 // disk, so it runs on the persister thread when there is one.
 // Returns 0 on success, else the errno-style cause, read right at the failing
 // call (before this function's locals are destroyed).
 static int WriteSharedConfigFor(const WorkerConfig& updated) {
   SharedConfig shared =
-      ReadSharedConfigFile(SharedConfigFilePath(updated.cache_path));
+      LoadSharedConfigFile(SharedConfigFilePath(updated.cache_path))
+          .value_or(StartupSharedConfig(updated));
   // socket_path is non-reloadable so it is not checked for a change, but it
   // is always written to the file since nginx needs the current value.
   shared.socket_path = updated.socket_path;
@@ -1867,6 +1950,17 @@ void RegisterOperationalRoutes(HttpServer& server, ApiContext& ctx) {
         "GET", "/v1/logs",
         [&ctx](const HttpRequest& req) { return HandleLogs(ctx, req); },
         RouteAuth::kToken);
+  }
+
+  // Removed endpoints.  A definite 410 tells an old client to stop asking,
+  // where a 404 could as well mean a wrong base URL.
+  for (const char* path : {"/v1/capture/waterfall", "/v1/capture/screenshot"}) {
+    server.AddRoute("POST", path, [](const HttpRequest&) {
+      return HttpResponse::Error(
+          ApiErrorCode::kGone,
+          "Page captures were removed: the optimizer's browser has no network "
+          "access. Use your browser's developer tools instead.");
+    });
   }
 }
 

@@ -84,12 +84,13 @@ packaged unit's syscall filter kills the daemon for it.
 Embedded HTTP/1.1 server (libuv + llhttp) for the web console and programmatic access.
 
 **Files**: `http_server.h/.cc`, `api_handlers.cc`, `cache_handlers.cc`,
-`capture_handlers.cc`, `websocket.h/.cc`,
+`websocket.h/.cc`,
 `ws_handlers.cc`, `static_file_handler.cc`
 
 **CLI flags**: `--api-port PORT` (default: 0=disabled), `--api-token TOKEN`
 (or `PAGESPEED_API_TOKEN` env var), `--api-read-open` (or `PAGESPEED_API_READ_OPEN=true`),
-`--console-dir PATH`
+`--console-dir PATH`, `--block-purges LIST` (403 for purge/reprocess over the API,
+token or not; words and verdicts in `lib/cache/operator_policy.h`)
 
 **Auth**: Bearer token via `--api-token` flag or `PAGESPEED_API_TOKEN` env var.
 Health and the `/console`/`/console/*` static bundle
@@ -107,6 +108,12 @@ carry `Authorization` there), but via the same in-band auth message every
 WebSocket stream already uses. The unix socket and `--api-no-auth` leave both
 open, since `HttpServer::CheckAuth`/`WsManager::AcceptUpgrade` return before
 ever consulting `RouteAuth`/`read_open_streams` on those paths.
+Without a valid token the read-open answers hide query values
+(`HttpRequest::read_without_token`, `WsConnection::mask_queries`,
+`query_mask.h`): a new open route or stream that returns a URL must mask it, and
+one that takes a URL must refuse a query before it reads anything
+(`CheckQueryIsReadable`). `X-PageSpeed-Public-Reader` on a request asks for the
+same on every transport, the unix socket included.
 Mutating endpoints (POST/PATCH/DELETE) always require auth when a token is set.
 This enables exposing the console publicly as a read-only demo while requiring
 a token for configuration changes. WebSocket uses auth-via-first-message
@@ -125,8 +132,7 @@ a token for configuration changes. WebSocket uses auth-via-first-message
 | `/v1/cache/purge` | POST | Purge URL variants; full-cache purge with `{"scope":"all","confirm":"purge-all"}` |
 | `/v1/cache/reprocess` | POST | Purge + re-optimize |
 | `/v1/cache/cooldowns` | GET | List active HTML processing cooldowns |
-| `/v1/capture/waterfall` | POST | CDP network waterfall (needs Chrome) |
-| `/v1/capture/screenshot` | POST | CDP screenshot (needs Chrome) |
+| `/v1/capture/waterfall`, `/v1/capture/screenshot` | POST | Removed; answer 410 with a short reason |
 | `/v1/ws/stats` | WS | Live stats streaming |
 | `/v1/ws/events` | WS | Real-time event stream |
 | `/v1/logs` | GET | Recent log entries from the in-memory ring (`since`/`limit` cursor; pages ≤ 512 KiB; `stream_id` changes on restart); token required on TCP even with `--api-read-open` |
@@ -134,7 +140,7 @@ a token for configuration changes. WebSocket uses auth-via-first-message
 | `/console/*` | GET | Static file server for web console |
 
 **Tests**: `test/src/worker/`, key ones:
-`http_server_test.cc`, `cache_handlers_test.cc`, `capture_handlers_test.cc`,
+`http_server_test.cc`, `cache_handlers_test.cc`,
 `image_transcoder_test.cc`, `worker_*_test.cc` (most in one Bazel
 target, `worker_test`; `worker_api_test` and `worker_client_disconnect_test` are separate),
 `api_handlers_test.cc`, `websocket_test.cc`.
@@ -148,8 +154,9 @@ Listens on `{socket_path}.mgmt`. Newline-terminated text commands.
 
 | Command | Description |
 |---------|-------------|
-| `AUTH <token>` | Authenticate for PURGE (requires `PAGESPEED_PURGE_TOKEN` env var) |
+| `AUTH <token>` | Authenticate for PURGE and PURGE-ALL (requires `PAGESPEED_PURGE_TOKEN` env var) |
 | `PURGE <hostname> <url>` | Delete all variants for URL (auth required) |
+| `PURGE-ALL` | Empty the whole cache (auth required); runs on the thread pool, answered when done. `--block-purges` does not apply to this socket |
 | `STATS` | JSON stats with counters, timing, cache stats |
 | `METRICS` | Prometheus text exposition format |
 | `BROWSER-STATUS` | JSON browser analysis status (Chrome state, queue, profiles) |
@@ -391,8 +398,11 @@ CSS once available, clears flag. All transforms are idempotent.
    `lcp_candidate.script_loaded_hero` set nothing is promoted and the window
    guard applies as with a named candidate. Disable:
    `--no-lazy-load-images`.
-4. **Image dimensions** — Injects `width`/`height` from cached image headers (no full
-   decode). Disable: `--no-image-dimensions`.
+4. **Image dimensions** (opt-in) — Injects `width`/`height` from cached image headers
+   (no full decode). Enable: `--enable-image-dimensions`. Off by default: a style that
+   sets one dimension stretches an image that has both attributes. Skipped: any
+   `width`/`height` or `style` attribute, `srcset`/`sizes`, a `<picture>` parent, a lazy data
+   attribute, a stand-in file name (`IsLazyStandInSrc`), a 1x1 file.
 5. **Preconnect injection** — Detects third-party origins from external resources
    and writes `preconnect:` (no-cors) or `preconnect-cors:` (CORS-mode) prefixed
    hints to the Early Hints sentinel, enabling nginx to emit
@@ -557,14 +567,19 @@ CSS once available, clears flag. All transforms are idempotent.
    sentinel is removed rather than left behind — otherwise the 103 path would
    keep promoting a resource the page no longer wants.
    Disable: `--no-async-css`.
-7. **Script deferral** — Adds `defer` to `<script src="...">` identified as safe
-   by browser script analysis. Evidence-based: only scripts the analysis browser
+7. **Script deferral** (opt-in) — Adds `defer` to `<script src="...">` identified as
+   idle before first paint by browser script analysis. Evidence-based: only scripts the analysis browser
    actually fetched (same-origin, present in cache, served via Fetch
    interception) and observed idle before FCP earn a defer verdict; a script
    the analysis could not observe classifies `kNoCoverageData` and is never
    deferred. Path-boundary suffix matching. Skips scripts with
-   `async`, `defer`, or `type="module"`. Revalidation: strips `data-pagespeed-defer`.
-   Disable: config key `disable_script_deferral` (no CLI flag).
+   `async`, `defer`, or `type="module"`. Execution order is kept: `ApplyScriptDeferral()`
+   runs at end of document and defers a script only when no later script runs during
+   parsing and no earlier one is deferred by the author. A page with an `async` script,
+   an `on*` attribute or a `javascript:` URL anywhere gets no `defer`: those run at a
+   moment the markup does not tell. Off by default because a script that another script
+   adds can still depend on the timing.
+   Revalidation: strips `data-pagespeed-defer`. Enable: `--enable-script-deferral`.
 
 ## CSS Processing
 
@@ -613,7 +628,9 @@ processed, allowing re-notification to fill gaps. Counter:
 ## CLI Flags Reference
 
 **Core**: `--num-threads N` (default: auto, clamped to [2, 128]),
-`--cache-size BYTES` (default: 1GB)
+`--cache-size BYTES` (default: 1GB). Every number and size is read through
+`setting_value.h`, which names the setting in its errors and warnings; `BYTES`
+takes K, M and G. `pagespeed-shared.conf` always holds the plain number.
 
 **Content-type toggles**: `--html-mode MODE` (`off`, `markdown-static`,
 `markdown-rendered`, `full`; default `full`), `--disable-html` (same as

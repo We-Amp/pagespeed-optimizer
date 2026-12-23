@@ -211,8 +211,8 @@ TEST(ErrorResponseTest, AllErrorCodes) {
   EXPECT_EQ(ApiErrorCodeStatus(ApiErrorCode::kInternalError), 500);
   EXPECT_EQ(ApiErrorCodeStatus(ApiErrorCode::kServiceUnavailable), 503);
   EXPECT_EQ(ApiErrorCodeStatus(ApiErrorCode::kGatewayTimeout), 504);
-  EXPECT_EQ(ApiErrorCodeStatus(ApiErrorCode::kBadGateway), 502);
-  EXPECT_STREQ(ApiErrorCodeString(ApiErrorCode::kBadGateway), "BAD_GATEWAY");
+  EXPECT_EQ(ApiErrorCodeStatus(ApiErrorCode::kGone), 410);
+  EXPECT_STREQ(ApiErrorCodeString(ApiErrorCode::kGone), "GONE");
 
   EXPECT_STREQ(ApiErrorCodeString(ApiErrorCode::kBadRequest), "BAD_REQUEST");
   EXPECT_STREQ(ApiErrorCodeString(ApiErrorCode::kNotFound), "NOT_FOUND");
@@ -269,6 +269,20 @@ class HttpServerTest : public ::testing::Test {
     if (loop_thread_.joinable()) {
       loop_thread_.join();
     }
+  }
+
+  // Waits until `pred` holds; false when it still does not after a limit that
+  // only a hanging server reaches.  Use it instead of a fixed sleep: the loop
+  // thread can be late on a loaded machine.
+  static bool WaitFor(const std::function<bool()>& pred,
+                      int timeout_ms = 30000) {
+    auto deadline = std::chrono::steady_clock::now() +
+                    std::chrono::milliseconds(timeout_ms);
+    while (!pred()) {
+      if (std::chrono::steady_clock::now() > deadline) return false;
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    return true;
   }
 
   // Send an HTTP request and return the raw response.
@@ -967,6 +981,7 @@ TEST(HttpStatusTextTest, AllKnownCodes) {
   EXPECT_STREQ(HttpStatusText(404), "Not Found");
   EXPECT_STREQ(HttpStatusText(405), "Method Not Allowed");
   EXPECT_STREQ(HttpStatusText(413), "Payload Too Large");
+  EXPECT_STREQ(HttpStatusText(410), "Gone");
   EXPECT_STREQ(HttpStatusText(415), "Unsupported Media Type");
   EXPECT_STREQ(HttpStatusText(429), "Too Many Requests");
   EXPECT_STREQ(HttpStatusText(500), "Internal Server Error");
@@ -983,7 +998,7 @@ TEST(HttpStatusTextTest, EveryApiErrorCodeHasReasonPhrase) {
         ApiErrorCode::kMethodNotAllowed, ApiErrorCode::kPayloadTooLarge,
         ApiErrorCode::kUnsupportedMediaType, ApiErrorCode::kTooManyRequests,
         ApiErrorCode::kInternalError, ApiErrorCode::kServiceUnavailable,
-        ApiErrorCode::kGatewayTimeout, ApiErrorCode::kBadGateway}) {
+        ApiErrorCode::kGatewayTimeout, ApiErrorCode::kGone}) {
     int status = ApiErrorCodeStatus(code);
     EXPECT_STRNE(HttpStatusText(status), "Unknown") << status;
   }
@@ -1198,7 +1213,7 @@ TEST(ErrorResponseFormatTest, AllCodesProduceValidJson) {
       ApiErrorCode::kInternalError,
       ApiErrorCode::kServiceUnavailable,
       ApiErrorCode::kGatewayTimeout,
-      ApiErrorCode::kBadGateway,
+      ApiErrorCode::kGone,
   };
 
   for (auto code : codes) {
@@ -1663,8 +1678,7 @@ TEST_F(HttpServerTest, ConnectionLimitExceeded) {
   const char* partial = "GET /v1/test HTTP/1.1\r\n";
   test::SocketWrite(sock1, partial, strlen(partial));
 
-  // Give the loop time to accept the first connection.
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  ASSERT_TRUE(WaitFor([this] { return server_->active_connections() == 1; }));
 
   // Now try a second connection -- it should be immediately closed by the
   // server since max_connections (1) is exceeded.
@@ -1726,12 +1740,9 @@ TEST_F(HttpServerTest, WebSocketUpgradeTriggersHandler) {
   ASSERT_GE(sock, 0);
   test::SocketWrite(sock, request.data(), request.size());
 
-  // Wait for the server to process.
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  test::CloseSocket(sock);
-
-  EXPECT_TRUE(upgrade_called.load(std::memory_order_acquire))
+  EXPECT_TRUE(WaitFor([&] { return upgrade_called.load(); }))
       << "Upgrade handler should have been called";
+  test::CloseSocket(sock);
   EXPECT_EQ(received_path, "/v1/ws/events");
 }
 
@@ -1913,11 +1924,9 @@ TEST_F(HttpServerWsAuthTest, WsUpgradeWithValidTokenSucceeds) {
   ASSERT_GE(sock, 0);
   test::SocketWrite(sock, request.data(), request.size());
 
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  test::CloseSocket(sock);
-
-  EXPECT_TRUE(upgrade_called_.load(std::memory_order_acquire))
+  EXPECT_TRUE(WaitFor([this] { return upgrade_called_.load(); }))
       << "WS upgrade with valid token should trigger handler";
+  test::CloseSocket(sock);
   EXPECT_EQ(upgrade_path_, "/v1/ws/events");
 }
 
@@ -1951,11 +1960,9 @@ TEST_F(HttpServerTest, WebSocketUpgradeWithMultiValueConnectionHeader) {
   ASSERT_GE(sock, 0);
   test::SocketWrite(sock, request.data(), request.size());
 
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  test::CloseSocket(sock);
-
-  EXPECT_TRUE(upgrade_called.load(std::memory_order_acquire))
+  EXPECT_TRUE(WaitFor([&] { return upgrade_called.load(); }))
       << "Upgrade should be detected in multi-value Connection header";
+  test::CloseSocket(sock);
 }
 
 // =============================================================================
@@ -2133,9 +2140,7 @@ TEST_F(HttpServerTest, StopClosesAllActiveConnections) {
     sockets.push_back(sock);
   }
 
-  // Give server time to accept all connections.
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  EXPECT_EQ(server_->active_connections(), 3);
+  EXPECT_TRUE(WaitFor([this] { return server_->active_connections() == 3; }));
 
   // Stop the server — should close all connections.
   StopLoopThread();
@@ -2198,12 +2203,10 @@ TEST_F(HttpServerTest, PartialHeadersThenClose) {
   const char* partial = "GET /v1/test HTTP/1.1\r\nHost: localhost\r\n";
   test::SocketWrite(sock, partial, strlen(partial));
 
-  // Wait briefly, then close without completing the request.
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  // Close without completing the request.
+  ASSERT_TRUE(WaitFor([this] { return server_->active_connections() == 1; }));
   test::CloseSocket(sock);
-
-  // Give server time to process.
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  EXPECT_TRUE(WaitFor([this] { return server_->active_connections() == 0; }));
 
   // Server should still be functional.
   std::string resp =
@@ -2632,7 +2635,7 @@ TEST_F(HttpServerTest, MaxRequestsPerConnectionEnforced) {
 //
 // When no API token is configured (the default in the in-process ASP.NET host),
 // CheckAuth() lets requests through without a credential.  The embedded console
-// proxy now forwards /v1/cache/*, /v1/capture/*, /v1/config to the worker on the
+// proxy now forwards /v1/cache/*, /v1/config to the worker on the
 // customer's public app port, so a cross-origin browser POST could otherwise
 // reach these mutating endpoints with neither auth nor CSRF.  The dispatcher
 // requires X-Requested-With: XMLHttpRequest on POST/PATCH to /v1 paths when
@@ -3011,6 +3014,50 @@ TEST_F(HttpServerUnixSocketTest, TokenOnlyRouteNeedsNoBearerOverTheSocket) {
   EXPECT_NE(response.find("{\"entries\":[]}"), std::string::npos) << response;
 }
 
+// A proxy that serves the public over the socket marks its requests. They get
+// the open routes with read_without_token set, and nothing else.
+TEST_F(HttpServerUnixSocketTest, APublicReaderGetsOnlyTheOpenRoutes) {
+  int handled = 0;
+  const auto answer = [&handled](const HttpRequest& request) {
+    ++handled;
+    return HttpResponse().Json(request.read_without_token
+                                   ? "{\"reader\":\"public\"}"
+                                   : "{\"reader\":\"full\"}");
+  };
+  server_->AddRoute("GET", "/v1/cache/urls", answer, RouteAuth::kReadOpenOk);
+  server_->AddRoute("GET", "/v1/logs", answer);
+  server_->AddRoute("POST", "/v1/cache/purge", answer);
+  const auto get = [this](const std::string& path, const std::string& header) {
+    return SendOverSocket("GET " + path + " HTTP/1.1\r\nHost: x\r\n" + header +
+                          "\r\n");
+  };
+
+  EXPECT_NE(get("/v1/cache/urls", "").find("full"), std::string::npos);
+  EXPECT_NE(get("/v1/logs", "").find("full"), std::string::npos);
+  EXPECT_EQ(handled, 2);
+  // The presence of the header counts, not its value.
+  for (const std::string header :
+       {"X-PageSpeed-Public-Reader: 1\r\n", "x-pagespeed-public-reader: 0\r\n",
+        "X-PageSpeed-Public-Reader:\r\n"}) {
+    handled = 0;
+    EXPECT_NE(get("/v1/cache/urls", header).find("public"), std::string::npos)
+        << header;
+    EXPECT_EQ(handled, 1);
+    const std::string logs = get("/v1/logs", header);
+    EXPECT_NE(logs.find(" 401 "), std::string::npos) << header;
+    EXPECT_NE(logs.find(R"("details":{"reason":"public_reader"})"),
+              std::string::npos)
+        << logs;
+    const std::string purge = SendOverSocket(
+        "POST /v1/cache/purge HTTP/1.1\r\nHost: x\r\n"
+        "X-Requested-With: XMLHttpRequest\r\nContent-Length: 0\r\n" +
+        header + "\r\n");
+    EXPECT_NE(purge.find(" 401 "), std::string::npos) << header;
+    EXPECT_EQ(handled, 1);
+    EXPECT_NE(get("/v1/health", header).find("200 OK"), std::string::npos);
+  }
+}
+
 // The mutating half of the same rule: no bearer token, but the CSRF header is
 // still required — see the next test for why.
 TEST_F(HttpServerUnixSocketTest, PurgeRunsOverTheSocketWithoutACredential) {
@@ -3147,17 +3194,6 @@ class HttpServerAsyncRouteTest : public HttpServerTest {
     }
     uv_async_send(&fire_async_);
     ASSERT_TRUE(WaitFor([this] { return fired_.load(); }));
-  }
-
-  static bool WaitFor(const std::function<bool()>& pred,
-                      int timeout_ms = 3000) {
-    auto deadline = std::chrono::steady_clock::now() +
-                    std::chrono::milliseconds(timeout_ms);
-    while (!pred()) {
-      if (std::chrono::steady_clock::now() > deadline) return false;
-      std::this_thread::sleep_for(std::chrono::milliseconds(2));
-    }
-    return true;
   }
 
   static std::string ReadAll(int sock) {

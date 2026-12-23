@@ -10,9 +10,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,6 +23,7 @@
 #include "lib/base/json_message_handler.h"
 #include "lib/base/message_handler.h"
 #include "lib/cache/cache.h"
+#include "lib/cache/operator_policy.h"
 #include "src/browser/agent_fetcher.h"
 #include "src/browser/browser_sandbox.h"
 #include "src/product_version/build_commit.h"
@@ -34,7 +35,9 @@
 #include "src/worker/html_mode.h"
 #include "src/worker/http_server.h"
 #include "src/worker/old_cache_dirs.h"
+#include "src/worker/page_feature_flags.h"
 #include "src/worker/serve_stats.h"
+#include "src/worker/setting_value.h"
 #include "src/worker/shared_config.h"
 #include "src/worker/syscall_selftest.h"
 #include "src/worker/unsafe_force_async_css.h"
@@ -59,22 +62,18 @@ void SignalHandler(int /*signal*/) {
 }
 
 // Parse and validate a float CLI argument within [min, max].
-// Returns false and prints an error on invalid input, NaN, Inf, or out-of-range.
+// Returns false and prints an error on NaN, Inf, or out-of-range; throws
+// SettingError when the value is not a number.
 bool ParseFloat(const char* flag, const char* value, float min, float max,
                 float* out) {
-  try {
-    float v = std::stof(value);
-    if (!std::isfinite(v) || v < min || v > max) {
-      std::cerr << "Error: " << flag << " must be " << min << "-" << max
-                << " (got " << value << ")\n";
-      return false;
-    }
-    *out = v;
-    return true;
-  } catch (const std::exception&) {
-    std::cerr << "Error: " << flag << " invalid value: " << value << "\n";
+  const float v = pagespeed::ReadFloat(flag, value, std::cerr);
+  if (!std::isfinite(v) || v < min || v > max) {
+    std::cerr << "Error: " << flag << " must be " << min << "-" << max
+              << " (got " << value << ")\n";
     return false;
   }
+  *out = v;
+  return true;
 }
 
 // The Windows-only options; they do not exist anywhere else.
@@ -136,8 +135,10 @@ void PrintUsage(const char* program) {
          "warmup (default: off)\n"
       << "  --no-lazy-load-images      Disable loading=\"lazy\" "
          "injection\n"
-      << "  --no-image-dimensions      Disable image width/height "
-         "injection\n"
+      << "  --enable-image-dimensions  Add width/height to images that have "
+         "neither (default: off; can change the layout)\n"
+      << "  --no-image-dimensions      Do not add width/height to images, "
+         "whatever the config file says\n"
       << "  --no-lcp-preload           Disable LCP image preload "
          "injection\n"
       << "  --no-preconnect-injection  Disable preconnect hint "
@@ -149,6 +150,11 @@ void PrintUsage(const char* program) {
          "defer a stylesheet, 0-1 (default: 0.10; 0 disables the gate)\n"
       << "  --async-css-min-deferred-bytes N  Sheets below this size always "
          "defer regardless of coverage (default: 15000)\n"
+      << "  --enable-script-deferral   Add defer to scripts that browser "
+         "analysis saw idle before first paint (default: off; can break "
+         "scripts that depend on each other)\n"
+      << "  --no-script-deferral       Do not add defer to scripts, whatever "
+         "the config file says\n"
       << "  --enable-speculation-rules Enable speculation rules "
          "injection (default: off)\n"
       << "  --no-content-analysis      Disable content-aware "
@@ -230,6 +236,18 @@ void PrintUsage(const char* program) {
       << "  --api-read-open            Allow unauthenticated access to the "
          "allow-listed GET routes and the stats/events streams "
          "(public console reads; the log stays token-only)\n"
+      << "  --block-purges LIST        Purges the management API refuses, even "
+         "with a valid token:\n"
+      << "                             none, all, or a list of "
+         "method,console,api,whole\n"
+      << "                             (default: none). api: every purge and "
+         "reprocess; whole:\n"
+      << "                             only purges of the whole cache. method "
+         "and console are\n"
+      << "                             accepted and do nothing in the worker. "
+         "The management\n"
+      << "                             socket's PURGE and PURGE-ALL keep "
+         "working\n"
       << "  --no-security-headers      Omit security headers on console "
          "responses "
          "(reverse proxy handles them)\n"
@@ -265,8 +283,7 @@ void PrintUsage(const char* program) {
          "items (default: 1000)\n"
       << "  --browser-profile-ttl SEC  Profile expiry in seconds "
          "(default: 86400)\n"
-      << "  --allow-private-urls       Allow capture endpoints to "
-         "target private/loopback URLs\n"
+      << "  --allow-private-urls       Deprecated and ignored\n"
       << "\n"
       << "Cache Key Normalization:\n"
       << "  --strip-query-extensions EXT  Comma-separated extensions "
@@ -422,7 +439,11 @@ void PrintUsage(const char* program) {
          "                             then exit. Safe while the worker "
          "runs\n"
       << "  --version                  Show version and exit\n"
-      << "  --help                     Show this help\n";
+      << "  --help                     Show this help\n"
+      << "\n"
+      << "BYTES is a whole number of bytes, or a whole number with K, M or G "
+         "(1024 based),\n"
+         "for example 512M or 512Mi.\n";
 }
 
 // The cache volume stem inside a cache directory: the volume file(s), the
@@ -465,6 +486,65 @@ void WarnRetiredLicensingSetting(const char* setting) {
                "your configuration.\n";
 }
 
+// The readers of src/worker/setting_value.h with this program's log.  Each
+// throws SettingError, caught around the option loop, when the value has no
+// number in it.
+int ReadInt(const char* flag, const char* text) {
+  return pagespeed::ReadInt(flag, text, std::cerr);
+}
+
+int ReadClampedInt(const char* flag, const char* text, int min, int max) {
+  return pagespeed::ReadClampedInt(flag, text, min, max, std::cerr);
+}
+
+int64_t ReadAnyInteger(const char* flag, const std::string& text) {
+  return pagespeed::ReadInteger(flag, text, std::numeric_limits<int64_t>::min(),
+                                std::numeric_limits<int64_t>::max(), std::cerr);
+}
+
+// A limit in bytes; a negative one has always meant "no limit".
+size_t ReadLimit(const char* flag, const char* text, uint64_t warn_below) {
+  return static_cast<size_t>(pagespeed::ReadSize(
+      {.name = flag, .warn_below = warn_below}, text, std::cerr));
+}
+
+// The size of the cache volume.  The web server attaches to the volume by
+// exactly the number returned here, as published in pagespeed-shared.conf; it
+// never sees the text.  `current` replaces a size no volume can have.
+uint64_t ReadCacheSize(const char* text, uint64_t current) {
+  return pagespeed::ReadSize({.name = "--cache-size (CACHE_SIZE)",
+                              .fallback = current,
+                              .unusable_below = pagespeed::kSmallestCacheSize,
+                              .raise_from = pagespeed::kRaiseCacheSizeFrom,
+                              .raise_to = pagespeed::kRaisedCacheSize,
+                              .warn_below = uint64_t{8} * 1024 * 1024},
+                             text, std::cerr);
+}
+
+size_t ReadRamCacheSize(const char* text, size_t current) {
+  return static_cast<size_t>(
+      pagespeed::ReadSize({.name = "--ram-cache-size",
+                           .fallback = current,
+                           .warn_below = uint64_t{1024} * 1024},
+                          text, std::cerr));
+}
+
+int ReadSvgMaxBytes(const char* text, int current) {
+  constexpr uint64_t kMin = 1024;
+  constexpr uint64_t kMax = 16777216;
+  const uint64_t value =
+      pagespeed::ReadSize({.name = "--svg-max-svg-bytes",
+                           .fallback = static_cast<uint64_t>(current)},
+                          text, std::cerr);
+  const uint64_t used = std::clamp(value, kMin, kMax);
+  if (used != value) {
+    std::cerr << "Warning: --svg-max-svg-bytes \"" << text
+              << "\": the value is not in " << kMin << "-" << kMax << "; using "
+              << used << " bytes\n";
+  }
+  return static_cast<int>(used);
+}
+
 // Outcome of matching one command-line option in ParseApiOption.
 enum class OptionMatch : std::uint8_t {
   kNotMine,   // not one of ours; fall through to the main option chain
@@ -479,7 +559,7 @@ OptionMatch ParseApiOption(std::string_view arg, int* i, int argc, char* argv[],
                            pagespeed::WorkerConfig& config) {
   const bool has_value = (*i + 1 < argc);
   if (arg == "--api-port" && has_value) {
-    config.api_port = std::stoi(argv[++(*i)]);
+    config.api_port = ReadInt("--api-port", argv[++(*i)]);
     if (config.api_port < 0 || config.api_port > 65535) {
       std::cerr << "Error: --api-port must be 0-65535 (0 = disabled)\n";
       return OptionMatch::kError;
@@ -516,6 +596,16 @@ OptionMatch ParseApiOption(std::string_view arg, int* i, int argc, char* argv[],
   }
   if (arg == "--api-read-open") {
     config.api_read_open = true;
+    return OptionMatch::kConsumed;
+  }
+  if (arg == "--block-purges" && has_value) {
+    std::string error;
+    if (!pagespeed::ParseKeywordMask(argv[++(*i)],
+                                     pagespeed::BlockPurgesKeywords(),
+                                     &config.block_purges, &error)) {
+      std::cerr << "Error: --block-purges: " << error << "\n";
+      return OptionMatch::kError;
+    }
     return OptionMatch::kConsumed;
   }
   if (arg == "--browser-sandbox" && has_value) {
@@ -758,9 +848,13 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
     }
     if (!file_json.empty()) {
       auto cr = pagespeed::ApplyConfigJson(file_json, &config);
+      const auto in_use = pagespeed::ConfigToJsonPersistable(config);
       for (auto& [key, reason] : cr.rejected.items()) {
-        std::cerr << "Warning: Config file: rejected " << key << ": " << reason
-                  << "\n";
+        std::cerr << "Warning: Config file: rejected " << key << ": " << reason;
+        if (const auto used = in_use.find(key); used != in_use.end()) {
+          std::cerr << "; using " << *used;
+        }
+        std::cerr << "\n";
       }
       for (auto& w : cr.warnings) {
         std::cerr << "Warning: Config file: " << w << "\n";
@@ -771,6 +865,7 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   // Pass 2: Full CLI parsing. CLI flags override config file values.
   std::optional<pagespeed::HtmlMode> cli_html_mode;
   bool cli_disable_html = false;
+  bool warned_allow_private_urls = false;
   try {
     for (int i = 1; i < argc; ++i) {
       std::string arg = argv[i];
@@ -787,6 +882,10 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
         reset_serve_counters = true;
         continue;
       }
+      if (pagespeed::ParsePageFeatureFlag(arg, &config.enable_image_dimensions,
+                                          &config.enable_script_deferral)) {
+        continue;
+      }
       if (arg == "--socket" && i + 1 < argc) {
         config.socket_path = argv[++i];
       } else if (arg == "--cache-path" && i + 1 < argc) {
@@ -794,47 +893,53 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
       } else if (arg == "--cache-dir" && i + 1 < argc) {
         cache_dir_arg = argv[++i];
       } else if (arg == "--cache-size" && i + 1 < argc) {
-        config.cache_size_bytes = std::stoull(argv[++i]);
+        config.cache_size_bytes =
+            ReadCacheSize(argv[++i], config.cache_size_bytes);
         if (config.cache_size_bytes == 0) {
           std::cerr << "Error: --cache-size must be > 0\n";
           return 1;
         }
       } else if (arg == "--ram-cache-size" && i + 1 < argc) {
-        config.ram_cache_size = std::stoull(argv[++i]);
+        config.ram_cache_size =
+            ReadRamCacheSize(argv[++i], config.ram_cache_size);
       } else if (arg == "--read-lease-duration" && i + 1 < argc) {
-        config.read_lease_duration_ms = std::stoi(argv[++i]);
+        config.read_lease_duration_ms =
+            ReadInt("--read-lease-duration", argv[++i]);
         if (config.read_lease_duration_ms < 0) {
           std::cerr << "Error: --read-lease-duration must be >= 0\n";
           return 1;
         }
       } else if (arg == "--lease-wrap-ceiling" && i + 1 < argc) {
-        config.lease_wrap_ceiling_ms = std::stoi(argv[++i]);
+        config.lease_wrap_ceiling_ms =
+            ReadInt("--lease-wrap-ceiling", argv[++i]);
         if (config.lease_wrap_ceiling_ms < 1) {
           std::cerr << "Error: --lease-wrap-ceiling must be >= 1\n";
           return 1;
         }
       } else if (arg == "--num-threads" && i + 1 < argc) {
-        config.num_threads = std::stoi(argv[++i]);
+        config.num_threads = ReadInt("--num-threads", argv[++i]);
         if (config.num_threads < 0) {
           std::cerr << "Error: --num-threads must be >= 0\n";
           return 1;
         }
       } else if (arg == "--max-connections" && i + 1 < argc) {
-        config.max_connections = std::stoi(argv[++i]);
+        config.max_connections = ReadInt("--max-connections", argv[++i]);
         if (config.max_connections < 1) {
           std::cerr << "Error: --max-connections must be >= 1\n";
           return 1;
         }
       } else if (arg == "--max-buffer-size" && i + 1 < argc) {
-        config.max_buffer_size = std::stoull(argv[++i]);
+        config.max_buffer_size =
+            ReadLimit("--max-buffer-size", argv[++i], 1024);
       } else if (arg == "--connection-timeout" && i + 1 < argc) {
-        config.connection_timeout_ms = std::stoi(argv[++i]);
+        config.connection_timeout_ms =
+            ReadInt("--connection-timeout", argv[++i]);
         if (config.connection_timeout_ms < 0) {
           std::cerr << "Error: --connection-timeout must be >= 0\n";
           return 1;
         }
       } else if (arg == "--shutdown-timeout" && i + 1 < argc) {
-        config.shutdown_timeout_ms = std::stoi(argv[++i]);
+        config.shutdown_timeout_ms = ReadInt("--shutdown-timeout", argv[++i]);
         if (config.shutdown_timeout_ms < 0) {
           std::cerr << "Error: --shutdown-timeout must be >= 0\n";
           return 1;
@@ -875,8 +980,6 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
         config.enable_warmup = true;
       } else if (arg == "--no-lazy-load-images") {
         config.disable_lazy_load = true;
-      } else if (arg == "--no-image-dimensions") {
-        config.disable_image_dimensions = true;
       } else if (arg == "--no-lcp-preload") {
         config.disable_lcp_preload = true;
       } else if (arg == "--no-preconnect-injection") {
@@ -890,7 +993,7 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
         }
       } else if (arg == "--async-css-min-deferred-bytes" && i + 1 < argc) {
         config.async_css_min_deferred_bytes =
-            static_cast<size_t>(std::stoul(argv[++i]));
+            ReadLimit("--async-css-min-deferred-bytes", argv[++i], 0);
       } else if (pagespeed::ParseUnsafeForceAsyncCssFlag(
                      arg, &config.unsafe_force_async_css)) {
         // Undocumented on purpose — not in PrintUsage, not in the user docs.
@@ -933,13 +1036,13 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
                         &config.savedata_score_reduction))
           return 1;
       } else if (arg == "--gzip-level" && i + 1 < argc) {
-        config.gzip_level = std::stoi(argv[++i]);
+        config.gzip_level = ReadInt("--gzip-level", argv[++i]);
         if (config.gzip_level < 0 || config.gzip_level > 9) {
           std::cerr << "Error: --gzip-level must be 0-9\n";
           return 1;
         }
       } else if (arg == "--brotli-level" && i + 1 < argc) {
-        config.brotli_level = std::stoi(argv[++i]);
+        config.brotli_level = ReadInt("--brotli-level", argv[++i]);
         if (config.brotli_level < 0 || config.brotli_level > 11) {
           std::cerr << "Error: --brotli-level must be 0-11\n";
           return 1;
@@ -947,48 +1050,54 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
       } else if (arg == "--no-css-import-flattening") {
         config.disable_css_import_flattening = true;
       } else if (arg == "--mobile-width" && i + 1 < argc) {
-        config.mobile_width = static_cast<uint32_t>(std::stoul(argv[++i]));
+        config.mobile_width =
+            static_cast<uint32_t>(ReadAnyInteger("--mobile-width", argv[++i]));
         if (config.mobile_width != 0 &&
             (config.mobile_width < 160 || config.mobile_width > 10000)) {
           std::cerr << "Error: --mobile-width must be 0 or 160-10000\n";
           return 1;
         }
       } else if (arg == "--tablet-width" && i + 1 < argc) {
-        config.tablet_width = static_cast<uint32_t>(std::stoul(argv[++i]));
+        config.tablet_width =
+            static_cast<uint32_t>(ReadAnyInteger("--tablet-width", argv[++i]));
         if (config.tablet_width != 0 &&
             (config.tablet_width < 160 || config.tablet_width > 10000)) {
           std::cerr << "Error: --tablet-width must be 0 or 160-10000\n";
           return 1;
         }
       } else if (arg == "--desktop-width" && i + 1 < argc) {
-        config.desktop_width = static_cast<uint32_t>(std::stoul(argv[++i]));
+        config.desktop_width =
+            static_cast<uint32_t>(ReadAnyInteger("--desktop-width", argv[++i]));
         if (config.desktop_width != 0 &&
             (config.desktop_width < 160 || config.desktop_width > 10000)) {
           std::cerr << "Error: --desktop-width must be 0 or 160-10000\n";
           return 1;
         }
       } else if (arg == "--jpeg-quality" && i + 1 < argc) {
-        config.jpeg_quality = std::stoi(argv[++i]);
+        config.jpeg_quality = ReadInt("--jpeg-quality", argv[++i]);
       } else if (arg == "--webp-quality" && i + 1 < argc) {
-        config.webp_quality = std::stoi(argv[++i]);
+        config.webp_quality = ReadInt("--webp-quality", argv[++i]);
       } else if (arg == "--avif-quality" && i + 1 < argc) {
-        config.avif_quality = std::stoi(argv[++i]);
+        config.avif_quality = ReadInt("--avif-quality", argv[++i]);
       } else if (arg == "--savedata-jpeg-quality" && i + 1 < argc) {
-        config.savedata_jpeg_quality = std::stoi(argv[++i]);
+        config.savedata_jpeg_quality =
+            ReadInt("--savedata-jpeg-quality", argv[++i]);
       } else if (arg == "--savedata-webp-quality" && i + 1 < argc) {
-        config.savedata_webp_quality = std::stoi(argv[++i]);
+        config.savedata_webp_quality =
+            ReadInt("--savedata-webp-quality", argv[++i]);
       } else if (arg == "--savedata-avif-quality" && i + 1 < argc) {
-        config.savedata_avif_quality = std::stoi(argv[++i]);
+        config.savedata_avif_quality =
+            ReadInt("--savedata-avif-quality", argv[++i]);
       } else if (arg == "--max-url-length" && i + 1 < argc) {
-        config.max_url_length = std::stoull(argv[++i]);
+        config.max_url_length = ReadLimit("--max-url-length", argv[++i], 64);
       } else if (arg == "--max-html-size" && i + 1 < argc) {
-        config.max_html_size = std::stoull(argv[++i]);
+        config.max_html_size = ReadLimit("--max-html-size", argv[++i], 1024);
       } else if (arg == "--max-css-size" && i + 1 < argc) {
-        config.max_css_size = std::stoull(argv[++i]);
+        config.max_css_size = ReadLimit("--max-css-size", argv[++i], 1024);
       } else if (arg == "--max-js-size" && i + 1 < argc) {
-        config.max_js_size = std::stoull(argv[++i]);
+        config.max_js_size = ReadLimit("--max-js-size", argv[++i], 1024);
       } else if (arg == "--max-image-size" && i + 1 < argc) {
-        config.max_image_size = std::stoull(argv[++i]);
+        config.max_image_size = ReadLimit("--max-image-size", argv[++i], 1024);
       } else if (arg == "--log-level" && i + 1 < argc) {
         log_level_str = argv[++i];
       } else if (arg == "--log-format" && i + 1 < argc) {
@@ -1059,14 +1168,17 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
       } else if (arg == "--chrome-binary" && i + 1 < argc) {
         config.browser_analysis.chrome_binary = argv[++i];
       } else if (arg == "--chrome-recycle-interval" && i + 1 < argc) {
-        config.browser_analysis.chrome_recycle_interval = std::stoi(argv[++i]);
+        config.browser_analysis.chrome_recycle_interval =
+            ReadInt("--chrome-recycle-interval", argv[++i]);
       } else if (arg == "--chrome-page-timeout" && i + 1 < argc) {
-        config.browser_analysis.chrome_page_timeout_ms = std::stoi(argv[++i]);
+        config.browser_analysis.chrome_page_timeout_ms =
+            ReadInt("--chrome-page-timeout", argv[++i]);
       } else if (arg == "--chrome-max-memory" && i + 1 < argc) {
-        config.browser_analysis.chrome_max_memory_mb = std::stoi(argv[++i]);
+        config.browser_analysis.chrome_max_memory_mb =
+            ReadInt("--chrome-max-memory", argv[++i]);
       } else if (arg == "--chrome-startup-timeout" && i + 1 < argc) {
         config.browser_analysis.chrome_startup_timeout_ms =
-            std::stoi(argv[++i]);
+            ReadInt("--chrome-startup-timeout", argv[++i]);
       } else if (arg == "--no-browser-critical-css") {
         config.browser_analysis.enable_browser_critical_css = false;
       } else if (arg == "--no-browser-lazy-loading") {
@@ -1076,10 +1188,11 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
       } else if (arg == "--no-browser-image-sizing") {
         config.browser_analysis.enable_browser_image_sizing = false;
       } else if (arg == "--browser-queue-size" && i + 1 < argc) {
-        config.browser_analysis.browser_queue_size = std::stoull(argv[++i]);
+        config.browser_analysis.browser_queue_size = static_cast<size_t>(
+            ReadAnyInteger("--browser-queue-size", argv[++i]));
       } else if (arg == "--browser-profile-ttl" && i + 1 < argc) {
         config.browser_analysis.browser_profile_ttl_seconds =
-            std::stoll(argv[++i]);
+            ReadAnyInteger("--browser-profile-ttl", argv[++i]);
       } else if (arg == "--agent-optimize") {
         // Enable the agent_optimize render + the serve-side
         // markdown toggle.  OFF by default; operator flag only.
@@ -1142,8 +1255,8 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
         config.browser_analysis.agent_optimize_sitemap_url = argv[++i];
       } else if (arg == "--agent-optimize-llms-summary-fetch-cap" &&
                  i + 1 < argc) {
-        // Reject negatives explicitly: std::stoull silently wraps "-1" to a huge
-        // size_t rather than throwing, which would uncap per-page fetches.
+        // Reject negatives explicitly: "-1" as a size_t is huge, which would
+        // uncap per-page fetches.
         std::string v = argv[++i];
         if (v.find('-') != std::string::npos) {
           std::cerr << "Error: --agent-optimize-llms-summary-fetch-cap must be "
@@ -1151,10 +1264,11 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
           return 1;
         }
         config.browser_analysis.agent_optimize_llms_summary_fetch_cap =
-            std::stoull(v);
+            static_cast<size_t>(
+                ReadAnyInteger("--agent-optimize-llms-summary-fetch-cap", v));
       } else if (arg == "--agent-optimize-cache-ttl" && i + 1 < argc) {
         config.browser_analysis.agent_optimize_cache_ttl_seconds =
-            std::stoll(argv[++i]);
+            ReadAnyInteger("--agent-optimize-cache-ttl", argv[++i]);
       } else if (arg == "--agent-optimize-paths" && i + 1 < argc) {
         // Comma-separated path patterns scoping which sitemap URLs are eligible
         // for the /llms.txt index ("/" or empty = all). Whitespace-trimmed;
@@ -1196,28 +1310,35 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
         }
       } else if (arg == "--svg-candidacy-threshold" && i + 1 < argc) {
         config.svg_candidacy_threshold =
-            std::clamp(std::stoi(argv[++i]), 0, 100);
+            ReadClampedInt("--svg-candidacy-threshold", argv[++i], 0, 100);
       } else if (arg == "--svg-max-pixels" && i + 1 < argc) {
-        config.svg_max_pixels = std::clamp(std::stoi(argv[++i]), 1, 16777216);
+        config.svg_max_pixels =
+            ReadClampedInt("--svg-max-pixels", argv[++i], 1, 16777216);
       } else if (arg == "--svg-max-paths" && i + 1 < argc) {
-        config.svg_max_paths = std::clamp(std::stoi(argv[++i]), 1, 100000);
+        config.svg_max_paths =
+            ReadClampedInt("--svg-max-paths", argv[++i], 1, 100000);
       } else if (arg == "--svg-fidelity-threshold" && i + 1 < argc) {
         config.svg_fidelity_threshold =
-            std::clamp(std::stof(argv[++i]), 0.0f, 100.0f);
+            std::clamp(pagespeed::ReadFloat("--svg-fidelity-threshold",
+                                            argv[++i], std::cerr),
+                       0.0f, 100.0f);
       } else if (arg == "--svg-exclude-lcp" && i + 1 < argc) {
         std::string val = argv[++i];
         config.svg_exclude_lcp = (val == "true" || val == "1");
       } else if (arg == "--svg-timeout-ms" && i + 1 < argc) {
-        config.svg_timeout_ms = std::clamp(std::stoi(argv[++i]), 10, 60000);
+        config.svg_timeout_ms =
+            ReadClampedInt("--svg-timeout-ms", argv[++i], 10, 60000);
       } else if (arg == "--svg-preset" && i + 1 < argc) {
-        config.svg_preset = std::clamp(std::stoi(argv[++i]), 0, 2);
+        config.svg_preset = ReadClampedInt("--svg-preset", argv[++i], 0, 2);
       } else if (arg == "--svg-color-precision" && i + 1 < argc) {
-        config.svg_color_precision = std::clamp(std::stoi(argv[++i]), 0, 8);
+        config.svg_color_precision =
+            ReadClampedInt("--svg-color-precision", argv[++i], 0, 8);
       } else if (arg == "--svg-filter-speckle" && i + 1 < argc) {
-        config.svg_filter_speckle = std::clamp(std::stoi(argv[++i]), 0, 1000);
+        config.svg_filter_speckle =
+            ReadClampedInt("--svg-filter-speckle", argv[++i], 0, 1000);
       } else if (arg == "--svg-max-svg-bytes" && i + 1 < argc) {
         config.svg_max_svg_bytes =
-            std::clamp(std::stoi(argv[++i]), 1024, 16777216);
+            ReadSvgMaxBytes(argv[++i], config.svg_max_svg_bytes);
       } else if (arg == "--strip-query-extensions" && i + 1 < argc) {
         std::string val = argv[++i];
         config.strip_query_extensions.clear();
@@ -1260,7 +1381,15 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
         }
         config.host_aliases.emplace_back(val.substr(0, eq), val.substr(eq + 1));
       } else if (arg == "--allow-private-urls") {
-        config.allow_private_urls = true;
+        // Applied only to the removed page captures.  Accepted so existing
+        // unit files and container settings keep starting the worker.
+        if (!warned_allow_private_urls) {
+          warned_allow_private_urls = true;
+          std::cerr << "warning: --allow-private-urls is deprecated and "
+                       "ignored: page captures were removed. Remove it (or "
+                       "PAGESPEED_ALLOW_PRIVATE_URLS) from your "
+                       "configuration.\n";
+        }
       } else if (arg == "--version") {
         std::cout << "mod_pagespeed " << pagespeed::kPageSpeedVersion << " ("
                   << pagespeed::kBuildCommitShort << ")\n";
@@ -1274,13 +1403,9 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
         return 1;
       }
     }
-  } catch (const std::invalid_argument& e) {
-    std::cerr << "Invalid argument: " << e.what() << "\n";
-    PrintUsage(argv[0]);
-    return 1;
-  } catch (const std::out_of_range& e) {
-    std::cerr << "Value out of range: " << e.what() << "\n";
-    PrintUsage(argv[0]);
+  } catch (const pagespeed::SettingError& e) {
+    // Without the usage text, which would push this line off the screen.
+    std::cerr << "Error: " << e.what() << "\n";
     return 1;
   }
   if (cli_html_mode.has_value() || cli_disable_html) {
@@ -1468,7 +1593,7 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
 
   // Resolve auto thread count.
   // Precedence: explicit --num-threads, then CPU affinity, then the container
-  // CPU quota (cgroup v2, then v1), then the hardware thread count.
+  // or service CPU quota (cgroup v2, then v1), then the hardware thread count.
   const char* thread_source = "--num-threads";
   if (config.num_threads == 0) {
     pagespeed::CpuBudget budget = pagespeed::AvailableCpus();

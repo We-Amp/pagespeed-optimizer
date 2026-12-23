@@ -23,6 +23,17 @@ gtest_test(
     ],
 )
 
+# BlockPurges and IgnoreClientDirectives: the table of cases that every
+# implementation of the two decisions runs.
+gtest_test(
+    name = "operator_policy_test",
+    data = ["operator_policy_cases.json"],
+    deps = [
+        "//lib/cache:operator_policy",
+        "@nlohmann_json//:json",
+    ],
+)
+
 gtest_test(
     name = "cache_control_header_test",
     deps = [

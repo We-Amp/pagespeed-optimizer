@@ -249,8 +249,12 @@ class WsManager {
   // `endpoint` is "stats", "events", or "logs".
   // `client_key` is the Sec-WebSocket-Key header value.
   // `interval_ms` is the client-requested stats interval (0 = default).
+  // `public_reader` is HttpRequest::ForPublicReader(): only a stream in
+  // config.read_open_streams is served, and with the query values of URLs
+  // hidden for as long as the connection lasts.
   void AcceptUpgrade(uv_stream_t* handle, std::string_view endpoint,
-                     std::string_view client_key, int interval_ms = 0);
+                     std::string_view client_key, int interval_ms = 0,
+                     bool public_reader = false);
 
   // Post an event from any thread.  Thread-safe.
   // `type` is the event name (e.g., "variant_written").
@@ -315,6 +319,8 @@ class WsManager {
 
   // Internal helpers.
   void HandleFrame(WsConnection* conn, const WsFrame& frame);
+  // Whether a client's message is {"auth": "<the configured token>"}.
+  bool HasValidToken(std::string_view payload) const;
   void HandleAuthMessage(WsConnection* conn, std::string_view payload);
   void SendText(WsConnection* conn, std::string_view text);
   void SendFrame(WsConnection* conn, const std::string& frame_data);
