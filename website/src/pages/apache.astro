@@ -85,10 +85,11 @@ const jsonLd = [
   >
     <Fragment slot="lede">
       <p>
-        mod_pagespeed is an Apache module. It rewrites pages as Apache serves them, optimizes
-        images, CSS and JavaScript, and caches the results. It installs from a signed package for
-        Apache {apacheVersions}, and most <code>ModPagespeed</code> directives you already use carry
-        over.
+        mod_pagespeed is a maintained module to speed up an Apache site without changing the
+        application's code. It makes pages smaller: it recompresses images, serves WebP to browsers
+        that accept it, and minifies and combines CSS and JavaScript. It installs from a signed
+        package for Apache {apacheVersions} and is on after a restart. Most{' '}
+        <code>ModPagespeed</code> directives you already use carry over.
       </p>
     </Fragment>
     <div class="mt-6 flex flex-wrap gap-3">
@@ -97,7 +98,7 @@ const jsonLd = [
         href="/docs/installation-module/#native-apache-module"
         data-umami-event="cta_apache_install"
       >
-        Install the Apache module
+        Install on Apache
       </Button>
       <Button
         variant="secondary"
@@ -181,6 +182,15 @@ sudo systemctl restart httpd`}
         console.
       </p>
 
+      <p>
+        By default the module replaces the caching headers of the HTML it rewrites with{' '}
+        <code>Cache-Control: max-age=0, no-cache</code>, so a CDN or proxy cache that follows this
+        header stops storing those pages unless you set up{' '}
+        <a href="/docs/downstream-caching/">downstream caching</a>. To see a page without the
+        module, add <code>?PageSpeed=off</code> to its URL. To remove the module or go back a
+        release, see <a href="/docs/uninstall/">uninstall and rollback</a>.
+      </p>
+
       <SectionHeading id="what-it-does">What it does on Apache</SectionHeading>
       <ul>
         <li>
@@ -241,7 +251,7 @@ sudo systemctl restart httpd`}
 
       <ServerPageClosing
         installHref="/docs/installation-module/#native-apache-module"
-        installLabel="Install the Apache module"
+        installLabel="Install on Apache"
         installEvent="cta_apache_install_footer"
       />
 

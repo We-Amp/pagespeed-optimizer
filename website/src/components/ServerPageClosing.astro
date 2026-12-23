@@ -5,31 +5,23 @@
 // The closing panel of the per-server landing pages (/nginx/, /apache/,
 // /iis/). It reuses facts other pages already state: the release
 // sentence from release-cadence.mjs (the "is it still maintained" page), the
-// demo store's measured image sizes and projected Lighthouse score from
-// demo-metrics.json (the home hero, the demo page), and the public admin
-// console (the home proof section). Then the page's install call to action
+// demo store and what its images show, and the public admin console (the home
+// proof section). Then the page's install call to action
 // and the link to the support page.
 
 import Button from './Button.astro';
-import demoMetrics from '../data/demo-metrics.json';
 import { RELEASE_CADENCE_SENTENCE } from '../data/release-cadence.mjs';
 
 interface Props {
   /** The install target of the page's primary button. */
   installHref: string;
-  /** The primary button's label ("Install the nginx module"). */
+  /** The primary button's label ("Install on Apache"). */
   installLabel: string;
   /** umami event of the primary button. */
   installEvent: string;
 }
 
 const { installHref, installLabel, installEvent } = Astro.props;
-
-const demoStore = demoMetrics.sites.find((site) => site.id === 'ecommerce');
-if (!demoStore) throw new Error('demo-metrics.json: the ecommerce site entry is missing');
-const { before, after } = demoStore.lighthouse;
-const { totalJpeg, totalAvif } = demoStore.resources.images;
-const imgSaved = Math.round((1 - totalAvif / totalJpeg) * 100);
 
 const textLink =
   'font-medium text-interactive underline decoration-interactive underline-offset-2 hover:text-interactive-hover';
@@ -46,9 +38,9 @@ const textLink =
     <a href="/demo/" class={textLink}>
       demo store
     </a>
-    , its product images came out {imgSaved}% smaller as AVIF, measured; the Lighthouse score
-    projected from those savings goes from {before} to
-    {after}. Our own sites run mod_pagespeed, and their{' '}
+    , which we built with heavy images on purpose, the product images came out smaller as AVIF. In a
+    module install, WebP conversion is on by default and you turn the AVIF filters on yourself. Our
+    own sites run mod_pagespeed, and their{' '}
     <a
       href="https://we-amp.com/pagespeed_global_admin/"
       rel="noopener"
