@@ -6,14 +6,13 @@
 // pages already carry, so a visitor who copies one from any of them runs the
 // same thing:
 //
-//   1. src/pages/download.astro            — REPOSITORY_INSTALL_COMMAND (the
-//                                            Apache and nginx commands) and
-//                                            DOCKER_QUICK_TRY_COMMAND
-//   2. src/components/home/Install.astro   — the nginx and Apache install
-//                                            commands on the home page: the
-//                                            repository line, then package
-//                                            lines that must each appear
-//                                            verbatim on the apt/yum page
+//   1. src/pages/download.astro            — the Apache and nginx install
+//                                            commands (the repository line,
+//                                            then package lines that must each
+//                                            appear verbatim on the apt/yum
+//                                            page) and DOCKER_QUICK_TRY_COMMAND
+//   2. src/components/home/Install.astro   — the same nginx and Apache install
+//                                            commands on the home page
 //   3. src/pages/download/apt-yum.astro    — the one-line install panel
 //   4. src/content/docs/installation-docker.md and getting-started.md
 //                                          — the one-container quick try
@@ -73,16 +72,28 @@ function firstBashBlockAfter(rel: string, heading: string): string {
 }
 
 describe('install commands on the download page', () => {
-  it('names a platform for each command, Apache and nginx sharing the repository command', () => {
-    const platform = (id: string) =>
+  it('Apache and nginx show the same full install command as the home page', () => {
+    const command = (source: string, id: string, page: string) =>
+      extract(
+        source,
+        new RegExp(`id: '${id}',\\s*label: '[^']+',\\s*command: \`([^\`]+)\`,`),
+        `the ${id} install command in ${page}`,
+      );
+    for (const id of ['nginx', 'apache']) {
+      expect(command(download, id, 'download.astro')).toBe(
+        command(home, id, 'components/home/Install.astro'),
+      );
+    }
+  });
+
+  it('the Docker platform shows the quick try command', () => {
+    expect(
       extract(
         download,
-        new RegExp(`id: '${id}',\\s*label: '[^']+',\\s*command: (\\w+),`),
-        `the ${id} install platform in download.astro`,
-      );
-    expect(platform('apache')).toBe('REPOSITORY_INSTALL_COMMAND');
-    expect(platform('nginx')).toBe('REPOSITORY_INSTALL_COMMAND');
-    expect(platform('docker')).toBe('DOCKER_QUICK_TRY_COMMAND');
+        /id: 'docker',\s*label: '[^']+',\s*command: (\w+),/,
+        'the docker install platform in download.astro',
+      ),
+    ).toBe('DOCKER_QUICK_TRY_COMMAND');
   });
 
   it('repository command equals the home page install commands', () => {
