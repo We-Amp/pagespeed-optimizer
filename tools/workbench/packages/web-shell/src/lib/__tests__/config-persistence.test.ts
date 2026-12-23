@@ -113,29 +113,38 @@ describe('generateCliFlags', () => {
     const defaults = makeConfig();
     const cfg = makeConfig({ jpeg_quality: 50, webp_quality: 40 });
     const flags = generateCliFlags(cfg, defaults);
-    expect(flags).toContain('--jpeg_quality=50');
-    expect(flags).toContain('--webp_quality=40');
+    expect(flags).toContain('--jpeg-quality 50');
+    expect(flags).toContain('--webp-quality 40');
   });
 
   it('generates flags for changed boolean fields', () => {
     const defaults = makeConfig();
-    const cfg = makeConfig({ disable_html: true });
+    const cfg = makeConfig({ disable_css: true });
     const flags = generateCliFlags(cfg, defaults);
-    expect(flags).toContain('--disable_html=true');
+    expect(flags).toBe('--disable-css');
   });
 
-  it('formats boolean values as true/false strings', () => {
-    const defaults = makeConfig({ content_analysis: false });
-    const cfg = makeConfig({ content_analysis: true });
-    const flags = generateCliFlags(cfg, defaults);
-    expect(flags).toContain('--content_analysis=true');
+  it('uses the --no- form for a feature that is on by default', () => {
+    const flags = generateCliFlags(
+      makeConfig({ content_analysis: false }),
+      makeConfig(),
+    );
+    expect(flags).toBe('--no-content-analysis');
+  });
+
+  it('writes the HTML mode once, not also as --disable-html', () => {
+    const flags = generateCliFlags(
+      makeConfig({ html_mode: 'off', disable_html: true }),
+      makeConfig(),
+    );
+    expect(flags).toBe('--html-mode off');
   });
 
   it('separates flags with backslash-newline-indent', () => {
     const defaults = makeConfig();
     const cfg = makeConfig({ jpeg_quality: 50, webp_quality: 40 });
     const flags = generateCliFlags(cfg, defaults);
-    expect(flags).toContain(' \\\n  ');
+    expect(flags).toBe('--jpeg-quality 50 \\\n  --webp-quality 40');
   });
 });
 
