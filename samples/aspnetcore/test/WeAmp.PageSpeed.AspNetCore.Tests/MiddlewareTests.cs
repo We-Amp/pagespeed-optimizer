@@ -1234,11 +1234,13 @@ public class MiddlewareTests
         Assert.Equal(expectNotified ? 1 : 0, pending);
     }
 
-    // With agent optimization off, AllowedHosts plays no part.
-    [Fact]
-    public async Task HtmlRevalidation_AgentOff_NotifiesForAnyHost()
+    // With agent optimization off, or not known (-1), AllowedHosts plays no part.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task HtmlRevalidation_AgentOff_NotifiesForAnyHost(int agentEntitled)
     {
-        var pending = await RevalidateHtml("other.test", "*", agentEntitled: 0);
+        var pending = await RevalidateHtml("other.test", "*", agentEntitled);
         Assert.Equal(1, pending);
     }
 
@@ -1252,6 +1254,7 @@ public class MiddlewareTests
     [InlineData("site.test", "site.test", 0, 0x01)]
     [InlineData("other.test", "site.test", 0, 0x00)]
     [InlineData("other.test", "*", 0, 0x00)]
+    [InlineData("other.test", "*", -1, 0x00)]
     public async Task HtmlRevalidation_NotificationCarriesTheHostCheck(
         string host, string allowedHost, int agentEntitled, int expectedFlags)
     {
@@ -2303,6 +2306,50 @@ public class MiddlewareTests
         await middleware.InvokeAsync(context);
 
         Assert.True(nextCalled, "Force-refresh should call origin");
+    }
+
+    [Theory]
+    [InlineData("none", "text/html", true)]
+    [InlineData("none", "text/css", true)]
+    [InlineData("all", "text/html", false)]
+    [InlineData("all", "text/css", false)]
+    [InlineData("reload-html", "text/html", false)]
+    [InlineData("reload-html", "text/css", true)]
+    [InlineData(" Reload-Files ", "text/html", true)]
+    [InlineData("Reload-Files", "text/css", false)]
+    public async Task IgnoreClientDirectives_DecidesWhetherAReloadReachesTheApplication(
+        string ignored, string type, bool reachesApplication)
+    {
+        _options.IgnoreClientDirectives = ignored;
+        var cache = new HitPageSpeedCache(new FakeReadResult
+        {
+            ContentMemory = Encoding.UTF8.GetBytes("stored"),
+            Mask = 0x08,
+            ContentType = type == "text/html"
+                ? PageSpeedContentType.Html : PageSpeedContentType.Css,
+            OriginContentType = type,
+        });
+        bool nextCalled = false;
+        var middleware = new PageSpeedMiddleware(
+            ctx =>
+            {
+                nextCalled = true;
+                ctx.Response.ContentType = type;
+                return ctx.Response.Body.WriteAsync("fresh"u8.ToArray(), 0, 5);
+            },
+            _optionsMonitor, _htmlProcessor, cache, _notifier, _logger);
+
+        var context = new DefaultHttpContext();
+        context.Request.Method = "GET";
+        context.Request.Path = "/page";
+        context.Request.Scheme = "http";
+        context.Request.Host = new HostString("localhost");
+        context.Request.Headers.CacheControl = "no-cache";
+        context.Response.Body = new MemoryStream();
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal(reachesApplication, nextCalled);
     }
 
     // ── Glob path exclusion tests ───────────────────────────────

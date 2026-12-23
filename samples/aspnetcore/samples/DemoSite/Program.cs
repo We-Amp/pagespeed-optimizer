@@ -55,8 +55,7 @@ app.MapGet("/api/status", () => Results.Json(new
     pagespeed = new { enabled = true, version = "2.0" },
     features = new[]
     {
-        "critical-css", "lazy-load", "lcp-preload",
-        "preconnect", "image-dimensions"
+        "critical-css", "lazy-load", "lcp-preload", "preconnect"
     }
 }));
 

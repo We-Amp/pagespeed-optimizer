@@ -39,6 +39,11 @@ export PAGESPEED_API_TOKEN="${PAGESPEED_API_TOKEN:-aspnetcore-demo-token}"
 # to start. Take the documented opt-out explicitly.
 export PAGESPEED_BROWSER_SANDBOX=off
 
+# --api-read-open below lets anyone who reaches the port read the console
+# without the token: the cached URLs (without their query values), the content
+# of URLs without a query, the hosts and the settings. That is for this demo.
+# Leave the option out of a script you base on this one, unless a proxy in front
+# authenticates the readers.
 exec factory_worker \
   --socket /shared/pagespeed.sock \
   --cache-path /shared/cache.vol \
@@ -48,5 +53,4 @@ exec factory_worker \
   --api-allow-remote \
   --api-read-open \
   --console-dir /opt/console \
-  --allow-private-urls \
   --enable-browser-analysis

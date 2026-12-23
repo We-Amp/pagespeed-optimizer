@@ -222,6 +222,11 @@ public sealed class WorkerProcessHost : BackgroundService
         // port, spawned by and for this process, proxied only through the
         // middleware's own /console/ route. The transport is the boundary.
         startInfo.ArgumentList.Add("--api-no-auth");
+        if (!workerOpts.BlockPurges.Trim().Equals("none", StringComparison.OrdinalIgnoreCase))
+        {
+            startInfo.ArgumentList.Add("--block-purges");
+            startInfo.ArgumentList.Add(workerOpts.BlockPurges);
+        }
         if (workerOpts.LogLevel != null)
         {
             startInfo.ArgumentList.Add("--log-level");

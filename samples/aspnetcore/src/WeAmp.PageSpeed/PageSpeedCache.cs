@@ -24,16 +24,29 @@ public sealed class PageSpeedCache : IPageSpeedCache
     // HITs don't race the lazy open. The native record_hit is itself lock-free
     // (relaxed atomics), so only the open is serialized.
     private readonly string _volumePath;
+    private readonly PublishedAgentSetting _agentSetting;
     private readonly object _serveStatsLock = new();
     private IntPtr _serveStats; // IntPtr.Zero until opened
     private bool _serveStatsOpened;
 
     public PageSpeedCache(PageSpeedCacheOptions options)
+        : this(options, agentSetting: null)
+    {
+    }
+
+    /// <param name="options">The volume to open.</param>
+    /// <param name="agentSetting">
+    /// The setting to answer <see cref="ReadSharedConfigAgentEntitled"/> from,
+    /// for an owner that opens the cache more than once; null for one of its own.
+    /// </param>
+    internal PageSpeedCache(
+        PageSpeedCacheOptions options, PublishedAgentSetting? agentSetting)
     {
         if (string.IsNullOrEmpty(options.VolumePath))
             throw new ArgumentException("VolumePath must not be null or empty.", nameof(options));
 
         _volumePath = options.VolumePath;
+        _agentSetting = agentSetting ?? new PublishedAgentSetting(_volumePath);
 
         var parentDir = Path.GetDirectoryName(options.VolumePath);
         if (!string.IsNullOrEmpty(parentDir))
@@ -176,13 +189,15 @@ public sealed class PageSpeedCache : IPageSpeedCache
 
     /// <summary>
     /// The worker-written agent_optimize entitlement for this
-    /// cache's volume. 1 = entitled; 0 = not entitled (incl. a missing config —
-    /// the safe default); -1 = invalid argument.
+    /// cache's volume. 1 = entitled; 0 = not entitled (incl. a config that was
+    /// never there). While the config cannot be read or is incomplete, the last
+    /// setting stays; -1 = there was none yet. The config is read at most once
+    /// a second.
     /// </summary>
     public int ReadSharedConfigAgentEntitled()
     {
         ObjectDisposedException.ThrowIf(_disposed != 0, this);
-        return NativePageSpeed.ReadSharedConfigAgentEntitled(_volumePath);
+        return _agentSetting.Read();
     }
 
     /// <summary>Read a specific alternate by ID. Returns null on miss.</summary>

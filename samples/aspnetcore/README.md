@@ -46,7 +46,7 @@ Optimization is on by default.
 
 > **Before production: lock down the console.** This setup also serves the web
 > console at `/console/` and proxies its worker API (`/v1/health`, `/v1/ws`,
-> `/v1/cache`, `/v1/stats`, `/v1/capture`, `/v1/config`) from your site's root,
+> `/v1/cache`, `/v1/stats`, `/v1/config`) from your site's root,
 > in every environment, with no authentication. Anyone who can reach your site
 > can read the stats and configuration, change the live optimizer configuration
 > with `PATCH /v1/config`, and purge the cache. Recommended for production:
@@ -201,6 +201,7 @@ containers without that path, point it somewhere writable (for example
 | `MaxResponseBufferBytes` | `5242880` (5 MB)                                      | Responses larger than this pass through unmodified                                                                   |
 | `CssMaxAgeSeconds`       | `300`                                                 | `max-age` on CSS/JS cache HIT responses                                                                              |
 | `ImageMaxAgeSeconds`     | `1800`                                                | `max-age` on image cache HIT responses                                                                               |
+| `IgnoreClientDirectives` | `none` | Reloads by a client that are answered from the cache: `none`, `all`, or a list of `reload-html` and `reload-files` (supports hot-reload) |
 
 **`Cache` section:**
 
@@ -216,6 +217,7 @@ containers without that path, point it somewhere writable (for example
 | `Worker.AutoStart`  | `true`                    | Launch and manage the worker process once the top-level `Enabled` is true. With `Enabled` false, no worker (and so no worker API or console data) runs until a hot reload sets it to true. Set `false` to run no child worker; pair it with a concrete `Worker.SocketPath` for an external worker. |
 | `Worker.SocketPath` | unset                     | Worker-coordination socket. **Leave it unset** (the default) for an auto-resolved per-process socket with coordination on. Set to a concrete path to share one socket with an out-of-process worker. Setting it to `null` or `""` disables coordination and logs a startup warning. |
 | `Worker.ApiPort`    | `0` (auto, loopback only) | Loopback port for the worker HTTP API. `0` picks a free loopback port; it does not disable the API. The API runs without authentication either way and is reachable through the console proxy.                                                                                    |
+| `Worker.BlockPurges` | `none` | Purges the worker's API refuses: `none`, `all`, or a list of `method`, `console`, `api`, `whole` (the first two do nothing here). Passed to the worker as `--block-purges` |
 
 **`Console` section:**
 
@@ -239,7 +241,7 @@ on the app port — see [Security](#security).
 ## Security
 
 The `/console/` admin console and its `/v1/*` worker-API proxy (`/v1/health`,
-`/v1/ws`, `/v1/cache`, `/v1/stats`, `/v1/capture`, `/v1/config`) are on by
+`/v1/ws`, `/v1/cache`, `/v1/stats`, `/v1/config`) are on by
 default and served on the same origin as your app, in every environment,
 **without authentication**. Anyone who can reach your site can read the stats
 and configuration, change the live optimizer configuration and purge the
@@ -266,7 +268,7 @@ add the file to the project or repeat the edit after each publish.
 
 **Gate the console with your own authentication.** If you need the console in
 production, put your own authentication in front of `Console.MountPath` and the
-six `/v1/*` paths instead. Register the gate immediately before
+five `/v1/*` paths instead. Register the gate immediately before
 `UsePageSpeed()`, after `UseAuthentication()` and after any `UseRewriter()` or
 `UsePathBase()`, so it sees the same path the console does. This example
 requires a signed-in user in the `Admin` role and uses whatever authentication
@@ -284,7 +286,7 @@ app.UseAuthentication();
 string[] pageSpeedConsolePaths =
 {
     "/console", // Console.MountPath; change it here if you re-mount the console
-    "/v1/health", "/v1/ws", "/v1/cache", "/v1/stats", "/v1/capture", "/v1/config",
+    "/v1/health", "/v1/ws", "/v1/cache", "/v1/stats", "/v1/config",
 };
 
 app.UseWhen(
