@@ -128,9 +128,13 @@ rpm -q --qf '%{VERSION}-%{RELEASE}  %{VENDOR}\\n' nginx`}
       />
       <p>
         If the last command names <code>NGINX Packaging</code>, you have{' '}
-        <strong>nginx.org's nginx</strong>. Install its package, built for nginx{' '}
-        {SIDECAR_NGINX_VERSION}, and add one <code>include</code> line, once, at the top of{' '}
-        <code>/etc/nginx/nginx.conf</code>, which loads the module:
+        <strong>nginx.org's nginx</strong>. Its package is built for nginx {SIDECAR_NGINX_VERSION}{' '}
+        on Debian 13, Ubuntu 24.04 and Enterprise Linux 9 (amd64). There is no package for another
+        nginx.org version (mainline included), another system or arm64. In those cases install
+        neither package: <a href="/docs/build-from-source/">build the module from source</a> or{' '}
+        <a href="/contact/">contact us</a>. Otherwise install it and add one <code>include</code>{' '}
+        line, once, at the top of <code>/etc/nginx/nginx.conf</code>, which loads the module. Skip
+        the <code>sed</code> command if the line is already there:
       </p>
       <CodeBlock
         lang="bash"
@@ -145,9 +149,12 @@ sudo sed -i '1i include /usr/share/nginx/modules/*.conf;' /etc/nginx/nginx.conf`
       <p>
         If it names your distribution (<code>Debian Nginx Maintainers</code>,{' '}
         <code>Ubuntu Developers</code>, <code>AlmaLinux</code>, <code>Red Hat, Inc.</code> or{' '}
-        <code>Rocky Enterprise Software Foundation</code>), or shows no nginx package, use{' '}
-        <strong>the distribution's own nginx</strong>. This package loads the module itself, so you
-        add no <code>load_module</code> line:
+        <code>Rocky Enterprise Software Foundation</code>), you have{' '}
+        <strong>the distribution's own nginx</strong>. If it shows no nginx package, run{' '}
+        <code>sudo nginx -v</code> and <code>pgrep -x nginx</code>. If the first prints a version or
+        the second prints any number, install neither package: see below the commands. Otherwise
+        follow these steps too, which install the distribution's own nginx. This package loads the
+        module itself, so you add no <code>load_module</code> line:
       </p>
       <CodeBlock
         lang="bash"
@@ -158,11 +165,12 @@ sudo apt-get install ${PKG_NGINX_MODULE}
 sudo dnf install ${PKG_NGINX_MODULE}`}
       />
       <p>
-        With any other name, or an nginx you built yourself, install neither package:{' '}
-        <a href="/contact/">contact us</a> for a matching build. If <code>dnf</code> lists nginx
-        under "Downgrading", answer no. <code>apt-get</code> refuses by itself, with a message that
-        the package depends on another nginx version. In both cases you took the package for the
-        other nginx: go back to the check above.
+        With any other name, or an nginx from another vendor, install neither package:{' '}
+        <a href="/contact/">contact us</a> for a matching build. For an nginx you built yourself,{' '}
+        <a href="/docs/build-from-source/">build the module from source</a> or contact us. If{' '}
+        <code>dnf</code> lists nginx under "Downgrading", answer no. <code>apt-get</code> refuses by
+        itself, with a message that the package depends on another nginx version. In both cases the
+        package does not match your nginx: go back to the check above.
       </p>
       <p>
         The worker and the module can be installed in either order. The packages add the nginx user
@@ -193,8 +201,9 @@ sudo dnf install ${PKG_NGINX_MODULE}`}
         <a href="/docs/installation-module/#nginxorgs-nginx-and-the-nginx-docker-image">
           nginx.org's nginx and the nginx Docker image
         </a>
-        . For an nginx we do not package, <a href="/contact/">contact us</a> for a matching pinned
-        build.
+        . For an nginx we do not package,{' '}
+        <a href="/docs/build-from-source/">build the module from source</a> or{' '}
+        <a href="/contact/">contact us</a> for a matching pinned build.
       </p>
 
       <SectionHeading id="configure">Turn it on for a site</SectionHeading>
