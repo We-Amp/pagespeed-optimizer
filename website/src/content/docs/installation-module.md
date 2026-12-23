@@ -227,7 +227,11 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    ```
 
    Every `server` block where the module is on or in standby includes the
-   restriction file; a block with `pagespeed off;` needs none.
+   restriction file; a block with `pagespeed off;` needs none. That includes
+   the stock default server: add
+   `include /etc/nginx/snippets/pagespeed_admin_restrict.conf;` to
+   `/etc/nginx/sites-enabled/default` on Debian and Ubuntu, and to a file in
+   `/etc/nginx/default.d/` on Enterprise Linux, once per `server` block.
 
    Stylesheets, scripts and SVG images are compressed without further
    settings, unless your configuration has its own `gzip_types` or a similar

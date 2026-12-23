@@ -187,8 +187,12 @@ server {
       />
       <p>
         Every <code>server</code> block where the module is on or in standby includes the
-        restriction file; a block with <code>pagespeed off;</code> needs none. The package installs
-        that file from 2.5.2; on an older package, create it as in the{' '}
+        restriction file; a block with <code>pagespeed off;</code> needs none. That includes the
+        stock default server: add{' '}
+        <code>include /etc/nginx/snippets/pagespeed_admin_localhost.conf;</code> to{' '}
+        <code>/etc/nginx/sites-enabled/default</code> on Debian and Ubuntu, and to a file in{' '}
+        <code>/etc/nginx/default.d/</code> on Enterprise Linux, once per <code>server</code> block.
+        The package installs that file from 2.5.2; on an older package, create it as in the{' '}
         <a href="/docs/installation-module/#native-nginx-module">module installation guide</a>.
       </p>
       <p>
