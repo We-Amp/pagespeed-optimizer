@@ -725,9 +725,13 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
     grid-template-columns: 15rem minmax(0, 45rem) 12.5rem;
     justify-content: space-between;
     column-gap: 2.5rem;
+    /* The row lies over the top of the navigation column, whose first group
+       must stay clickable. */
+    pointer-events: none;
   }
   [data-shell='docs'] .site-breadcrumb > nav {
     grid-column: 2;
+    pointer-events: auto;
   }
 }
 /* Long-form headings: 32px and 22px, one step lighter than the title. In
@@ -1004,6 +1008,9 @@ html[data-active-platform='iis'] .platform-table tr[data-platform-row='iis'] {
   .page-body {
     min-width: 0;
     max-width: 45rem;
+    /* A long name in running text or a link (a filter, a directive) wraps on a
+       phone instead of widening the page. */
+    overflow-wrap: break-word;
   }
   @media (min-width: 64rem) {
     .docs-grid {

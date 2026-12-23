@@ -21,6 +21,7 @@ import { brandedTitle } from '../../lib/page-title';
 import { PRODUCT_DISPLAY_NAME } from '../../data/product-facts.mjs';
 import { productRef } from '../../data/software-jsonld';
 import { ORGANIZATION_PUBLISHER } from '../../data/organization';
+import { docsNavGroups, docsNavLocation } from '../../lib/docs-nav';
 import { basename } from 'node:path';
 import { tocHeadings as pageTocHeadings } from '../../lib/toc-headings';
 
@@ -89,6 +90,8 @@ const showToc = tocHeadings.length >= 3;
 const navSection = doc.data.group === 'Release notes by line' ? 'release-notes' : undefined;
 
 const allDocs = (await getCollection('docs')).sort((a, b) => a.data.order - b.data.order);
+// The group the sidebar opens for this page, for the small label above the title.
+const navGroup = docsNavLocation(docsNavGroups(allDocs), allDocs, navSection ?? doc.id).group;
 
 const sidebarGroups: { label: string; docs: typeof allDocs }[] = [];
 {
@@ -307,7 +310,10 @@ const heading = doc.data.h1 ?? doc.data.title;
       <!-- Content -->
       <article id="doc-content" tabindex="-1" class="page-body focus:outline-none">
         <ReferralOrientation />
-        <h1 class="h1-article text-text-body">{heading}</h1>
+        <p class="eyebrow" data-pagefind-ignore>
+          Docs{navGroup && ` · ${navGroup}`}
+        </p>
+        <h1 class="mt-3 h1-article text-text-body">{heading}</h1>
         <p
           class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.9375rem] text-text-muted"
           data-pagefind-ignore

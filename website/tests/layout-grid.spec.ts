@@ -479,14 +479,13 @@ for (const width of [1440, 1920]) {
 // every page, and under it every page but home has the breadcrumb row, the
 // eyebrow row and then the H1. So the H1 starts at one y per viewport width on
 // every page outside the docs, and clicking between any two pages moves nothing
-// above the title. In the docs the breadcrumb is closer to the title, and only
-// the pages with an eyebrow have its row. Only y is checked here; the title's x
+// above the title. In the docs the breadcrumb is closer to the title, so they
+// have one y of their own. Only y is checked here; the title's x
 // is checked above.
 const HEAD_WIDTHS = [390, 820, 1024, 1440, 1920];
 const HEADER_TOP = 0;
 const H1_TOP: Record<number, number> = { 390: 175, 820: 175, 1024: 171, 1440: 171, 1920: 171 };
-const DOCS_H1_TOP: Record<number, number> = { 390: 123, 820: 123, 1024: 119, 1440: 119, 1920: 119 };
-const EYEBROW_ROW = 36;
+const DOCS_H1_TOP: Record<number, number> = { 390: 159, 820: 159, 1024: 155, 1440: 155, 1920: 155 };
 const HEAD_URLS: { family: string; urls: string[] }[] = [
   ...FAMILIES.map(({ family, urls }) => ({ family, urls: urls.filter((u) => u !== '/') })),
   {
@@ -522,18 +521,10 @@ for (const width of HEAD_WIDTHS) {
             return {
               header: top('body > header'),
               h1: top('main h1'),
-              eyebrow: [...document.querySelectorAll('main .eyebrow')].some(
-                (e) =>
-                  e.compareDocumentPosition(document.querySelector('main h1')!) &
-                  Node.DOCUMENT_POSITION_FOLLOWING,
-              ),
             };
           });
           expect(m.header, 'header top').toBe(HEADER_TOP);
-          const want =
-            frameOf(url) === 'docs'
-              ? DOCS_H1_TOP[width] + (m.eyebrow ? EYEBROW_ROW : 0)
-              : H1_TOP[width];
+          const want = frameOf(url) === 'docs' ? DOCS_H1_TOP[width] : H1_TOP[width];
           expect(m.h1, 'title top').toBe(want);
         });
       }

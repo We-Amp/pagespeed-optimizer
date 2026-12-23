@@ -68,13 +68,16 @@
   font-weight: 900;
   font-stretch: 125%;
 }
+/* Beside the last line, label above the buttons: on one row it would run into
+   the line when every word is heavy. */
 .hm-switch {
   position: absolute;
   right: 0;
-  bottom: 0.625rem;
+  bottom: -0.75rem;
   display: flex;
-  align-items: center;
-  gap: 0.875rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
 }
 .hm-switch legend {
   float: left;
@@ -697,10 +700,13 @@
 }
 
 /* ---- Narrower screens ---- */
-@media (width < 60rem) {
+/* The last line is not tall enough to hold the switch: it gets its own row. */
+@media (width < 80rem) {
   .hm-switch {
     position: static;
-    flex-wrap: wrap;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 0.875rem;
     margin-top: 0.875rem;
   }
 }
@@ -909,8 +915,14 @@
     font-size: 3rem;
   }
 }
-@media (width < 23rem) {
-  .hm-pickers .seg {
+/* The operating systems have long names: less padding first, then a column. */
+@media (width < 25rem) {
+  .hm-pickers .seg span {
+    padding-inline: 0.625rem;
+  }
+}
+@media (width < 24rem) {
+  .hm-pickers .seg:last-child {
     flex-direction: column;
     border-radius: 1.625rem;
   }

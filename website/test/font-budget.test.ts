@@ -120,8 +120,9 @@ describe('hashed font URLs', () => {
 
   // After a build (CI's unit job runs without one, so this skips there): the
   // page and the stylesheet name the same hashed URLs, and nothing asks for
-  // the old unhashed /fonts/ paths.
-  const distIndex = path('../dist/client/index.html');
+  // the old unhashed /fonts/ paths. Not the home page: that one carries its
+  // styles in the HTML (scripts/inline-home-css.mjs).
+  const distIndex = path('../dist/client/pricing/index.html');
   it.skipIf(!existsSync(distIndex))('the built page preloads the URLs its stylesheet loads', () => {
     const html = readFileSync(distIndex, 'utf8');
     const hrefs = [...html.matchAll(/<link rel="preload" href="([^"]+)" as="font"[^>]*>/g)].map(

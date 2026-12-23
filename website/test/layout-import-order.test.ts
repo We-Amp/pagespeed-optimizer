@@ -8,7 +8,8 @@
 // component or a plain module) can move the site sheet before or after a
 // page's own styles. Checking the source cannot see that; the built output
 // can. Each page's signature is the sequence of <style> blocks (S) and
-// stylesheet links (L:<bundle name>) inside <head>.
+// stylesheet links (L:<bundle name>) inside <head>; I:<bundle name> is a bundle
+// that scripts/inline-home-css.mjs put in the HTML of the home page.
 //
 // Like error-pages-gate.test.ts, this reads the BUILD output and SKIPS (never
 // throws) when dist/client does not exist, because CI's unit-test job runs
@@ -36,7 +37,7 @@ if (!BUILT) {
 // then the site sheet (BaseLayout.*.css), then page styles, except on pages
 // whose inline styles Astro hoists above the sheet (the alternatives hub).
 const EXPECTED: Record<string, string> = {
-  '': 'S S L:BaseLayout L:index',
+  '': 'S S I:BaseLayout I:index',
   'docs/getting-started/': 'S S L:BaseLayout S',
   'pricing/': 'S S L:BaseLayout',
   'alternatives/': 'S S L:BaseLayout',
@@ -49,9 +50,10 @@ function headStyleSignature(html: string): string {
   const head = end === -1 ? html : html.slice(0, end);
   return [...head.matchAll(/<style\b[^>]*>|<link\b[^>]*\brel=["']?stylesheet\b[^>]*>/gi)]
     .map((m) => {
-      if (/^<style/i.test(m[0])) return 'S';
+      const inlined = /^<style/i.test(m[0]);
+      if (inlined && !/data-href/.test(m[0])) return 'S';
       const name = /href=["']?[^"'\s>]*\/([A-Za-z0-9_-]+)\.[^"'\s>/]*\.css/i.exec(m[0]);
-      return `L:${name ? name[1] : '?'}`;
+      return `${inlined ? 'I' : 'L'}:${name ? name[1] : '?'}`;
     })
     .join(' ');
 }

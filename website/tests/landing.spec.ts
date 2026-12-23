@@ -119,6 +119,33 @@ test.describe('the "As sent / As served" switch', () => {
     });
   }
 
+  // The words are measured, not the line box, which is as wide as the page. The
+  // text above the switch counts too: it is beside one line and under another.
+  for (const width of [1024, 1100, 1180, 1279, 1280, 1366, 1440, 1600, 1920]) {
+    test(`keeps clear of the headline at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/');
+      await page.evaluate(() => document.fonts.ready);
+      for (const [name, weight] of [
+        ['As sent', '900'],
+        ['As served', '287'],
+      ]) {
+        await page.getByRole('radio', { name }).check({ force: true });
+        await expect(page.locator('main h1 .w8')).toHaveCSS('font-weight', weight);
+        const gaps = await page.evaluate(() => {
+          const box = document.querySelector('.hm-switch')!.getBoundingClientRect();
+          return [...document.querySelectorAll('.hm-line')].map((line) => {
+            const text = line.lastElementChild!.getBoundingClientRect();
+            const { top, bottom } = line.getBoundingClientRect();
+            return Math.max(box.left - text.right, box.top - bottom, top - box.bottom);
+          });
+        });
+        expect(Math.min(...gaps), `${name}: ${gaps}`).toBeGreaterThanOrEqual(12);
+      }
+    });
+  }
+
   test('works from the keyboard', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('radio', { name: 'As served' }).focus();
