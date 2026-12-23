@@ -96,6 +96,20 @@ describe('existing IISpeed customers', () => {
     expect(terms).not.toMatch(/\bStandard\b|\bPriority\b|\bEnterprise\b|\btiers?\b/);
   });
 
+  it('/terms/ promises no advance notice of security releases', () => {
+    const terms = readFileSync(path.join(ROOT, 'src/pages/terms.astro'), 'utf8').replace(
+      /\s+/g,
+      ' ',
+    );
+    expect(terms).not.toMatch(
+      /advance notices?|security contact|\bnotices? (?:is|are) confidential/i,
+    );
+    // Everyone gets a security fix at the same time.
+    expect(terms).toContain(
+      'Security fixes reach every user at the same time, through the public channels.',
+    );
+  });
+
   it('the rate promise is about renewing an IISpeed subscription, wherever it stands', () => {
     for (const file of [
       'src/data/faq-pricing.ts',

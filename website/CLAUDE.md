@@ -358,7 +358,8 @@ These bind every customer-facing string: pages, docs, blog, templates, metadata.
   Groups and GitHub issues, without a promise that or when someone answers; paid
   support is one sentence with `SUPPORT_EMAIL`. Running IISpeed
   subscriptions include help by email (`/terms/`,
-  `/docs/migrate-from-iispeed/`), without a response time. No "free trial" and no license
+  `/docs/migrate-from-iispeed/`), without a response time or
+  advance notice of security releases. No "free trial" and no license
   keys anywhere on the site. Partner, consulting and transfer mail goes to
   `COMMERCIAL_EMAIL`; `security@modpagespeed.com` is for vulnerability reports only.
 - Dark mode: critical CSS is computed per page and carries the `dark:` variant rules, but it is
