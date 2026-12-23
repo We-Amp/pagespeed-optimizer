@@ -232,11 +232,12 @@ or `sudo dnf install --setopt=install_weak_deps=False nginx-module-pagespeed`).
    This applies to the stock default server too. With the distribution's own
    nginx: on Debian and Ubuntu, add
    `include /etc/nginx/snippets/pagespeed_admin_restrict.conf;` inside the
-   `server { }` block of `/etc/nginx/sites-enabled/default`, unless it is
-   already there; on Enterprise Linux, create
+   `server { }` block of `/etc/nginx/sites-enabled/default`; on Enterprise
+   Linux, create
    `/etc/nginx/default.d/pagespeed.conf` containing that one line. With
    nginx.org's nginx, on any distribution: add the line inside the
-   `server { }` block of `/etc/nginx/conf.d/default.conf`.
+   `server { }` block of `/etc/nginx/conf.d/default.conf`. Skip this for a
+   stock server that already has the line.
 
    With the distribution's own nginx on Enterprise Linux, the stock server in
    `/etc/nginx/nginx.conf` includes `/etc/nginx/default.d/*.conf`; to turn the module on there, put

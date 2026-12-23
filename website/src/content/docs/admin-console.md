@@ -108,7 +108,7 @@ http {
     # distribution: add them inside the server { } block of
     # /etc/nginx/conf.d/default.conf. In a block that already includes the
     # restriction file from the install steps, add only the
-    # /ngx_pagespeed_global_statistics line.
+    # /ngx_pagespeed_global_statistics line. Skip lines a block already has.
     server {
         listen 80;
         server_name <your-other-domain>;
