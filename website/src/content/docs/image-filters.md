@@ -268,6 +268,7 @@ pagespeed EnableFilters convert_to_webp_lossless;
 
 - `convert_jpeg_to_webp` decides per request, so the rewritten HTML names a `.webp` image for some browsers and a JPEG for others. A CDN or proxy that caches the HTML must not serve one browser's copy to another; test with your CDN configuration.
 - `convert_to_webp_animated` can produce large files for complex animations. Verify output sizes.
+- An animated GIF that plays for ever can stop after one play once `convert_to_webp_animated` has converted it. Leave the filter off on sites that have such images.
 - `convert_to_webp_lossless` applies to PNGs and GIFs the image analysis classes as graphics. A large, smooth photograph can be classed as a graphic and then served as lossless WebP, which can be much larger than a lossy encoding. Serve photographs as JPEG, or keep the original URL (`ImagePreserveURLs on`, or `data-pagespeed-no-transform`) so the optimizer worker negotiates a lossy format.
 
 ### Lossy fallback for large PNG graphics (off by default) {#png_lossy_fallback}

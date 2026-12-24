@@ -755,9 +755,9 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     explanation:
       'Animated GIFs transcoded to WebP. The Lighthouse-preferred fix is to convert to `<video>`; MPS cannot rewrite GIF tags into video elements.',
     caveats:
-      'WebP is smaller than GIF but larger than equivalent MP4/WebM video; this partially closes the gap.',
+      'WebP is smaller than GIF but larger than equivalent MP4/WebM video; this partially closes the gap. Test the filter first: a GIF that plays for ever can stop after one play once it is converted.',
     availableIn: ['1.1'],
-    snippet11: 'pagespeed EnableFilters convert_to_webp_animated;',
+    // No snippet11: a converted GIF that plays for ever can stop after one play.
   },
   {
     auditId: 'duplicated-javascript',
