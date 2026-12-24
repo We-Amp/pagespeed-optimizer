@@ -7,6 +7,9 @@ tags: ["critical-css", "css", "performance", "history", "headless-chrome", "arch
 product: "2.0"
 draft: false
 ---
+
+> **Update, 2026-12-23:** Since 2.8.0, the worker behind nginx normally adds the critical CSS block only with browser analysis turned on ([how critical CSS is applied](/docs/worker-configuration/#critical-css)).
+
 Every critical-CSS tool answers one question: which CSS rules does the browser actually need to paint the top of the page? Get that set right and you can inline a few kilobytes into the `<head>`, defer the rest, and stop a large stylesheet from blocking the first paint. Get it wrong and you ship a flash of unstyled content.
 
 Today most tools answer that question with a headless browser at build time. mod_pagespeed answers it at the server, with no build step. But the way it answers has changed three times, and the middle chapter is the interesting one: before headless Chrome was practical to run server-side, the original Apache PageSpeed project found critical CSS by instrumenting real visitors. That design worked, taught us a lot, and broke in a specific way once a CDN sat in front of it.

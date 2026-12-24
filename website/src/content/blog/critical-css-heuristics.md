@@ -102,7 +102,7 @@ Browser analysis never makes a page *worse*, because every failure falls back to
 | Analysis timeout            | Skip item, process next in queue               |
 | Queue full                  | Lowest-priority queued item evicted if the new one outranks it; otherwise the new one is dropped |
 
-In every one of these cases the page still gets optimized -- just with the faster, less-precise heuristic pipeline. Behind nginx, a page that Chrome has not checked keeps its render-blocking stylesheet, and its critical CSS is usually left out until an analysis succeeds.
+In every one of these cases the page is still optimized, only without the browser's result. Behind nginx, a page that Chrome has not checked keeps its render-blocking stylesheet, and its critical CSS is usually left out until an analysis succeeds.
 
 ## What it takes to run Chrome (and keep it caged)
 
