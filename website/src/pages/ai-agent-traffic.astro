@@ -63,7 +63,7 @@ const articleJsonLd = {
 const faqEntries = [
   {
     q: 'Is any of this on by default?',
-    a: 'No, except for counting agent traffic, which is on by default. Markdown for agents, the HTML cache, Web Bot Auth and RSL token checks are experimental, and each one is off until you turn it on. Not every install has all four. Web Bot Auth and RSL token checks run in nginx: in the nginx module and in the Docker reverse proxy. The IIS module and the ASP.NET Core middleware have neither. Start with report or observe mode in staging, read the counters, and only then serve anything.',
+    a: 'No, except for counting agent traffic, which is on by default. Markdown for agents, the HTML cache, Web Bot Auth and RSL token checks are experimental, and each one is off until you turn it on. Not every install has all four. Web Bot Auth runs in the nginx and Apache modules and in the Docker reverse proxy, RSL token checks in the nginx module and the Docker reverse proxy. The IIS module and the ASP.NET Core middleware have neither. Start with report or observe mode in staging, read the counters, and only then serve anything.',
   },
   {
     q: 'Does serving agents a Markdown variant change what Google sees?',
@@ -126,7 +126,8 @@ const features = [
   {
     need: 'Identity',
     feature: 'Web Bot Auth signature verification',
-    status: 'Experimental, observe-only, off by default; nginx module or Docker reverse proxy',
+    status:
+      'Experimental, observe-only, off by default; nginx or Apache module, or Docker reverse proxy',
     href: '/docs/web-bot-auth/',
   },
   {

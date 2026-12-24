@@ -25,7 +25,7 @@ A request arrives with `User-Agent: GPTBot`. Is it GPTBot? The User-Agent string
 
 The emerging answer is cryptographic. Web Bot Auth, built on RFC 9421 HTTP Message Signatures, lets a bot sign its requests with an Ed25519 key whose public half is published. The origin verifies the signature and knows the request came from the holder of that key, not from someone copying a header. That is identity you can act on, not a string you have to trust.
 
-The nginx module and the Docker reverse proxy both include an experimental, observe-only Web Bot Auth verifier, off by default. When you enable it, it checks the signature and labels each request with the verified bot's identity, exposed where you can read it in your config and your logs. It does not block. It tells you which requests carry a valid signature and who signed them, so you can build policy on real data before you enforce anything.
+The nginx module, the Apache module (from 2.14.0) and the Docker reverse proxy include an experimental, observe-only Web Bot Auth verifier, off by default. When you enable it, it checks the signature and labels each request with the verified bot's identity, exposed where you can read it in your config and your logs. It does not block. It tells you which requests carry a valid signature and who signed them, so you can build policy on real data before you enforce anything.
 
 The signature format, the key directory, and the verdict surface are covered in [Verify AI crawlers with Web Bot Auth and RFC 9421](/blog/verify-ai-crawlers-web-bot-auth/); the optimizer worker's configuration flags live in the [Web Bot Auth docs](/docs/web-bot-auth/).
 

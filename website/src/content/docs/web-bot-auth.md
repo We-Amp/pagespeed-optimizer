@@ -14,9 +14,9 @@ faq:
   - q: 'Which bots can it verify?'
     a: 'Any client that signs requests with RFC 9421 HTTP Message Signatures under the Web Bot Auth convention (tag="web-bot-auth", Ed25519) and publishes its public keys in an HTTPS JWKS key directory you configure. That covers Web Bot Auth adopters among AI crawlers and any signer you run yourself.'
   - q: 'Does the module verify Web Bot Auth signatures too?'
-    a: 'Yes. The module ships the same verifier core for nginx, configured with pagespeed directives and exposing the verdict as the $x_verified_bot nginx variable. The optimizer worker configures it via environment variables and emits the verdict as a response header.'
-  - q: 'What does the nginx WebBotAuthBotDetection directive do?'
-    a: "A Web Bot Auth signature can inform whether a request is treated as an automated client, behind the opt-in WebBotAuthBotDetection directive (server configuration, default off). With it on, a request carrying a cryptographically valid Web Bot Auth signature (RFC 9421) is treated as an automated client whatever identifier it presents — so an agent that identifies honestly is classified correctly even when it sends a browser's user-agent string, which no identifier list can detect. Only a signature that verifies counts; an absent or failed signature changes nothing. Requires WebBotAuth, the existing directive that turns signature verification on. Off by default, so Web Bot Auth stays observe-only for every existing deployment: with the new directive off, a verification result still only labels the request, except that with DaemonHtmlCache serve-cached-html a valid signature also counts the request as an agent for DaemonHtmlCacheServeScope agents — it populates the $x_verified_bot nginx variable, which you can log or pass to your own configuration, and the opt-in verified-request statistics."
+    a: 'Yes. The module ships the same verifier core for nginx and, from 2.14.0, Apache, configured with pagespeed directives. It exposes the verdict as the $x_verified_bot variable on nginx and the X_VERIFIED_BOT environment variable on Apache. The optimizer worker configures it via environment variables and emits the verdict as a response header.'
+  - q: 'What does the WebBotAuthBotDetection directive do?'
+    a: "A Web Bot Auth signature can inform whether a request is treated as an automated client, behind the opt-in WebBotAuthBotDetection directive (server configuration, default off). With it on, a request carrying a cryptographically valid Web Bot Auth signature (RFC 9421) is treated as an automated client whatever identifier it presents — so an agent that identifies honestly is classified correctly even when it sends a browser's user-agent string, which no identifier list can detect. Only a signature that verifies counts; an absent or failed signature changes nothing. Requires WebBotAuth, the existing directive that turns signature verification on. Off by default, so Web Bot Auth stays observe-only for every existing deployment: with the new directive off, a verification result still only labels the request, except that with DaemonHtmlCache serve-cached-html a valid signature also counts the request as an agent for DaemonHtmlCacheServeScope agents — it populates the $x_verified_bot nginx variable (X_VERIFIED_BOT on Apache), which you can log or pass to your own configuration, and the opt-in verified-request statistics."
   - q: 'What does "invalid" include?'
     a: 'Everything that carried signature material but fail-closed: tampered or expired Web Bot Auth signatures, signatures referencing keys you have not configured, and unparseable signature headers from other ecosystems (for example bare draft-cavage Signature headers used by some webhook and fediverse deliveries). Parseable RFC 9421 material that is simply not Web Bot Auth is counted separately as "other" and treated as unsigned.'
 ---
@@ -106,7 +106,7 @@ The matching worker command-line flags are `--web-bot-auth`,
   only ever matches the key it is the thumbprint of. A `keyid` that matches
   neither stays `unknown`. The verified-bots map accepts either form,
   so a key without a `kid` is mapped by its thumbprint. Thumbprint matching
-  is in 2.12.0 and later; earlier releases match `kid` only. The nginx
+  is in 2.12.0 and later; earlier releases match `kid` only. The
   module's `WebBotAuthVerifiedBots` and key-directory directives work the
   same way.
 
@@ -144,7 +144,7 @@ qualify the entry with the source the key comes from:
   URL: `keyid@host=name`, where `host` is the host of the key directory URL
   that publishes the key. Two directory URLs on the same host cannot be told
   apart by host, so for those use the thumbprint.
-- **mod_pagespeed nginx module**, with both `WebBotAuthKeyDirectoryFile` and
+- **mod_pagespeed module**, with both `WebBotAuthKeyDirectoryFile` and
   `WebBotAuthKeyDirectoryUrl`: `keyid@file=name` for a key from the local
   file, or `keyid@<WebBotAuthDirectoryHost>=name` for a key from the fetched
   directory.
@@ -274,6 +274,7 @@ signal on `/v1/metrics` only.
 This page covers the optimizer worker's configuration; the module's nginx
 directives are in
 [Verify AI crawlers with Web Bot Auth](/blog/verify-ai-crawlers-web-bot-auth/).
+On Apache, from 2.14.0, the directive names start with `ModPagespeed`.
 
 The verifier described here is observe-only — it labels and counts, and never
 blocks. If you need to gate a surface on a signed capability token, see the

@@ -237,7 +237,7 @@ it stored, instead of passing the request to the origin. This is the
 `DaemonHtmlCache serve-cached-html` mode. It is experimental and opt-in, and it
 serves the Markdown copies as `serve-variants` does. By default it answers only
 known AI agents and AI crawlers (a `User-Agent` product token from the built-in
-table or, in the nginx module with `WebBotAuth on`, a valid Web Bot Auth
+table or, in the nginx module, or the Apache module from 2.14.0, with `WebBotAuth on`, a valid Web Bot Auth
 signature, which [identifies the agent but does not authorize the request](/docs/web-bot-auth/#signature-freshness)): ordinary browsers and search engines get
 nothing from it unless you set `DaemonHtmlCacheServeScope all`.
 

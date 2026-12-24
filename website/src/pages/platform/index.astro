@@ -55,7 +55,7 @@ const agentFeatures: Array<{
     schemaName: 'Web Bot Auth crawler verification (experimental, observe-only, off by default)',
     title: 'Know who is asking',
     status:
-      'Experimental, observe-only, off by default. Runs in the nginx module or the Docker reverse proxy.',
+      'Experimental, observe-only, off by default. Runs in the nginx or Apache module, or the Docker reverse proxy.',
     body: 'Web Bot Auth checks the signatures AI crawlers attach to their requests and labels each request with a verified identity. It counts and labels; it never blocks.',
     href: '/docs/web-bot-auth/',
     label: 'Verify AI crawlers with Web Bot Auth',
@@ -209,9 +209,9 @@ const jsonLd = {
     </SectionHeading>
     <p class="mt-2 max-w-[45rem] text-prose">
       These are experimental and off by default: turn each one on with its own setting, in staging
-      first. Not every install has all four. Web Bot Auth and RSL token checks run in nginx: in the
-      nginx module and in the Docker reverse proxy. The IIS module and the ASP.NET Core middleware
-      have neither.
+      first. Not every install has all four. Web Bot Auth runs in the nginx and Apache modules and
+      in the Docker reverse proxy, RSL token checks in the nginx module and the Docker reverse
+      proxy. The IIS module and the ASP.NET Core middleware have neither.
     </p>
     <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
       {agentFeatures.map((feature) => (

@@ -41,7 +41,7 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 
 - Markdown for agents: a request that prefers \`text/markdown\` gets a Markdown variant of the page at the same URL, produced by the optimizer worker; browsers and search engines keep getting HTML, and the response varies on \`Accept\`
 - HTML cache: Apache, nginx and IIS store anonymous, shareable pages and, with the optimizer worker, answer agent requests from that store; report-only mode counts and logs before anything is served
-- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the Docker reverse proxy
+- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx or Apache module, or the Docker reverse proxy
 - RSL license capability tokens: validates \`Authorization: License\` tokens and answers 401, 402 or pass; runs in the nginx module or the Docker reverse proxy; on nginx, a \`content-signal\` header can be sent with the Markdown variant
 - modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers \`text/markdown\` gets Markdown at the same URL. Every page answers from the first request, and is also served at its URL with a \`.md\` suffix (\`/pricing/\` at \`/pricing.md\`, the home page at \`/index.md\`). Its robots.txt states a Content Signals policy
 

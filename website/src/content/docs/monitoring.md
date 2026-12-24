@@ -221,8 +221,8 @@ on`), needs no optimizer, and does not depend on the HTML cache
   and only where PageSpeed is on for the request. A `304` answer, HTML or
   Markdown, is not counted, and neither are images, stylesheets, scripts,
   errors and redirects.
-- **The classes.** `daemon_html_agent_class_c1` counts a signed agent (nginx
-  with [Web Bot Auth](/docs/web-bot-auth/) only), `daemon_html_agent_class_c3`
+- **The classes.** `daemon_html_agent_class_c1` counts a signed agent (only
+  with [Web Bot Auth](/docs/web-bot-auth/) on: nginx, and Apache from 2.14.0), `daemon_html_agent_class_c3`
   a `User-Agent` that names one of the built-in AI agent tokens, and
   `daemon_html_agent_class_c4` everything else, search engine crawlers such
   as Googlebot included. They are on the Statistics

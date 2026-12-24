@@ -74,6 +74,6 @@ If you need to back out fast, the master switch is one line: set `RslCapEnforcem
 
 Capability-token enforcement is the access-control layer of a larger story: deciding, at your own origin, which automated clients get in and on what terms. It is experimental and off by default; there is no product to buy here today. For the full picture of running the agentic web at the layer you control, read the pillar on [the agentic web at the origin](/blog/agentic-web-at-the-origin/).
 
-The free half of that story is identity: telling a verified crawler apart from one wearing its user-agent string. That is the Web Bot Auth verifier in the nginx module and the Docker reverse proxy, experimental, off by default, observe-only.
+The free half of that story is identity: telling a verified crawler apart from one wearing its user-agent string. That is the Web Bot Auth verifier in the nginx module, the Apache module (from 2.14.0) and the Docker reverse proxy, experimental, off by default, observe-only.
 
 If you are not ready to gate anything yet, start with identity instead of enforcement: read [how to verify AI crawlers with web bot auth](/blog/verify-ai-crawlers-web-bot-auth/), stand up the verifier on staging, and watch a real crawler get classified before you decide what to charge for.
