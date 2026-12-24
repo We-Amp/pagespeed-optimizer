@@ -1562,14 +1562,14 @@ const DENYLIST: DenyRule[] = [
   {
     id: 'm-iispeed-still-supported-or-deprecated',
     // RULE (2026-12-22, replaces the rule of 2026-12-10): IISpeed is end of life
-    // and gets no new builds. Critical fixes until the end of 2028 are delivered
+    // and gets no new builds. Critical fixes until 1 December 2027 are delivered
     // as the mod_pagespeed IIS module, starting with 2.14.0.
     // "Deprecated", "in transition" and "ongoing support" promise too much; "no
     // further fixes" is the old rule.
-    why: 'IISpeed is end of life: no new builds, and critical fixes until the end of 2028 delivered as the mod_pagespeed IIS module (2026-12-22). Do not call it supported, deprecated or in transition, and do not say it gets no further fixes. Point to the end-of-life advisory and the free license transfer to mod_pagespeed.',
+    why: 'IISpeed is end of life: no new builds, and critical fixes until 1 December 2027 delivered as the mod_pagespeed IIS module (2026-12-22). Do not call it supported, deprecated or in transition, and do not say it gets no further fixes. Point to the end-of-life advisory and the free license transfer to mod_pagespeed.',
     re: /IISpeed\b[^.\n]*\b(?:ongoing support|is (?:now )?deprecated|in transition|no further fixes)\b/i,
     bad: 'Existing IISpeed installations keep working with ongoing support.',
-    good: 'IISpeed is end of life. Critical fixes until the end of 2028 are delivered as the mod_pagespeed IIS module.',
+    good: 'IISpeed is end of life. Critical fixes until 1 December 2027 are delivered as the mod_pagespeed IIS module.',
     variantsBad: [
       'IISpeed is now deprecated.',
       'IISpeed is deprecated; its successor is the mod_pagespeed IIS module.',

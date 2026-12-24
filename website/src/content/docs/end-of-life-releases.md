@@ -32,7 +32,7 @@ Google.
   identify themselves as `1.15.0.0-` followed by a number.
 - IISpeed, We-Amp's product for IIS, which was built on these releases. It reports five
   numbers, such as `1.14.36.1.4`. It is a separate, paid product that has reached end of
-  life. There will be no new IISpeed builds. Critical fixes until the end of 2028 are
+  life. There will be no new IISpeed builds. Critical fixes until 1 December 2027 are
   delivered as the current mod_pagespeed IIS module, a pre-built, signed installer that
   takes the place of IISpeed, starting with 2.14.0. "Critical" means security issues rated
   critical or high, data loss, and server crashes. The old IISpeed installer does not

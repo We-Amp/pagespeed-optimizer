@@ -7,13 +7,13 @@ lastUpdated: 2026-12-23
 datePublished: 2026-10-08
 faq:
   - q: 'What happens to my IISpeed subscription?'
-    a: 'You can renew it until the end of 2028, at your current rate. A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs. You carry out the move yourself. IISpeed customers can also transfer their subscription or license to mod_pagespeed at no cost, and keep the paid term they have left: request the transfer through the form at https://modpagespeed.com/contact/?topic=iispeed-transfer. A license without a paid term left does not include support. No new license is needed. Other questions go to info@we-amp.com.'
+    a: 'You can renew it until 1 December 2027, at your current rate. If your paid term runs past that date, it still includes help by email, but we promise no critical fixes after 1 December 2027. A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs. You carry out the move yourself. IISpeed customers can also transfer their subscription or license to mod_pagespeed at no cost, and keep the paid term they have left: request the transfer through the form at https://modpagespeed.com/contact/?topic=iispeed-transfer. A license without a paid term left does not include support. No new license is needed. Other questions go to info@we-amp.com.'
   - q: 'Do I have to rewrite my IISpeed configuration?'
     a: 'No, the directives stay the same: the module accepts the `iispeed` directive prefix and reads `iiswebspeed.config` files where no `pagespeed.config` exists. Uninstalling IISpeed deletes its server-level `iiswebspeed.config`. Save that file first and put it back before you run the MSI. The per-site files stay in place.'
 ---
 
 IISpeed is a separate, paid product that has reached end of life. There will be
-no new IISpeed builds. Critical fixes until the end of 2028 are delivered as the current
+no new IISpeed builds. Critical fixes until 1 December 2027 are delivered as the current
 mod_pagespeed IIS module, a pre-built, signed installer that takes the place of IISpeed,
 starting with 2.14.0. "Critical" means security issues rated critical or high, data loss,
 and server crashes. The old IISpeed installer, from September 2022, does not contain the
