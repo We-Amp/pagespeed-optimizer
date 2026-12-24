@@ -117,7 +117,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [Outline JavaScript (outline_javascript)](https://modpagespeed.com/docs/filters/outline_javascript/): Externalizes large inline JS blocks.
 - [Prioritize critical CSS (prioritize_critical_css)](https://modpagespeed.com/docs/filters/prioritize_critical_css/): Inlines the CSS a page uses, loads the rest async.
 - [Prioritize critical images (prioritize_critical_images)](https://modpagespeed.com/docs/filters/prioritize_critical_images/): Sets fetchpriority=high on up to two beacon-reported above-the-fold images.
-- [Recompress AVIF (recompress_avif)](https://modpagespeed.com/docs/filters/recompress_avif/): Currently has no effect on AVIF images you already serve.
+- [Recompress AVIF (recompress_avif)](https://modpagespeed.com/docs/filters/recompress_avif/): Does not re-encode AVIF images; they are served as they are.
 - [Recompress JPEG (recompress_jpeg)](https://modpagespeed.com/docs/filters/recompress_jpeg/): JPEG-specific recompression.
 - [Recompress PNG (recompress_png)](https://modpagespeed.com/docs/filters/recompress_png/): PNG-specific recompression.
 - [Recompress WebP (recompress_webp)](https://modpagespeed.com/docs/filters/recompress_webp/): WebP-specific recompression.

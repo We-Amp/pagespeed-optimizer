@@ -117,7 +117,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [Outline JavaScript (outline_javascript)](https://modpagespeed.com/docs/filters/outline_javascript/): Externalizes large inline JS blocks.
 - [Prioritize critical CSS (prioritize_critical_css)](https://modpagespeed.com/docs/filters/prioritize_critical_css/): Inlines the CSS a page uses, loads the rest async.
 - [Prioritize critical images (prioritize_critical_images)](https://modpagespeed.com/docs/filters/prioritize_critical_images/): Sets fetchpriority=high on up to two beacon-reported above-the-fold images.
-- [Recompress AVIF (recompress_avif)](https://modpagespeed.com/docs/filters/recompress_avif/): Currently has no effect on AVIF images you already serve.
+- [Recompress AVIF (recompress_avif)](https://modpagespeed.com/docs/filters/recompress_avif/): Does not re-encode AVIF images; they are served as they are.
 - [Recompress JPEG (recompress_jpeg)](https://modpagespeed.com/docs/filters/recompress_jpeg/): JPEG-specific recompression.
 - [Recompress PNG (recompress_png)](https://modpagespeed.com/docs/filters/recompress_png/): PNG-specific recompression.
 - [Recompress WebP (recompress_webp)](https://modpagespeed.com/docs/filters/recompress_webp/): WebP-specific recompression.
@@ -17351,7 +17351,7 @@ See [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) for th
 | [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#avif)                                           | No                   | No  | Serve AVIF for photographic JPEG sources                      | Test first    |
 | [`convert_to_avif_lossless`](https://modpagespeed.com/docs/image-filters/#avif)                                       | No                   | No  | Serve lossless AVIF for PNG/GIF sources                       | Test first    |
 | [`convert_to_avif_animated`](https://modpagespeed.com/docs/image-filters/#avif)                                       | No                   | No  | Serve AVIF for animated sources                               | Test first    |
-| [`recompress_avif`](https://modpagespeed.com/docs/image-filters/#avif)                                                | No                   | No  | Currently has no effect on AVIF images you already serve      | Test first    |
+| [`recompress_avif`](https://modpagespeed.com/docs/image-filters/#avif)                                                | No                   | No  | Does not re-encode; AVIF images are served as they are        | Test first    |
 | [`strip_image_color_profile`](https://modpagespeed.com/docs/image-filters/#strip_metadata)                            | via `rewrite_images` | Yes | Remove ICC color profiles                                     | Yes           |
 | [`strip_image_meta_data`](https://modpagespeed.com/docs/image-filters/#strip_metadata)                                | via `rewrite_images` | Yes | Remove EXIF and other metadata                                | Yes, known issue: [turned photos](https://modpagespeed.com/docs/troubleshooting/#turned-photos) |
 | [`jpeg_subsampling`](https://modpagespeed.com/docs/image-filters/#recompress_images)                                  | via `rewrite_images` | Yes | Downsample JPEG color channels                                | Yes           |
@@ -17623,12 +17623,12 @@ Full guides: [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/conv
 
 ### What they do
 
-Four filters transcode images to AVIF. Each one targets a different kind of source:
+Three filters transcode images to AVIF, each for a different kind of source. The fourth name in this group, `recompress_avif`, does not re-encode AVIF images.
 
 - **`convert_jpeg_to_avif`** encodes photographic sources as lossy AVIF: JPEGs, and PNG or GIF images the module classifies as photographic.
 - **`convert_to_avif_lossless`** encodes flat-palette and screenshot-style sources (PNG, GIF) as lossless AVIF.
 - **`convert_to_avif_animated`** encodes animated sources as AVIF.
-- **`recompress_avif`** currently has no effect on AVIF images you already serve.
+- **`recompress_avif`** leaves AVIF images you already serve as they are.
 
 All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
 
@@ -17656,7 +17656,7 @@ With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_ani
 
 `convert_to_avif_animated` encodes many frames, so animated sources are the ones most likely to reach `AvifTimeoutMs`. Two statistics on the admin console show whether that happens: `image_avif_conversion_gif_animated_timeouts` counts encodes abandoned without output, and `image_avif_conversion_gif_animated_overruns` counts encodes that finished but took longer than the budget. A timeout raises no error: the GIF, or the other format the module produced, keeps serving.
 
-`recompress_avif`: AVIF images that your site already serves are left as they are; this filter currently has no effect on them. The module does not read the size of an AVIF image yet, and it only optimizes images whose size it knows.
+`recompress_avif` does not re-encode AVIF images. An AVIF image that your site already serves is delivered as it is, not resized or recompressed. Turning the filter on still allows AVIF with transparency for converted images, as described above.
 
 ### Caveat: `RewriteLevel AllFilters` enables all four
 
@@ -17670,7 +17670,6 @@ With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_ani
 ModPagespeedEnableFilters convert_jpeg_to_avif
 ModPagespeedEnableFilters convert_to_avif_lossless
 ModPagespeedEnableFilters convert_to_avif_animated
-ModPagespeedEnableFilters recompress_avif
 ```
 
 **nginx:**
@@ -17679,7 +17678,6 @@ ModPagespeedEnableFilters recompress_avif
 pagespeed EnableFilters convert_jpeg_to_avif;
 pagespeed EnableFilters convert_to_avif_lossless;
 pagespeed EnableFilters convert_to_avif_animated;
-pagespeed EnableFilters recompress_avif;
 ```
 
 On IIS, use the same filter names in `pagespeed.config` without the trailing semicolon — see [IIS configuration](https://modpagespeed.com/docs/iis-configuration/).
@@ -36383,7 +36381,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`jpeg_subsampling`](https://modpagespeed.com/docs/image-filters/#jpeg_subsampling) | Yes | Yes | Generally safe | Reduces chroma sampling to 4:2:0 |
 | [`lazyload_images`](https://modpagespeed.com/docs/filters/lazyload_images/) | - | - | Generally safe | Defers offscreen image loading |
 | [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/) | - | - | Test first | Sets fetchpriority=high on up to two beacon-reported above-the-fold images |
-| [`recompress_avif`](https://modpagespeed.com/docs/filters/recompress_avif/) | - | - | Test first | Currently has no effect on AVIF images you already serve |
+| [`recompress_avif`](https://modpagespeed.com/docs/filters/recompress_avif/) | - | - | Test first | Does not re-encode AVIF images; they are served as they are |
 | [`recompress_jpeg`](https://modpagespeed.com/docs/filters/recompress_jpeg/) | Yes | Yes | Generally safe | JPEG-specific recompression |
 | [`recompress_png`](https://modpagespeed.com/docs/filters/recompress_png/) | Yes | Yes | Generally safe | PNG-specific recompression |
 | [`recompress_webp`](https://modpagespeed.com/docs/filters/recompress_webp/) | Yes | Yes | Generally safe | WebP-specific recompression |
@@ -37110,8 +37108,6 @@ Canonical URL: https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/
 
 ## How it works
 
-Four filters transcode images to AVIF.
-
 All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
 
 **Direct image requests are different when the optimizer worker is connected.** When a browser requests the original image URL (in-place optimization) and the module is configured with the [optimizer worker](https://modpagespeed.com/docs/worker-configuration/), the worker chooses the format from the request's `Accept` header and needs no AVIF filter: a client that names `image/avif` gets AVIF; any other client that accepts WebP (by naming `image/webp`, `image/*` or `*/*`, or by sending no `Accept`) gets WebP; and when the copy in the negotiated format is not smaller or fails the quality check, the optimized original is served. A client that names `image/avif` never gets WebP instead. A current Chrome therefore typically receives AVIF for original image URLs and WebP for the rewritten URLs in the page. See [Image format and the Accept header](https://modpagespeed.com/docs/cdn-integration/#image-format-negotiation).
@@ -37502,8 +37498,6 @@ Canonical URL: https://modpagespeed.com/docs/filters/convert_to_avif_animated/
 
 ## How it works
 
-Four filters transcode images to AVIF.
-
 All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
 
 **Direct image requests are different when the optimizer worker is connected.** When a browser requests the original image URL (in-place optimization) and the module is configured with the [optimizer worker](https://modpagespeed.com/docs/worker-configuration/), the worker chooses the format from the request's `Accept` header and needs no AVIF filter: a client that names `image/avif` gets AVIF; any other client that accepts WebP (by naming `image/webp`, `image/*` or `*/*`, or by sending no `Accept`) gets WebP; and when the copy in the negotiated format is not smaller or fails the quality check, the optimized original is served. A client that names `image/avif` never gets WebP instead. A current Chrome therefore typically receives AVIF for original image URLs and WebP for the rewritten URLs in the page. See [Image format and the Accept header](https://modpagespeed.com/docs/cdn-integration/#image-format-negotiation).
@@ -37626,8 +37620,6 @@ Canonical URL: https://modpagespeed.com/docs/filters/convert_to_avif_lossless/
 **`convert_to_avif_lossless`** encodes flat-palette and screenshot-style sources (PNG, GIF) as lossless AVIF.
 
 ## How it works
-
-Four filters transcode images to AVIF.
 
 All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
 
@@ -39896,7 +39888,7 @@ This page is drawn from the [prioritize_critical_images entry on Image filters](
 
 # Recompress AVIF (recompress_avif)
 
-Currently has no effect on AVIF images you already serve. The recompress_avif filter: what it does, its risks and the Apache, nginx and IIS directives.
+Does not re-encode AVIF images; they are served as they are. The recompress_avif filter: what it does, its risks and the Apache, nginx and IIS directives.
 
 Canonical URL: https://modpagespeed.com/docs/filters/recompress_avif/
 
@@ -39905,11 +39897,11 @@ Canonical URL: https://modpagespeed.com/docs/filters/recompress_avif/
 - OptimizeForBandwidth: No
 - Risk: Test first
 
-**`recompress_avif`** currently has no effect on AVIF images you already serve.
+Three filters transcode images to AVIF, each for a different kind of source. The fourth name in this group, `recompress_avif`, does not re-encode AVIF images.
 
 ## How it works
 
-Four filters transcode images to AVIF.
+- **`recompress_avif`** leaves AVIF images you already serve as they are.
 
 All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
 
@@ -39923,7 +39915,7 @@ The AV1 encoder is statically linked into the module. There is no separate packa
 
 With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, and `convert_to_avif_lossless` tries no AVIF for it: by default the original file is served byte for byte, and with [`ImageProvenanceCarry`](https://modpagespeed.com/docs/configuration/#imageprovenancecarry) on the PNG is recompressed (when it is not resized) with the manifest carried through.
 
-`recompress_avif`: AVIF images that your site already serves are left as they are; this filter currently has no effect on them. The module does not read the size of an AVIF image yet, and it only optimizes images whose size it knows.
+`recompress_avif` does not re-encode AVIF images. An AVIF image that your site already serves is delivered as it is, not resized or recompressed. Turning the filter on still allows AVIF with transparency for converted images, as described above.
 
 ### Caveat: `RewriteLevel AllFilters` enables all four
 
@@ -39988,7 +39980,7 @@ Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](htt
 
 **What does the recompress_avif filter do?**
 
-`recompress_avif` currently has no effect on AVIF images you already serve.
+Three filters transcode images to AVIF, each for a different kind of source. The fourth name in this group, `recompress_avif`, does not re-encode AVIF images.
 
 **Is recompress_avif enabled by default?**
 
