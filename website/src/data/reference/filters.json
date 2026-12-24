@@ -360,7 +360,7 @@
       "summary": "Converts animated GIF to WebP",
       "risk": "Test first",
       "riskSource": "docs",
-      "note": "An animated GIF that plays for ever can stop after one play once it is converted to WebP. Leave this filter off on sites that have such images.",
+      "note": "An animated GIF that plays for ever stops after one play once it is converted to WebP. Leave this filter off on sites that have such images. The optimizer worker has the same fault for requests to the original GIF URL.",
       "example": null
     },
     {

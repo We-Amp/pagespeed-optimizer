@@ -677,7 +677,6 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
       'convert_jpeg_to_webp',
       'convert_jpeg_to_avif',
       'convert_to_webp_lossless',
-      'convert_to_webp_animated',
     ],
     confidence: 'high',
     explanation:
@@ -755,9 +754,9 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     explanation:
       'Animated GIFs transcoded to WebP. The Lighthouse-preferred fix is to convert to `<video>`; MPS cannot rewrite GIF tags into video elements.',
     caveats:
-      'WebP is smaller than GIF but larger than equivalent MP4/WebM video; this partially closes the gap. Test the filter first: a GIF that plays for ever can stop after one play once it is converted.',
+      'WebP is smaller than GIF but larger than equivalent MP4/WebM video; this partially closes the gap. Do not use the filter for a GIF that plays for ever: it stops after one play once it is converted.',
     availableIn: ['1.1'],
-    // No snippet11: a converted GIF that plays for ever can stop after one play.
+    // No snippet11: a GIF that plays for ever stops after one play once it is converted.
   },
   {
     auditId: 'duplicated-javascript',
