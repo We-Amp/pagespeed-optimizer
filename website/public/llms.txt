@@ -9,9 +9,9 @@ Heritage: mod_pagespeed, the open-source optimization core this product continue
 What it does:
 
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to 37 variants per image (36 raster plus one SVG)
-- CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
+- CSS optimization: minification, critical-CSS extraction and non-blocking stylesheet loading; in the Docker and Helm reverse proxy the last two need browser analysis, off by default
 - JavaScript optimization: safe minification, no AST transforms; optional script deferral based on browser analysis
-- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
+- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection (needs browser analysis, off by default), 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
 - Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served from the shared, memory-mapped Cyclone Cache; zero-copy serving is opt-in in the module
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
@@ -20,8 +20,8 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 
 - Markdown for agents: a request that prefers `text/markdown` gets a Markdown variant of the page at the same URL, produced by the optimizer worker; browsers and search engines keep getting HTML, and the response varies on `Accept`
 - HTML cache: Apache, nginx and IIS store anonymous, shareable pages and, with the optimizer worker, answer agent requests from that store; report-only mode counts and logs before anything is served
-- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the optimizer worker
-- RSL license capability tokens: validates `Authorization: License` tokens and answers 401, 402 or pass; on nginx, a `content-signal` header can be sent with the Markdown variant
+- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx or Apache module, or the Docker reverse proxy
+- RSL license capability tokens: validates `Authorization: License` tokens and answers 401, 402 or pass; runs in the nginx module or the Docker reverse proxy; on nginx, a `content-signal` header can be sent with the Markdown variant
 - modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers `text/markdown` gets Markdown at the same URL. Every page answers from the first request, and is also served at its URL with a `.md` suffix (`/pricing/` at `/pricing.md`, the home page at `/index.md`). Its robots.txt states a Content Signals policy
 
 mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production, with free signed packages. The software and its signed packages are the same for everyone, and security fixes reach every user at the same time.
@@ -117,7 +117,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [Outline JavaScript (outline_javascript)](https://modpagespeed.com/docs/filters/outline_javascript/): Externalizes large inline JS blocks.
 - [Prioritize critical CSS (prioritize_critical_css)](https://modpagespeed.com/docs/filters/prioritize_critical_css/): Inlines the CSS a page uses, loads the rest async.
 - [Prioritize critical images (prioritize_critical_images)](https://modpagespeed.com/docs/filters/prioritize_critical_images/): Sets fetchpriority=high on up to two beacon-reported above-the-fold images.
-- [Recompress AVIF (recompress_avif)](https://modpagespeed.com/docs/filters/recompress_avif/): AVIF-specific recompression.
+- [Recompress AVIF (recompress_avif)](https://modpagespeed.com/docs/filters/recompress_avif/): Does not re-encode AVIF images; they are served as they are.
 - [Recompress JPEG (recompress_jpeg)](https://modpagespeed.com/docs/filters/recompress_jpeg/): JPEG-specific recompression.
 - [Recompress PNG (recompress_png)](https://modpagespeed.com/docs/filters/recompress_png/): PNG-specific recompression.
 - [Recompress WebP (recompress_webp)](https://modpagespeed.com/docs/filters/recompress_webp/): WebP-specific recompression.
@@ -242,7 +242,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 
 - [Download](https://modpagespeed.com/download/): Signed apt/yum packages for Apache and nginx, Docker and Helm for Kubernetes, the ASP.NET Core middleware and the IIS module.
 - [The apt/yum repository](https://modpagespeed.com/download/apt-yum/): The signed apt and yum repository for the Apache and nginx modules and the optimizer worker: one line sets it up.
-- [Features](https://modpagespeed.com/features/): Self-hosted WebP/AVIF/SVG transcoding, heuristic critical CSS, and variant-aware caching: the full feature set.
+- [Features](https://modpagespeed.com/features/): Self-hosted WebP/AVIF/SVG transcoding, critical CSS, and variant-aware caching: the full feature set.
 - [Support](https://modpagespeed.com/support/): Where to get help: the Google Groups, GitHub issues, security reports and paid support by email. Also what is signed today and how to verify it.
 - [Pricing](https://modpagespeed.com/pricing/): The software is free, on any number of servers. Where to get help, and the address for paid support.
 - [Software license](https://modpagespeed.com/license/): mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production.
@@ -327,7 +327,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [Pay-per-crawl at the origin: an experimental RSL-CAP gate](https://modpagespeed.com/blog/pay-per-crawl-at-the-origin/): 2026-06-22. mod_pagespeed ships an experimental, off-by-default RSL-CAP gate for nginx: check License capability tokens and refuse unauthorized AI crawlers.
 - [Keep C2PA content credentials through image optimization](https://modpagespeed.com/blog/preserve-content-credentials-c2pa/): 2026-06-22. mod_pagespeed detects C2PA Content Credentials manifests and keeps image provenance instead of stripping it when optimizing. On by default in both parts.
 - [Serve markdown and llms.txt to AI agents from your origin](https://modpagespeed.com/blog/serve-markdown-to-ai-agents/): 2026-06-22. The mod_pagespeed worker serves a markdown variant on Accept: text/markdown and builds /llms.txt from your sitemap. Experimental, off by default.
-- [Web Bot Auth: verify AI crawlers at your origin](https://modpagespeed.com/blog/verify-ai-crawlers-web-bot-auth/): 2026-06-22. mod_pagespeed ships an nginx Web Bot Auth verifier: it checks RFC 9421 signatures and labels requests in $x_verified_bot. Observe-only, off by default.
+- [Web Bot Auth: verify AI crawlers at your origin](https://modpagespeed.com/blog/verify-ai-crawlers-web-bot-auth/): 2026-06-22. mod_pagespeed ships a Web Bot Auth verifier for nginx and Apache: it checks RFC 9421 signatures and labels each request. Observe-only, off by default.
 - [SSRF protection for headless rendering: pinned fetches](https://modpagespeed.com/blog/air-gapped-headless-fetch-ssrf-pinning/): 2026-06-14. SSRF protection for headless rendering: the optimizer worker forces Chrome offline and routes subresources via an IP-pinned fetch, checked per redirect.
 - [Stop cache fragmentation: strip tracking params from URLs](https://modpagespeed.com/blog/cache-key-url-normalization-tracking-params/): 2026-06-14. Strip tracking parameters to stop cache fragmentation: mod_pagespeed normalizes URLs before keying, drops UTM params, sorts the query, aliases hosts.
 - [Default cache TTL when the origin sends no Cache-Control](https://modpagespeed.com/blog/default-cache-ttl-heuristic-freshness/): 2026-06-14. Default cache TTL with no Cache-Control: per-content-type heuristic TTLs, RFC 9111 Age adjustment and the shared-vs-private split in mod_pagespeed.
@@ -368,7 +368,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [mod_pagespeed download: dl-ssl.google.com is frozen](https://modpagespeed.com/blog/google-dl-ssl-mod-pagespeed-download/): 2026-05-20. The dl-ssl.google.com mod_pagespeed .deb is the last stable build, 1.13.35.2 (2018), with years of unpatched CVEs. Get the maintained download instead.
 - [Is mod_pagespeed deprecated? (2026)](https://modpagespeed.com/blog/mod-pagespeed-deprecated-2026/): 2026-05-20. Yes, mod_pagespeed 1.13.35.2 is deprecated: the binaries run but have had no security updates in years. What to use on Apache, nginx, IIS and ASP.NET Core.
 - [Run mod_pagespeed with Docker Compose](https://modpagespeed.com/blog/run-with-docker-compose/): 2026-05-20. A working docker-compose.yml for mod_pagespeed on nginx: worker + interceptor + shared Cyclone cache volume. Verify with curl, done.
-- [Server-side critical CSS for nginx, any backend](https://modpagespeed.com/blog/server-side-critical-css-nginx/): 2026-05-20. Extract and inline critical CSS at the nginx layer for any backend: PHP, Rails, Django, ASP.NET, Go. No WordPress plugin, headless browser or Node build.
+- [Server-side critical CSS for nginx, any backend](https://modpagespeed.com/blog/server-side-critical-css-nginx/): 2026-05-20. Extract and inline critical CSS at the nginx layer for any backend: PHP, Rails, Django, ASP.NET, Go. No WordPress plugin or Node build.
 - [Fix CLS on ASP.NET Core: pre-size async holes](https://modpagespeed.com/blog/fix-cls-aspnet-core-2026/): 2026-05-19. How to fix CLS on ASP.NET Core: pre-size async view components, persist image dimensions, reserve banner space, rewrite img tags via middleware.
 - [Fix LCP on ASP.NET Core: Razor vs Blazor](https://modpagespeed.com/blog/fix-lcp-aspnet-core-2026/): 2026-05-18. Fix LCP on ASP.NET Core: async view components, immutable cache headers, deferred JS and the WeAmp.PageSpeed middleware, for Razor Pages, MVC and Blazor.
 - [mod_pagespeed 1.15: what six years of stewardship look like](https://modpagespeed.com/blog/mod-pagespeed-1-1-release/): 2026-05-17. mod_pagespeed 1.15 ships 765 merges since 1.13.35.2: image-decoder hardening, a full sanitizer matrix, current dependencies and the IIS port in the tree.

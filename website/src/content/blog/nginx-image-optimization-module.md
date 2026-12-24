@@ -97,7 +97,7 @@ WebP conversion is part of the default rewriting. AVIF is not: it sits behind it
 pagespeed EnableFilters convert_jpeg_to_avif;
 ```
 
-That covers the common case — photographic JPEGs going out as AVIF to clients that announce `image/avif`. Three further filters cover the rest of the surface: `convert_to_avif_lossless` for flat-palette and screenshot-style sources, `convert_to_avif_animated` for animated ones, and `recompress_avif` for AVIF you already serve and want re-encoded.
+That covers the common case — photographic JPEGs going out as AVIF to clients that announce `image/avif`. Two further filters cover other sources: `convert_to_avif_lossless` for flat-palette and screenshot-style images, and `convert_to_avif_animated` for animated ones. AVIF images you already serve are delivered as they are.
 
 The AV1 encoder is linked into the module itself. There is no second package to install and no encoder library to source separately — the signed `nginx-module-pagespeed` you installed above already contains it. Everything the earlier sections described — candidate comparison, cached variants, `Accept`-header matching — applies to the AVIF output exactly as it does to WebP.
 

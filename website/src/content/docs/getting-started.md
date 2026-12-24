@@ -9,7 +9,7 @@ menu: true
 lastUpdated: 2026-12-23
 faq:
   - q: 'Which mod_pagespeed integration should I pick?'
-    a: 'The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. All four run the same optimization pipeline.'
+    a: 'The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. The defaults differ: the native module changes pages with its own filters, the Docker reverse proxy with the optimizer worker.'
   - q: 'How do I verify mod_pagespeed is working?'
     a: 'Request a page twice with GET (`curl -s -o /dev/null -D -`). The native module adds `X-Mod-Pagespeed` (Apache) or `X-Page-Speed` (nginx and IIS) to the responses it handles, with the generic value `on` by default. The Docker reverse proxy and the ASP.NET Core middleware answer `X-PageSpeed: MISS` first and `X-PageSpeed: HIT` when the response comes from the cache; the optimized variant follows once the worker has written it.'
   - q: 'Does the native nginx module need the optimizer worker?'
@@ -17,7 +17,7 @@ faq:
   - q: 'What are the prerequisites?'
     a: 'For the native module: Debian 12 or 13, Ubuntu 22.04, 24.04 or 26.04, or RHEL, AlmaLinux or Rocky 9 or 10, with Apache 2.4 or newer or the stock nginx of the distribution. For Docker: Docker 24 or newer; nginx ships inside the image. For IIS: Windows Server 2016 or later. For ASP.NET Core: .NET 8 or .NET 10.'
   - q: 'What is safe cache mode and why is it the default?'
-    a: 'Safe mode caches optimized resources for short periods (5 minutes for CSS/JS, 30 minutes for images) with mandatory revalidation, so misconfigurations self-correct quickly. It is the recommended mode while validating a new setup before switching to aggressive.'
+    a: 'Safe mode is the default in the Docker and Helm reverse proxy and in the ASP.NET Core middleware. When your origin sends no `Cache-Control`, it caches optimized resources for short periods (5 minutes for CSS/JS, 30 minutes for images) with mandatory revalidation, so misconfigurations self-correct quickly. It is the recommended mode while validating a new setup before switching to aggressive. The Apache, nginx and IIS modules have no cache modes: they give a rewritten file a new URL and a lifetime of one year.'
 ---
 
 mod_pagespeed is one product in two parts: a module that runs inside your
@@ -251,10 +251,13 @@ itself as a child process. [How it works](/how-it-works/) covers the mechanics.
 
 ## Safe cache mode
 
-By default, mod_pagespeed runs in **safe cache mode**. Optimized resources are
-cached for short periods (5 minutes for CSS/JS, 30 minutes for images) with
-mandatory revalidation, so misconfigurations self-correct quickly. This is the
-recommended mode while you validate your setup. See
+The Docker and Helm reverse proxy and the ASP.NET Core middleware run in
+**safe cache mode** by default. When your origin sends no `Cache-Control`,
+optimized resources are cached for short periods (5 minutes for CSS/JS, 30
+minutes for images) with mandatory revalidation, so misconfigurations
+self-correct quickly. This is the recommended mode while you validate your
+setup. The Apache, nginx and IIS modules have no cache modes: they give a
+rewritten file a new URL and a lifetime of one year. See
 [Cache modes](/docs/cache-modes/) for details and options.
 
 ## Next steps

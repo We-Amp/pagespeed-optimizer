@@ -159,7 +159,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         heading: 'Inline critical CSS to remove the render-blocking chain',
-        body: 'This attacks element render delay. The optimizer worker extracts heuristic <a href="/blog/critical-css-heuristics/">critical CSS</a> with no headless browser &mdash; it scans the HTML and matches selectors against the DOM (first 300 body elements; fixed-position elements; header/nav/hero patterns; <code>html</code>/<code>body</code>/<code>:root</code>/universal selectors) &mdash; then injects the result as a <code>&lt;style&gt;</code> tag before <code>&lt;/head&gt;</code>, removing render-blocking stylesheet requests. The module does the same via <code>prioritize_critical_css</code>. An optional <code>--enable-browser-analysis</code> pipeline adds coverage validation and async CSS loading.',
+        body: 'This attacks element render delay. With browser analysis turned on (<code>--enable-browser-analysis</code>, off by default), the optimizer worker behind the Docker and Helm reverse proxy measures which rules the top of the page uses, puts this <a href="/blog/critical-css-heuristics/">critical CSS</a> in a <code>&lt;style&gt;</code> tag before <code>&lt;/head&gt;</code> and loads the full stylesheet without blocking. Until it has checked a page, the stylesheets still block and the <code>&lt;style&gt;</code> block is usually left out. In the module, <code>prioritize_critical_css</code> does this job; it is a filter you turn on.',
         layer: 'server',
       },
       {
@@ -185,7 +185,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         q: 'How do I fix LCP?',
-        a: 'Find which of the four phases is the long pole, then fix that one. If the LCP image is discovered late, preload it with <code>&lt;link rel=preload as=image&gt;</code> and <code>fetchpriority=high</code>. If render-blocking CSS is the delay, inline the critical above-the-fold CSS. If the image is too heavy, transcode it to WebP/AVIF and serve a viewport-sized variant. If TTFB dominates, fix the backend first. mod_pagespeed does the first three automatically at the server layer; the TTFB fix and any SPA/font fix are yours.',
+        a: 'Find which of the four phases is the long pole, then fix that one. If the LCP image is discovered late, preload it with <code>&lt;link rel=preload as=image&gt;</code> and <code>fetchpriority=high</code>. If render-blocking CSS is the delay, inline the critical above-the-fold CSS. If the image is too heavy, transcode it to WebP/AVIF and serve a viewport-sized variant. If TTFB dominates, fix the backend first. mod_pagespeed can do the first three at the server layer, though critical CSS is off by default in the web server modules and the reverse proxy; the TTFB fix and any SPA/font fix are yours.',
       },
       {
         q: 'Why do my lab and field LCP numbers disagree?',
@@ -197,7 +197,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         q: 'Can a server-side optimizer fix LCP?',
-        a: 'Yes, for three of the four phases. mod_pagespeed inlines critical CSS to cut render delay, transcodes and right-sizes the hero image to cut load duration, and preloads the detected LCP image to cut load delay &mdash; each attacks a distinct part of the timing breakdown, all at the server layer below the CMS. It cannot fix LCP when TTFB is the long pole (fix the backend first), and it cannot see a client-rendered SPA node, a third-party iframe, or your font-loading strategy.',
+        a: 'Yes, for three of the four phases. mod_pagespeed can inline critical CSS to cut render delay (off by default in the web server modules and the reverse proxy), transcodes and right-sizes the hero image to cut load duration, and preloads the detected LCP image to cut load delay &mdash; each attacks a distinct part of the timing breakdown, all at the server layer below the CMS. It cannot fix LCP when TTFB is the long pole (fix the backend first), and it cannot see a client-rendered SPA node, a third-party iframe, or your font-loading strategy.',
       },
       {
         q: 'Should I lazy-load the LCP image?',
@@ -217,7 +217,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         href: '/blog/critical-css-heuristics/',
-        text: 'Critical CSS without a headless browser',
+        text: 'How critical CSS extraction works',
         note: 'the mechanism behind the render-delay fix above',
       },
       {
@@ -291,7 +291,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         heading: 'Stabilize early layout with inlined critical CSS',
-        body: '<p>A render-blocking stylesheet chain leaves a window where the browser paints unstyled or partially-styled content, then re-lays it out when the CSS lands: a flash-of-unstyled-content shift on top of the font and image ones. The optimizer worker\'s <a href="/blog/critical-css-heuristics/">heuristic critical CSS extraction</a> scans the HTML, matches selectors against the above-the-fold DOM, and injects the result as a <code>&lt;style&gt;</code> tag before <code>&lt;/head&gt;</code>, with no headless browser required, so above-the-fold styling is available without waiting on an external stylesheet. In the module this is <code>prioritize_critical_css</code>, which shrinks the FOUC window during which layout-affecting CSS and font swaps arrive.</p>',
+        body: '<p>A render-blocking stylesheet chain leaves a window where the browser paints unstyled or partially-styled content, then re-lays it out when the CSS lands: a flash-of-unstyled-content shift on top of the font and image ones. With browser analysis turned on (off by default), the optimizer worker behind the Docker and Helm reverse proxy puts the rules the top of the page needs, the <a href="/blog/critical-css-heuristics/">critical CSS</a>, in a <code>&lt;style&gt;</code> tag before <code>&lt;/head&gt;</code>, so above-the-fold styling is available without waiting on an external stylesheet. In the module this is <code>prioritize_critical_css</code>, which shrinks the FOUC window during which layout-affecting CSS and font swaps arrive.</p>',
         layer: 'server',
       },
       {
@@ -349,8 +349,8 @@ export const pillars: CwvPillar[] = [
       },
       {
         href: '/blog/critical-css-heuristics/',
-        text: 'Critical CSS without a headless browser',
-        note: 'the heuristic behind the early-layout stabilization above',
+        text: 'How critical CSS extraction works',
+        note: 'the mechanism behind the early-layout stabilization above',
       },
       {
         href: '/features/',

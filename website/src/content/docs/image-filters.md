@@ -40,7 +40,7 @@ See [IIS configuration](/docs/iis-configuration/) for the full file format refer
 | [`convert_jpeg_to_avif`](#avif)                                           | No                   | No  | Serve AVIF for photographic JPEG sources                      | Test first    |
 | [`convert_to_avif_lossless`](#avif)                                       | No                   | No  | Serve lossless AVIF for PNG/GIF sources                       | Test first    |
 | [`convert_to_avif_animated`](#avif)                                       | No                   | No  | Serve AVIF for animated sources                               | Test first    |
-| [`recompress_avif`](#avif)                                                | No                   | No  | Re-encode AVIF images you already serve                       | Test first    |
+| [`recompress_avif`](#avif)                                                | No                   | No  | Does not re-encode; AVIF images are served as they are        | Test first    |
 | [`strip_image_color_profile`](#strip_metadata)                            | via `rewrite_images` | Yes | Remove ICC color profiles                                     | Yes           |
 | [`strip_image_meta_data`](#strip_metadata)                                | via `rewrite_images` | Yes | Remove EXIF and other metadata                                | Yes, known issue: [turned photos](/docs/troubleshooting/#turned-photos) |
 | [`jpeg_subsampling`](#recompress_images)                                  | via `rewrite_images` | Yes | Downsample JPEG color channels                                | Yes           |
@@ -318,12 +318,12 @@ Full guides: [`convert_jpeg_to_avif`](/docs/filters/convert_jpeg_to_avif/), [`co
 
 ### What they do
 
-Four filters transcode images to AVIF. Each one targets a different kind of source:
+Three filters transcode images to AVIF, each for a different kind of source. The fourth name in this group, `recompress_avif`, does not re-encode AVIF images.
 
 - **`convert_jpeg_to_avif`** encodes photographic sources as lossy AVIF: JPEGs, and PNG or GIF images the module classifies as photographic.
 - **`convert_to_avif_lossless`** encodes flat-palette and screenshot-style sources (PNG, GIF) as lossless AVIF.
 - **`convert_to_avif_animated`** encodes animated sources as AVIF.
-- **`recompress_avif`** re-encodes AVIF images you already serve.
+- **`recompress_avif`** leaves AVIF images you already serve as they are.
 
 All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
 
@@ -351,9 +351,7 @@ An animation of more than 36 frames is not converted to AVIF. It is served as an
 
 `convert_to_avif_animated` encodes many frames, so animated sources are the ones most likely to reach `AvifTimeoutMs`. Two statistics on the admin console show whether that happens: `image_avif_conversion_gif_animated_timeouts` counts encodes abandoned without output, and `image_avif_conversion_gif_animated_overruns` counts encodes that finished but took longer than the budget. A timeout raises no error: the GIF, or the other format the module produced, keeps serving.
 
-`recompress_avif` decodes an AVIF image your page already references and encodes it again at the AVIF quality for the request: `AvifRecompressionQuality`, the small-screen value or the Save-Data value. It is the AVIF counterpart of `recompress_webp` and `recompress_jpeg`. The output stays AVIF, and the source's EXIF, ICC color profile and XMP data are carried through the transcode unless you [strip them](#strip_metadata). Use it when you publish AVIF at a high quality, for example straight from an export tool, and want the delivered file smaller.
-
-`recompress_avif` changes only the encoding: the module does not read AVIF dimensions yet, so the resizing filters leave an AVIF at its stored size. An AVIF that carries a C2PA manifest is left byte for byte as it is. As with every image rewrite, the recompressed file replaces the original only when it is smaller by the margin [`ImageLimitOptimizedPercent`](/docs/configuration/#imagelimitoptimizedpercent) sets; otherwise the original keeps serving. An encode whose estimated cost does not fit `AvifTimeoutMs` is declined before it starts and counted by `image_avif_conversion_avif_timeouts`; an admitted encode that runs past the budget still finishes and is counted by `image_avif_conversion_avif_overruns`.
+`recompress_avif` does not re-encode AVIF images. An AVIF image that your site already serves is delivered as it is, not resized or recompressed. Turning the filter on still allows AVIF with transparency for converted images, as described above.
 
 ### Caveat: `RewriteLevel AllFilters` enables all four
 
@@ -367,7 +365,6 @@ An animation of more than 36 frames is not converted to AVIF. It is served as an
 ModPagespeedEnableFilters convert_jpeg_to_avif
 ModPagespeedEnableFilters convert_to_avif_lossless
 ModPagespeedEnableFilters convert_to_avif_animated
-ModPagespeedEnableFilters recompress_avif
 ```
 
 **nginx:**
@@ -376,7 +373,6 @@ ModPagespeedEnableFilters recompress_avif
 pagespeed EnableFilters convert_jpeg_to_avif;
 pagespeed EnableFilters convert_to_avif_lossless;
 pagespeed EnableFilters convert_to_avif_animated;
-pagespeed EnableFilters recompress_avif;
 ```
 
 On IIS, use the same filter names in `pagespeed.config` without the trailing semicolon — see [IIS configuration](/docs/iis-configuration/).

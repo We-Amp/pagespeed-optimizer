@@ -2,7 +2,7 @@
 title: "Search Console's AI performance report is not about speed"
 description: 'The Search Console AI performance report measures your visibility in AI Overviews and AI Mode, not how fast your pages load. The difference, explained.'
 date: 2026-06-09
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-24
 author: 'Otto van der Schaaf'
 tags: ['seo', 'search-console', 'core-web-vitals', 'ai-overviews', 'ai-search']
 product: '2.0'
@@ -54,7 +54,7 @@ mod_pagespeed rewrites the resources a server sends so pages load faster, with n
 
 **It auto-remediates:**
 
-- **Render-blocking resources** — inlines the critical CSS and loads the rest asynchronously
+- **Render-blocking resources** — when switched on, inlines the critical CSS and loads the rest asynchronously
 - **Images** — transcodes to WebP and AVIF, recompresses, and resizes to the rendered size
 - **Cache lifetimes** — rewrites static asset URLs with a content hash and serves them with a long, immutable cache lifetime
 - **Byte weight** — minifies CSS and JavaScript

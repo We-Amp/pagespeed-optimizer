@@ -6,8 +6,10 @@ author: 'Otto van der Schaaf'
 tags: ['critical-css', 'css', 'performance', 'headless-chrome', 'core-web-vitals', 'deep-dive']
 draft: false
 product: '2.0'
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 ---
+
+> **Update, 2026-12-23:** Since 2.8.0, the worker behind nginx normally adds the critical CSS block only with browser analysis turned on ([how critical CSS is applied](/docs/worker-configuration/#critical-css)). The ASP.NET Core middleware still adds the heuristic block by default.
 
 ## Two ways to find the critical CSS
 
@@ -15,7 +17,7 @@ Critical CSS -- the minimal set of styles needed to render above-the-fold conten
 
 There are two ways to answer that. You can render the page in a real browser and watch which rules apply to visible elements. Or you can read the HTML and CSS statically and reason about structure. The first is more precise. The second is faster by three orders of magnitude and needs no external process.
 
-The optimizer worker ships both. Heuristics are the always-on default: every page gets critical CSS extracted in single-digit milliseconds with no dependencies. Headless Chrome is an opt-in accuracy upgrade that runs off the request path and caches its results per template. This post covers how each path works, and how they fit together.
+The optimizer worker ships both. The heuristic runs on every page and needs no browser, but behind nginx its result reaches the page only in a few cases. Headless Chrome is opt-in, runs off the request path and caches its results per template. It decides whether the stylesheet can be deferred: until it has checked a page, the stylesheet stays render-blocking and the critical CSS is usually left out of the HTML. This post covers how each path works, and how they fit together.
 
 ## Why headless Chrome can't sit on the request path
 
@@ -23,7 +25,7 @@ The standard critical-CSS tools today -- Critical, Penthouse, CriticalCSS -- all
 
 A headless Chromium process consumes 200-400 MB of memory and takes 2-5 seconds per page to render and evaluate. You cannot do that synchronously while a visitor waits for HTML. You also cannot do it once and forget it: Chromium updates shift element geometry and break automation APIs, so the extraction is a moving target that needs babysitting.
 
-For a system like mod_pagespeed that [extracts critical CSS server-side at the nginx layer](/blog/server-side-critical-css-nginx/) with no application changes, requiring a headless browser *for every request* would be a non-starter. So the default path uses no browser at all. The browser, when you want it, runs somewhere else entirely.
+For a system like mod_pagespeed that [extracts critical CSS server-side at the nginx layer](/blog/server-side-critical-css-nginx/) with no application changes, requiring a headless browser *for every request* would be a non-starter. So the heuristic path uses no browser at all. The browser, when you want it, runs somewhere else entirely.
 
 ## The heuristic path: critical CSS without a browser
 
@@ -82,7 +84,7 @@ Browser analysis stays practical because the cost is [amortized across every pag
 When a page comes in, the worker runs `HtmlScanner::Scan()` and then `TemplateDetector::HashStructure()` to compute an FNV-1a hash of the DOM structure. That hash identifies the page's template. The worker looks up an `OptimizationProfile` keyed by that hash:
 
 - **Profile found:** the browser-extracted critical CSS is used directly. No Chrome involved on this request.
-- **No profile:** the page is enqueued for analysis on the main event loop, optimized *now* with the heuristic path, and the browser result is cached as the template's profile for subsequent requests.
+- **No profile:** the page is enqueued for analysis on the main event loop and optimized *now* without it, usually with no critical CSS block, and the browser result is cached as the template's profile for subsequent requests.
 
 So your 50,000 product pages don't trigger 50,000 Chrome runs. They share a handful of templates, each analyzed once, asynchronously, off the request path. The resulting profile is cached with a default TTL of 24 hours (`--browser-profile-ttl 86400`). The analysis queue is bounded (`--browser-queue-size 1000`) so a traffic spike can't pile up unbounded work.
 
@@ -100,7 +102,7 @@ Browser analysis never makes a page *worse*, because every failure falls back to
 | Analysis timeout            | Skip item, process next in queue               |
 | Queue full                  | Lowest-priority queued item evicted if the new one outranks it; otherwise the new one is dropped |
 
-In every one of these cases the page still gets optimized -- just with the faster, less-precise heuristic pipeline. You don't lose critical CSS when Chrome has a bad day. You lose the *extra* precision until the next analysis succeeds.
+In every one of these cases the page is still optimized, only without the browser's result. Behind nginx, a page that Chrome has not checked keeps its render-blocking stylesheet, and its critical CSS is usually left out until an analysis succeeds.
 
 ## What it takes to run Chrome (and keep it caged)
 

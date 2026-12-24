@@ -30,9 +30,9 @@ Heritage: mod_pagespeed, the open-source optimization core this product continue
 What it does:
 
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to {{MAX_VARIANTS}} variants per image ({{RASTER_VARIANTS}} raster plus one SVG)
-- CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
+- CSS optimization: minification, critical-CSS extraction and non-blocking stylesheet loading; in the Docker and Helm reverse proxy the last two need browser analysis, off by default
 - JavaScript optimization: safe minification, no AST transforms; optional script deferral based on browser analysis
-- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
+- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection (needs browser analysis, off by default), 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
 - Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served from the shared, memory-mapped Cyclone Cache; zero-copy serving is opt-in in the module
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
@@ -41,8 +41,8 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 
 - Markdown for agents: a request that prefers \`text/markdown\` gets a Markdown variant of the page at the same URL, produced by the optimizer worker; browsers and search engines keep getting HTML, and the response varies on \`Accept\`
 - HTML cache: Apache, nginx and IIS store anonymous, shareable pages and, with the optimizer worker, answer agent requests from that store; report-only mode counts and logs before anything is served
-- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the optimizer worker
-- RSL license capability tokens: validates \`Authorization: License\` tokens and answers 401, 402 or pass; on nginx, a \`content-signal\` header can be sent with the Markdown variant
+- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx or Apache module, or the Docker reverse proxy
+- RSL license capability tokens: validates \`Authorization: License\` tokens and answers 401, 402 or pass; runs in the nginx module or the Docker reverse proxy; on nginx, a \`content-signal\` header can be sent with the Markdown variant
 - modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers \`text/markdown\` gets Markdown at the same URL. Every page answers from the first request, and is also served at its URL with a \`.md\` suffix (\`/pricing/\` at \`/pricing.md\`, the home page at \`/index.md\`). Its robots.txt states a Content Signals policy
 
 {{PRODUCT_NAME}} is {{LICENSE_CLAUSE}}: free to install and run, in development and in production, with free signed packages. The software and its signed packages are the same for everyone, and security fixes reach every user at the same time.
@@ -389,7 +389,7 @@ export const SURFACES = [
         path: '/features/',
         title: 'Features',
         description:
-          'Self-hosted WebP/AVIF/SVG transcoding, heuristic critical CSS, and variant-aware caching: the full feature set.',
+          'Self-hosted WebP/AVIF/SVG transcoding, critical CSS, and variant-aware caching: the full feature set.',
       },
       {
         path: '/support/',

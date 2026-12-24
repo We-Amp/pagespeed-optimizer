@@ -38,7 +38,7 @@ const softwareApplication = await productWebPageJsonLd({
   url: 'https://modpagespeed.com/features/',
   name: 'mod_pagespeed features',
   description:
-    'Self-hosted WebP/AVIF/SVG transcoding, heuristic critical CSS and variant-aware caching: the full mod_pagespeed feature set.',
+    'Self-hosted WebP/AVIF/SVG transcoding, critical CSS and variant-aware caching: the full mod_pagespeed feature set.',
   image: OG_DEFAULT_IMAGE_URL,
 });
 
@@ -59,7 +59,7 @@ const faqPage = {
       name: 'How does critical CSS extraction work?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'The optimizer worker picks the CSS rules that the top of the page needs: rules for html, body and :root, for the first 300 elements inside the body, for fixed-position elements, and for header, nav and hero patterns. That step needs no browser. Letting the full stylesheet load without blocking does need browser analysis: a headless browser first checks that the top of the page looks the same. This is for the reverse proxy, where the worker rewrites the HTML. In Apache, nginx and IIS the prioritize_critical_css filter does this work, once you turn it on.',
+        text: 'The optimizer worker picks the CSS rules that the top of the page needs: rules for html, body and :root, for the first 300 elements inside the body, for fixed-position elements, and for header, nav and hero patterns. That step needs no browser. Letting the full stylesheet load without blocking does need browser analysis: a headless browser first checks that the top of the page looks the same. Until then the stylesheet still blocks, and the rules are usually left out of the page. Browser analysis is off by default. This is for the Docker and Helm reverse proxy, where the worker rewrites the HTML. The ASP.NET Core middleware puts the rules in the page by default, without a browser, and the full stylesheet still blocks. In Apache, nginx and IIS the prioritize_critical_css filter does this work, once you turn it on.',
       },
     },
     {
@@ -129,7 +129,7 @@ const mask = [
   breadcrumb
   breadcrumbLeafName="Features"
   title="mod_pagespeed features: WebP/AVIF, critical CSS, minify"
-  description="Self-hosted WebP/AVIF/SVG transcoding, heuristic critical CSS and variant-aware caching: the full mod_pagespeed feature set."
+  description="Self-hosted WebP/AVIF/SVG transcoding, critical CSS and variant-aware caching: the full mod_pagespeed feature set."
   jsonLd={jsonLd}
 >
   <PageHero eyebrow="Product · features">
@@ -178,7 +178,7 @@ const mask = [
           <span>of AVIF, as mod_pagespeed serves them</span>
         </p>
         <p class="pd-small">
-          Six photos, file sizes added up, measured {measured}.{' '}<a href="/demo/" class="link-mark">See the demo</a>
+          Six photos, file sizes added up, measured with the reverse proxy, {measured}. A module install serves WebP by default.{' '}<a href="/demo/" class="link-mark">See the demo</a>
         </p>
       </div>
       <nav aria-label="On this page">

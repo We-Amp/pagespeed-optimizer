@@ -2,11 +2,14 @@
 title: "How critical CSS extraction works: beacons to headless"
 description: "How critical CSS extraction works without a build step: the original beacon model, why CDNs broke it, and how 2.0 moved to heuristics + headless Chrome."
 date: 2026-06-13
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-23
 tags: ["critical-css", "css", "performance", "history", "headless-chrome", "architecture"]
 product: "2.0"
 draft: false
 ---
+
+> **Update, 2026-12-23:** Since 2.8.0, the worker behind nginx normally adds the critical CSS block only with browser analysis turned on ([how critical CSS is applied](/docs/worker-configuration/#critical-css)).
+
 Every critical-CSS tool answers one question: which CSS rules does the browser actually need to paint the top of the page? Get that set right and you can inline a few kilobytes into the `<head>`, defer the rest, and stop a large stylesheet from blocking the first paint. Get it wrong and you ship a flash of unstyled content.
 
 Today most tools answer that question with a headless browser at build time. mod_pagespeed answers it at the server, with no build step. But the way it answers has changed three times, and the middle chapter is the interesting one: before headless Chrome was practical to run server-side, the original Apache PageSpeed project found critical CSS by instrumenting real visitors. That design worked, taught us a lot, and broke in a specific way once a CDN sat in front of it.
@@ -59,9 +62,9 @@ That is the assessment of the beacon era. It was the right design when running a
 
 The 2.0 re-architecture was a ground-up rebuild, and the optimizer worker does not use the beacon at all. No injected measurement script, no property-cache round trip, no CDN coordination, no nonce bookkeeping. It answers the critical-CSS question two other ways, and both run on the server.
 
-The default is **static heuristics**. The worker parses the HTML and matches CSS selectors against the DOM structure: a small budget of the earliest elements is treated as above the fold, structural conventions like `header`, `nav`, and `hero` are always kept, deeply nested and `footer`/`lazyload` content is dropped, and `@media print` is excluded. It runs in single-digit milliseconds with no browser and no network call beyond a cache read, and it biases toward keeping a little too much rather than too little. The full rule set, with the element and depth thresholds, is in [how the critical-CSS heuristics work](/blog/critical-css-heuristics/).
+The first is **static heuristics**. The worker parses the HTML and matches CSS selectors against the DOM structure: a small budget of the earliest elements is treated as above the fold, structural conventions like `header`, `nav`, and `hero` are always kept, deeply nested and `footer`/`lazyload` content is dropped, and `@media print` is excluded. It runs in single-digit milliseconds with no browser and no network call beyond a cache read, and it biases toward keeping a little too much rather than too little. The full rule set, with the element and depth thresholds, is in [how the critical-CSS heuristics work](/blog/critical-css-heuristics/).
 
-The optional upgrade is **headless Chrome, off the request path**. Turn on browser analysis and the worker drives a real Chrome over the DevTools Protocol, lets the page paint, and reads back the rules that were live at First Contentful Paint across mobile, tablet, and desktop viewports. That is the actual critical CSS, not an inference. It runs against content the worker already holds in cache, with the browser fully cut off from the network, and the result is [cached per page template](/blog/template-hashing-critical-css-reuse/) so a hundred thousand product pages that share a layout cost a handful of Chrome runs, not a hundred thousand. If Chrome is missing or fails, the page falls back to the heuristic path, so the browser can only add precision, never remove a result.
+The second is **headless Chrome, off the request path**, which is off by default. Turn on browser analysis and the worker drives a real Chrome over the DevTools Protocol, lets the page paint, and reads back the rules that were live at First Contentful Paint across mobile, tablet, and desktop viewports. That is the actual critical CSS, not an inference. It runs against content the worker already holds in cache, with the browser fully cut off from the network, and the result is [cached per page template](/blog/template-hashing-critical-css-reuse/) so a hundred thousand product pages that share a layout cost a handful of Chrome runs, not a hundred thousand. If Chrome is missing or fails, the stylesheet stays render-blocking and the critical CSS is usually left out of the HTML.
 
 The contrast with the beacon is the whole point. The beacon measured the real browser of a real visitor and paid for it with a cache-sensitive feedback loop. 2.0 keeps the precise-measurement option but moves the browser onto the server, off the hot path, and caches by template. The measurement is no longer coupled to your traffic distribution or your CDN configuration.
 
@@ -69,7 +72,7 @@ The contrast with the beacon is the whole point. The beacon measured the real br
 
 If you run **the module**, `prioritize_critical_css` is the beacon model, and it still earns its place: it measures real browsers, and on a site without a misbehaving cache in front of it, it works. Mind the beacon endpoint and the downstream-caching interaction described above.
 
-If you run **the mod_pagespeed optimizer worker**, critical CSS comes from heuristics by default and from cached headless-Chrome measurement when you opt in. Nothing is injected into the page to measure it, and there is nothing to coordinate with your CDN. For the server-layer mechanics on nginx, see [server-side critical CSS for nginx](/blog/server-side-critical-css-nginx/).
+If you run **the mod_pagespeed optimizer worker** behind nginx, critical CSS comes from cached headless-Chrome measurement when you opt in. Without that opt-in the stylesheet stays render-blocking and the critical CSS is usually left out of the HTML. Nothing is injected into the page to measure it, and there is nothing to coordinate with your CDN. For the server-layer mechanics on nginx, see [server-side critical CSS for nginx](/blog/server-side-critical-css-nginx/).
 
 One boundary applies to all three eras. Inlining critical CSS removes a render-blocking request, which helps First Contentful Paint and often [Largest Contentful Paint](/core-web-vitals/lcp/). It does not fix layout shift or input delay, and no critical-CSS tool guarantees a Core Web Vitals score. It removes one specific bottleneck. For the rest of the request budget, see [reducing TTFB at the server layer](/blog/reduce-ttfb-server-layer-2026/).
 

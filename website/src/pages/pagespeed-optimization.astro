@@ -1057,9 +1057,10 @@ const badgeBase =
       <p class="mt-4 text-text-body">
         A server-side optimizer sits in the response path. It parses the HTML as the application
         produces it, optimizes the images, stylesheets and scripts the page refers to, and caches
-        the results on the server. Each rewrite has a short deadline, 10 milliseconds by default. If
-        the optimized file is not ready in time, that response keeps the original URL and later
-        responses use the cached result. Source files on disk are never modified.
+        the results on the server. Each time the module sends a part of the page, it waits a short
+        time for the optimized files in it, about 10 milliseconds by default. If a file is not ready
+        in time, that response keeps the original URL and later responses use the cached result.
+        Source files on disk are never modified.
       </p>
       <p class="mt-4 text-text-body">
         mod_pagespeed is {LICENSE_CLAUSE}, so the cost is in resources: CPU for the first

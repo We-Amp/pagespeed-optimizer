@@ -86,8 +86,8 @@ export const PARTNER_TERMS_LINE = 'Partner terms are agreed per fleet.';
 // The artifact axis: the standard signed packages are free for everyone.
 // What ships today for everyone:
 // GPG-signed apt/yum repositories, a GPG-signed SHA256SUMS (SHA256SUMS.asc) on
-// the module's GitHub releases from 2.5.0 on (no per-file .asc; the optimizer's
-// GitHub release assets carry no signature, only SHA256SUMS), the
+// the module's GitHub releases from 2.5.0 on (no per-file .asc) and on the
+// optimizer's from 2.5.1 on (plus a Sigstore bundle per file from 2.13.0), the
 // Authenticode-signed Windows installer, cosign-signed container images with
 // an SBOM attestation and build provenance, and the source-tree SPDX SBOM and
 // OpenVEX file; every release from 2.6.0 on also carries its SPDX SBOM and

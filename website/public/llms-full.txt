@@ -9,9 +9,9 @@ Heritage: mod_pagespeed, the open-source optimization core this product continue
 What it does:
 
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to 37 variants per image (36 raster plus one SVG)
-- CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
+- CSS optimization: minification, critical-CSS extraction and non-blocking stylesheet loading; in the Docker and Helm reverse proxy the last two need browser analysis, off by default
 - JavaScript optimization: safe minification, no AST transforms; optional script deferral based on browser analysis
-- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
+- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection (needs browser analysis, off by default), 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
 - Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served from the shared, memory-mapped Cyclone Cache; zero-copy serving is opt-in in the module
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
@@ -20,8 +20,8 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 
 - Markdown for agents: a request that prefers `text/markdown` gets a Markdown variant of the page at the same URL, produced by the optimizer worker; browsers and search engines keep getting HTML, and the response varies on `Accept`
 - HTML cache: Apache, nginx and IIS store anonymous, shareable pages and, with the optimizer worker, answer agent requests from that store; report-only mode counts and logs before anything is served
-- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the optimizer worker
-- RSL license capability tokens: validates `Authorization: License` tokens and answers 401, 402 or pass; on nginx, a `content-signal` header can be sent with the Markdown variant
+- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx or Apache module, or the Docker reverse proxy
+- RSL license capability tokens: validates `Authorization: License` tokens and answers 401, 402 or pass; runs in the nginx module or the Docker reverse proxy; on nginx, a `content-signal` header can be sent with the Markdown variant
 - modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers `text/markdown` gets Markdown at the same URL. Every page answers from the first request, and is also served at its URL with a `.md` suffix (`/pricing/` at `/pricing.md`, the home page at `/index.md`). Its robots.txt states a Content Signals policy
 
 mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production, with free signed packages. The software and its signed packages are the same for everyone, and security fixes reach every user at the same time.
@@ -117,7 +117,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [Outline JavaScript (outline_javascript)](https://modpagespeed.com/docs/filters/outline_javascript/): Externalizes large inline JS blocks.
 - [Prioritize critical CSS (prioritize_critical_css)](https://modpagespeed.com/docs/filters/prioritize_critical_css/): Inlines the CSS a page uses, loads the rest async.
 - [Prioritize critical images (prioritize_critical_images)](https://modpagespeed.com/docs/filters/prioritize_critical_images/): Sets fetchpriority=high on up to two beacon-reported above-the-fold images.
-- [Recompress AVIF (recompress_avif)](https://modpagespeed.com/docs/filters/recompress_avif/): AVIF-specific recompression.
+- [Recompress AVIF (recompress_avif)](https://modpagespeed.com/docs/filters/recompress_avif/): Does not re-encode AVIF images; they are served as they are.
 - [Recompress JPEG (recompress_jpeg)](https://modpagespeed.com/docs/filters/recompress_jpeg/): JPEG-specific recompression.
 - [Recompress PNG (recompress_png)](https://modpagespeed.com/docs/filters/recompress_png/): PNG-specific recompression.
 - [Recompress WebP (recompress_webp)](https://modpagespeed.com/docs/filters/recompress_webp/): WebP-specific recompression.
@@ -242,7 +242,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 
 - [Download](https://modpagespeed.com/download/): Signed apt/yum packages for Apache and nginx, Docker and Helm for Kubernetes, the ASP.NET Core middleware and the IIS module.
 - [The apt/yum repository](https://modpagespeed.com/download/apt-yum/): The signed apt and yum repository for the Apache and nginx modules and the optimizer worker: one line sets it up.
-- [Features](https://modpagespeed.com/features/): Self-hosted WebP/AVIF/SVG transcoding, heuristic critical CSS, and variant-aware caching: the full feature set.
+- [Features](https://modpagespeed.com/features/): Self-hosted WebP/AVIF/SVG transcoding, critical CSS, and variant-aware caching: the full feature set.
 - [Support](https://modpagespeed.com/support/): Where to get help: the Google Groups, GitHub issues, security reports and paid support by email. Also what is signed today and how to verify it.
 - [Pricing](https://modpagespeed.com/pricing/): The software is free, on any number of servers. Where to get help, and the address for paid support.
 - [Software license](https://modpagespeed.com/license/): mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production.
@@ -327,7 +327,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [Pay-per-crawl at the origin: an experimental RSL-CAP gate](https://modpagespeed.com/blog/pay-per-crawl-at-the-origin/): 2026-06-22. mod_pagespeed ships an experimental, off-by-default RSL-CAP gate for nginx: check License capability tokens and refuse unauthorized AI crawlers.
 - [Keep C2PA content credentials through image optimization](https://modpagespeed.com/blog/preserve-content-credentials-c2pa/): 2026-06-22. mod_pagespeed detects C2PA Content Credentials manifests and keeps image provenance instead of stripping it when optimizing. On by default in both parts.
 - [Serve markdown and llms.txt to AI agents from your origin](https://modpagespeed.com/blog/serve-markdown-to-ai-agents/): 2026-06-22. The mod_pagespeed worker serves a markdown variant on Accept: text/markdown and builds /llms.txt from your sitemap. Experimental, off by default.
-- [Web Bot Auth: verify AI crawlers at your origin](https://modpagespeed.com/blog/verify-ai-crawlers-web-bot-auth/): 2026-06-22. mod_pagespeed ships an nginx Web Bot Auth verifier: it checks RFC 9421 signatures and labels requests in $x_verified_bot. Observe-only, off by default.
+- [Web Bot Auth: verify AI crawlers at your origin](https://modpagespeed.com/blog/verify-ai-crawlers-web-bot-auth/): 2026-06-22. mod_pagespeed ships a Web Bot Auth verifier for nginx and Apache: it checks RFC 9421 signatures and labels each request. Observe-only, off by default.
 - [SSRF protection for headless rendering: pinned fetches](https://modpagespeed.com/blog/air-gapped-headless-fetch-ssrf-pinning/): 2026-06-14. SSRF protection for headless rendering: the optimizer worker forces Chrome offline and routes subresources via an IP-pinned fetch, checked per redirect.
 - [Stop cache fragmentation: strip tracking params from URLs](https://modpagespeed.com/blog/cache-key-url-normalization-tracking-params/): 2026-06-14. Strip tracking parameters to stop cache fragmentation: mod_pagespeed normalizes URLs before keying, drops UTM params, sorts the query, aliases hosts.
 - [Default cache TTL when the origin sends no Cache-Control](https://modpagespeed.com/blog/default-cache-ttl-heuristic-freshness/): 2026-06-14. Default cache TTL with no Cache-Control: per-content-type heuristic TTLs, RFC 9111 Age adjustment and the shared-vs-private split in mod_pagespeed.
@@ -368,7 +368,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [mod_pagespeed download: dl-ssl.google.com is frozen](https://modpagespeed.com/blog/google-dl-ssl-mod-pagespeed-download/): 2026-05-20. The dl-ssl.google.com mod_pagespeed .deb is the last stable build, 1.13.35.2 (2018), with years of unpatched CVEs. Get the maintained download instead.
 - [Is mod_pagespeed deprecated? (2026)](https://modpagespeed.com/blog/mod-pagespeed-deprecated-2026/): 2026-05-20. Yes, mod_pagespeed 1.13.35.2 is deprecated: the binaries run but have had no security updates in years. What to use on Apache, nginx, IIS and ASP.NET Core.
 - [Run mod_pagespeed with Docker Compose](https://modpagespeed.com/blog/run-with-docker-compose/): 2026-05-20. A working docker-compose.yml for mod_pagespeed on nginx: worker + interceptor + shared Cyclone cache volume. Verify with curl, done.
-- [Server-side critical CSS for nginx, any backend](https://modpagespeed.com/blog/server-side-critical-css-nginx/): 2026-05-20. Extract and inline critical CSS at the nginx layer for any backend: PHP, Rails, Django, ASP.NET, Go. No WordPress plugin, headless browser or Node build.
+- [Server-side critical CSS for nginx, any backend](https://modpagespeed.com/blog/server-side-critical-css-nginx/): 2026-05-20. Extract and inline critical CSS at the nginx layer for any backend: PHP, Rails, Django, ASP.NET, Go. No WordPress plugin or Node build.
 - [Fix CLS on ASP.NET Core: pre-size async holes](https://modpagespeed.com/blog/fix-cls-aspnet-core-2026/): 2026-05-19. How to fix CLS on ASP.NET Core: pre-size async view components, persist image dimensions, reserve banner space, rewrite img tags via middleware.
 - [Fix LCP on ASP.NET Core: Razor vs Blazor](https://modpagespeed.com/blog/fix-lcp-aspnet-core-2026/): 2026-05-18. Fix LCP on ASP.NET Core: async view components, immutable cache headers, deferred JS and the WeAmp.PageSpeed middleware, for Razor Pages, MVC and Blazor.
 - [mod_pagespeed 1.15: what six years of stewardship look like](https://modpagespeed.com/blog/mod-pagespeed-1-1-release/): 2026-05-17. mod_pagespeed 1.15 ships 765 merges since 1.13.35.2: image-decoder hardening, a full sanitizer matrix, current dependencies and the IIS port in the tree.
@@ -641,10 +641,13 @@ itself as a child process. [How it works](https://modpagespeed.com/how-it-works/
 
 ## Safe cache mode
 
-By default, mod_pagespeed runs in **safe cache mode**. Optimized resources are
-cached for short periods (5 minutes for CSS/JS, 30 minutes for images) with
-mandatory revalidation, so misconfigurations self-correct quickly. This is the
-recommended mode while you validate your setup. See
+The Docker and Helm reverse proxy and the ASP.NET Core middleware run in
+**safe cache mode** by default. When your origin sends no `Cache-Control`,
+optimized resources are cached for short periods (5 minutes for CSS/JS, 30
+minutes for images) with mandatory revalidation, so misconfigurations
+self-correct quickly. This is the recommended mode while you validate your
+setup. The Apache, nginx and IIS modules have no cache modes: they give a
+rewritten file a new URL and a lifetime of one year. See
 [Cache modes](https://modpagespeed.com/docs/cache-modes/) for details and options.
 
 ## Next steps
@@ -669,7 +672,7 @@ release.
 
 ### Which mod_pagespeed integration should I pick?
 
-The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. All four run the same optimization pipeline.
+The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. The defaults differ: the native module changes pages with its own filters, the Docker reverse proxy with the optimizer worker.
 
 ### How do I verify mod_pagespeed is working?
 
@@ -685,7 +688,7 @@ For the native module: Debian 12 or 13, Ubuntu 22.04, 24.04 or 26.04, or RHEL, A
 
 ### What is safe cache mode and why is it the default?
 
-Safe mode caches optimized resources for short periods (5 minutes for CSS/JS, 30 minutes for images) with mandatory revalidation, so misconfigurations self-correct quickly. It is the recommended mode while validating a new setup before switching to aggressive.
+Safe mode is the default in the Docker and Helm reverse proxy and in the ASP.NET Core middleware. When your origin sends no `Cache-Control`, it caches optimized resources for short periods (5 minutes for CSS/JS, 30 minutes for images) with mandatory revalidation, so misconfigurations self-correct quickly. It is the recommended mode while validating a new setup before switching to aggressive. The Apache, nginx and IIS modules have no cache modes: they give a rewritten file a new URL and a lifetime of one year.
 
 ---
 
@@ -1171,8 +1174,9 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    you add in `conf.d` that listens on the same port becomes the default
    server.
 
-   Go on with step 5 before you test or restart nginx: until then `nginx -t`
-   reports that `FileCachePath` must be set.
+   Do not restart nginx until step 6: the configuration is not complete yet.
+   Until you have done step 5, `nginx -t` reports that `FileCachePath` must be
+   set.
 
 5. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
    the stock `nginx.conf` of every supported distribution includes
@@ -12768,14 +12772,18 @@ equivalent: `insert_dns_prefetch`.)
 
 Extracts the CSS rules used by above-the-fold content and inlines them
 in a `<style>` tag in `<head>`, so the browser can render the visible
-viewport without waiting for external stylesheets. Always-on under
-`pagespeed on;` (it is part of the HTML optimization pipeline disabled
-only by `--disable-html`). When [browser analysis](https://modpagespeed.com/docs/worker-configuration/#browser-analysis)
-is enabled the critical set is derived from the CSS Coverage API at
-three viewport sizes; otherwise a heuristic computes it from cached
-stylesheet structure. Used together with [async CSS](https://modpagespeed.com/docs/worker-configuration/#async-css) so the
-remaining stylesheets stop blocking render. (module equivalent:
-`prioritize_critical_css`.)
+viewport without waiting for external stylesheets. In the Docker and Helm
+reverse proxy it needs
+[browser analysis](https://modpagespeed.com/docs/worker-configuration/#browser-analysis), which is off by default: the critical
+set comes from the CSS Coverage API at three viewport sizes, and the block is
+used together with [async CSS](https://modpagespeed.com/docs/worker-configuration/#async-css) so the remaining stylesheets stop
+blocking render. Without browser analysis a heuristic computes the critical
+set from cached stylesheet structure, but the stylesheets stay
+render-blocking and the `<style>` block is usually left out. The ASP.NET Core
+middleware works differently: it adds the heuristic block
+[by default](https://modpagespeed.com/docs/aspnet-configuration/#html-processing-pagespeedhtml), and the stylesheets stay
+render-blocking unless you turn on `EnableAsyncCss`. (module
+equivalent: `prioritize_critical_css`.)
 
 > **Critical-CSS inlining can break dark mode**
 >
@@ -12813,8 +12821,8 @@ fallback preserves the stylesheet for clients without JavaScript. The inlined
 critical CSS paints above the fold while the full sheet loads. Activates only
 for a page whose above-the-fold appearance has been confirmed unchanged with the
 stylesheet deferred, against the stylesheet it is currently serving; otherwise
-the stylesheet stays render-blocking and the above-the-fold CSS is still
-inlined. Toggleable via
+the stylesheet stays render-blocking and the above-the-fold CSS is usually
+not inlined. Toggleable via
 [`--no-async-css`](https://modpagespeed.com/docs/worker-configuration/#--no-async-css); the coverage gate is tuned with
 [`--async-css-min-coverage`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-coverage) and
 [`--async-css-min-deferred-bytes`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-deferred-bytes). (module
@@ -17343,7 +17351,7 @@ See [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) for th
 | [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/image-filters/#avif)                                           | No                   | No  | Serve AVIF for photographic JPEG sources                      | Test first    |
 | [`convert_to_avif_lossless`](https://modpagespeed.com/docs/image-filters/#avif)                                       | No                   | No  | Serve lossless AVIF for PNG/GIF sources                       | Test first    |
 | [`convert_to_avif_animated`](https://modpagespeed.com/docs/image-filters/#avif)                                       | No                   | No  | Serve AVIF for animated sources                               | Test first    |
-| [`recompress_avif`](https://modpagespeed.com/docs/image-filters/#avif)                                                | No                   | No  | Re-encode AVIF images you already serve                       | Test first    |
+| [`recompress_avif`](https://modpagespeed.com/docs/image-filters/#avif)                                                | No                   | No  | Does not re-encode; AVIF images are served as they are        | Test first    |
 | [`strip_image_color_profile`](https://modpagespeed.com/docs/image-filters/#strip_metadata)                            | via `rewrite_images` | Yes | Remove ICC color profiles                                     | Yes           |
 | [`strip_image_meta_data`](https://modpagespeed.com/docs/image-filters/#strip_metadata)                                | via `rewrite_images` | Yes | Remove EXIF and other metadata                                | Yes, known issue: [turned photos](https://modpagespeed.com/docs/troubleshooting/#turned-photos) |
 | [`jpeg_subsampling`](https://modpagespeed.com/docs/image-filters/#recompress_images)                                  | via `rewrite_images` | Yes | Downsample JPEG color channels                                | Yes           |
@@ -17615,12 +17623,12 @@ Full guides: [`convert_jpeg_to_avif`](https://modpagespeed.com/docs/filters/conv
 
 ### What they do
 
-Four filters transcode images to AVIF. Each one targets a different kind of source:
+Three filters transcode images to AVIF, each for a different kind of source. The fourth name in this group, `recompress_avif`, does not re-encode AVIF images.
 
 - **`convert_jpeg_to_avif`** encodes photographic sources as lossy AVIF: JPEGs, and PNG or GIF images the module classifies as photographic.
 - **`convert_to_avif_lossless`** encodes flat-palette and screenshot-style sources (PNG, GIF) as lossless AVIF.
 - **`convert_to_avif_animated`** encodes animated sources as AVIF.
-- **`recompress_avif`** re-encodes AVIF images you already serve.
+- **`recompress_avif`** leaves AVIF images you already serve as they are.
 
 All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
 
@@ -17648,9 +17656,7 @@ With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_ani
 
 `convert_to_avif_animated` encodes many frames, so animated sources are the ones most likely to reach `AvifTimeoutMs`. Two statistics on the admin console show whether that happens: `image_avif_conversion_gif_animated_timeouts` counts encodes abandoned without output, and `image_avif_conversion_gif_animated_overruns` counts encodes that finished but took longer than the budget. A timeout raises no error: the GIF, or the other format the module produced, keeps serving.
 
-`recompress_avif` decodes an AVIF image your page already references and encodes it again at the AVIF quality for the request: `AvifRecompressionQuality`, the small-screen value or the Save-Data value. It is the AVIF counterpart of `recompress_webp` and `recompress_jpeg`. The output stays AVIF, and the source's EXIF, ICC color profile and XMP data are carried through the transcode unless you [strip them](https://modpagespeed.com/docs/image-filters/#strip_metadata). Use it when you publish AVIF at a high quality, for example straight from an export tool, and want the delivered file smaller.
-
-`recompress_avif` changes only the encoding: the module does not read AVIF dimensions yet, so the resizing filters leave an AVIF at its stored size. An AVIF that carries a C2PA manifest is left byte for byte as it is. As with every image rewrite, the recompressed file replaces the original only when it is smaller by the margin [`ImageLimitOptimizedPercent`](https://modpagespeed.com/docs/configuration/#imagelimitoptimizedpercent) sets; otherwise the original keeps serving. An encode whose estimated cost does not fit `AvifTimeoutMs` is declined before it starts and counted by `image_avif_conversion_avif_timeouts`; an admitted encode that runs past the budget still finishes and is counted by `image_avif_conversion_avif_overruns`.
+`recompress_avif` does not re-encode AVIF images. An AVIF image that your site already serves is delivered as it is, not resized or recompressed. Turning the filter on still allows AVIF with transparency for converted images, as described above.
 
 ### Caveat: `RewriteLevel AllFilters` enables all four
 
@@ -17664,7 +17670,6 @@ With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_ani
 ModPagespeedEnableFilters convert_jpeg_to_avif
 ModPagespeedEnableFilters convert_to_avif_lossless
 ModPagespeedEnableFilters convert_to_avif_animated
-ModPagespeedEnableFilters recompress_avif
 ```
 
 **nginx:**
@@ -17673,7 +17678,6 @@ ModPagespeedEnableFilters recompress_avif
 pagespeed EnableFilters convert_jpeg_to_avif;
 pagespeed EnableFilters convert_to_avif_lossless;
 pagespeed EnableFilters convert_to_avif_animated;
-pagespeed EnableFilters recompress_avif;
 ```
 
 On IIS, use the same filter names in `pagespeed.config` without the trailing semicolon — see [IIS configuration](https://modpagespeed.com/docs/iis-configuration/).
@@ -22021,7 +22025,9 @@ the page still looks the same before allowing its stylesheet to be deferred.
 
 Browser analysis is strictly additive. Every failure falls back to the
 heuristic path, so pages still get optimized -- just through the faster, less
-precise heuristic pipeline. The trade-off is accuracy for latency: a rendered
+precise heuristic pipeline. For critical CSS, that means the stylesheets stay
+render-blocking and the inlined block is
+[usually left out](https://modpagespeed.com/docs/worker-configuration/#critical-css). The trade-off is accuracy for latency: a rendered
 profile is more precise than a [heuristic critical-CSS estimate](https://modpagespeed.com/blog/critical-css-heuristics/),
 but it costs a headless render the first time a page template is seen.
 
@@ -22744,8 +22750,8 @@ on`), needs no optimizer, and does not depend on the HTML cache
   and only where PageSpeed is on for the request. A `304` answer, HTML or
   Markdown, is not counted, and neither are images, stylesheets, scripts,
   errors and redirects.
-- **The classes.** `daemon_html_agent_class_c1` counts a signed agent (nginx
-  with [Web Bot Auth](https://modpagespeed.com/docs/web-bot-auth/) only), `daemon_html_agent_class_c3`
+- **The classes.** `daemon_html_agent_class_c1` counts a signed agent (only
+  with [Web Bot Auth](https://modpagespeed.com/docs/web-bot-auth/) on: nginx, and Apache from 2.14.0), `daemon_html_agent_class_c3`
   a `User-Agent` that names one of the built-in AI agent tokens, and
   `daemon_html_agent_class_c4` everything else, search engine crawlers such
   as Googlebot included. They are on the Statistics
@@ -23296,7 +23302,7 @@ The admin pages at `/pagespeed_admin/` can purge caches and reveal configuration
 
 Gate `/pagespeed_admin` and `/pagespeed_global_admin` where the web server itself decides which page a request reaches — `location =` / `^~` on nginx, `<Location>` on Apache, the module's `InfoUrlsLocalOnly` check on IIS. A WAF or upstream filter that matches the text of the URL can be bypassed. See [Admin Console — URL-path ACLs are brittle](https://modpagespeed.com/docs/admin-console/#url-path-acls-are-brittle).
 
-On nginx, the admin, statistics, console and message pages are restricted with `location` blocks, and every `server` block that serves one of these pages needs them. A path set in the `http` block — `GlobalAdminPath` and `GlobalStatisticsPath` can only be set there — is served by every `server` block, including the default server. After updating from 1.16.0 or earlier, replace your access rules for these pages with the example under [Admin Console — Setup](https://modpagespeed.com/docs/admin-console/#setup), in every `server` block; the update does not change rules that are already in your configuration.
+On nginx, the admin, statistics, console and message pages are restricted with `location` blocks. Every `server` block where the module is on or in standby includes the restriction file from the [nginx install steps](https://modpagespeed.com/docs/installation-module/#native-nginx-module); a block with `pagespeed off;` needs none. The file covers the two admin paths. For each other path you set, add its `location` block from [Admin Console — Setup](https://modpagespeed.com/docs/admin-console/#setup). After updating from 1.16.0 or earlier, replace your access rules for these pages with the ones from that example; the update does not change rules that are already in your configuration.
 
 ## Domain authorization
 
@@ -24499,7 +24505,7 @@ the same headless-Chrome subsystem as [browser analysis](https://modpagespeed.co
 
 ## Off by default
 
-The capability is present in every build, but it does nothing until you enable
+The capability is part of the optimizer worker, but it does nothing until you enable
 agent optimization on the worker (`--agent-optimize`, or
 `PAGESPEED_AGENT_OPTIMIZE=true` in the Docker images). It also requires browser
 analysis (`--enable-browser-analysis`), since the Markdown copy is produced from
@@ -24643,7 +24649,7 @@ it stored, instead of passing the request to the origin. This is the
 `DaemonHtmlCache serve-cached-html` mode. It is experimental and opt-in, and it
 serves the Markdown copies as `serve-variants` does. By default it answers only
 known AI agents and AI crawlers (a `User-Agent` product token from the built-in
-table or, in the nginx module with `WebBotAuth on`, a valid Web Bot Auth
+table or, in the nginx module, or the Apache module from 2.14.0, with `WebBotAuth on`, a valid Web Bot Auth
 signature, which [identifies the agent but does not authorize the request](https://modpagespeed.com/docs/web-bot-auth/#signature-freshness)): ordinary browsers and search engines get
 nothing from it unless you set `DaemonHtmlCacheServeScope all`.
 
@@ -24941,7 +24947,7 @@ No. Browsers and crawlers receive your normal HTML at the same URL. Only a reque
 
 ### Is it on by default?
 
-No. The capability ships in every build but stays off until you enable it with the `--agent-optimize` worker flag. There is no separate build.
+No. The capability is part of the optimizer worker but stays off until you enable it with the `--agent-optimize` worker flag. There is no separate build.
 
 ### Does my content leave my server?
 
@@ -25685,7 +25691,7 @@ The matching worker command-line flags are `--web-bot-auth`,
   only ever matches the key it is the thumbprint of. A `keyid` that matches
   neither stays `unknown`. The verified-bots map accepts either form,
   so a key without a `kid` is mapped by its thumbprint. Thumbprint matching
-  is in 2.12.0 and later; earlier releases match `kid` only. The nginx
+  is in 2.12.0 and later; earlier releases match `kid` only. The
   module's `WebBotAuthVerifiedBots` and key-directory directives work the
   same way.
 
@@ -25723,10 +25729,12 @@ qualify the entry with the source the key comes from:
   URL: `keyid@host=name`, where `host` is the host of the key directory URL
   that publishes the key. Two directory URLs on the same host cannot be told
   apart by host, so for those use the thumbprint.
-- **mod_pagespeed nginx module**, with both `WebBotAuthKeyDirectoryFile` and
-  `WebBotAuthKeyDirectoryUrl`: `keyid@file=name` for a key from the local
-  file, or `keyid@<WebBotAuthDirectoryHost>=name` for a key from the fetched
-  directory.
+- **mod_pagespeed module**, with both `WebBotAuthKeyDirectoryFile` and
+  `WebBotAuthKeyDirectoryUrl`, or with more than one URL: `keyid@file=name`
+  for a key from the local file, or `keyid@host=name` for a key from a fetched
+  directory, where `host` is the host of its URL. `WebBotAuthDirectoryHost` is
+  optional: it renames a single directory, and with more than one URL no
+  directory is fetched while it is set.
 
 With a single key source, `keyid=name` entries work as before. The
 pagespeed-optimizer nginx module follows the worker's configuration; upgrade
@@ -25853,6 +25861,7 @@ signal on `/v1/metrics` only.
 This page covers the optimizer worker's configuration; the module's nginx
 directives are in
 [Verify AI crawlers with Web Bot Auth](https://modpagespeed.com/blog/verify-ai-crawlers-web-bot-auth/).
+On Apache, from 2.14.0, the directive names start with `ModPagespeed`.
 
 The verifier described here is observe-only — it labels and counts, and never
 blocks. If you need to gate a surface on a signed capability token, see the
@@ -25883,11 +25892,11 @@ Any client that signs requests with RFC 9421 HTTP Message Signatures under the W
 
 ### Does the module verify Web Bot Auth signatures too?
 
-Yes. The module ships the same verifier core for nginx, configured with pagespeed directives and exposing the verdict as the $x_verified_bot nginx variable. The optimizer worker configures it via environment variables and emits the verdict as a response header.
+Yes. The module ships the same verifier core for nginx and, from 2.14.0, Apache, configured with pagespeed directives. It exposes the verdict as the $x_verified_bot variable on nginx and the X_VERIFIED_BOT environment variable on Apache. The optimizer worker configures it via environment variables and emits the verdict as a response header.
 
-### What does the nginx WebBotAuthBotDetection directive do?
+### What does the WebBotAuthBotDetection directive do?
 
-A Web Bot Auth signature can inform whether a request is treated as an automated client, behind the opt-in WebBotAuthBotDetection directive (server configuration, default off). With it on, a request carrying a cryptographically valid Web Bot Auth signature (RFC 9421) is treated as an automated client whatever identifier it presents — so an agent that identifies honestly is classified correctly even when it sends a browser's user-agent string, which no identifier list can detect. Only a signature that verifies counts; an absent or failed signature changes nothing. Requires WebBotAuth, the existing directive that turns signature verification on. Off by default, so Web Bot Auth stays observe-only for every existing deployment: with the new directive off, a verification result still only labels the request, except that with DaemonHtmlCache serve-cached-html a valid signature also counts the request as an agent for DaemonHtmlCacheServeScope agents — it populates the $x_verified_bot nginx variable, which you can log or pass to your own configuration, and the opt-in verified-request statistics.
+A Web Bot Auth signature can inform whether a request is treated as an automated client, behind the opt-in WebBotAuthBotDetection directive (server configuration, default off). With it on, a request carrying a cryptographically valid Web Bot Auth signature (RFC 9421) is treated as an automated client whatever identifier it presents — so an agent that identifies honestly is classified correctly even when it sends a browser's user-agent string, which no identifier list can detect. Only a signature that verifies counts; an absent or failed signature changes nothing. Requires WebBotAuth, the existing directive that turns signature verification on. Off by default, so Web Bot Auth stays observe-only for every existing deployment: with the new directive off, a verification result still only labels the request, except that with DaemonHtmlCache serve-cached-html a valid signature also counts the request as an agent for DaemonHtmlCacheServeScope agents — it populates the $x_verified_bot nginx variable (X_VERIFIED_BOT on Apache), which you can log or pass to your own configuration, and the opt-in verified-request statistics.
 
 ### What does "invalid" include?
 
@@ -36372,7 +36381,7 @@ A PageSpeed filter is one named optimization that mod_pagespeed, the in-process 
 | [`jpeg_subsampling`](https://modpagespeed.com/docs/image-filters/#jpeg_subsampling) | Yes | Yes | Generally safe | Reduces chroma sampling to 4:2:0 |
 | [`lazyload_images`](https://modpagespeed.com/docs/filters/lazyload_images/) | - | - | Generally safe | Defers offscreen image loading |
 | [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/) | - | - | Test first | Sets fetchpriority=high on up to two beacon-reported above-the-fold images |
-| [`recompress_avif`](https://modpagespeed.com/docs/filters/recompress_avif/) | - | - | Test first | AVIF-specific recompression |
+| [`recompress_avif`](https://modpagespeed.com/docs/filters/recompress_avif/) | - | - | Test first | Does not re-encode AVIF images; they are served as they are |
 | [`recompress_jpeg`](https://modpagespeed.com/docs/filters/recompress_jpeg/) | Yes | Yes | Generally safe | JPEG-specific recompression |
 | [`recompress_png`](https://modpagespeed.com/docs/filters/recompress_png/) | Yes | Yes | Generally safe | PNG-specific recompression |
 | [`recompress_webp`](https://modpagespeed.com/docs/filters/recompress_webp/) | Yes | Yes | Generally safe | WebP-specific recompression |
@@ -37099,8 +37108,6 @@ Canonical URL: https://modpagespeed.com/docs/filters/convert_jpeg_to_avif/
 
 ## How it works
 
-Four filters transcode images to AVIF.
-
 All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
 
 **Direct image requests are different when the optimizer worker is connected.** When a browser requests the original image URL (in-place optimization) and the module is configured with the [optimizer worker](https://modpagespeed.com/docs/worker-configuration/), the worker chooses the format from the request's `Accept` header and needs no AVIF filter: a client that names `image/avif` gets AVIF; any other client that accepts WebP (by naming `image/webp`, `image/*` or `*/*`, or by sending no `Accept`) gets WebP; and when the copy in the negotiated format is not smaller or fails the quality check, the optimized original is served. A client that names `image/avif` never gets WebP instead. A current Chrome therefore typically receives AVIF for original image URLs and WebP for the rewritten URLs in the page. See [Image format and the Accept header](https://modpagespeed.com/docs/cdn-integration/#image-format-negotiation).
@@ -37491,8 +37498,6 @@ Canonical URL: https://modpagespeed.com/docs/filters/convert_to_avif_animated/
 
 ## How it works
 
-Four filters transcode images to AVIF.
-
 All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
 
 **Direct image requests are different when the optimizer worker is connected.** When a browser requests the original image URL (in-place optimization) and the module is configured with the [optimizer worker](https://modpagespeed.com/docs/worker-configuration/), the worker chooses the format from the request's `Accept` header and needs no AVIF filter: a client that names `image/avif` gets AVIF; any other client that accepts WebP (by naming `image/webp`, `image/*` or `*/*`, or by sending no `Accept`) gets WebP; and when the copy in the negotiated format is not smaller or fails the quality check, the optimized original is served. A client that names `image/avif` never gets WebP instead. A current Chrome therefore typically receives AVIF for original image URLs and WebP for the rewritten URLs in the page. See [Image format and the Accept header](https://modpagespeed.com/docs/cdn-integration/#image-format-negotiation).
@@ -37615,8 +37620,6 @@ Canonical URL: https://modpagespeed.com/docs/filters/convert_to_avif_lossless/
 **`convert_to_avif_lossless`** encodes flat-palette and screenshot-style sources (PNG, GIF) as lossless AVIF.
 
 ## How it works
-
-Four filters transcode images to AVIF.
 
 All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
 
@@ -39757,7 +39760,7 @@ pagespeed EnableFilters prioritize_critical_css
 
 ### On the worker
 
-The worker runs its own pipeline, configured by flags. Its equivalent of this filter is the [critical css](https://modpagespeed.com/docs/worker-configuration/#critical-css) transform. Always-on under `pagespeed on;` (it is part of the HTML optimization pipeline disabled only by `--disable-html`).
+The worker runs its own pipeline, configured by flags. Its equivalent of this filter is the [critical css](https://modpagespeed.com/docs/worker-configuration/#critical-css) transform.
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
 
@@ -39885,7 +39888,7 @@ This page is drawn from the [prioritize_critical_images entry on Image filters](
 
 # Recompress AVIF (recompress_avif)
 
-AVIF-specific recompression. How the mod_pagespeed recompress_avif filter works, when to use it, its risks and the Apache, nginx and IIS directives.
+Does not re-encode AVIF images; they are served as they are. The recompress_avif filter: what it does, its risks and the Apache, nginx and IIS directives.
 
 Canonical URL: https://modpagespeed.com/docs/filters/recompress_avif/
 
@@ -39894,11 +39897,11 @@ Canonical URL: https://modpagespeed.com/docs/filters/recompress_avif/
 - OptimizeForBandwidth: No
 - Risk: Test first
 
-**`recompress_avif`** re-encodes AVIF images you already serve.
+Three filters transcode images to AVIF, each for a different kind of source. The fourth name in this group, `recompress_avif`, does not re-encode AVIF images.
 
 ## How it works
 
-Four filters transcode images to AVIF.
+- **`recompress_avif`** leaves AVIF images you already serve as they are.
 
 All four are opt-in for the images the module rewrites in your HTML. They sit outside `rewrite_images` and outside the CoreFilters set, so enabling `rewrite_images` alone produces no rewritten AVIF URLs — you have to name the AVIF filters you want.
 
@@ -39912,9 +39915,7 @@ The AV1 encoder is statically linked into the module. There is no separate packa
 
 With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_animated`), the module also allows AVIF with transparency, so a photographic PNG with an alpha channel can leave as lossy AVIF when `convert_jpeg_to_avif` is on as well. When the [lossy fallback for large PNG graphics](https://modpagespeed.com/docs/image-filters/#png_lossy_fallback) runs and `convert_to_avif_lossless` is on, the module compares the lossless AVIF with the lossy WebP and serves the smaller. A PNG that carries a C2PA manifest keeps its PNG format, and `convert_to_avif_lossless` tries no AVIF for it: by default the original file is served byte for byte, and with [`ImageProvenanceCarry`](https://modpagespeed.com/docs/configuration/#imageprovenancecarry) on the PNG is recompressed (when it is not resized) with the manifest carried through.
 
-`recompress_avif` decodes an AVIF image your page already references and encodes it again at the AVIF quality for the request: `AvifRecompressionQuality`, the small-screen value or the Save-Data value. It is the AVIF counterpart of `recompress_webp` and `recompress_jpeg`. The output stays AVIF, and the source's EXIF, ICC color profile and XMP data are carried through the transcode unless you [strip them](https://modpagespeed.com/docs/image-filters/#strip_metadata). Use it when you publish AVIF at a high quality, for example straight from an export tool, and want the delivered file smaller.
-
-`recompress_avif` changes only the encoding: the module does not read AVIF dimensions yet, so the resizing filters leave an AVIF at its stored size. An AVIF that carries a C2PA manifest is left byte for byte as it is. As with every image rewrite, the recompressed file replaces the original only when it is smaller by the margin [`ImageLimitOptimizedPercent`](https://modpagespeed.com/docs/configuration/#imagelimitoptimizedpercent) sets; otherwise the original keeps serving. An encode whose estimated cost does not fit `AvifTimeoutMs` is declined before it starts and counted by `image_avif_conversion_avif_timeouts`; an admitted encode that runs past the budget still finishes and is counted by `image_avif_conversion_avif_overruns`.
+`recompress_avif` does not re-encode AVIF images. An AVIF image that your site already serves is delivered as it is, not resized or recompressed. Turning the filter on still allows AVIF with transparency for converted images, as described above.
 
 ### Caveat: `RewriteLevel AllFilters` enables all four
 
@@ -39979,7 +39980,7 @@ Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](htt
 
 **What does the recompress_avif filter do?**
 
-`recompress_avif` re-encodes AVIF images you already serve.
+Three filters transcode images to AVIF, each for a different kind of source. The fourth name in this group, `recompress_avif`, does not re-encode AVIF images.
 
 **Is recompress_avif enabled by default?**
 

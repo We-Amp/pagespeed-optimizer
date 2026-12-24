@@ -431,9 +431,9 @@ const faqJsonLd = {
         <div class="rounded-card border border-border bg-bg-elevated p-6">
           <h3 class="font-semibold text-text-body">LCP: materially helped</h3>
           <p class="mt-2 text-sm text-text-muted">
-            Heuristic critical CSS extraction (optimizer worker; opt-in in the native module)
-            inlines above-the-fold rules and defers the rest, removing the render-blocking
-            stylesheet chain that delays first paint.{' '}
+            Critical CSS extraction (opt-in: browser analysis in the Docker and Helm reverse proxy,
+            a filter in the native module) inlines above-the-fold rules and defers the rest,
+            removing the render-blocking stylesheet chain that delays first paint.{' '}
             <a
               href="/self-hosted-image-optimization/#how-to-optimize-images"
               class="text-interactive hover:text-interactive-hover underline"
@@ -550,9 +550,9 @@ const faqJsonLd = {
             href="/blog/critical-css-heuristics/"
             class="text-interactive hover:text-interactive-hover underline"
           >
-            Critical CSS without a headless browser
+            How critical CSS extraction works
           </a>{' '}
-          &mdash; the heuristic behind the LCP and CLS wins above
+          &mdash; the mechanism behind the LCP and CLS wins above
         </li>
         <li>
           <a

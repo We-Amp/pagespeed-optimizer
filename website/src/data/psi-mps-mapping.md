@@ -25,8 +25,8 @@ high coverage count.
   `website/src/data/filters.ts`).
   The 1.15 filter set is the canonical superset; the optimizer worker
   implements a subset implicitly (no `EnableFilters` directive — the worker runs image
-  transcoding, CSS/JS minification, and critical CSS inlining whenever
-  `pagespeed on` is set).
+  transcoding and CSS/JS minification whenever `pagespeed on` is set; critical
+  CSS inlining also needs browser analysis, which is off by default).
 - **Filter behavior + caveats:** the `Risk` column of the filters index (`/docs/filters/`)
   ("Generally safe" / "Test first" / "Experimental") drives the
   `confidence` field.

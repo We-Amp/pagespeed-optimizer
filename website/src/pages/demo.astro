@@ -143,8 +143,9 @@ const most = Math.max(...sites.map((s) => s.saved));
           <div class="dm-result">
             <strong>{site.saved}% smaller</strong>
             <p class="pd-small">
-              Measured, {measured}. File sizes added up, before transfer compression, with the
-              images as AVIF. Both bars are on one scale.
+              Measured with the reverse proxy, {measured}. File sizes added up, before transfer
+              compression, with the images as AVIF; a module install serves WebP by default. Both
+              bars are on one scale.
             </p>
           </div>
         </div>
