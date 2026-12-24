@@ -18,7 +18,7 @@ The admin pages at `/pagespeed_admin/` can purge caches and reveal configuration
 
 Gate `/pagespeed_admin` and `/pagespeed_global_admin` where the web server itself decides which page a request reaches — `location =` / `^~` on nginx, `<Location>` on Apache, the module's `InfoUrlsLocalOnly` check on IIS. A WAF or upstream filter that matches the text of the URL can be bypassed. See [Admin Console — URL-path ACLs are brittle](/docs/admin-console/#url-path-acls-are-brittle).
 
-On nginx, the admin, statistics, console and message pages are restricted with `location` blocks, and every `server` block that serves one of these pages needs them. A path set in the `http` block — `GlobalAdminPath` and `GlobalStatisticsPath` can only be set there — is served by every `server` block, including the default server. After updating from 1.16.0 or earlier, replace your access rules for these pages with the example under [Admin Console — Setup](/docs/admin-console/#setup), in every `server` block; the update does not change rules that are already in your configuration.
+On nginx, the admin, statistics, console and message pages are restricted with `location` blocks. Every `server` block where the module is on or in standby includes the restriction file from the [nginx install steps](/docs/installation-module/#native-nginx-module); a block with `pagespeed off;` needs none. The file covers the two admin paths. For each other path you set, add its `location` block from [Admin Console — Setup](/docs/admin-console/#setup). After updating from 1.16.0 or earlier, replace your access rules for these pages with the ones from that example; the update does not change rules that are already in your configuration.
 
 ## Domain authorization
 
