@@ -2,7 +2,7 @@
 title: 'How to improve LCP, FCP and TTFB on WordPress'
 description: 'Improve TTFB, FCP and LCP on WordPress in order: cache pages in front of PHP, inline critical CSS, then shrink and preload the hero. Steps and config.'
 date: 2026-04-08
-lastUpdated: 2026-12-22
+lastUpdated: 2026-12-24
 author: 'Otto van der Schaaf'
 tags: ['core-web-vitals', 'lcp', 'wordpress', 'critical-css']
 draft: false
