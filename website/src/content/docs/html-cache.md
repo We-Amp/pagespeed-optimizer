@@ -144,13 +144,20 @@ Do the steps in this order.
 
    Apache. Set both directives in the `VirtualHost` (or at server level, which
    virtual hosts inherit). Inside `<Location>`, `<Directory>` or `.htaccess`,
-   `AgentOptimize on` does not turn serving on. To keep a path
-   out, use a [`DaemonHtmlCachePolicy`](/docs/configuration/#daemonhtmlcachepolicy) rule
-   with `off`, such as `/account* off` (from 2.13.0). `AgentOptimize off` inside
-   `<Location>` or `<Directory>` keeps out only requests that also end there: it
-   does **not** work for `/account/` when your site sends that to `index.php`, as
-   WordPress, Drupal and Laravel do. In 2.12.0 and earlier, use
-   `ModPagespeedDisallow`:
+   `AgentOptimize on` does not turn serving on. To keep
+   private pages such as `/account/` out, the safest way is that your application
+   sends `Cache-Control: private` or `no-store` with them: such a page is never
+   stored. You can also add a rule at the same level as the two directives,
+   `ModPagespeedDaemonHtmlCachePolicy /account* off` (from 2.13.0; on nginx
+   `pagespeed DaemonHtmlCachePolicy /account* off;`).
+   `AgentOptimize off` inside a location or directory keeps out only requests
+   that also end there. It does **not** work for `/account/` when your site sends
+   that to `index.php`, as WordPress, Drupal and Laravel do. In 2.12.0 and
+   earlier, use `ModPagespeedDisallow "*/account*"` in the virtual host, not
+   inside `<Location>`. It matches the full URL, so start the pattern with `*`. It
+   also turns off all other optimization for these pages.
+
+   The two directives for this step:
 
    ```apache
    ModPagespeedAgentOptimize on
