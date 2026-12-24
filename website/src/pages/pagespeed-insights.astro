@@ -267,11 +267,11 @@ const autoFixCount = featured.filter((m) => psiServerFix(m) === 'full').length;
       <p class="mt-4 text-text-body">
         Two cautions before you measure. A lab score varies from run to run on the same page, so
         compare several runs, not one. mod_pagespeed optimizes in the background. The module waits
-        up to about 10 milliseconds by default for a result each time it sends a part of the page,
-        and the Docker reverse proxy does not wait, so the first responses for a new image,
-        stylesheet or script can carry the original bytes, and later requests get the optimized
-        variant from cache. Test after the cache has warmed. This map says which audits the server
-        can clear; it does not promise a score.
+        about 10 milliseconds by default for a result each time it sends a part of the page, and the
+        Docker reverse proxy does not wait, so the first responses for a new image, stylesheet or
+        script can carry the original bytes, and later requests get the optimized variant from
+        cache. Test after the cache has warmed. This map says which audits the server can clear; it
+        does not promise a score.
       </p>
 
       <div class="mt-8 flex flex-wrap gap-3 text-xs">

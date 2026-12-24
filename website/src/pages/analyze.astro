@@ -70,7 +70,7 @@ const faqEntries: { q: string; a: string }[] = [
   },
   {
     q: 'How is mod_pagespeed different from PageSpeed Insights?',
-    a: 'PageSpeed Insights diagnoses. mod_pagespeed fixes. Insights tells you "serve images in next-gen formats" and "eliminate render-blocking resources"; mod_pagespeed does the transcoding, inlining, and cache-extension on your server, in the background: in the module inside Apache, nginx or IIS, and in the optimizer worker behind it. The first requests for a file can still get the original. They are designed to work together.',
+    a: 'PageSpeed Insights diagnoses. mod_pagespeed fixes. Insights tells you "serve images in next-gen formats" and "eliminate render-blocking resources"; mod_pagespeed does the transcoding, inlining, and cache-extension on your server, in the background: in the module inside Apache, nginx or IIS, and in the optimizer worker behind it. They are designed to work together. The first requests for a file can still get the original.',
   },
   {
     q: 'Can mod_pagespeed fix every PageSpeed Insights issue?',
@@ -190,8 +190,9 @@ const jsonLd = [
           <h3 class="mt-4 text-base font-semibold text-text-body">Copy a working nginx config</h3>
           <p class="mt-2 text-sm text-text-muted">
             You get a <code class="text-xs">pagespeed</code> configuration block for a package
-            install or for our Docker image, whichever you choose. Each works only in its own nginx.
-            Add the lines you do not have yet, reload nginx, re-run the test.
+            install or for our Docker image, whichever you choose. The block for a package install
+            does not work in the Docker image, and the other way round. Add the lines you do not
+            have yet, reload nginx, re-run the test.
           </p>
         </li>
       </ol>
