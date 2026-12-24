@@ -170,19 +170,18 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
 2. Start the worker with `--agent-optimize`, and leave `--html-mode` at its
    default, `full`, or at any other value but `off`. A module or optimizer from
    before 2.12.0 also needs `--html-mode markdown-static` (or
-   `markdown-rendered`). The Docker images set these with
-   `PAGESPEED_HTML_MODE=markdown-static` and `PAGESPEED_AGENT_OPTIMIZE=true`,
-   or you can pass the flags as container arguments (`docker run IMAGE
-   --html-mode markdown-static --agent-optimize`, or `worker.extraArgs` in the
-   Helm chart). In 2.12.0 and earlier the images have no HTML-mode variable and
-   do not pass arguments through; there, set the mode with the `html_mode` key
-   in `pagespeed.json`, which the worker reads at start from the directory that
-   holds its cache volume (`/data` by default in the images), or with
-   `PATCH /v1/config` on the worker's API, with the management API enabled
-   (`PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`). The mode applies to the
-   whole worker: in a `markdown-*` mode it writes no optimized HTML variants for any site it
-   serves, and variants already stored are served until the page changes, is
-   refreshed or is purged.
+   `markdown-rendered`). In the Docker images, set
+   `PAGESPEED_AGENT_OPTIMIZE=true` and leave `PAGESPEED_HTML_MODE` unset; in the
+   Helm chart, pass `--agent-optimize` in `worker.extraArgs`. If your module or
+   optimizer is from before 2.12.0, set `PAGESPEED_HTML_MODE=markdown-static` as
+   well. Images up to 2.12.0 do not have that variable and do not pass arguments
+   through; there, set the `html_mode` key in `pagespeed.json`, which the worker
+   reads at start from the directory that holds its cache volume (`/data` by
+   default in the images), or use `PATCH /v1/config` on the worker's management
+   API (enabled with `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`). The mode
+   applies to the whole worker: in a `markdown-*` mode it writes no optimized
+   HTML variants for any site it serves, and variants already stored are served
+   until the page changes, is refreshed or is purged.
 3. In the module, turn on `AgentOptimize` and start with `report-only`:
 
    ```nginx

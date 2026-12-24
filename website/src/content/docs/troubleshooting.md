@@ -654,7 +654,7 @@ rather than the Docker / nginx reverse-proxy worker.
 - Open IIS Manager and verify the module appears under **Modules** for your site.
 - Verify `pagespeed on` is set in your `pagespeed.config`.
 - Check that the response Content-Type is `text/html`. mod_pagespeed only rewrites HTML responses.
-- Check the Windows Event Viewer (**Windows Logs > Application**) for startup errors from the source **PageSpeed**.
+- Check the [message history](/docs/admin-console/#message-history) for configuration errors, and the Windows Event Viewer (**Windows Logs > Application**) for entries from the source **PageSpeed**. Set `pagespeed UseEventLog on` to have warnings and errors written there.
 - Verify that the IIS worker process (app pool identity) can read the `pagespeed.config` file.
 
 </div>
@@ -821,7 +821,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 - With `EnableCachePurge on`, purge everything from the global admin page (a `POST` with the `X-Requested-With` header; a plain `GET` answers `405`, and the per-vhost `/pagespeed_admin` page refuses `*`): `curl -X POST -H 'X-Requested-With: XMLHttpRequest' 'http://yoursite.com/pagespeed_global_admin/cache?purge=*'`. Send it from a client the [admin access rules](/docs/admin-console/#setup) allow.
 - With `EnableCachePurge` off (the default on Apache and nginx; the IIS installer's `pagespeed.config` turns it on), touch `cache.flush` in the `FileCachePath` directory: `sudo touch /var/cache/mod_pagespeed/cache.flush` on Apache, `sudo touch /var/cache/ngx_pagespeed/cache.flush` on nginx (the path in the Apache package's `pagespeed.conf` and in the nginx package's sample configuration; use the path your configuration names). See [Flush and purge](/docs/cache-configuration/#flush-and-purge).
-- If resources are loaded from disk via `LoadFromFile`, mod_pagespeed sees a changed file the next time it looks up the stored result, because it compares the modification time. A browser that already has the old copy under the same URL can keep it until the lifetime in its headers ends.
+- If resources are loaded from disk via `LoadFromFile`, mod_pagespeed compares the file's modification time each time it looks up its own stored result, so rewritten pages pick up a changed file at the next lookup. Two copies can stay old until their lifetime ends: one in a browser under the same URL and, if you use the optimizer worker (`DaemonSocketPath`), one in the optimizer's cache for the file's original URL.
 - For immediate pickup, set a shorter `ImplicitCacheTtlMs` or purge the specific URL.
 
 ### High memory usage
@@ -892,12 +892,12 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 <div data-platform="iis" data-platform-label="IIS">
 
-- **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for entries from the source **PageSpeed**. Fatal errors and some startup problems, such as a configuration error, are written here by default; for the other warnings and errors, set `pagespeed UseEventLog on` in `pagespeed.config`.
+- **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for entries from the source **PageSpeed**. Fatal errors and problems with the optimizer service are written here by default. For other warnings and errors, set `pagespeed UseEventLog on` in `pagespeed.config`. Look for mistakes in `pagespeed.config` itself in the message history.
 - **Admin pages:** Navigate to `/pagespeed_admin/` for statistics, active filters, and cache status.
 - **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. Messages are collected globally from all IIS worker processes.
 - **DebugView:** Use the [Sysinternals DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) tool for real-time debug output. Enable debug logging by adding `pagespeed diagnose` to your server-level `pagespeed.config`. In DebugView, enable **Capture > Capture Global Win32** to see the output.
 - **Debug filter:** Add `?PageSpeedFilters=+debug` to any URL to see detailed optimization decisions, timing data, and filter descriptions in HTML comments. The request needs the `RequestOptionOverride` token, or `AllowAllRequestOptions on` in the configuration; see [Request options](/docs/configuration/#request-options).
-- **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. Look for permission errors in the message history, or in Event Viewer with `UseEventLog on`.
+- **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. If the cache directory is not writable, open the site from the server itself: the module shows a page with the path, the identity and the error. With `UseEventLog on` the error is also in Event Viewer.
 
 </div>
 

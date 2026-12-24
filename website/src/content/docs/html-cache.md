@@ -108,18 +108,17 @@ module and the worker have to agree:
 - The optimizer worker must run with `--agent-optimize`, and its `--html-mode`
   must not be `off`; the default, `full`, works. A module or optimizer from
   before 2.12.0 needs `--html-mode markdown-static` (or `markdown-rendered`).
-  `html_mode` is a setting of the whole worker, not of one site. The worker derives the copy from the stored
-  page alone: no browser runs and no request leaves the worker.
-  The Docker images set the two with `PAGESPEED_HTML_MODE=markdown-static` and
-  `PAGESPEED_AGENT_OPTIMIZE=true`, or take them as container arguments
-  (`docker run IMAGE --html-mode markdown-static --agent-optimize`, or
-  `worker.extraArgs` in the Helm chart). In 2.12.0 and earlier the images have
-  no HTML-mode variable and do not pass arguments through; there, set the mode
-  with the `html_mode` key in `pagespeed.json`, which the worker reads at start
-  from the directory that holds its cache volume (the data directory, `/data`
-  by default, in the images), or with `PATCH /v1/config` on the worker's
-  management API (enabled with `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`
-  in the images).
+  `html_mode` is a setting of the whole worker, not of one site. The worker
+  derives the copy from the stored page alone: no browser runs and no request
+  leaves the worker. In the Docker images, set `PAGESPEED_AGENT_OPTIMIZE=true`
+  and leave `PAGESPEED_HTML_MODE` unset; in the Helm chart, pass
+  `--agent-optimize` in `worker.extraArgs`. If your module or optimizer is from
+  before 2.12.0, set `PAGESPEED_HTML_MODE=markdown-static` as well. Images up to
+  2.12.0 do not have that variable and do not pass arguments through; there, set
+  the `html_mode` key in `pagespeed.json`, which the worker reads at start from
+  the directory that holds its cache volume (`/data` by default in the images),
+  or use `PATCH /v1/config` on the worker's management API (enabled with
+  `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`).
 - The module needs `AgentOptimize on` and `DaemonHtmlCache serve-variants`.
 - A `LogDir` is needed for the decision log (below).
 - nginx must be 1.13.10 or later.
@@ -173,8 +172,8 @@ Do the steps in this order.
    would gain nothing from `serve-variants`.
 4. Change the value to `serve-variants` and reload. The log then says that the
    optimizer library and worker allow serving. If they do not, the module logs
-   why (for example, that the worker's `html_mode` is not a Markdown mode, or
-   that the optimizer library is older than C API minor version 15) each time that state
+   why (for example, that the optimizer does not derive Markdown copies of
+   stored pages, or that the optimizer library is older than C API minor version 15) each time that state
    changes, and keeps running as `report-only`;
    `daemon_html_serve_unavailable` counts the HTML responses seen in that
    state.

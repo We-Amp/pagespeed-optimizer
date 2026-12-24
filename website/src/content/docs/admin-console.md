@@ -194,7 +194,7 @@ pagespeed UseEventLog on
 
 Then open Event Viewer and look under **Windows Logs > Application** for entries from the source **PageSpeed**.
 
-With the setting off, the first warning and the first error in each IIS worker process leave one entry that says so. Fatal errors and some startup problems, such as a configuration error, are written either way. The [message history](#message-history) has the module's messages with the setting on or off.
+With the setting off, each IIS worker process writes one entry for its first warning and one for its first error, which say that event-log writing is off. Fatal errors, problems with the optimizer service and a refused HTML cache policy setting are written either way. Mistakes in `pagespeed.config`, such as an unknown directive, are not: look for them in the [message history](#message-history).
 
 </div>
 

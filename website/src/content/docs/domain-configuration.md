@@ -261,7 +261,7 @@ Windows-style backslash paths are converted to forward slashes internally.
 
 </div>
 
-The first argument is the URL prefix. The second is the filesystem path that corresponds to it. Resources loaded from files bypass the HTTP cache entirely. mod_pagespeed compares a file's modification time each time it looks up the stored result, and optimizes the file again when that time has changed.
+The first argument is the URL prefix. The second is the filesystem path that corresponds to it. Resources loaded from files bypass the HTTP cache entirely. When mod_pagespeed looks up its own stored result, it compares the file's modification time and optimizes the file again when that time has changed. If the module uses the optimizer worker (`DaemonSocketPath`), a request for the file's original URL can be answered from the optimizer's cache, without this check, until the lifetime of the stored response ends.
 
 **Access control.** Files served through a `LoadFromFile` mapping are read by mod_pagespeed directly from disk, so the web server's own access rules for those paths (Apache `<Directory>`, `<Files>` and `Require`; nginx `location` allow/deny and authentication) are not applied to them. To control access per path, use the mapping's own rules: `LoadFromFileRule Disallow` for a filename prefix, or `LoadFromFileRuleMatch Disallow` for a filename pattern. A disallowed file is fetched over HTTP instead, where the web server's rules apply as usual. If a path should not be reachable at all, do not map it.
 

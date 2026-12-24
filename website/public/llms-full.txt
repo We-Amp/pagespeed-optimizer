@@ -14970,7 +14970,7 @@ pagespeed LoadFromFile "http://www.example.com/static/" "C:\inetpub\wwwroot\stat
 
 Windows-style backslash paths are converted to forward slashes internally.
 
-The first argument is the URL prefix. The second is the filesystem path that corresponds to it. Resources loaded from files bypass the HTTP cache entirely. mod_pagespeed compares a file's modification time each time it looks up the stored result, and optimizes the file again when that time has changed.
+The first argument is the URL prefix. The second is the filesystem path that corresponds to it. Resources loaded from files bypass the HTTP cache entirely. When mod_pagespeed looks up its own stored result, it compares the file's modification time and optimizes the file again when that time has changed. If the module uses the optimizer worker (`DaemonSocketPath`), a request for the file's original URL can be answered from the optimizer's cache, without this check, until the lifetime of the stored response ends.
 
 **Access control.** Files served through a `LoadFromFile` mapping are read by mod_pagespeed directly from disk, so the web server's own access rules for those paths (Apache `<Directory>`, `<Files>` and `Require`; nginx `location` allow/deny and authentication) are not applied to them. To control access per path, use the mapping's own rules: `LoadFromFileRule Disallow` for a filename prefix, or `LoadFromFileRuleMatch Disallow` for a filename pattern. A disallowed file is fetched over HTTP instead, where the web server's rules apply as usual. If a path should not be reachable at all, do not map it.
 
@@ -20299,7 +20299,7 @@ pagespeed UseEventLog on
 
 Then open Event Viewer and look under **Windows Logs > Application** for entries from the source **PageSpeed**.
 
-With the setting off, the first warning and the first error in each IIS worker process leave one entry that says so. Fatal errors and some startup problems, such as a configuration error, are written either way. The [message history](https://modpagespeed.com/docs/admin-console/#message-history) has the module's messages with the setting on or off.
+With the setting off, each IIS worker process writes one entry for its first warning and one for its first error, which say that event-log writing is off. Fatal errors, problems with the optimizer service and a refused HTML cache policy setting are written either way. Mistakes in `pagespeed.config`, such as an unknown directive, are not: look for them in the [message history](https://modpagespeed.com/docs/admin-console/#message-history).
 
 ## Access control
 
@@ -22756,7 +22756,7 @@ rather than the Docker / nginx reverse-proxy worker.
 - Open IIS Manager and verify the module appears under **Modules** for your site.
 - Verify `pagespeed on` is set in your `pagespeed.config`.
 - Check that the response Content-Type is `text/html`. mod_pagespeed only rewrites HTML responses.
-- Check the Windows Event Viewer (**Windows Logs > Application**) for startup errors from the source **PageSpeed**.
+- Check the [message history](https://modpagespeed.com/docs/admin-console/#message-history) for configuration errors, and the Windows Event Viewer (**Windows Logs > Application**) for entries from the source **PageSpeed**. Set `pagespeed UseEventLog on` to have warnings and errors written there.
 - Verify that the IIS worker process (app pool identity) can read the `pagespeed.config` file.
 
 ### Pages are never served optimized / cache never warms
@@ -22905,7 +22905,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 - With `EnableCachePurge on`, purge everything from the global admin page (a `POST` with the `X-Requested-With` header; a plain `GET` answers `405`, and the per-vhost `/pagespeed_admin` page refuses `*`): `curl -X POST -H 'X-Requested-With: XMLHttpRequest' 'http://yoursite.com/pagespeed_global_admin/cache?purge=*'`. Send it from a client the [admin access rules](https://modpagespeed.com/docs/admin-console/#setup) allow.
 - With `EnableCachePurge` off (the default on Apache and nginx; the IIS installer's `pagespeed.config` turns it on), touch `cache.flush` in the `FileCachePath` directory: `sudo touch /var/cache/mod_pagespeed/cache.flush` on Apache, `sudo touch /var/cache/ngx_pagespeed/cache.flush` on nginx (the path in the Apache package's `pagespeed.conf` and in the nginx package's sample configuration; use the path your configuration names). See [Flush and purge](https://modpagespeed.com/docs/cache-configuration/#flush-and-purge).
-- If resources are loaded from disk via `LoadFromFile`, mod_pagespeed sees a changed file the next time it looks up the stored result, because it compares the modification time. A browser that already has the old copy under the same URL can keep it until the lifetime in its headers ends.
+- If resources are loaded from disk via `LoadFromFile`, mod_pagespeed compares the file's modification time each time it looks up its own stored result, so rewritten pages pick up a changed file at the next lookup. Two copies can stay old until their lifetime ends: one in a browser under the same URL and, if you use the optimizer worker (`DaemonSocketPath`), one in the optimizer's cache for the file's original URL.
 - For immediate pickup, set a shorter `ImplicitCacheTtlMs` or purge the specific URL.
 
 ### High memory usage
@@ -22972,12 +22972,12 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 **IIS**
 
-- **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for entries from the source **PageSpeed**. Fatal errors and some startup problems, such as a configuration error, are written here by default; for the other warnings and errors, set `pagespeed UseEventLog on` in `pagespeed.config`.
+- **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for entries from the source **PageSpeed**. Fatal errors and problems with the optimizer service are written here by default. For other warnings and errors, set `pagespeed UseEventLog on` in `pagespeed.config`. Look for mistakes in `pagespeed.config` itself in the message history.
 - **Admin pages:** Navigate to `/pagespeed_admin/` for statistics, active filters, and cache status.
 - **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. Messages are collected globally from all IIS worker processes.
 - **DebugView:** Use the [Sysinternals DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) tool for real-time debug output. Enable debug logging by adding `pagespeed diagnose` to your server-level `pagespeed.config`. In DebugView, enable **Capture > Capture Global Win32** to see the output.
 - **Debug filter:** Add `?PageSpeedFilters=+debug` to any URL to see detailed optimization decisions, timing data, and filter descriptions in HTML comments. The request needs the `RequestOptionOverride` token, or `AllowAllRequestOptions on` in the configuration; see [Request options](https://modpagespeed.com/docs/configuration/#request-options).
-- **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. Look for permission errors in the message history, or in Event Viewer with `UseEventLog on`.
+- **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. If the cache directory is not writable, open the site from the server itself: the module shows a page with the path, the identity and the error. With `UseEventLog on` the error is also in Event Viewer.
 
 ## Next steps
 
@@ -23153,19 +23153,18 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
 2. Start the worker with `--agent-optimize`, and leave `--html-mode` at its
    default, `full`, or at any other value but `off`. A module or optimizer from
    before 2.12.0 also needs `--html-mode markdown-static` (or
-   `markdown-rendered`). The Docker images set these with
-   `PAGESPEED_HTML_MODE=markdown-static` and `PAGESPEED_AGENT_OPTIMIZE=true`,
-   or you can pass the flags as container arguments (`docker run IMAGE
-   --html-mode markdown-static --agent-optimize`, or `worker.extraArgs` in the
-   Helm chart). In 2.12.0 and earlier the images have no HTML-mode variable and
-   do not pass arguments through; there, set the mode with the `html_mode` key
-   in `pagespeed.json`, which the worker reads at start from the directory that
-   holds its cache volume (`/data` by default in the images), or with
-   `PATCH /v1/config` on the worker's API, with the management API enabled
-   (`PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`). The mode applies to the
-   whole worker: in a `markdown-*` mode it writes no optimized HTML variants for any site it
-   serves, and variants already stored are served until the page changes, is
-   refreshed or is purged.
+   `markdown-rendered`). In the Docker images, set
+   `PAGESPEED_AGENT_OPTIMIZE=true` and leave `PAGESPEED_HTML_MODE` unset; in the
+   Helm chart, pass `--agent-optimize` in `worker.extraArgs`. If your module or
+   optimizer is from before 2.12.0, set `PAGESPEED_HTML_MODE=markdown-static` as
+   well. Images up to 2.12.0 do not have that variable and do not pass arguments
+   through; there, set the `html_mode` key in `pagespeed.json`, which the worker
+   reads at start from the directory that holds its cache volume (`/data` by
+   default in the images), or use `PATCH /v1/config` on the worker's management
+   API (enabled with `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`). The mode
+   applies to the whole worker: in a `markdown-*` mode it writes no optimized
+   HTML variants for any site it serves, and variants already stored are served
+   until the page changes, is refreshed or is purged.
 3. In the module, turn on `AgentOptimize` and start with `report-only`:
 
    ```nginx
@@ -23644,18 +23643,17 @@ module and the worker have to agree:
 - The optimizer worker must run with `--agent-optimize`, and its `--html-mode`
   must not be `off`; the default, `full`, works. A module or optimizer from
   before 2.12.0 needs `--html-mode markdown-static` (or `markdown-rendered`).
-  `html_mode` is a setting of the whole worker, not of one site. The worker derives the copy from the stored
-  page alone: no browser runs and no request leaves the worker.
-  The Docker images set the two with `PAGESPEED_HTML_MODE=markdown-static` and
-  `PAGESPEED_AGENT_OPTIMIZE=true`, or take them as container arguments
-  (`docker run IMAGE --html-mode markdown-static --agent-optimize`, or
-  `worker.extraArgs` in the Helm chart). In 2.12.0 and earlier the images have
-  no HTML-mode variable and do not pass arguments through; there, set the mode
-  with the `html_mode` key in `pagespeed.json`, which the worker reads at start
-  from the directory that holds its cache volume (the data directory, `/data`
-  by default, in the images), or with `PATCH /v1/config` on the worker's
-  management API (enabled with `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`
-  in the images).
+  `html_mode` is a setting of the whole worker, not of one site. The worker
+  derives the copy from the stored page alone: no browser runs and no request
+  leaves the worker. In the Docker images, set `PAGESPEED_AGENT_OPTIMIZE=true`
+  and leave `PAGESPEED_HTML_MODE` unset; in the Helm chart, pass
+  `--agent-optimize` in `worker.extraArgs`. If your module or optimizer is from
+  before 2.12.0, set `PAGESPEED_HTML_MODE=markdown-static` as well. Images up to
+  2.12.0 do not have that variable and do not pass arguments through; there, set
+  the `html_mode` key in `pagespeed.json`, which the worker reads at start from
+  the directory that holds its cache volume (`/data` by default in the images),
+  or use `PATCH /v1/config` on the worker's management API (enabled with
+  `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`).
 - The module needs `AgentOptimize on` and `DaemonHtmlCache serve-variants`.
 - A `LogDir` is needed for the decision log (below).
 - nginx must be 1.13.10 or later.
@@ -23709,8 +23707,8 @@ Do the steps in this order.
    would gain nothing from `serve-variants`.
 4. Change the value to `serve-variants` and reload. The log then says that the
    optimizer library and worker allow serving. If they do not, the module logs
-   why (for example, that the worker's `html_mode` is not a Markdown mode, or
-   that the optimizer library is older than C API minor version 15) each time that state
+   why (for example, that the optimizer does not derive Markdown copies of
+   stored pages, or that the optimizer library is older than C API minor version 15) each time that state
    changes, and keeps running as `report-only`;
    `daemon_html_serve_unavailable` counts the HTML responses seen in that
    state.
