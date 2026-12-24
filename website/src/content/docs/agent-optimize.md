@@ -190,9 +190,12 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
    On Apache the directives are `ModPagespeedAgentOptimize on` and
    `ModPagespeedDaemonHtmlCache report-only`. Set both in the virtual host (or at
    server level), not inside `<Location>`, `<Directory>` or `.htaccess`: there,
-   `AgentOptimize on` does not turn serving on. `AgentOptimize off` there keeps
-   the path out: nothing is stored or served for it. In 2.12.0 and earlier it
-   does not; there, turn PageSpeed off for the path (`ModPagespeed off`) or use
+   `AgentOptimize on` does not turn serving on. To keep a path
+   out, use a [`DaemonHtmlCachePolicy`](/docs/configuration/#daemonhtmlcachepolicy) rule
+   with `off`, such as `/account* off` (from 2.13.0). `AgentOptimize off` inside
+   `<Location>` or `<Directory>` keeps out only requests that also end there: it
+   does **not** work for `/account/` when your site sends that to `index.php`, as
+   WordPress, Drupal and Laravel do. In 2.12.0 and earlier, use
    `ModPagespeedDisallow`.
    `report-only` changes nothing a client receives. It counts which pages the
    module could store and why it would refuse the others, so you can see what
