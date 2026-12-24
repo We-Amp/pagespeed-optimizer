@@ -9,9 +9,9 @@ Heritage: mod_pagespeed, the open-source optimization core this product continue
 What it does:
 
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to 37 variants per image (36 raster plus one SVG)
-- CSS optimization: minification, heuristic critical-CSS extraction with an optional headless-browser pipeline, non-blocking stylesheet loading
+- CSS optimization: minification, critical-CSS extraction and non-blocking stylesheet loading; in the Docker and Helm reverse proxy the last two need browser analysis, off by default
 - JavaScript optimization: safe minification, no AST transforms; optional script deferral based on browser analysis
-- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection, 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
+- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection (needs browser analysis, off by default), 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
 - Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served from the shared, memory-mapped Cyclone Cache; zero-copy serving is opt-in in the module
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
@@ -20,8 +20,8 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 
 - Markdown for agents: a request that prefers `text/markdown` gets a Markdown variant of the page at the same URL, produced by the optimizer worker; browsers and search engines keep getting HTML, and the response varies on `Accept`
 - HTML cache: Apache, nginx and IIS store anonymous, shareable pages and, with the optimizer worker, answer agent requests from that store; report-only mode counts and logs before anything is served
-- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the optimizer worker
-- RSL license capability tokens: validates `Authorization: License` tokens and answers 401, 402 or pass; on nginx, a `content-signal` header can be sent with the Markdown variant
+- Web Bot Auth: verifies the RFC 9421 signatures AI crawlers attach and labels each request; observe-only, never blocks; runs in the nginx module or the Docker reverse proxy
+- RSL license capability tokens: validates `Authorization: License` tokens and answers 401, 402 or pass; runs in the nginx module or the Docker reverse proxy; on nginx, a `content-signal` header can be sent with the Markdown variant
 - modpagespeed.com uses Markdown for agents on itself: a request for one of its pages that prefers `text/markdown` gets Markdown at the same URL. Every page answers from the first request, and is also served at its URL with a `.md` suffix (`/pricing/` at `/pricing.md`, the home page at `/index.md`). Its robots.txt states a Content Signals policy
 
 mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production, with free signed packages. The software and its signed packages are the same for everyone, and security fixes reach every user at the same time.
@@ -242,7 +242,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 
 - [Download](https://modpagespeed.com/download/): Signed apt/yum packages for Apache and nginx, Docker and Helm for Kubernetes, the ASP.NET Core middleware and the IIS module.
 - [The apt/yum repository](https://modpagespeed.com/download/apt-yum/): The signed apt and yum repository for the Apache and nginx modules and the optimizer worker: one line sets it up.
-- [Features](https://modpagespeed.com/features/): Self-hosted WebP/AVIF/SVG transcoding, heuristic critical CSS, and variant-aware caching: the full feature set.
+- [Features](https://modpagespeed.com/features/): Self-hosted WebP/AVIF/SVG transcoding, critical CSS, and variant-aware caching: the full feature set.
 - [Support](https://modpagespeed.com/support/): Where to get help: the Google Groups, GitHub issues, security reports and paid support by email. Also what is signed today and how to verify it.
 - [Pricing](https://modpagespeed.com/pricing/): The software is free, on any number of servers. Where to get help, and the address for paid support.
 - [Software license](https://modpagespeed.com/license/): mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production.
@@ -641,10 +641,13 @@ itself as a child process. [How it works](https://modpagespeed.com/how-it-works/
 
 ## Safe cache mode
 
-By default, mod_pagespeed runs in **safe cache mode**. Optimized resources are
-cached for short periods (5 minutes for CSS/JS, 30 minutes for images) with
-mandatory revalidation, so misconfigurations self-correct quickly. This is the
-recommended mode while you validate your setup. See
+The Docker and Helm reverse proxy and the ASP.NET Core middleware run in
+**safe cache mode** by default. When your origin sends no `Cache-Control`,
+optimized resources are cached for short periods (5 minutes for CSS/JS, 30
+minutes for images) with mandatory revalidation, so misconfigurations
+self-correct quickly. This is the recommended mode while you validate your
+setup. The Apache, nginx and IIS modules have no cache modes: they give a
+rewritten file a new URL and a lifetime of one year. See
 [Cache modes](https://modpagespeed.com/docs/cache-modes/) for details and options.
 
 ## Next steps
@@ -669,7 +672,7 @@ release.
 
 ### Which mod_pagespeed integration should I pick?
 
-The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. All four run the same optimization pipeline.
+The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. The defaults differ: the native module changes pages with its own filters, the Docker reverse proxy with the optimizer worker.
 
 ### How do I verify mod_pagespeed is working?
 
@@ -685,7 +688,7 @@ For the native module: Debian 12 or 13, Ubuntu 22.04, 24.04 or 26.04, or RHEL, A
 
 ### What is safe cache mode and why is it the default?
 
-Safe mode caches optimized resources for short periods (5 minutes for CSS/JS, 30 minutes for images) with mandatory revalidation, so misconfigurations self-correct quickly. It is the recommended mode while validating a new setup before switching to aggressive.
+Safe mode is the default in the Docker and Helm reverse proxy and in the ASP.NET Core middleware. When your origin sends no `Cache-Control`, it caches optimized resources for short periods (5 minutes for CSS/JS, 30 minutes for images) with mandatory revalidation, so misconfigurations self-correct quickly. It is the recommended mode while validating a new setup before switching to aggressive. The Apache, nginx and IIS modules have no cache modes: they give a rewritten file a new URL and a lifetime of one year.
 
 ---
 
@@ -1171,8 +1174,9 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    you add in `conf.d` that listens on the same port becomes the default
    server.
 
-   Go on with step 5 before you test or restart nginx: until then `nginx -t`
-   reports that `FileCachePath` must be set.
+   Do not restart nginx until step 6: the configuration is not complete yet.
+   Until you have done step 5, `nginx -t` reports that `FileCachePath` must be
+   set.
 
 5. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
    the stock `nginx.conf` of every supported distribution includes
@@ -12768,14 +12772,18 @@ equivalent: `insert_dns_prefetch`.)
 
 Extracts the CSS rules used by above-the-fold content and inlines them
 in a `<style>` tag in `<head>`, so the browser can render the visible
-viewport without waiting for external stylesheets. Always-on under
-`pagespeed on;` (it is part of the HTML optimization pipeline disabled
-only by `--disable-html`). When [browser analysis](https://modpagespeed.com/docs/worker-configuration/#browser-analysis)
-is enabled the critical set is derived from the CSS Coverage API at
-three viewport sizes; otherwise a heuristic computes it from cached
-stylesheet structure. Used together with [async CSS](https://modpagespeed.com/docs/worker-configuration/#async-css) so the
-remaining stylesheets stop blocking render. (module equivalent:
-`prioritize_critical_css`.)
+viewport without waiting for external stylesheets. In the Docker and Helm
+reverse proxy it needs
+[browser analysis](https://modpagespeed.com/docs/worker-configuration/#browser-analysis), which is off by default: the critical
+set comes from the CSS Coverage API at three viewport sizes, and the block is
+used together with [async CSS](https://modpagespeed.com/docs/worker-configuration/#async-css) so the remaining stylesheets stop
+blocking render. Without browser analysis a heuristic computes the critical
+set from cached stylesheet structure, but the stylesheets stay
+render-blocking and the `<style>` block is usually left out. The ASP.NET Core
+middleware works differently: it adds the heuristic block
+[by default](https://modpagespeed.com/docs/aspnet-configuration/#html-processing-pagespeedhtml), and the stylesheets stay
+render-blocking unless you turn on `EnableAsyncCss`. (module
+equivalent: `prioritize_critical_css`.)
 
 > **Critical-CSS inlining can break dark mode**
 >
@@ -12813,8 +12821,8 @@ fallback preserves the stylesheet for clients without JavaScript. The inlined
 critical CSS paints above the fold while the full sheet loads. Activates only
 for a page whose above-the-fold appearance has been confirmed unchanged with the
 stylesheet deferred, against the stylesheet it is currently serving; otherwise
-the stylesheet stays render-blocking and the above-the-fold CSS is still
-inlined. Toggleable via
+the stylesheet stays render-blocking and the above-the-fold CSS is usually
+not inlined. Toggleable via
 [`--no-async-css`](https://modpagespeed.com/docs/worker-configuration/#--no-async-css); the coverage gate is tuned with
 [`--async-css-min-coverage`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-coverage) and
 [`--async-css-min-deferred-bytes`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-deferred-bytes). (module
@@ -22021,7 +22029,9 @@ the page still looks the same before allowing its stylesheet to be deferred.
 
 Browser analysis is strictly additive. Every failure falls back to the
 heuristic path, so pages still get optimized -- just through the faster, less
-precise heuristic pipeline. The trade-off is accuracy for latency: a rendered
+precise heuristic pipeline. For critical CSS, that means the stylesheets stay
+render-blocking and the inlined block is
+[usually left out](https://modpagespeed.com/docs/worker-configuration/#critical-css). The trade-off is accuracy for latency: a rendered
 profile is more precise than a [heuristic critical-CSS estimate](https://modpagespeed.com/blog/critical-css-heuristics/),
 but it costs a headless render the first time a page template is seen.
 
@@ -23296,7 +23306,7 @@ The admin pages at `/pagespeed_admin/` can purge caches and reveal configuration
 
 Gate `/pagespeed_admin` and `/pagespeed_global_admin` where the web server itself decides which page a request reaches — `location =` / `^~` on nginx, `<Location>` on Apache, the module's `InfoUrlsLocalOnly` check on IIS. A WAF or upstream filter that matches the text of the URL can be bypassed. See [Admin Console — URL-path ACLs are brittle](https://modpagespeed.com/docs/admin-console/#url-path-acls-are-brittle).
 
-On nginx, the admin, statistics, console and message pages are restricted with `location` blocks, and every `server` block that serves one of these pages needs them. A path set in the `http` block — `GlobalAdminPath` and `GlobalStatisticsPath` can only be set there — is served by every `server` block, including the default server. After updating from 1.16.0 or earlier, replace your access rules for these pages with the example under [Admin Console — Setup](https://modpagespeed.com/docs/admin-console/#setup), in every `server` block; the update does not change rules that are already in your configuration.
+On nginx, the admin, statistics, console and message pages are restricted with `location` blocks. Every `server` block where the module is on or in standby includes the restriction file from the [nginx install steps](https://modpagespeed.com/docs/installation-module/#native-nginx-module); a block with `pagespeed off;` needs none. The file covers the two admin paths. For each other path you set, add its `location` block from [Admin Console — Setup](https://modpagespeed.com/docs/admin-console/#setup). After updating from 1.16.0 or earlier, replace your access rules for these pages with the ones from that example; the update does not change rules that are already in your configuration.
 
 ## Domain authorization
 
@@ -24499,7 +24509,7 @@ the same headless-Chrome subsystem as [browser analysis](https://modpagespeed.co
 
 ## Off by default
 
-The capability is present in every build, but it does nothing until you enable
+The capability is part of the optimizer worker, but it does nothing until you enable
 agent optimization on the worker (`--agent-optimize`, or
 `PAGESPEED_AGENT_OPTIMIZE=true` in the Docker images). It also requires browser
 analysis (`--enable-browser-analysis`), since the Markdown copy is produced from
@@ -24941,7 +24951,7 @@ No. Browsers and crawlers receive your normal HTML at the same URL. Only a reque
 
 ### Is it on by default?
 
-No. The capability ships in every build but stays off until you enable it with the `--agent-optimize` worker flag. There is no separate build.
+No. The capability is part of the optimizer worker but stays off until you enable it with the `--agent-optimize` worker flag. There is no separate build.
 
 ### Does my content leave my server?
 
@@ -39757,7 +39767,7 @@ pagespeed EnableFilters prioritize_critical_css
 
 ### On the worker
 
-The worker runs its own pipeline, configured by flags. Its equivalent of this filter is the [critical css](https://modpagespeed.com/docs/worker-configuration/#critical-css) transform. Always-on under `pagespeed on;` (it is part of the HTML optimization pipeline disabled only by `--disable-html`).
+The worker runs its own pipeline, configured by flags. Its equivalent of this filter is the [critical css](https://modpagespeed.com/docs/worker-configuration/#critical-css) transform.
 
 Scoping, `ForbidFilters` and the thresholds filters read: [Choosing filters](https://modpagespeed.com/docs/filter-selection/).
 
