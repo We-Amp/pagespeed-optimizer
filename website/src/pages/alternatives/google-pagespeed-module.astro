@@ -395,8 +395,9 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
           <tr>
             <td>Reports LCP is 4.2 seconds</td>
             <td>
-              With browser analysis or the <code>prioritize_critical_css</code> filter turned on,
-              inlines critical CSS so first paint happens before non-blocking resources load
+              Inlines critical CSS so first paint happens before non-blocking resources load: in the
+              Docker and Helm reverse proxy with browser analysis, in the native module with the{' '}
+              <code>prioritize_critical_css</code> filter (both off by default)
             </td>
           </tr>
           <tr>
@@ -416,8 +417,9 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
           <tr>
             <td>Flags "Eliminate render-blocking resources"</td>
             <td>
-              With browser analysis or the <code>prioritize_critical_css</code> filter turned on,
-              defers non-critical CSS and inlines what's needed for first paint
+              Defers non-critical CSS and inlines what's needed for first paint: in the Docker and
+              Helm reverse proxy with browser analysis, in the native module with the{' '}
+              <code>prioritize_critical_css</code> filter (both off by default)
             </td>
           </tr>
         </tbody>
