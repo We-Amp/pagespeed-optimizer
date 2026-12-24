@@ -394,7 +394,10 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
         <tbody>
           <tr>
             <td>Reports LCP is 4.2 seconds</td>
-            <td>Inlines critical CSS so first paint happens before non-blocking resources load</td>
+            <td>
+              With browser analysis or the <code>prioritize_critical_css</code> filter turned on,
+              inlines critical CSS so first paint happens before non-blocking resources load
+            </td>
           </tr>
           <tr>
             <td>Flags "Serve images in next-gen formats"</td>
@@ -412,7 +415,10 @@ dotnet add package WeAmp.PageSpeed.AspNetCore`}
           </tr>
           <tr>
             <td>Flags "Eliminate render-blocking resources"</td>
-            <td>Defers non-critical CSS, inlines what's needed for first paint</td>
+            <td>
+              With browser analysis or the <code>prioritize_critical_css</code> filter turned on,
+              defers non-critical CSS and inlines what's needed for first paint
+            </td>
           </tr>
         </tbody>
       </table>
