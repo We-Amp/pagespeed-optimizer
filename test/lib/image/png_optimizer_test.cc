@@ -4163,7 +4163,7 @@ std::string MakeTransparencyPng(char bit_depth, char color_type,
                      reinterpret_cast<const Bytef*>(raw.data()), raw.size()));
   idat.resize(length);
   AppendPngChunk(&png, "IDAT", idat);
-  AppendPngChunk(&png, "IEND", std::string_view("", 0));
+  AppendPngChunk(&png, "IEND", "");
   return png;
 }
 
