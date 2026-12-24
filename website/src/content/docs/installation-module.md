@@ -326,8 +326,9 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    you add in `conf.d` that listens on the same port becomes the default
    server.
 
-   Go on with step 5 before you test or restart nginx: until then `nginx -t`
-   reports that `FileCachePath` must be set.
+   Do not restart nginx until step 6: the configuration is not complete yet.
+   Until you have done step 5, `nginx -t` reports that `FileCachePath` must be
+   set.
 
 5. **Set the shared settings.** Create `/etc/nginx/conf.d/pagespeed.conf`;
    the stock `nginx.conf` of every supported distribution includes
