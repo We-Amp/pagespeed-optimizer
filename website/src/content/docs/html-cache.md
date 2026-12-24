@@ -112,13 +112,11 @@ module and the worker have to agree:
   derives the copy from the stored page alone: no browser runs and no request
   leaves the worker. In the Docker images, set `PAGESPEED_AGENT_OPTIMIZE=true`
   and leave `PAGESPEED_HTML_MODE` unset; in the Helm chart, pass
-  `--agent-optimize` in `worker.extraArgs`. If your module or optimizer is from
-  before 2.12.0, set `PAGESPEED_HTML_MODE=markdown-static` as well. Images up to
-  2.12.0 do not have that variable and do not pass arguments through; there, set
-  the `html_mode` key in `pagespeed.json`, which the worker reads at start from
-  the directory that holds its cache volume (`/data` by default in the images),
-  or use `PATCH /v1/config` on the worker's management API (enabled with
-  `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`).
+  `--agent-optimize` in `worker.extraArgs`. Use images from 2.13.0 or later:
+  earlier images do not pass arguments through, and the earlier quick-start
+  image ignores the variable. If the module is from before 2.12.0, also set
+  `PAGESPEED_HTML_MODE=markdown-static`, or in the Helm chart add `--html-mode`
+  and `markdown-static` to `worker.extraArgs`.
 - The module needs `AgentOptimize on` and `DaemonHtmlCache serve-variants`.
 - A `LogDir` is needed for the decision log (below).
 - nginx must be 1.13.10 or later.
