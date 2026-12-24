@@ -4,7 +4,7 @@ description: 'Install the mod_pagespeed ASP.NET Core middleware via NuGet — th
 order: 9
 group: 'Install'
 menu: true
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-24
 ---
 
 import NugetCmd from '../../components/release/NugetCmd.astro';
@@ -423,10 +423,10 @@ survive shutdown and keep holding its loopback port.
 ### Verify the sidecar is working
 
 ```bash
-curl -sI http://localhost:8080/ | grep -i x-pagespeed
+curl -sI http://localhost:8080/ | grep -i x-page-speed
 ```
 
-A present `X-PageSpeed` header confirms the optimizer is in the path. For per-filter rewrite counts, check `/pagespeed_statistics` (loopback-only by
+A present `X-Page-Speed` header confirms the optimizer is in the path. For per-filter rewrite counts, check `/pagespeed_statistics` (loopback-only by
 default; the middleware returns 404 for the `/pagespeed_*` admin paths from the public front door
 unless `Sidecar.AllowPublicAdmin` is enabled).
 

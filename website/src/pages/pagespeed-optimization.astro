@@ -865,7 +865,7 @@ const badgeBase =
         <a href={filter('defer_javascript').href} class={link}>
           <code>defer_javascript</code>
         </a>{' '}
-        is opt-in, because it breaks scripts that call <code>document.write</code> or expect to run
+        is opt-in, because it can break scripts that call <code>document.write</code> or expect to run
         during parsing. Nothing at the server can decide that a page needs less script or split a
         long task into short ones. INP is decided here, in code you or your vendors wrote.
       </p>

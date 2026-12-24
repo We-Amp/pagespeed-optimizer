@@ -4,7 +4,7 @@ description: 'Serve AI agents a Markdown variant of each page at the same URL (A
 order: 60
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-24
 faq:
   - q: 'Does this change what browsers and search engines see?'
     a: 'No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the Markdown variant. The response carries Vary: Accept so shared caches never mix the two.'
@@ -167,8 +167,10 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from an earlier release refuses the module's notifications.
-2. Start the worker with `--html-mode markdown-static` (or `markdown-rendered`)
-   and `--agent-optimize`. The Docker images set these with
+2. Start the worker with `--agent-optimize`, and leave `--html-mode` at its
+   default, `full`, or at any other value but `off`. A module or optimizer from
+   before 2.12.0 also needs `--html-mode markdown-static` (or
+   `markdown-rendered`). The Docker images set these with
    `PAGESPEED_HTML_MODE=markdown-static` and `PAGESPEED_AGENT_OPTIMIZE=true`,
    or you can pass the flags as container arguments (`docker run IMAGE
    --html-mode markdown-static --agent-optimize`, or `worker.extraArgs` in the
@@ -191,9 +193,10 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
    On Apache the directives are `ModPagespeedAgentOptimize on` and
    `ModPagespeedDaemonHtmlCache report-only`. Set both in the virtual host (or at
    server level), not inside `<Location>`, `<Directory>` or `.htaccess`: there,
-   `AgentOptimize` does not turn serving on, and `AgentOptimize off` does not
-   stop it. To keep a path out, turn PageSpeed off there (`ModPagespeed off`) or
-   use `ModPagespeedDisallow`.
+   `AgentOptimize on` does not turn serving on. `AgentOptimize off` there keeps
+   the path out: nothing is stored or served for it. In 2.12.0 and earlier it
+   does not; there, turn PageSpeed off for the path (`ModPagespeed off`) or use
+   `ModPagespeedDisallow`.
    `report-only` changes nothing a client receives. It counts which pages the
    module could store and why it would refuse the others, so you can see what
    `serve-variants` would do for your site first.
@@ -244,8 +247,8 @@ nothing from it unless you set `DaemonHtmlCacheServeScope all`.
 It needs everything the Markdown copies need:
 
 - `AgentOptimize on` in the module.
-- The optimizer worker in a Markdown mode (`--html-mode markdown-static` or
-  `markdown-rendered`) with `--agent-optimize`, as in the steps above.
+- The optimizer worker with `--agent-optimize` and an `--html-mode` other than
+  `off`, as in the steps above.
 - An optimizer library that publishes C API minor version 15 or later. With an older
   library the server only reports: nothing is stored or served from the HTML
   cache, Markdown copies included.

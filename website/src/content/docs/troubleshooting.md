@@ -4,7 +4,7 @@ description: 'Fix common mod_pagespeed issues: cache misses, images not converti
 order: 58
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-24
 ---
 
 Most mod_pagespeed problems surface in one place: the `X-PageSpeed`
@@ -654,7 +654,7 @@ rather than the Docker / nginx reverse-proxy worker.
 - Open IIS Manager and verify the module appears under **Modules** for your site.
 - Verify `pagespeed on` is set in your `pagespeed.config`.
 - Check that the response Content-Type is `text/html`. mod_pagespeed only rewrites HTML responses.
-- Check the Windows Event Viewer (**Windows Logs > Application**) for startup errors from the mod_pagespeed source.
+- Check the Windows Event Viewer (**Windows Logs > Application**) for startup errors from the source **PageSpeed**.
 - Verify that the IIS worker process (app pool identity) can read the `pagespeed.config` file.
 
 </div>
@@ -808,7 +808,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 1. Identify which filter causes the issue by adding [`?PageSpeed=off`](/pagespeed-markers/#pagespeed-off) to the URL to disable all optimization.
 2. If the page works with `?PageSpeed=off`, narrow down the filter by disabling them one at a time.
 3. Common culprits:
-   - [`defer_javascript`](/docs/javascript-filters/#defer_javascript) — breaks scripts using `document.write` or expecting to run during parse.
+   - [`defer_javascript`](/docs/javascript-filters/#defer_javascript) — can break scripts that use `document.write` or expect to run during parse.
    - [`combine_javascript`](/docs/javascript-filters/#combine_javascript) — can break order-dependent scripts.
    - [`prioritize_critical_css`](/docs/css-filters/#prioritize_critical_css) — can cause flash of unstyled content if critical CSS detection is incomplete.
 4. Disable the offending filter with `DisableFilters`.
@@ -821,7 +821,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 - With `EnableCachePurge on`, purge everything from the global admin page (a `POST` with the `X-Requested-With` header; a plain `GET` answers `405`, and the per-vhost `/pagespeed_admin` page refuses `*`): `curl -X POST -H 'X-Requested-With: XMLHttpRequest' 'http://yoursite.com/pagespeed_global_admin/cache?purge=*'`. Send it from a client the [admin access rules](/docs/admin-console/#setup) allow.
 - With `EnableCachePurge` off (the default on Apache and nginx; the IIS installer's `pagespeed.config` turns it on), touch `cache.flush` in the `FileCachePath` directory: `sudo touch /var/cache/mod_pagespeed/cache.flush` on Apache, `sudo touch /var/cache/ngx_pagespeed/cache.flush` on nginx (the path in the Apache package's `pagespeed.conf` and in the nginx package's sample configuration; use the path your configuration names). See [Flush and purge](/docs/cache-configuration/#flush-and-purge).
-- If resources are loaded from disk via `LoadFromFile`, changes are picked up after `LoadFromFileCacheTtlMs` expires (default: same as ImplicitCacheTtlMs, 5 minutes).
+- If resources are loaded from disk via `LoadFromFile`, mod_pagespeed sees a changed file the next time it looks up the stored result, because it compares the modification time. A browser that already has the old copy under the same URL can keep it until the lifetime in its headers ends.
 - For immediate pickup, set a shorter `ImplicitCacheTtlMs` or purge the specific URL.
 
 ### High memory usage
@@ -892,12 +892,12 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 <div data-platform="iis" data-platform-label="IIS">
 
-- **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for warnings and errors from the mod_pagespeed source. The module logs startup issues, configuration errors, and runtime warnings here automatically.
+- **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for entries from the source **PageSpeed**. Fatal errors and some startup problems, such as a configuration error, are written here by default; for the other warnings and errors, set `pagespeed UseEventLog on` in `pagespeed.config`.
 - **Admin pages:** Navigate to `/pagespeed_admin/` for statistics, active filters, and cache status.
 - **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. Messages are collected globally from all IIS worker processes.
 - **DebugView:** Use the [Sysinternals DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) tool for real-time debug output. Enable debug logging by adding `pagespeed diagnose` to your server-level `pagespeed.config`. In DebugView, enable **Capture > Capture Global Win32** to see the output.
 - **Debug filter:** Add `?PageSpeedFilters=+debug` to any URL to see detailed optimization decisions, timing data, and filter descriptions in HTML comments. The request needs the `RequestOptionOverride` token, or `AllowAllRequestOptions on` in the configuration; see [Request options](/docs/configuration/#request-options).
-- **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. Permission errors show up in Event Viewer.
+- **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. Look for permission errors in the message history, or in Event Viewer with `UseEventLog on`.
 
 </div>
 

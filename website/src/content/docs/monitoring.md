@@ -4,7 +4,7 @@ description: 'Monitor mod_pagespeed: the admin console, the worker health socket
 order: 55
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-24
 datePublished: 2026-10-08
 faq:
   - q: 'What is the one probe to wire into a load balancer or Kubernetes?'
@@ -324,7 +324,7 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
 | Packages (systemd) | `journalctl -u pagespeed-optimizer -f` (JSON lines; `-o cat \| jq .` parses them) | the web server's error log, and the admin console's [message history](/docs/admin-console/#message-history) |
 | Docker Compose     | `docker compose logs -f worker`                                            | `docker compose logs -f nginx`                                                                       |
 | Kubernetes (Helm)  | `kubectl logs <pod> -c worker`                                             | `kubectl logs <pod> -c nginx`                                                                        |
-| IIS                | Windows Event Viewer, Windows Logs › Application                            | Event Viewer, and the admin console's message history                                                |
+| IIS                | Windows Event Viewer, Windows Logs › Application                            | the admin console's message history, and Event Viewer with `UseEventLog on`                          |
 | ASP.NET Core       | the application's own log output                                           | the console at `/console/` on your app's port                                                        |
 
 The worker also keeps its last 2,000 log entries in memory, readable as

@@ -3,7 +3,7 @@ title: 'mod_pagespeed admin console'
 description: 'mod_pagespeed admin console: alerts, statistics, cache inspection, message history and config, with setup and access control for nginx, Apache and IIS.'
 order: 52
 group: 'Operate'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-24
 ---
 
 :::tip[Live console]
@@ -186,9 +186,15 @@ Use this setting with caution in production — restrict access at the network l
 
 ### Windows Event Viewer
 
-The IIS module logs warnings and errors to the Windows Event Viewer automatically. Open Event Viewer and look under **Windows Logs > Application** for entries from the mod_pagespeed source.
+To write the module's warnings and errors to the Windows event log, set this in `pagespeed.config`. It is off by default:
 
-Event Viewer captures module startup/shutdown messages, configuration errors, and runtime warnings without any additional configuration.
+```text
+pagespeed UseEventLog on
+```
+
+Then open Event Viewer and look under **Windows Logs > Application** for entries from the source **PageSpeed**.
+
+With the setting off, the first warning and the first error in each IIS worker process leave one entry that says so. Fatal errors and some startup problems, such as a configuration error, are written either way. The [message history](#message-history) has the module's messages with the setting on or off.
 
 </div>
 

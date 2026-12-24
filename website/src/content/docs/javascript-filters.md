@@ -4,7 +4,7 @@ seoTitle: 'PageSpeed JavaScript filters: minify, combine, defer, inline'
 description: 'Minify, combine, inline, and defer JavaScript in mod_pagespeed. Directives, defaults, and the trade-offs for each JS filter on Apache, nginx, and IIS.'
 order: 45
 group: 'Filters'
-lastUpdated: 2026-11-13
+lastUpdated: 2026-12-24
 ---
 
 ## Overview
@@ -195,7 +195,7 @@ pagespeed JsInlineMaxBytes 2048;
 
 [Full guide →](/docs/filters/defer_javascript/)
 
-Not a core filter. Test thoroughly before enabling. Defers execution of all JavaScript until after the page finishes loading. This can dramatically improve initial render time but will break scripts that rely on executing during page parse (e.g., `document.write`).
+Not a core filter. Test thoroughly before enabling. Defers execution of all JavaScript until after the page finishes loading. This can dramatically improve initial render time but can break scripts that rely on executing during page parse. Calls to `document.write` are replayed after the page has parsed, but only approximately.
 
 **Apache:**
 
@@ -211,7 +211,7 @@ pagespeed EnableFilters defer_javascript;
 
 ### Risks
 
-- Scripts using `document.write` will fail.
+- Scripts using `document.write` run after the page has parsed. The filter replays the calls, but only approximately, so content can be missing or appear in the wrong place.
 - Scripts that expect to run before `DOMContentLoaded` may break.
 - Order-dependent scripts may execute in unexpected order.
 - Inserts a `<noscript>` redirect by default. Disable with `SupportNoScriptEnabled false`.

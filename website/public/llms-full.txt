@@ -1447,7 +1447,8 @@ ordering drop-in (`After=pagespeed-optimizer.service`).
 
 When you upgrade, upgrade and start the optimizer first, let it create its
 cache volume, then restart nginx. If nginx starts in between, in-place
-optimization is off until you restart nginx, with the reason in the error log.
+optimization can stay off until you restart nginx, with the reason in the error
+log.
 After an update that changes the cache format, a fresh start of nginx in that
 window can fail instead, again with the reason in the error log. Starting the
 optimizer and then restarting nginx clears both.
@@ -1470,8 +1471,10 @@ to reach its files — then for that server:
 - when nginx refuses the optimizer at startup, the same reason appears once in
   the admin console's [message history](https://modpagespeed.com/docs/admin-console/#message-history).
 
-The module's own in-place path does not take over in that case. Fix the cause
-and restart nginx.
+The module's own in-place path does not take over in that case. If the optimizer
+was only not running, start it: while requests come in, each nginx worker process
+looks for it again about every 30 seconds and turns in-place optimization back
+on. For any other cause, fix it and restart nginx.
 
 ### Check that it works
 
@@ -3577,10 +3580,10 @@ survive shutdown and keep holding its loopback port.
 ### Verify the sidecar is working
 
 ```bash
-curl -sI http://localhost:8080/ | grep -i x-pagespeed
+curl -sI http://localhost:8080/ | grep -i x-page-speed
 ```
 
-A present `X-PageSpeed` header confirms the optimizer is in the path. For per-filter rewrite counts, check `/pagespeed_statistics` (loopback-only by
+A present `X-Page-Speed` header confirms the optimizer is in the path. For per-filter rewrite counts, check `/pagespeed_statistics` (loopback-only by
 default; the middleware returns 404 for the `/pagespeed_*` admin paths from the public front door
 unless `Sidecar.AllowPublicAdmin` is enabled).
 
@@ -14967,7 +14970,7 @@ pagespeed LoadFromFile "http://www.example.com/static/" "C:\inetpub\wwwroot\stat
 
 Windows-style backslash paths are converted to forward slashes internally.
 
-The first argument is the URL prefix. The second is the filesystem path that corresponds to it. Resources loaded from files bypass the HTTP cache entirely. mod_pagespeed watches the filesystem for changes and re-optimizes when files are modified.
+The first argument is the URL prefix. The second is the filesystem path that corresponds to it. Resources loaded from files bypass the HTTP cache entirely. mod_pagespeed compares a file's modification time each time it looks up the stored result, and optimizes the file again when that time has changed.
 
 **Access control.** Files served through a `LoadFromFile` mapping are read by mod_pagespeed directly from disk, so the web server's own access rules for those paths (Apache `<Directory>`, `<Files>` and `Require`; nginx `location` allow/deny and authentication) are not applied to them. To control access per path, use the mapping's own rules: `LoadFromFileRule Disallow` for a filename prefix, or `LoadFromFileRuleMatch Disallow` for a filename pattern. A disallowed file is fetched over HTTP instead, where the web server's rules apply as usual. If a path should not be reachable at all, do not map it.
 
@@ -18021,7 +18024,7 @@ pagespeed JsInlineMaxBytes 2048;
 
 [Full guide →](https://modpagespeed.com/docs/filters/defer_javascript/)
 
-Not a core filter. Test thoroughly before enabling. Defers execution of all JavaScript until after the page finishes loading. This can dramatically improve initial render time but will break scripts that rely on executing during page parse (e.g., `document.write`).
+Not a core filter. Test thoroughly before enabling. Defers execution of all JavaScript until after the page finishes loading. This can dramatically improve initial render time but can break scripts that rely on executing during page parse. Calls to `document.write` are replayed after the page has parsed, but only approximately.
 
 **Apache:**
 
@@ -18037,7 +18040,7 @@ pagespeed EnableFilters defer_javascript;
 
 ### Risks
 
-- Scripts using `document.write` will fail.
+- Scripts using `document.write` run after the page has parsed. The filter replays the calls, but only approximately, so content can be missing or appear in the wrong place.
 - Scripts that expect to run before `DOMContentLoaded` may break.
 - Order-dependent scripts may execute in unexpected order.
 - Inserts a `<noscript>` redirect by default. Disable with `SupportNoScriptEnabled false`.
@@ -20288,9 +20291,15 @@ Use this setting with caution in production — restrict access at the network l
 
 ### Windows Event Viewer
 
-The IIS module logs warnings and errors to the Windows Event Viewer automatically. Open Event Viewer and look under **Windows Logs > Application** for entries from the mod_pagespeed source.
+To write the module's warnings and errors to the Windows event log, set this in `pagespeed.config`. It is off by default:
 
-Event Viewer captures module startup/shutdown messages, configuration errors, and runtime warnings without any additional configuration.
+```text
+pagespeed UseEventLog on
+```
+
+Then open Event Viewer and look under **Windows Logs > Application** for entries from the source **PageSpeed**.
+
+With the setting off, the first warning and the first error in each IIS worker process leave one entry that says so. Fatal errors and some startup problems, such as a configuration error, are written either way. The [message history](https://modpagespeed.com/docs/admin-console/#message-history) has the module's messages with the setting on or off.
 
 ## Access control
 
@@ -21774,7 +21783,7 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
 | Packages (systemd) | `journalctl -u pagespeed-optimizer -f` (JSON lines; `-o cat \| jq .` parses them) | the web server's error log, and the admin console's [message history](https://modpagespeed.com/docs/admin-console/#message-history) |
 | Docker Compose     | `docker compose logs -f worker`                                            | `docker compose logs -f nginx`                                                                       |
 | Kubernetes (Helm)  | `kubectl logs <pod> -c worker`                                             | `kubectl logs <pod> -c nginx`                                                                        |
-| IIS                | Windows Event Viewer, Windows Logs › Application                            | Event Viewer, and the admin console's message history                                                |
+| IIS                | Windows Event Viewer, Windows Logs › Application                            | the admin console's message history, and Event Viewer with `UseEventLog on`                          |
 | ASP.NET Core       | the application's own log output                                           | the console at `/console/` on your app's port                                                        |
 
 The worker also keeps its last 2,000 log entries in memory, readable as
@@ -22747,7 +22756,7 @@ rather than the Docker / nginx reverse-proxy worker.
 - Open IIS Manager and verify the module appears under **Modules** for your site.
 - Verify `pagespeed on` is set in your `pagespeed.config`.
 - Check that the response Content-Type is `text/html`. mod_pagespeed only rewrites HTML responses.
-- Check the Windows Event Viewer (**Windows Logs > Application**) for startup errors from the mod_pagespeed source.
+- Check the Windows Event Viewer (**Windows Logs > Application**) for startup errors from the source **PageSpeed**.
 - Verify that the IIS worker process (app pool identity) can read the `pagespeed.config` file.
 
 ### Pages are never served optimized / cache never warms
@@ -22883,7 +22892,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 1. Identify which filter causes the issue by adding [`?PageSpeed=off`](https://modpagespeed.com/pagespeed-markers/#pagespeed-off) to the URL to disable all optimization.
 2. If the page works with `?PageSpeed=off`, narrow down the filter by disabling them one at a time.
 3. Common culprits:
-   - [`defer_javascript`](https://modpagespeed.com/docs/javascript-filters/#defer_javascript) — breaks scripts using `document.write` or expecting to run during parse.
+   - [`defer_javascript`](https://modpagespeed.com/docs/javascript-filters/#defer_javascript) — can break scripts that use `document.write` or expect to run during parse.
    - [`combine_javascript`](https://modpagespeed.com/docs/javascript-filters/#combine_javascript) — can break order-dependent scripts.
    - [`prioritize_critical_css`](https://modpagespeed.com/docs/css-filters/#prioritize_critical_css) — can cause flash of unstyled content if critical CSS detection is incomplete.
 4. Disable the offending filter with `DisableFilters`.
@@ -22896,7 +22905,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 - With `EnableCachePurge on`, purge everything from the global admin page (a `POST` with the `X-Requested-With` header; a plain `GET` answers `405`, and the per-vhost `/pagespeed_admin` page refuses `*`): `curl -X POST -H 'X-Requested-With: XMLHttpRequest' 'http://yoursite.com/pagespeed_global_admin/cache?purge=*'`. Send it from a client the [admin access rules](https://modpagespeed.com/docs/admin-console/#setup) allow.
 - With `EnableCachePurge` off (the default on Apache and nginx; the IIS installer's `pagespeed.config` turns it on), touch `cache.flush` in the `FileCachePath` directory: `sudo touch /var/cache/mod_pagespeed/cache.flush` on Apache, `sudo touch /var/cache/ngx_pagespeed/cache.flush` on nginx (the path in the Apache package's `pagespeed.conf` and in the nginx package's sample configuration; use the path your configuration names). See [Flush and purge](https://modpagespeed.com/docs/cache-configuration/#flush-and-purge).
-- If resources are loaded from disk via `LoadFromFile`, changes are picked up after `LoadFromFileCacheTtlMs` expires (default: same as ImplicitCacheTtlMs, 5 minutes).
+- If resources are loaded from disk via `LoadFromFile`, mod_pagespeed sees a changed file the next time it looks up the stored result, because it compares the modification time. A browser that already has the old copy under the same URL can keep it until the lifetime in its headers ends.
 - For immediate pickup, set a shorter `ImplicitCacheTtlMs` or purge the specific URL.
 
 ### High memory usage
@@ -22963,12 +22972,12 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 **IIS**
 
-- **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for warnings and errors from the mod_pagespeed source. The module logs startup issues, configuration errors, and runtime warnings here automatically.
+- **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for entries from the source **PageSpeed**. Fatal errors and some startup problems, such as a configuration error, are written here by default; for the other warnings and errors, set `pagespeed UseEventLog on` in `pagespeed.config`.
 - **Admin pages:** Navigate to `/pagespeed_admin/` for statistics, active filters, and cache status.
 - **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. Messages are collected globally from all IIS worker processes.
 - **DebugView:** Use the [Sysinternals DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) tool for real-time debug output. Enable debug logging by adding `pagespeed diagnose` to your server-level `pagespeed.config`. In DebugView, enable **Capture > Capture Global Win32** to see the output.
 - **Debug filter:** Add `?PageSpeedFilters=+debug` to any URL to see detailed optimization decisions, timing data, and filter descriptions in HTML comments. The request needs the `RequestOptionOverride` token, or `AllowAllRequestOptions on` in the configuration; see [Request options](https://modpagespeed.com/docs/configuration/#request-options).
-- **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. Permission errors show up in Event Viewer.
+- **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. Look for permission errors in the message history, or in Event Viewer with `UseEventLog on`.
 
 ## Next steps
 
@@ -23141,8 +23150,10 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from an earlier release refuses the module's notifications.
-2. Start the worker with `--html-mode markdown-static` (or `markdown-rendered`)
-   and `--agent-optimize`. The Docker images set these with
+2. Start the worker with `--agent-optimize`, and leave `--html-mode` at its
+   default, `full`, or at any other value but `off`. A module or optimizer from
+   before 2.12.0 also needs `--html-mode markdown-static` (or
+   `markdown-rendered`). The Docker images set these with
    `PAGESPEED_HTML_MODE=markdown-static` and `PAGESPEED_AGENT_OPTIMIZE=true`,
    or you can pass the flags as container arguments (`docker run IMAGE
    --html-mode markdown-static --agent-optimize`, or `worker.extraArgs` in the
@@ -23165,9 +23176,10 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
    On Apache the directives are `ModPagespeedAgentOptimize on` and
    `ModPagespeedDaemonHtmlCache report-only`. Set both in the virtual host (or at
    server level), not inside `<Location>`, `<Directory>` or `.htaccess`: there,
-   `AgentOptimize` does not turn serving on, and `AgentOptimize off` does not
-   stop it. To keep a path out, turn PageSpeed off there (`ModPagespeed off`) or
-   use `ModPagespeedDisallow`.
+   `AgentOptimize on` does not turn serving on. `AgentOptimize off` there keeps
+   the path out: nothing is stored or served for it. In 2.12.0 and earlier it
+   does not; there, turn PageSpeed off for the path (`ModPagespeed off`) or use
+   `ModPagespeedDisallow`.
    `report-only` changes nothing a client receives. It counts which pages the
    module could store and why it would refuse the others, so you can see what
    `serve-variants` would do for your site first.
@@ -23218,8 +23230,8 @@ nothing from it unless you set `DaemonHtmlCacheServeScope all`.
 It needs everything the Markdown copies need:
 
 - `AgentOptimize on` in the module.
-- The optimizer worker in a Markdown mode (`--html-mode markdown-static` or
-  `markdown-rendered`) with `--agent-optimize`, as in the steps above.
+- The optimizer worker with `--agent-optimize` and an `--html-mode` other than
+  `off`, as in the steps above.
 - An optimizer library that publishes C API minor version 15 or later. With an older
   library the server only reports: nothing is stored or served from the HTML
   cache, Markdown copies included.
@@ -23629,9 +23641,10 @@ module and the worker have to agree:
   URL Rewrite) and carries the record of the policy it was stored under, which
   needs it. With an older library the module logs one warning and stays in
   `report-only`: nothing is stored or served, Markdown copies included.
-- The optimizer worker must run with `--html-mode markdown-static` (or
-  `markdown-rendered`) and `--agent-optimize`. `html_mode` is a setting of the
-  whole worker, not of one site. The worker derives the copy from the stored
+- The optimizer worker must run with `--agent-optimize`, and its `--html-mode`
+  must not be `off`; the default, `full`, works. A module or optimizer from
+  before 2.12.0 needs `--html-mode markdown-static` (or `markdown-rendered`).
+  `html_mode` is a setting of the whole worker, not of one site. The worker derives the copy from the stored
   page alone: no browser runs and no request leaves the worker.
   The Docker images set the two with `PAGESPEED_HTML_MODE=markdown-static` and
   `PAGESPEED_AGENT_OPTIMIZE=true`, or take them as container arguments
@@ -23664,15 +23677,16 @@ Do the steps in this order.
 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from before 2.11.0 refuses the module's notifications.
-2. Start the worker with `--html-mode markdown-static` and `--agent-optimize`
-   (or set `html_mode` as described above).
+2. Start the worker with `--agent-optimize`. Before 2.12.0, set the HTML mode as
+   well, as described above.
 3. Set `report-only` first, with `AgentOptimize on`, and let traffic run:
 
    Apache. Set both directives in the `VirtualHost` (or at server level, which
    virtual hosts inherit). Inside `<Location>`, `<Directory>` or `.htaccess`,
-   `AgentOptimize` does not turn serving on, and `AgentOptimize off` there does
-   not stop it. To keep a path out, turn PageSpeed off there
-   (`ModPagespeed off`) or use `ModPagespeedDisallow`:
+   `AgentOptimize on` does not turn serving on. `AgentOptimize off` there keeps
+   the path out: nothing is stored or served for it. In 2.12.0 and earlier it
+   does not; there, turn PageSpeed off for the path (`ModPagespeed off`) or use
+   `ModPagespeedDisallow`:
 
    ```apache
    ModPagespeedAgentOptimize on
@@ -36336,7 +36350,7 @@ Canonical URL: https://modpagespeed.com/docs/filters/defer_javascript/
 - OptimizeForBandwidth: No
 - Risk: Test first
 
-Defers execution of all JavaScript until after the page finishes loading. This can dramatically improve initial render time but will break scripts that rely on executing during page parse (e.g., `document.write`).
+Defers execution of all JavaScript until after the page finishes loading. This can dramatically improve initial render time but can break scripts that rely on executing during page parse. Calls to `document.write` are replayed after the page has parsed, but only approximately.
 
 ## When to use it
 
@@ -36345,7 +36359,7 @@ Defers execution of all JavaScript until after the page finishes loading. This c
 
 ## Risks
 
-- Scripts using `document.write` will fail.
+- Scripts using `document.write` run after the page has parsed. The filter replays the calls, but only approximately, so content can be missing or appear in the wrong place.
 
 - Scripts that expect to run before `DOMContentLoaded` may break.
 
@@ -36393,7 +36407,7 @@ See the before and after, with the source diff: [defer_javascript example](https
 
 **What does the defer_javascript filter do?**
 
-Defers execution of all JavaScript until after the page finishes loading. This can dramatically improve initial render time but will break scripts that rely on executing during page parse (e.g., `document.write`).
+Defers execution of all JavaScript until after the page finishes loading. This can dramatically improve initial render time but can break scripts that rely on executing during page parse. Calls to `document.write` are replayed after the page has parsed, but only approximately.
 
 **Is defer_javascript enabled by default?**
 

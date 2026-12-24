@@ -4,7 +4,7 @@ description: 'Operator guide to the experimental HTML cache: report-only first, 
 order: 60.5
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-22
+lastUpdated: 2026-12-24
 ---
 
 This page is the operator guide to the module's HTML cache in `serve-variants`
@@ -105,9 +105,10 @@ module and the worker have to agree:
   URL Rewrite) and carries the record of the policy it was stored under, which
   needs it. With an older library the module logs one warning and stays in
   `report-only`: nothing is stored or served, Markdown copies included.
-- The optimizer worker must run with `--html-mode markdown-static` (or
-  `markdown-rendered`) and `--agent-optimize`. `html_mode` is a setting of the
-  whole worker, not of one site. The worker derives the copy from the stored
+- The optimizer worker must run with `--agent-optimize`, and its `--html-mode`
+  must not be `off`; the default, `full`, works. A module or optimizer from
+  before 2.12.0 needs `--html-mode markdown-static` (or `markdown-rendered`).
+  `html_mode` is a setting of the whole worker, not of one site. The worker derives the copy from the stored
   page alone: no browser runs and no request leaves the worker.
   The Docker images set the two with `PAGESPEED_HTML_MODE=markdown-static` and
   `PAGESPEED_AGENT_OPTIMIZE=true`, or take them as container arguments
@@ -140,15 +141,16 @@ Do the steps in this order.
 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from before 2.11.0 refuses the module's notifications.
-2. Start the worker with `--html-mode markdown-static` and `--agent-optimize`
-   (or set `html_mode` as described above).
+2. Start the worker with `--agent-optimize`. Before 2.12.0, set the HTML mode as
+   well, as described above.
 3. Set `report-only` first, with `AgentOptimize on`, and let traffic run:
 
    Apache. Set both directives in the `VirtualHost` (or at server level, which
    virtual hosts inherit). Inside `<Location>`, `<Directory>` or `.htaccess`,
-   `AgentOptimize` does not turn serving on, and `AgentOptimize off` there does
-   not stop it. To keep a path out, turn PageSpeed off there
-   (`ModPagespeed off`) or use `ModPagespeedDisallow`:
+   `AgentOptimize on` does not turn serving on. `AgentOptimize off` there keeps
+   the path out: nothing is stored or served for it. In 2.12.0 and earlier it
+   does not; there, turn PageSpeed off for the path (`ModPagespeed off`) or use
+   `ModPagespeedDisallow`:
 
    ```apache
    ModPagespeedAgentOptimize on

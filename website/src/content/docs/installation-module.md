@@ -6,7 +6,7 @@ order: 3
 group: 'Install'
 menu: true
 navLabel: 'Install on Apache and nginx'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-24
 faq:
   - q: 'Is there a native nginx module for mod_pagespeed?'
     a: 'Yes. The native Apache and nginx module ships from the signed packages.modpagespeed.com repository — the same channel mod_pagespeed 1.15 uses.'
@@ -602,7 +602,8 @@ ordering drop-in (`After=pagespeed-optimizer.service`).
 
 When you upgrade, upgrade and start the optimizer first, let it create its
 cache volume, then restart nginx. If nginx starts in between, in-place
-optimization is off until you restart nginx, with the reason in the error log.
+optimization can stay off until you restart nginx, with the reason in the error
+log.
 After an update that changes the cache format, a fresh start of nginx in that
 window can fail instead, again with the reason in the error log. Starting the
 optimizer and then restarting nginx clears both.
@@ -625,8 +626,10 @@ to reach its files — then for that server:
 - when nginx refuses the optimizer at startup, the same reason appears once in
   the admin console's [message history](/docs/admin-console/#message-history).
 
-The module's own in-place path does not take over in that case. Fix the cause
-and restart nginx.
+The module's own in-place path does not take over in that case. If the optimizer
+was only not running, start it: while requests come in, each nginx worker process
+looks for it again about every 30 seconds and turns in-place optimization back
+on. For any other cause, fix it and restart nginx.
 
 ### Check that it works
 
