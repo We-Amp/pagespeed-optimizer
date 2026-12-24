@@ -441,7 +441,7 @@
     },
     "recompress_avif": {
       "category": "Image",
-      "summary": "AVIF-specific recompression",
+      "summary": "Currently has no effect on AVIF images you already serve",
       "risk": "Test first",
       "note": null
     },
