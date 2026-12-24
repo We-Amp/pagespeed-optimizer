@@ -193,7 +193,8 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
    `AgentOptimize on` does not turn serving on. To keep
    private pages such as `/account/` out, the safest way is that your application
    sends `Cache-Control: private` or `no-store` with them: such a page is never
-   stored. You can also add a rule at the same level as the two directives,
+   stored. A copy from before you added the header can still be answered until it
+   expires, so [purge](/docs/html-cache/#purging) those pages. You can also add a rule at the same level as the two directives,
    `ModPagespeedDaemonHtmlCachePolicy /account* off` (from 2.13.0; on nginx
    `pagespeed DaemonHtmlCachePolicy /account* off;`).
    `AgentOptimize off` inside a location or directory keeps out only requests
