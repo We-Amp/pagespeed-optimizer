@@ -25734,9 +25734,11 @@ qualify the entry with the source the key comes from:
   that publishes the key. Two directory URLs on the same host cannot be told
   apart by host, so for those use the thumbprint.
 - **mod_pagespeed module**, with both `WebBotAuthKeyDirectoryFile` and
-  `WebBotAuthKeyDirectoryUrl`: `keyid@file=name` for a key from the local
-  file, or `keyid@<WebBotAuthDirectoryHost>=name` for a key from the fetched
-  directory.
+  `WebBotAuthKeyDirectoryUrl`, or with more than one URL: `keyid@file=name`
+  for a key from the local file, or `keyid@host=name` for a key from a fetched
+  directory, where `host` is the host of its URL. `WebBotAuthDirectoryHost` is
+  optional: it renames a single directory, and with more than one URL no
+  directory is fetched while it is set.
 
 With a single key source, `keyid=name` entries work as before. The
 pagespeed-optimizer nginx module follows the worker's configuration; upgrade
