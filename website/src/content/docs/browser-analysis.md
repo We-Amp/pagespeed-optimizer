@@ -14,7 +14,9 @@ the page still looks the same before allowing its stylesheet to be deferred.
 
 Browser analysis is strictly additive. Every failure falls back to the
 heuristic path, so pages still get optimized -- just through the faster, less
-precise heuristic pipeline. The trade-off is accuracy for latency: a rendered
+precise heuristic pipeline. For critical CSS, that means the stylesheets stay
+render-blocking and the inlined block is
+[usually left out](/docs/worker-configuration/#critical-css). The trade-off is accuracy for latency: a rendered
 profile is more precise than a [heuristic critical-CSS estimate](/blog/critical-css-heuristics/),
 but it costs a headless render the first time a page template is seen.
 

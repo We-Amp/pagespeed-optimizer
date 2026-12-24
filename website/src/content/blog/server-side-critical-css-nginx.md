@@ -22,9 +22,9 @@ generator with no Node), you've been doing critical CSS by hand or
 not at all.
 
 The mod_pagespeed module does critical CSS at the nginx layer for any backend. The
-nginx interceptor rewrites the HTML on the way out; the worker extracts
-critical CSS via a heuristic that runs in under 5 ms per page without a
-headless browser. Both pieces ship as a single package install.
+module's own filter takes the rules from visitors' browsers. In the Docker and
+Helm reverse proxy, the worker measures them in headless Chrome, outside the
+request, once you turn browser analysis on.
 
 ## What "critical CSS" actually means
 
@@ -69,8 +69,8 @@ Two pieces of software working together at the nginx layer:
    pre-rewritten variant. If one exists, it serves the bytes via mmap.
    If not, it passes the original through and notifies the worker.
 2. **The worker** reads the original HTML from the cache, scans
-   it statically (no browser), extracts critical CSS using a heuristic
-   that runs in single-digit milliseconds, injects the result into
+   it, extracts critical CSS and, once browser analysis has checked the
+   page, injects the result into
    `<style data-pagespeed-critical>` near the top of `<head>`, and
    writes the rewritten HTML back to the cache at the requested
    capability mask. The next request hits the cache.
@@ -168,7 +168,8 @@ data-pagespeed-critical=""
 ```
 
 A response containing `<style data-pagespeed-critical>` means the
-critical-CSS pass ran. Without the filter, that marker is absent.
+critical-CSS pass ran. Without the filter in the module, or browser analysis in
+the worker, that marker is usually absent.
 
 For a deeper look at what was extracted:
 
@@ -310,7 +311,7 @@ covers a whole site.
 | ------------------------ | ----------------- | ------------------ | ------------------------------ |
 | Where it runs            | WordPress plugin  | SaaS               | nginx interceptor + worker     |
 | Stack required           | WordPress         | Your URLs proxied  | Any backend behind nginx       |
-| Extraction method        | Headless browser  | Headless browser   | Static heuristic, no browser   |
+| Extraction method        | Headless browser  | Headless browser   | Visitors' browsers (module) or headless Chrome (worker) |
 | Latency per page         | Build-time, batch | Build-time, batch  | Async at first request         |
 | Update on content change | Manual rebuild    | Manual rebuild     | Automatic (cache invalidates)  |
 | Operating cost           | Plugin license    | Monthly SaaS       | Self-hosted, Apache-2.0        |

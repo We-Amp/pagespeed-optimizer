@@ -2412,7 +2412,10 @@ set comes from the CSS Coverage API at three viewport sizes, and the block is
 used together with [async CSS](#async-css) so the remaining stylesheets stop
 blocking render. Without browser analysis a heuristic computes the critical
 set from cached stylesheet structure, but the stylesheets stay
-render-blocking and the `<style>` block is usually left out. (module
+render-blocking and the `<style>` block is usually left out. The ASP.NET Core
+middleware works differently: it adds the heuristic block
+[by default](/docs/aspnet-configuration/#html-processing-pagespeedhtml), and the stylesheets stay
+render-blocking unless you turn on `EnableAsyncCss`. (module
 equivalent: `prioritize_critical_css`.)
 
 :::caution[Critical-CSS inlining can break dark mode]

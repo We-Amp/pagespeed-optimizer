@@ -141,7 +141,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     ],
     confidence: 'high',
     explanation:
-      'FCP is gated by render-blocking CSS and slow byte delivery. mod_pagespeed inlines critical CSS, minifies all CSS/JS, and serves long-lived cache-busted URLs so repeat views render from cache.',
+      'FCP is gated by render-blocking CSS and slow byte delivery. mod_pagespeed minifies all CSS/JS and serves long-lived cache-busted URLs so repeat views render from cache. With critical CSS turned on, it also removes render-blocking CSS.',
     caveats:
       'FCP is a metric, not a fixable defect. MPS removes common blockers but slow servers, large origin HTML, or third-party scripts in the critical path can still dominate.',
     availableIn: ['1.1', '2.0'],

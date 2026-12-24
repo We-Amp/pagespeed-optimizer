@@ -185,7 +185,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         q: 'How do I fix LCP?',
-        a: 'Find which of the four phases is the long pole, then fix that one. If the LCP image is discovered late, preload it with <code>&lt;link rel=preload as=image&gt;</code> and <code>fetchpriority=high</code>. If render-blocking CSS is the delay, inline the critical above-the-fold CSS. If the image is too heavy, transcode it to WebP/AVIF and serve a viewport-sized variant. If TTFB dominates, fix the backend first. mod_pagespeed does the first three automatically at the server layer; the TTFB fix and any SPA/font fix are yours.',
+        a: 'Find which of the four phases is the long pole, then fix that one. If the LCP image is discovered late, preload it with <code>&lt;link rel=preload as=image&gt;</code> and <code>fetchpriority=high</code>. If render-blocking CSS is the delay, inline the critical above-the-fold CSS. If the image is too heavy, transcode it to WebP/AVIF and serve a viewport-sized variant. If TTFB dominates, fix the backend first. mod_pagespeed can do the first three at the server layer, though critical CSS is off by default in the web server modules and the reverse proxy; the TTFB fix and any SPA/font fix are yours.',
       },
       {
         q: 'Why do my lab and field LCP numbers disagree?',
@@ -197,7 +197,7 @@ export const pillars: CwvPillar[] = [
       },
       {
         q: 'Can a server-side optimizer fix LCP?',
-        a: 'Yes, for three of the four phases. mod_pagespeed inlines critical CSS to cut render delay, transcodes and right-sizes the hero image to cut load duration, and preloads the detected LCP image to cut load delay &mdash; each attacks a distinct part of the timing breakdown, all at the server layer below the CMS. It cannot fix LCP when TTFB is the long pole (fix the backend first), and it cannot see a client-rendered SPA node, a third-party iframe, or your font-loading strategy.',
+        a: 'Yes, for three of the four phases. mod_pagespeed can inline critical CSS to cut render delay (off by default in the web server modules and the reverse proxy), transcodes and right-sizes the hero image to cut load duration, and preloads the detected LCP image to cut load delay &mdash; each attacks a distinct part of the timing breakdown, all at the server layer below the CMS. It cannot fix LCP when TTFB is the long pole (fix the backend first), and it cannot see a client-rendered SPA node, a third-party iframe, or your font-loading strategy.',
       },
       {
         q: 'Should I lazy-load the LCP image?',
