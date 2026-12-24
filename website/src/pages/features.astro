@@ -51,7 +51,7 @@ const faqPage = {
       name: 'What image formats does mod_pagespeed support?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'mod_pagespeed serves WebP and AVIF to the browsers that accept them, and also optimizes the original JPEG and PNG. Animated GIFs become animated WebP. The optimizer worker encodes JPEG with Jpegli, predicts the encoder quality per format, and checks the lossy WebP and AVIF copies against the original with SSIMULACRA2 before it stores them. With proactive generation on, one image gets up to 36 copies across formats, viewports, pixel densities and Save-Data, plus one SVG for logos and icons when --svg-mode auto is on.',
+        text: 'mod_pagespeed serves WebP and AVIF to the browsers that accept them, and also optimizes the original JPEG and PNG. The optimizer worker encodes JPEG with Jpegli, predicts the encoder quality per format, and checks the lossy WebP and AVIF copies against the original with SSIMULACRA2 before it stores them. With proactive generation on, one image gets up to 36 copies across formats, viewports, pixel densities and Save-Data, plus one SVG for logos and icons when --svg-mode auto is on.',
       },
     },
     {
@@ -227,7 +227,7 @@ const mask = [
           stays the same.
         </Fact>
         <Fact term="Animated GIF to WebP" step={6} of={8}>
-          All frames and their timing are kept. The WebP is only used when it is smaller.
+          All frames and their timing are kept, and a GIF that plays for ever keeps playing. The WebP is only used when it is smaller.
         </Fact>
         <Fact term="Save-Data" step={7} of={8}>
           Visitors who ask for less data get images that are compressed harder.

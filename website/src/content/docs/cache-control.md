@@ -61,8 +61,9 @@ send every reuse to the origin, and when the response carries an `ETag` or
 full fetch.
 
 What mod_pagespeed does with them: it does not cache `no-store` responses and
-passes them through unchanged. When the origin sends no `Cache-Control` on
-HTML, it serves the page with `no-cache` by default, and in the default safe
+passes them through unchanged. When the origin states no lifetime for HTML, the
+optimizer's nginx module uses a stored page only after the origin confirmed it,
+and sends it with `no-cache` by default. In the default safe
 [cache mode](#cache-mode) it adds `must-revalidate` to the `Cache-Control` of
 optimized CSS, JavaScript and images.
 
@@ -163,14 +164,17 @@ values applied when origin responses lack a `Cache-Control` header. They do not
 override explicit origin headers.
 
 ```nginx
-pagespeed_html_max_age 0;      # Default for HTML (seconds, default: 0 = no-cache)
+pagespeed_html_max_age 0;      # Default for HTML (seconds, default: 0 = no lifetime)
 pagespeed_css_max_age 300;     # Default for CSS/JS (seconds, safe: 300, aggressive: 86400)
 pagespeed_image_max_age 1800;  # Default for images (seconds, safe: 1800, aggressive: 86400)
 ```
 
-When `pagespeed_html_max_age` is 0 and the origin sends no `Cache-Control`,
-HTML responses are served with `Cache-Control: no-cache` — the client must
-revalidate on every request.
+When `pagespeed_html_max_age` is 0 and the origin sends no `Cache-Control` or
+`Expires`, a page is stored only when it has an `ETag` or `Last-Modified`. The
+module then asks the origin before every use and sends the stored page with
+`Cache-Control: no-cache`, so the client must revalidate on every request. A page
+without these headers is not stored, and it is passed on without HTML
+optimization.
 
 ### Conditional revalidation
 
@@ -186,8 +190,7 @@ or re-optimizing. Disable only if your origin mishandles conditional requests.
 ### Browser force-refresh
 
 ```nginx
-pagespeed_force_refresh_html on;   # default: on
-pagespeed_force_refresh off;       # default: off
+pagespeed_ignore_client_directives reload-files,no-transform;   # the default
 ```
 
 When a user performs a force-refresh (Ctrl+F5 or Shift+Reload), the browser sends
@@ -197,29 +200,23 @@ and forces revalidation against your origin, even if the cached entry is fresh.
 
 For HTML, this is enabled by default — users expect force-refresh to fetch the latest
 page. For images, CSS, and JS, it is off by default to prevent unnecessary origin
-load. Enable `pagespeed_force_refresh` if you want force-refresh to apply to all
-content types.
+load. Set `pagespeed_ignore_client_directives no-transform;` if you want
+force-refresh to apply to all content types.
 
 When conditional revalidation is also enabled (the default), force-refresh uses
 `If-None-Match` / `If-Modified-Since` to avoid re-downloading unchanged content.
 
-:::next-release{after="2.13.0"}
-One directive replaces these two:
-
-```nginx
-pagespeed_ignore_client_directives reload-files,no-transform;   # the default
-```
-
-It lists what the module ignores in a client's own `Cache-Control` or `Pragma`
-header: `reload-html` (a reload of a page), `reload-files` (a reload of anything
+`pagespeed_ignore_client_directives` (from 2.14.0; on 2.13.0 and earlier use the
+two older directives below) lists what the module ignores in a client's own
+`Cache-Control` or `Pragma` header: `reload-html` (a reload of a page), `reload-files` (a reload of anything
 else) and `no-transform` (never acted on by this module), or `none` or `all`. To
 answer every reload from the cache, set `all`; to check every reload at the
-origin, set `none`. The two older directives keep working: each changes its one
-word in the inherited list.
+origin, set `none`. The two older directives, `pagespeed_force_refresh_html` and
+`pagespeed_force_refresh`, keep working: each changes its one word in the
+inherited list.
 
 The response to a request with `Cache-Control: no-store` is never stored,
 whatever the directive says.
-:::
 
 ## Cache-extension filters
 

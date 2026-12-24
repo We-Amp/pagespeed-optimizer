@@ -61,19 +61,32 @@ Installing the RPM adds the `LoadModule` fragment (`490_mod_pagespeed.conf`) and
 
 The filter runs on every vhost served by `ea-apache24-httpd`. If you provision a profile that does not include the package, check afterwards that the module is still loaded (see below).
 
-The package installs its configuration to `/etc/apache2/conf.d/pagespeed.conf` (marked `%config(noreplace)`, so your edits survive a reinstall or upgrade). Tune it the same way you would on any RHEL Apache host — see [Getting started](/docs/getting-started/) for the directive reference.
+The package installs its configuration to `/etc/apache2/conf.d/pagespeed.conf` (marked `%config(noreplace)`, so your edits survive an upgrade; for removing the package, see [Uninstall](#uninstall)). Tune it the same way you would on any RHEL Apache host — see [Getting started](/docs/getting-started/) for the directive reference.
 
 ### 5. Open the admin console
 
-The global admin console lives at:
+The global admin console is at `/pagespeed_global_admin`, and the admin pages of one virtual host are at `/pagespeed_admin/`. From 2.14.0 these pages are closed in the package's configuration. To use one:
 
-```text
-https://<your-domain>/pagespeed_global_admin
+1. In the `<Location>` blocks of `/etc/apache2/conf.d/pagespeed.conf`, replace `Require local` by a rule for your own address, such as `Require ip 192.0.2.10`. With `Require local`, every account on the server can open the page.
+2. Add a line with `Allow` and your host name below the `Disallow` line of that page. For the global admin console that is `ModPagespeedGlobalAdminDomains Allow www.example.com`, below `ModPagespeedGlobalAdminDomains Disallow *`. The last line that matches counts.
+3. Restart Apache with `/scripts/restartsrv_httpd`.
+
+You do not need these pages to empty the cache: run `touch /var/cache/mod_pagespeed/cache.flush` as root. If you had changed `pagespeed.conf` before the update to 2.14.0, the update kept your file and did not close the pages. Then add this block at the end of it, and restart Apache:
+
+```apache
+<IfModule pagespeed_module>
+  ModPagespeedStatisticsDomains Disallow *
+  ModPagespeedGlobalStatisticsDomains Disallow *
+  ModPagespeedMessagesDomains Disallow *
+  ModPagespeedConsoleDomains Disallow *
+  ModPagespeedAdminDomains Disallow *
+  ModPagespeedGlobalAdminDomains Disallow *
+</IfModule>
 ```
 
-The admin pages answer only requests from the server itself (`Require local` in `/etc/apache2/conf.d/pagespeed.conf`). Request them from the host, for example through an SSH tunnel, or change the `Require` line to allow your address. Other clients get a 403.
+An `Allow` line that you already have must move below the `Disallow` line of that page.
 
-Open `/pagespeed_global_admin` on any vhost — the admin route is global to the server, not scoped to one vhost (`/pagespeed_admin/` is the per-vhost statistics endpoint). The module installs and fully optimizes out of the box: mod_pagespeed is licensed under the Apache License 2.0, free in development and in production. See [Downloads & Licensing](/download/).
+The module installs and fully optimizes out of the box: mod_pagespeed is licensed under the Apache License 2.0, free in development and in production. See [Downloads & Licensing](/download/).
 
 There is nothing to license per site or per server. cPanel hosts running many sites can join the [Hoster partner program](/hosting-partners/) for backing across the fleet, set up through the [contact form](/contact/). For help, see [support](/support/).
 
@@ -83,7 +96,7 @@ There is nothing to license per site or per server. cPanel hosts running many si
 sudo dnf remove ea-apache24-mod_pagespeed
 ```
 
-The package's uninstall script reloads EA4 Apache (`/scripts/restartsrv_httpd`), so the module is dropped immediately — no provision needed. Your `/etc/apache2/conf.d/pagespeed.conf` stays on disk, so a later reinstall picks it up unchanged. To remove the configuration as well, delete `/etc/apache2/conf.d/pagespeed.conf` (and `pagespeed_libraries.conf`) after the package is gone. To stop the repo from being offered at all:
+The package's uninstall script reloads EA4 Apache (`/scripts/restartsrv_httpd`), so the module is dropped immediately — no provision needed. If you edited `/etc/apache2/conf.d/pagespeed.conf`, the package manager keeps your version as `/etc/apache2/conf.d/pagespeed.conf.rpmsave`; an unedited file is removed. A later reinstall installs the default file: copy your own settings from the `.rpmsave` file into it, do not replace it, and restart Apache. To remove your settings as well, delete the `.rpmsave` file. To stop the repo from being offered at all:
 
 ```bash
 sudo rm -f /etc/yum.repos.d/modpagespeed-ea4.repo
@@ -103,7 +116,7 @@ Remove the module before the upgrade window and reinstall after:
    sudo dnf remove ea-apache24-mod_pagespeed
    ```
 
-   EA4 Apache reloads without it. `/etc/apache2/conf.d/pagespeed.conf` stays on disk.
+   EA4 Apache reloads without it. If you edited `/etc/apache2/conf.d/pagespeed.conf`, it is kept as `/etc/apache2/conf.d/pagespeed.conf.rpmsave`.
 
 2. **Run the OS upgrade.**
 
@@ -119,7 +132,7 @@ Remove the module before the upgrade window and reinstall after:
    sudo dnf install --enablerepo=ea4 ea-apache24-mod_pagespeed
    ```
 
-   Re-tick the box in WHM → _EasyApache 4_ → _Customize_ if the post-elevate provision dropped it. The existing config is picked up unchanged.
+   Re-tick the box in WHM → _EasyApache 4_ → _Customize_ if the post-elevate provision dropped it. If you had edited the configuration, copy your own settings from `/etc/apache2/conf.d/pagespeed.conf.rpmsave` into the new `/etc/apache2/conf.d/pagespeed.conf`. Do not replace the new file with the old one. Then run `sudo /scripts/restartsrv_httpd`.
 
 ## Current limits
 

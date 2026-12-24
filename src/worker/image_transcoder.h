@@ -198,7 +198,7 @@ struct DecodedImage {
   int bytes_per_pixel = 3;  // 3=RGB, 4=RGBA, 1=Gray
   bool has_alpha = false;
   // Set when the decode was refused because the image exceeds the decode
-  // budget (kMaxDecodedPixels), as opposed to failing for another reason.
+  // budget (kMaxDecodedPixels), and for every AVIF that was not decoded.
   // No other path may then decode or re-encode the full image either.
   bool too_large = false;
 };
@@ -873,6 +873,12 @@ class ImageTranscoder {
   static constexpr size_t kMaxDecodedPixels =
       image_compression::kMaxDecodedImageBytes;
 
+  // Replaces the decode budget for AVIF input, so that a test can use a
+  // small image. Call before the first decode.
+  void set_max_decoded_avif_bytes_for_testing(size_t bytes) {
+    max_decoded_avif_bytes_ = bytes;
+  }
+
  private:
   // What the header of an image declares: its dimensions, and whether it
   // is an animation.  |valid| is false when the dimensions cannot be read.
@@ -970,6 +976,7 @@ class ImageTranscoder {
   ConfigAccessor config_accessor_;
   MessageHandler* handler_;
   std::atomic<uint64_t> decode_count_{0};
+  size_t max_decoded_avif_bytes_ = kMaxDecodedPixels;
 };
 
 }  // namespace pagespeed

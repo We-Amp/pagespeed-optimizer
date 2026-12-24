@@ -113,6 +113,11 @@ void PngWarningFn(png_structp png_ptr, [[maybe_unused]] png_const_charp msg) {
 // no-op
 void PngFlush(png_structp /*write_ptr*/) {}
 
+// The engine does not use these chunks, so have libpng skip them.
+void DiscardCachedChunks(png_structp read_ptr) {
+  png_set_chunk_cache_max(read_ptr, 1);
+}
+
 // Helper that reads an unsigned 32-bit integer from a stream of
 // big-endian bytes.
 inline uint32_t ReadUint32FromBigEndianBytes(const unsigned char* read_head) {
@@ -201,6 +206,7 @@ ScopedPngStruct::ScopedPngStruct(Type type, MessageHandler* handler)
     case READ:
       png_ptr_ = png_create_read_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr,
                                         nullptr);
+      DiscardCachedChunks(png_ptr_);
       break;
     case WRITE:
       png_ptr_ = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr,
@@ -223,6 +229,7 @@ bool ScopedPngStruct::reset() {
     png_destroy_read_struct(&png_ptr_, &info_ptr_, nullptr);
     png_ptr_ = png_create_read_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr,
                                       nullptr);
+    DiscardCachedChunks(png_ptr_);
   } else {
     png_destroy_write_struct(&png_ptr_, &info_ptr_);
     png_ptr_ = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr,

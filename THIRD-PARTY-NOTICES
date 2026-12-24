@@ -97,17 +97,19 @@ libaom 3.13.3
   License: BSD-2-Clause
   Copyright (c) 2016 Alliance for Open Media
   https://aomedia.googlesource.com/aom/+/refs/tags/v3.13.3/LICENSE
+  Modified: backport of the frame size limit of libaom 3.14.0
+  (third_party/libaom-3.13.3-frame-size-limit.patch in the source tree).
 
 libyuv d23308a2a7
   License: BSD-3-Clause
   Copyright (c) 2011 The LibYuv Project Authors
   https://chromium.googlesource.com/libyuv/libyuv/+/d23308a2a7442be8e559b1b471862fd7588d6a57/LICENSE
 
-libavif 1.3.0
+libavif 1.4.2
   License: BSD-2-Clause
   Copyright (c) 2019 Joe Drago
   Copyright (c) 2018-2019 VideoLAN and dav1d authors (src/obu.c)
-  https://github.com/AOMediaCodec/libavif/blob/v1.3.0/LICENSE
+  https://github.com/AOMediaCodec/libavif/blob/v1.4.2/LICENSE
 
 ed25519 b1f19fab
   License: Zlib

@@ -4,7 +4,7 @@ seoTitle: 'PageSpeed image optimization filters: WebP, AVIF, lazy load'
 description: 'Image filters in mod_pagespeed for Apache, nginx and IIS: recompression, WebP and opt-in AVIF conversion, resizing, lazy loading and responsive images.'
 order: 43
 group: 'Filters'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-24
 ---
 
 ## Overview
@@ -250,7 +250,6 @@ ModPagespeedEnableFilters convert_jpeg_to_progressive
 ModPagespeedEnableFilters convert_jpeg_to_webp
 ModPagespeedEnableFilters convert_png_to_jpeg
 ModPagespeedEnableFilters convert_gif_to_png
-ModPagespeedEnableFilters convert_to_webp_animated
 ModPagespeedEnableFilters convert_to_webp_lossless
 ```
 
@@ -261,7 +260,6 @@ pagespeed EnableFilters convert_jpeg_to_progressive;
 pagespeed EnableFilters convert_jpeg_to_webp;
 pagespeed EnableFilters convert_png_to_jpeg;
 pagespeed EnableFilters convert_gif_to_png;
-pagespeed EnableFilters convert_to_webp_animated;
 pagespeed EnableFilters convert_to_webp_lossless;
 ```
 
@@ -277,6 +275,7 @@ pagespeed EnableFilters convert_to_webp_lossless;
 
 - `convert_jpeg_to_webp` decides per request, so the rewritten HTML names a `.webp` image for some browsers and a JPEG for others. A CDN or proxy that caches the HTML must not serve one browser's copy to another; test with your CDN configuration.
 - `convert_to_webp_animated` can produce large files for complex animations. Verify output sizes.
+- An animated GIF that plays for ever stops after one play once `convert_to_webp_animated` has converted it. Leave the filter off on sites that have such images. Before 2.14.0 the optimizer worker has the same fault: when it is connected, a request for the original GIF URL can get a WebP that plays once, also with this filter off.
 - `convert_to_webp_lossless` applies to PNGs and GIFs the image analysis classes as graphics. A large, smooth photograph can be classed as a graphic and then served as lossless WebP, which can be much larger than a lossy encoding. Serve photographs as JPEG, or keep the original URL (`ImagePreserveURLs on`, or `data-pagespeed-no-transform`) so the optimizer worker negotiates a lossy format.
 
 ### Lossy fallback for large PNG graphics (off by default) {#png_lossy_fallback}
@@ -345,9 +344,7 @@ With `convert_to_avif_lossless` on (or `recompress_avif` or `convert_to_avif_ani
 
 `convert_to_avif_animated` re-encodes animated GIFs as animated AVIF for clients that advertise AVIF. It is the AVIF counterpart of `convert_to_webp_animated`. The frames are encoded at `AvifAnimatedRecompressionQuality` (50 by default), or at `AvifQualityForSaveData` when the request carries `Save-Data: on`. The animated AVIF is kept only when it is smaller than what the module would otherwise send, such as an animated WebP. Animated GIF is a poor format for video-like content, so the savings can be large: in the captured [demo](/examples/convert_to_avif_animated/), a 583,374-byte animated GIF was served as a 22,201-byte animated AVIF, under 4 percent of the original.
 
-:::next-release{after="2.13.0"}
 An animation of more than 36 frames is not converted to AVIF. It is served as animated WebP where `convert_to_webp_animated` is on and the client accepts it, and otherwise unchanged. `ImageMaxAnimatedFrames` (default 200) still limits both formats and cannot raise the limit for AVIF.
-:::
 
 `convert_to_avif_animated` encodes many frames, so animated sources are the ones most likely to reach `AvifTimeoutMs`. Two statistics on the admin console show whether that happens: `image_avif_conversion_gif_animated_timeouts` counts encodes abandoned without output, and `image_avif_conversion_gif_animated_overruns` counts encodes that finished but took longer than the budget. A timeout raises no error: the GIF, or the other format the module produced, keeps serving.
 

@@ -33,8 +33,10 @@ extern "C" {
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <span>
 #include <string>
@@ -78,6 +80,8 @@ extern "C" {
 #include "src/nginx/headers_sidecar_replay.h"
 #include "src/nginx/host_vouch.h"
 #include "src/nginx/mime_util.h"
+#include "src/nginx/page_compare.h"
+#include "src/nginx/page_reuse_gate.h"
 #include "src/nginx/request_path_gate.h"
 #include "src/nginx/revalidation_storability.h"
 #include "src/nginx/shared_config_problem_log.h"
@@ -1329,6 +1333,7 @@ typedef struct {
       immutable_max_age_cap;  // Upper bound for immutable (default 604800)
   ngx_flag_t synthesize_swr;  // Add stale-while-revalidate (default on)
   ngx_flag_t conditional_revalidation;  // Conditional revalidation (default on)
+  ngx_flag_t html_compare;  // Compare pages without a lifetime (default off)
   ngx_int_t html_max_age;   // Default max-age for HTML (no CC, default: 0)
   ngx_int_t css_max_age;    // Default max-age for CSS/JS (no CC, default: 300)
   ngx_int_t image_max_age;  // Default max-age for images (no CC, default: 3600)
@@ -1537,6 +1542,12 @@ typedef struct {
   // sends the worker a kOriginRefreshedSentinel notification instead of a
   // normal one so the stale variant set is purged and rebuilt.
   unsigned origin_refreshed : 1;
+  // The stored entry is past its lifetime (not: a reload of a fresh one).
+  unsigned entry_expired : 1;
+  // The stored page is one that every request asks the origin about.
+  unsigned page_never_fresh : 1;
+  // And the origin answered that question with a new body.
+  unsigned page_changed : 1;
   // Issue #652 review (stale-if-error): a full re-fetch of an age-expired
   // entry is in flight and the stale entry is stashed in stale_read_result.
   // If the upstream answers >= 500, the header filter serves the stashed
@@ -1576,12 +1587,30 @@ typedef struct {
   // The stored lines include a Vary / an X-Content-Type-Options line.
   unsigned sidecar_carried_vary : 1;
   unsigned sidecar_carried_nosniff : 1;
+  // The comparison of this answer, nullptr when there is none; and our own
+  // X-PageSpeed line on it.
+  struct ngx_http_pagespeed_compare_s* compare;
+  ngx_table_elt_t* miss_line;
   // The session-cookie verdict (cookie_cache_gate.h, THE SESSION RULE),
   // computed once per request and reused by the handler and the header
   // filter: `session_cookie` is valid once `session_cookie_known` is set.
   unsigned session_cookie_known : 1;
   unsigned session_cookie : 1;
 } ngx_http_pagespeed_ctx_t;
+
+// The comparison of one answer (page_compare.h), from its first byte.
+struct ngx_http_pagespeed_compare_s {
+  std::string key;
+  ngx_msec_t started = 0;
+  size_t seen = 0;       // body bytes of an answer that is passed on
+  bool hashing = false;  // hash an answer that is passed on
+  bool over = false;     // the last byte was seen
+  cyclone::crypto::SHA256 hash;
+  // The answer while it is held, nullptr when it is passed on.
+  std::unique_ptr<pagespeed::HeldPage> page;
+  // The same once it is on its way to the client, which may read slowly.
+  std::unique_ptr<pagespeed::HeldPage> sent;
+};
 
 // One snapshotted origin header line (see ctx->origin_headers).
 typedef struct {
@@ -1801,6 +1830,11 @@ static ngx_command_t ngx_http_pagespeed_commands[] = {
      ngx_conf_set_num_slot, NGX_HTTP_LOC_CONF_OFFSET,
      offsetof(ngx_http_pagespeed_loc_conf_t, stale_if_error_max_age), nullptr},
 
+    {ngx_string("pagespeed_html_compare"),
+     NGX_HTTP_MAIN_CONF | NGX_HTTP_SRV_CONF | NGX_HTTP_LOC_CONF | NGX_CONF_FLAG,
+     ngx_conf_set_flag_slot, NGX_HTTP_LOC_CONF_OFFSET,
+     offsetof(ngx_http_pagespeed_loc_conf_t, html_compare), nullptr},
+
     {ngx_string("pagespeed_html_max_age"),
      NGX_HTTP_MAIN_CONF | NGX_HTTP_SRV_CONF | NGX_HTTP_LOC_CONF |
          NGX_CONF_TAKE1,
@@ -2009,6 +2043,7 @@ static void* ngx_http_pagespeed_create_loc_conf(ngx_conf_t* cf) {
   conf->immutable_max_age_cap = NGX_CONF_UNSET;
   conf->synthesize_swr = NGX_CONF_UNSET;
   conf->conditional_revalidation = NGX_CONF_UNSET;
+  conf->html_compare = NGX_CONF_UNSET;
   conf->html_max_age = NGX_CONF_UNSET;
   conf->css_max_age = NGX_CONF_UNSET;
   conf->image_max_age = NGX_CONF_UNSET;
@@ -2078,6 +2113,7 @@ static char* ngx_http_pagespeed_merge_loc_conf(ngx_conf_t* cf, void* parent,
   // advertises.  0 disables.
   ngx_conf_merge_value(conf->stale_if_error_max_age,
                        prev->stale_if_error_max_age, 86400);
+  ngx_conf_merge_value(conf->html_compare, prev->html_compare, 0);
   ngx_conf_merge_value(conf->html_max_age, prev->html_max_age, 0);
   // content-signal for agent Markdown responses: inherited like any other
   // string directive; `off` stops an inherited value.  A value that is not a
@@ -2588,6 +2624,22 @@ static void ngx_http_pagespeed_ensure_lease_renew_timer(
 }
 
 // Request cleanup handler
+// Comparing answers (page_compare.h): the memory that the held ones take
+// and what is known about each URL.  Per nginx worker process, which handles
+// its requests on one thread.
+static pagespeed::HeldBytesBudget g_held_bytes;
+static pagespeed::PageCompareTable g_page_compare;
+
+static void ngx_http_pagespeed_report_held_bytes() {
+  static size_t reported = 0;
+  const size_t held = g_held_bytes.held();
+  if (held == reported) return;
+  pagespeed::AddHtmlCompareHeldBytes(
+      g_serve_stats,
+      static_cast<int64_t>(held) - static_cast<int64_t>(reported));
+  reported = held;
+}
+
 static void ngx_http_pagespeed_cleanup(void* data) {
   ngx_http_pagespeed_ctx_t* ctx = static_cast<ngx_http_pagespeed_ctx_t*>(data);
   // Disarm the lease renewal timer BEFORE the handles it renews
@@ -2604,6 +2656,12 @@ static void ngx_http_pagespeed_cleanup(void* data) {
   if (ctx->read_result) {
     delete ctx->read_result;
     ctx->read_result = nullptr;
+  }
+  // Gives the memory of a held answer back.
+  if (ctx->compare != nullptr) {
+    delete ctx->compare;
+    ctx->compare = nullptr;
+    ngx_http_pagespeed_report_held_bytes();
   }
   // Clean up stale entry on ALL exit paths — upstream timeout, 5xx,
   // client disconnect, nginx shutdown.
@@ -3477,9 +3535,13 @@ static ngx_str_t ngx_http_pagespeed_get_response_header(ngx_http_request_t* r,
   return value;
 }
 
+// Pages whose origin sends a new validator with every response.
+static pagespeed::ChangedAnswerLimiter g_changed_answers;
+
 // The freshness lifetime the response's Expires header states, measured from
-// its Date (or now, without one), clamped at 0.  False when there is no
-// parseable Expires.  The record path stores this as the entry's max-age when
+// its Date (or now, without one), clamped at 0.  A value that is no date, such
+// as "0" or "-1", states a time in the past (RFC 9111 §5.3).  False when there
+// is no Expires.  The record path stores this as the entry's max-age when
 // the origin sent no Cache-Control line; the cookie gate reads it the same
 // way.
 static bool ngx_http_pagespeed_expires_lifetime(ngx_http_request_t* r,
@@ -3490,7 +3552,8 @@ static bool ngx_http_pagespeed_expires_lifetime(ngx_http_request_t* r,
   }
   time_t expires_time = ngx_parse_http_time(expires_hdr.data, expires_hdr.len);
   if (expires_time <= 0) {
-    return false;
+    *lifetime = 0;
+    return true;
   }
   time_t date_time = 0;
   if (r->headers_out.date) {
@@ -3503,6 +3566,44 @@ static bool ngx_http_pagespeed_expires_lifetime(ngx_http_request_t* r,
   int64_t from_expires = expires_time - date_time;
   *lifetime = from_expires < 0 ? 0 : from_expires;
   return true;
+}
+
+// What the origin states about reuse of this response, as the record path
+// stores it: Cache-Control, and only without a Cache-Control line
+// `Pragma: no-cache` (read as no-cache) and Expires (read as max-age).
+static pagespeed::OriginCacheControl ngx_http_pagespeed_stated_cache_control(
+    ngx_http_request_t* r) {
+  pagespeed::OriginCacheControl stated =
+      ngx_http_pagespeed_parse_cache_control(r);
+  if ((stated.cc_flags & AlternateMetadata::kCCOriginHeaderPresent) != 0) {
+    return stated;
+  }
+  ngx_str_t pragma = ngx_http_pagespeed_get_response_header(r, "Pragma");
+  if (pragma.len > 0 &&
+      ngx_strlcasestrn(pragma.data, pragma.data + pragma.len,
+                       reinterpret_cast<u_char*>(const_cast<char*>("no-cache")),
+                       7) != nullptr) {
+    stated.cc_flags |= AlternateMetadata::kCCOriginHeaderPresent |
+                       AlternateMetadata::kCCOriginNoCache;
+  }
+  int64_t from_expires = 0;
+  if (ngx_http_pagespeed_expires_lifetime(r, &from_expires)) {
+    stated.max_age =
+        static_cast<uint32_t>(std::min<int64_t>(from_expires, UINT32_MAX));
+    stated.cc_flags |= AlternateMetadata::kCCOriginHeaderPresent;
+  }
+  return stated;
+}
+
+static FreshnessConfig ngx_http_pagespeed_freshness_config(
+    const ngx_http_pagespeed_loc_conf_t* conf) {
+  FreshnessConfig fc;
+  fc.max_age_cap = static_cast<uint32_t>(conf->max_age_cap);
+  fc.immutable_max_age_cap = static_cast<uint32_t>(conf->immutable_max_age_cap);
+  fc.html_max_age = static_cast<uint32_t>(conf->html_max_age);
+  fc.css_max_age = static_cast<uint32_t>(conf->css_max_age);
+  fc.image_max_age = static_cast<uint32_t>(conf->image_max_age);
+  return fc;
 }
 
 // Collect the response's Vary header lines into one comma-separated value.
@@ -3767,12 +3868,15 @@ static void ngx_http_pagespeed_notify_url_dropped(
   }
 }
 
-// A 2xx origin response whose `Vary` the cache may not store
-// (lib/cache/vary_storability.h).  Not recording it is not enough when the
-// URL already has entries — stored before its origin started varying, or by
-// an earlier version — because they would keep answering other clients.
-// Drop them, as the headers-sidecar refusal does.
-static void ngx_http_pagespeed_drop_on_vary_refusal(ngx_http_request_t* r) {
+// A 2xx origin response the cache may not store: for its `Vary`
+// (lib/cache/vary_storability.h), or for what the page itself says
+// (page_reuse_gate.h).  Not recording it is not enough when the URL already
+// has entries — stored before its origin changed, or by an earlier version —
+// because they would keep answering other clients.  Drop them, as the
+// headers-sidecar refusal does.  `why` completes the log line "the origin
+// response for <uri> ...".
+static void ngx_http_pagespeed_drop_on_refusal(ngx_http_request_t* r,
+                                               const char* why) {
   ngx_http_pagespeed_loc_conf_t* conf =
       static_cast<ngx_http_pagespeed_loc_conf_t*>(
           ngx_http_get_module_loc_conf(r, ngx_http_pagespeed_module));
@@ -3804,10 +3908,9 @@ static void ngx_http_pagespeed_drop_on_vary_refusal(ngx_http_request_t* r) {
   if (pagespeed::EvictOnSidecarRefusal(site_cache, url_str, hostname, scheme,
                                        identity_id)) {
     ngx_log_error(NGX_LOG_INFO, r->connection->log, 0,
-                  "pagespeed: origin response for %V varies on a request "
-                  "header the cache does not key on; removed the stored "
+                  "pagespeed: origin response for %V %s; removed the stored "
                   "entries",
-                  &r->uri);
+                  &r->uri, why);
     ngx_http_pagespeed_notify_url_dropped(
         r, url_str, hostname, scheme, site,
         ngx_http_pagespeed_detect_content_type(r));
@@ -3976,8 +4079,34 @@ static bool ngx_http_pagespeed_list_route(
   return true;
 }
 
-static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
-                                               ngx_http_pagespeed_ctx_t* ctx) {
+static std::string ngx_http_pagespeed_page_key(ngx_http_request_t* r,
+                                               std::string_view url) {
+  std::string key(url);
+  key.append("|").append(ngx_http_pagespeed_cache_hostname(r));
+  key.append("|").append(ngx_http_pagespeed_site(r));
+  return key;
+}
+
+// Tell the operator once per host why pages are not optimized, and what to do.
+static void ngx_http_pagespeed_warn_page_not_reusable(ngx_http_request_t* r) {
+  const std::string_view host = ngx_http_pagespeed_hostname(r);
+  if (g_missing_cc_warned.size() >= kMaxCCWarnings ||
+      !g_missing_cc_warned.insert(std::string(host) + ":page").second) {
+    return;
+  }
+  ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
+                "pagespeed: HTML pages of %*s are passed on without "
+                "optimization: the origin gives them no lifetime and no ETag "
+                "or Last-Modified, so a stored copy could not be used. Send "
+                "one of these headers, or set pagespeed_html_max_age for "
+                "pages that are the same for every visitor.",
+                host.size(), host.data());
+}
+
+// `held`: the body, when the answer was held instead of recorded on its way.
+static void ngx_http_pagespeed_record_response(
+    ngx_http_request_t* r, ngx_http_pagespeed_ctx_t* ctx,
+    const pagespeed::HeldPage* held = nullptr) {
   ngx_http_pagespeed_loc_conf_t* conf =
       static_cast<ngx_http_pagespeed_loc_conf_t*>(
           ngx_http_get_module_loc_conf(r, ngx_http_pagespeed_module));
@@ -3988,6 +4117,7 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
 
   // Assemble buffered body into a contiguous string
   std::string body;
+  if (held != nullptr) body = held->bytes();
   body.reserve(ctx->recorded_bytes);
   for (ngx_chain_t* cl = ctx->buffered_body; cl; cl = cl->next) {
     ngx_buf_t* b = cl->buf;
@@ -4052,11 +4182,39 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
         r->headers_out.content_type.len);
   }
 
-  // Parse origin Cache-Control and populate metadata fields.
-  auto parsed_cc = ngx_http_pagespeed_parse_cache_control(r);
+  // What the origin states about reuse, as metadata fields.
+  auto parsed_cc = ngx_http_pagespeed_stated_cache_control(r);
+  if (ct == ContentType::kHtml) {
+    // What the page itself says (page_reuse_gate.h).
+    const pagespeed::PageBodyVerdict page = pagespeed::ClassifyPageBody(
+        body,
+        (parsed_cc.cc_flags & AlternateMetadata::kCCOriginHeaderPresent) != 0);
+    if (page != pagespeed::PageBodyVerdict::kStore) {
+      // Only the debug log uses it.
+      [[maybe_unused]] const std::string_view reason =
+          pagespeed::PageBodyVerdictName(page);
+      ngx_log_debug3(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                     "pagespeed: not storing %V: %*s", &r->uri, reason.size(),
+                     reason.data());
+      if (page == pagespeed::PageBodyVerdict::kNoncePolicy) {
+        pagespeed::RecordHeadersSidecarNeverOptimized(g_serve_stats);
+      }
+      ngx_http_pagespeed_drop_on_refusal(r, "is made for one visitor");
+      return;
+    }
+    // A page that changes with every request is not stored for a while.
+    if (ctx->page_changed &&
+        g_changed_answers.OnChanged(ngx_http_pagespeed_page_key(r, url_str),
+                                    ngx_time())) {
+      return;
+    }
+  }
   meta.origin_max_age = parsed_cc.max_age;
   meta.origin_s_maxage = parsed_cc.s_maxage;
   meta.origin_cc_flags = parsed_cc.cc_flags;
+  if (ct == ContentType::kHtml) {
+    meta.SetOperatorLifetime(static_cast<uint32_t>(conf->html_max_age));
+  }
 
   // Persist the origin's own Accept negotiation with the entry (the flag bit
   // the v8 format reserved for it).  It has to be durable for the same reason
@@ -4069,7 +4227,7 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
     meta.flags |= AlternateMetadata::kFlagOriginVariesAccept;
   }
 
-  // Warn when origin sends no Cache-Control header (rate-limited).
+  // Warn when the origin states no lifetime (rate-limited).
   if (!(parsed_cc.cc_flags & AlternateMetadata::kCCOriginHeaderPresent)) {
     std::string_view host_sv = ngx_http_pagespeed_hostname(r);
     const char* type_name;
@@ -4102,13 +4260,20 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
       } else if (ct == ContentType::kHtml) {
         default_ma = conf->html_max_age;
       }
-      ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
-                    "pagespeed: origin for %*s sent no Cache-Control header "
-                    "for %s response. Using default max-age=%d. Set "
-                    "Cache-Control headers on your origin for optimal "
-                    "caching behavior.",
-                    host_sv.size(), host_sv.data(), type_name,
-                    static_cast<int>(default_ma));
+      if (ct == ContentType::kHtml && default_ma == 0) {
+        ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
+                      "pagespeed: origin for %*s sent no Cache-Control header "
+                      "for an HTML page. The optimized copy is used only after "
+                      "the origin confirms it for each request.",
+                      host_sv.size(), host_sv.data());
+      } else
+        ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
+                      "pagespeed: origin for %*s sent no Cache-Control header "
+                      "for %s response. Using default max-age=%d. Set "
+                      "Cache-Control headers on your origin for optimal "
+                      "caching behavior.",
+                      host_sv.size(), host_sv.data(), type_name,
+                      static_cast<int>(default_ma));
     }
   }
 
@@ -4128,19 +4293,6 @@ static void ngx_http_pagespeed_record_response(ngx_http_request_t* r,
   if (r->headers_out.last_modified_time > 0) {
     meta.origin_last_modified =
         static_cast<uint32_t>(r->headers_out.last_modified_time);
-  }
-
-  // Expires fallback: when no Cache-Control header is present.
-  if (!(parsed_cc.cc_flags & AlternateMetadata::kCCOriginHeaderPresent)) {
-    int64_t max_age_from_expires = 0;
-    if (ngx_http_pagespeed_expires_lifetime(r, &max_age_from_expires)) {
-      if (max_age_from_expires > static_cast<int64_t>(UINT32_MAX)) {
-        meta.origin_max_age = UINT32_MAX;
-      } else {
-        meta.origin_max_age = static_cast<uint32_t>(max_age_from_expires);
-      }
-      meta.origin_cc_flags |= AlternateMetadata::kCCOriginHeaderPresent;
-    }
   }
 
   // Set insertion timestamp, adjusted by inbound Age header (D3).
@@ -4593,7 +4745,8 @@ static void ngx_http_pagespeed_set_variant_content_encoding(
 // served in place of an upstream error?  Requires: the feature enabled,
 // no revalidation-required directive on the entry (must-revalidate /
 // proxy-revalidate / s-maxage / no-cache forbid serving stale without
-// successful validation), and the entry's age within
+// successful validation), a lifetime the entry had to begin with
+// (StaleReuseAllowed), and the entry's age within
 // effective_max_age + pagespeed_stale_if_error_max_age.
 static bool ngx_http_pagespeed_stale_if_error_allowed(
     ngx_http_pagespeed_loc_conf_t* conf, const AlternateMetadata& meta) {
@@ -4604,21 +4757,13 @@ static bool ngx_http_pagespeed_stale_if_error_allowed(
                                                    /*is_shared_cache=*/true)) {
     return false;
   }
-  FreshnessConfig fc;
-  fc.max_age_cap = static_cast<uint32_t>(conf->max_age_cap);
-  fc.immutable_max_age_cap = static_cast<uint32_t>(conf->immutable_max_age_cap);
-  fc.html_max_age = static_cast<uint32_t>(conf->html_max_age);
-  fc.css_max_age = static_cast<uint32_t>(conf->css_max_age);
-  fc.image_max_age = static_cast<uint32_t>(conf->image_max_age);
-  FreshnessInput fi;
-  fi.now_seconds = static_cast<uint32_t>(ngx_time());
-  fi.cache_inserted_at = meta.cache_inserted_at;
-  fi.origin_max_age = meta.origin_max_age;
-  fi.origin_s_maxage = meta.origin_s_maxage;
-  fi.origin_cc_flags = meta.origin_cc_flags;
-  fi.content_type = meta.content_type;
-  fi.is_shared_cache = true;
-  auto fr = EvaluateFreshness(fi, fc);
+  const FreshnessInput fi = pagespeed::FreshnessInputFromMetadata(
+      meta, static_cast<uint32_t>(ngx_time()));
+  const auto fr =
+      EvaluateFreshness(fi, ngx_http_pagespeed_freshness_config(conf));
+  if (!pagespeed::StaleReuseAllowed(fi, fr)) {
+    return false;
+  }
   uint64_t limit = static_cast<uint64_t>(fr.effective_max_age) +
                    static_cast<uint64_t>(conf->stale_if_error_max_age);
   return static_cast<uint64_t>(fr.age_seconds) <= limit;
@@ -4814,6 +4959,433 @@ static bool ngx_http_pagespeed_key_still_applies(
          r->content_handler == ctx->key_content_handler;
 }
 
+// =================================================================
+// Comparing an answer with the stored page (page_compare.h)
+// =================================================================
+
+// The answer is one that could be compared.  Decides from what is known about
+// the URL; true: it is held, and neither its header nor its body goes on yet.
+static bool ngx_http_pagespeed_compare_begin(ngx_http_request_t* r,
+                                             ngx_http_pagespeed_ctx_t* ctx) {
+  auto* conf = static_cast<ngx_http_pagespeed_loc_conf_t*>(
+      ngx_http_get_module_loc_conf(r, ngx_http_pagespeed_module));
+  // Only an answer that nginx takes in at its own pace, whole.
+  if (r != r->main || r->method != NGX_HTTP_GET ||
+      r->headers_in.range != nullptr || ctx->no_transform ||
+      r->upstream == nullptr || !r->upstream->buffering) {
+    return false;
+  }
+  const std::string url = ngx_http_pagespeed_cache_url(r);
+  if (url.empty() ||
+      ngx_http_pagespeed_withhold_html_notify(
+          ContentType::kHtml, ngx_http_pagespeed_host_vouched(
+                                  r, ngx_http_pagespeed_cache_hostname(r)))) {
+    return false;
+  }
+  std::string key = ngx_http_pagespeed_page_key(r, url);
+  key.append("|").append(ngx_http_pagespeed_scheme(r, conf));
+
+  const auto plan = g_page_compare.PlanFor(key, ngx_time());
+  if (plan == pagespeed::PageCompareTable::Plan::kStopped) {
+    pagespeed::RecordHtmlCompare(g_serve_stats,
+                                 pagespeed::HtmlCompareEvent::kExempt);
+    return false;
+  }
+  auto* compare = new ngx_http_pagespeed_compare_s;
+  ctx->compare = compare;
+  compare->key = std::move(key);
+  compare->started = ngx_current_msec;
+  if (plan == pagespeed::PageCompareTable::Plan::kSlow) {
+    pagespeed::RecordHtmlCompare(g_serve_stats,
+                                 pagespeed::HtmlCompareEvent::kExempt);
+    return false;
+  }
+  if (plan == pagespeed::PageCompareTable::Plan::kLearn) {
+    compare->hashing = true;
+    return false;
+  }
+  compare->page = std::make_unique<pagespeed::HeldPage>(&g_held_bytes);
+  const off_t length = r->headers_out.content_length_n;
+  if (length > 0) {
+    const auto room = compare->page->Reserve(static_cast<size_t>(length));
+    if (room != pagespeed::HeldPage::AppendResult::kOk) {
+      compare->page.reset();
+      pagespeed::RecordHtmlCompare(
+          g_serve_stats, room == pagespeed::HeldPage::AppendResult::kTooLarge
+                             ? pagespeed::HtmlCompareEvent::kOverLimit
+                             : pagespeed::HtmlCompareEvent::kOverBudget);
+      return false;
+    }
+    ngx_http_pagespeed_report_held_bytes();
+  }
+  return true;
+}
+
+static uint32_t ngx_http_pagespeed_compare_elapsed(
+    const ngx_http_pagespeed_compare_s* compare) {
+  const auto ms =
+      static_cast<ngx_msec_int_t>(ngx_current_msec - compare->started);
+  return ms > 0 ? static_cast<uint32_t>(ms) : 0;
+}
+
+// An answer that is passed on: time it, and hash it while that is cheap.
+static void ngx_http_pagespeed_compare_pass(
+    ngx_http_pagespeed_compare_s* compare, ngx_chain_t* in) {
+  for (ngx_chain_t* cl = in; cl != nullptr && !compare->over; cl = cl->next) {
+    const ngx_buf_t* b = cl->buf;
+    const auto size = static_cast<size_t>(ngx_buf_size(b));
+    if (size > 0) {
+      compare->seen += size;
+      if (compare->seen > pagespeed::kMaxHeldPageBytes ||
+          !ngx_buf_in_memory(b)) {
+        compare->hashing = false;
+      }
+      if (compare->hashing) {
+        compare->hash.update(std::as_bytes(std::span(b->pos, size)));
+      }
+    }
+    if (b->last_buf) {
+      compare->over = true;
+      (void)g_page_compare.OnAnswer(
+          compare->key, ngx_time(),
+          compare->seen > pagespeed::kMaxHeldPageBytes
+              ? std::numeric_limits<uint32_t>::max()
+              : ngx_http_pagespeed_compare_elapsed(compare),
+          compare->hashing ? std::optional(compare->hash.finalize())
+                           : std::nullopt);
+    }
+  }
+}
+
+// Send the held answer as it is, then `rest`.
+static ngx_int_t ngx_http_pagespeed_compare_send_own(
+    ngx_http_request_t* r, ngx_http_pagespeed_ctx_t* ctx, ngx_chain_t* rest,
+    bool last) {
+  ngx_http_pagespeed_compare_s* compare = ctx->compare;
+  compare->sent = std::move(compare->page);
+  ngx_int_t rc = ngx_http_next_header_filter(r);
+  if (rc == NGX_ERROR || rc > NGX_OK) {
+    return NGX_ERROR;
+  }
+  if (r->header_only) {
+    return rc;
+  }
+  if (compare->sent->size() == 0 && !last) {
+    return ngx_http_next_body_filter(r, rest);
+  }
+  auto* b = static_cast<ngx_buf_t*>(ngx_calloc_buf(r->pool));
+  auto* out =
+      static_cast<ngx_chain_t*>(ngx_palloc(r->pool, sizeof(ngx_chain_t)));
+  if (b == nullptr || out == nullptr) {
+    return NGX_ERROR;
+  }
+  if (compare->sent->size() > 0) {
+    b->pos = compare->sent->data();
+    b->last = b->pos + compare->sent->size();
+    b->memory = 1;
+  }
+  b->last_buf = last ? 1 : 0;
+  b->last_in_chain = rest == nullptr ? 1 : 0;
+  out->buf = b;
+  out->next = rest;
+  return ngx_http_next_body_filter(r, out);
+}
+
+// Tell the worker about a page: `mask` is the copy that is missing, or a
+// sentinel.
+static void ngx_http_pagespeed_compare_notify(ngx_http_request_t* r,
+                                              ngx_http_pagespeed_ctx_t* ctx,
+                                              uint32_t mask) {
+  if (g_shared_config.socket_path.empty()) return;
+  auto* conf = static_cast<ngx_http_pagespeed_loc_conf_t*>(
+      ngx_http_get_module_loc_conf(r, ngx_http_pagespeed_module));
+  const std::string url = ngx_http_pagespeed_cache_url(r);
+  const std::string hostname = ngx_http_pagespeed_cache_hostname(r);
+  CacheNotification notification = ngx_http_pagespeed_notification(
+      url, hostname, ngx_http_pagespeed_scheme(r, conf),
+      ngx_http_pagespeed_site(r));
+  notification.content_type = ContentType::kHtml;
+  notification.capability_mask = mask;
+  notification.agent_request =
+      ctx->agent_wants_markdown && g_shared_config.agent_optimize_entitled;
+  notification.host_vouched = ngx_http_pagespeed_host_vouched(r, hostname);
+  const auto sent = SendNotificationPersistent(
+      std::string_view(g_shared_config.socket_path), notification);
+  if (!sent.success) {
+    ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
+                  "pagespeed: failed to notify worker: %s",
+                  sent.error_message.c_str());
+  }
+}
+
+// Send `copy` instead of the held answer.  The answer's own headers stay; only
+// what describes its body is replaced.  Nothing stored is added.
+static ngx_int_t ngx_http_pagespeed_compare_send_copy(
+    ngx_http_request_t* r, ngx_http_pagespeed_ctx_t* ctx,
+    const std::shared_ptr<PageSpeedCache>& cache, ReadResult copy) {
+  ctx->compare->page.reset();
+  ngx_http_pagespeed_report_held_bytes();
+  delete ctx->read_result;
+  ctx->read_result = new ReadResult(std::move(copy));
+  if (ctx->cache_anchor == nullptr) {
+    ctx->cache_anchor = new std::shared_ptr<PageSpeedCache>(cache);
+  } else {
+    *ctx->cache_anchor = cache;
+  }
+  const AlternateMetadata& meta = ctx->read_result->metadata;
+  const size_t length = ctx->read_result->content().size();
+
+  static constexpr std::string_view kOfTheBody[] = {
+      "content-md5", "digest", "content-digest", "repr-digest", "trailer"};
+  for (ngx_list_part_t* part = &r->headers_out.headers.part; part != nullptr;
+       part = part->next) {
+    auto* h = static_cast<ngx_table_elt_t*>(part->elts);
+    for (ngx_uint_t i = 0; i < part->nelts; i++) {
+      const std::string_view name(reinterpret_cast<const char*>(h[i].key.data),
+                                  h[i].key.len);
+      for (const std::string_view of_body : kOfTheBody) {
+        if (h[i].hash != 0 && pagespeed::HeaderNameEquals(name, of_body)) {
+          h[i].hash = 0;
+        }
+      }
+    }
+  }
+  r->expect_trailers = 0;
+  r->headers_out.trailers.part.nelts = 0;
+  r->headers_out.trailers.part.next = nullptr;
+  r->headers_out.trailers.last = &r->headers_out.trailers.part;
+  ngx_http_clear_content_length(r);
+  r->headers_out.content_length_n = static_cast<off_t>(length);
+  ngx_http_clear_accept_ranges(r);
+  ngx_http_pagespeed_set_variant_content_encoding(r, meta.full_mask);
+  // The tag a hit of this entry carries; a visitor who has it gets a 304.
+  r->disable_not_modified = 0;
+  if (auto* tag = static_cast<u_char*>(
+          ngx_pnalloc(r->pool, pagespeed::kHitETagBufSize));
+      tag != nullptr) {
+    const size_t n = pagespeed::FormatHitETag(
+        meta, length, reinterpret_cast<char*>(tag), pagespeed::kHitETagBufSize);
+    if (n > 0) {
+      r->headers_out.etag = add_response_header(r, "ETag", tag, n);
+    }
+  }
+  if (ctx->miss_line != nullptr) {
+    ngx_str_set(&ctx->miss_line->value, "REVALIDATED");
+  }
+  add_response_header_cstr(r, "X-PageSpeed-Revalidation", "compare");
+
+  ctx->served_from_cache = 1;
+  ctx->done = 1;
+  // As on a hit: ask for the copy this visitor should have had.
+  if (meta.full_mask != ctx->mask.Encode() ||
+      (meta.flags & AlternateMetadata::kFlagNeedsRevalidation) != 0) {
+    ngx_http_pagespeed_compare_notify(r, ctx, ctx->mask.Encode());
+  }
+
+  const ngx_int_t rc = ngx_http_next_header_filter(r);
+  if (rc == NGX_ERROR || rc > NGX_OK) {
+    return NGX_ERROR;
+  }
+  if (r->header_only) {
+    return rc;
+  }
+  ctx->serve_stale_body = 1;
+  return ngx_http_pagespeed_body_filter(r, nullptr);
+}
+
+// The last byte is here.
+static ngx_int_t ngx_http_pagespeed_compare_finish(
+    ngx_http_request_t* r, ngx_http_pagespeed_ctx_t* ctx) {
+  using Event = pagespeed::HtmlCompareEvent;
+  auto* conf = static_cast<ngx_http_pagespeed_loc_conf_t*>(
+      ngx_http_get_module_loc_conf(r, ngx_http_pagespeed_module));
+  ngx_http_pagespeed_compare_s* compare = ctx->compare;
+  compare->over = true;
+  ctx->done = 1;
+  const pagespeed::PageHash hash = compare->page->Finish();
+  const std::string_view body = compare->page->bytes();
+  const std::string& key = compare->key;
+  const time_t now = ngx_time();
+  const bool same_as_last = g_page_compare.OnAnswer(
+      key, now, ngx_http_pagespeed_compare_elapsed(compare), hash);
+
+  // What the page says itself, as for a page to be stored.
+  const auto stated = ngx_http_pagespeed_stated_cache_control(r);
+  const pagespeed::PageBodyVerdict verdict = pagespeed::ClassifyPageBody(
+      body, (stated.cc_flags & AlternateMetadata::kCCOriginHeaderPresent) != 0);
+  if (verdict != pagespeed::PageBodyVerdict::kStore) {
+    if (verdict == pagespeed::PageBodyVerdict::kNoncePolicy) {
+      pagespeed::RecordHeadersSidecarNeverOptimized(g_serve_stats);
+    }
+    ngx_http_pagespeed_drop_on_refusal(r, "is made for one visitor");
+    g_page_compare.Stop(key, now);
+    return ngx_http_pagespeed_compare_send_own(r, ctx, nullptr, true);
+  }
+
+  const std::string_view cache_path(
+      reinterpret_cast<const char*>(conf->cache_path.data),
+      conf->cache_path.len);
+  std::shared_ptr<PageSpeedCache> cache =
+      CheckGenerationAndGetCache(cache_path, r->connection->log);
+  if (!cache) {
+    cache = GetCache(cache_path, r->connection->log);
+  }
+  const std::string url = ngx_http_pagespeed_cache_url(r);
+  const std::string_view site = ngx_http_pagespeed_site(r);
+  if (!cache || url.empty() || site.empty() || !ctx->sidecar_classified) {
+    return ngx_http_pagespeed_compare_send_own(r, ctx, nullptr, true);
+  }
+  const std::string hostname = ngx_http_pagespeed_cache_hostname(r);
+  const std::string_view scheme = ngx_http_pagespeed_scheme(r, conf);
+  const auto cache_key = PageSpeedCache::ComposeSiteKeyPreNormalized(
+      url, hostname, scheme, /*option_signature=*/{}, site);
+
+  const std::vector<pagespeed::HeaderField> views =
+      ngx_http_pagespeed_origin_header_views(ctx);
+  const auto header_block = pagespeed::ClassifyForHeadersSidecar(views).payload;
+  pagespeed::AnswerHeaders headers;
+  headers.content_type = std::string_view(
+      reinterpret_cast<const char*>(r->headers_out.content_type.data),
+      r->headers_out.content_type.len);
+  headers.cc_flags = stated.cc_flags;
+  headers.max_age = stated.max_age;
+  headers.s_maxage = stated.s_maxage;
+  headers.header_block = std::string_view(
+      reinterpret_cast<const char*>(header_block.data()), header_block.size());
+  std::optional<std::string> stored_block;
+  if (auto block = SiteScopedCache(*cache, site)
+                       .ReadHeadersSidecar(url, hostname, scheme);
+      block.has_value() && block->is_valid()) {
+    stored_block = std::string(PageSpeedCache::HeadersSidecarPayload(*block));
+  }
+  const auto same_headers = [&](const AlternateMetadata& stored) {
+    return stored.content_type == ContentType::kHtml &&
+           pagespeed::SameHeaders(stored, stored_block, headers);
+  };
+
+  auto best =
+      cache->ReadBestAlternateAgentByKey(cache_key, ctx->mask,
+                                         /*agent_request_entitled=*/false);
+  const bool have_best = best.has_value() && best->is_valid();
+  if (have_best && pagespeed::CopyMadeFrom(best->metadata, hash) &&
+      same_headers(best->metadata)) {
+    pagespeed::RecordHtmlCompare(g_serve_stats, Event::kEqual);
+    g_page_compare.OnCopySent(key);
+    return ngx_http_pagespeed_compare_send_copy(r, ctx, cache,
+                                                std::move(*best));
+  }
+
+  const AlternateId recorded_id =
+      MaskToAlternateId(static_cast<uint8_t>(CapabilityMask().Encode() & 0xFF));
+  bool stored = false;       // something is stored for the URL
+  bool stored_same = false;  // and it is this page
+  bool nothing_to_do = false;
+  {
+    auto recorded = cache->ReadAlternateByKey(cache_key, recorded_id);
+    if (recorded.has_value() && recorded->is_valid()) {
+      const AlternateMetadata& meta = recorded->metadata;
+      const bool marked =
+          (meta.flags & AlternateMetadata::kFlagWorkerProcessed) != 0;
+      const auto content = recorded->content();
+      stored = true;
+      stored_same = same_headers(meta) &&
+                    (marked ? pagespeed::CopyMadeFrom(meta, hash)
+                            : std::string_view(
+                                  reinterpret_cast<const char*>(content.data()),
+                                  content.size()) == body);
+      // The worker has looked at the page and left it as it is.
+      nothing_to_do = stored_same && !marked && meta.origin_html_hash == hash;
+    }
+  }
+  stored = stored || have_best;
+
+  if (stored_same) {
+    pagespeed::RecordHtmlCompare(g_serve_stats, Event::kNoCopy);
+    if (nothing_to_do) {
+      g_page_compare.Stop(key, now);
+    } else if (g_page_compare.OnNoCopy(key, now)) {
+      // Only this notice makes the worker look at the page again.
+      ngx_http_pagespeed_compare_notify(r, ctx,
+                                        pagespeed::kOriginRefreshedSentinel);
+    }
+  } else {
+    pagespeed::RecordHtmlCompare(g_serve_stats,
+                                 stored ? Event::kDifferent : Event::kFirst);
+    if (same_as_last && (!stored || g_page_compare.AllowRefresh(key, now))) {
+      ctx->origin_refreshed = stored ? 1 : 0;
+      ctx->page_changed = 0;
+      ngx_http_pagespeed_record_response(r, ctx, compare->page.get());
+    }
+  }
+  return ngx_http_pagespeed_compare_send_own(r, ctx, nullptr, true);
+}
+
+// A piece of a held answer.
+static ngx_int_t ngx_http_pagespeed_compare_hold(ngx_http_request_t* r,
+                                                 ngx_http_pagespeed_ctx_t* ctx,
+                                                 ngx_chain_t* in) {
+  using Event = pagespeed::HtmlCompareEvent;
+  ngx_http_pagespeed_compare_s* compare = ctx->compare;
+  if (r->connection->error) {
+    return NGX_ERROR;
+  }
+  for (ngx_chain_t* cl = in; cl != nullptr; cl = cl->next) {
+    ngx_buf_t* b = cl->buf;
+    const auto size = static_cast<size_t>(ngx_buf_size(b));
+    // An answer that breaks off ends with a flush: send what came.
+    bool let_go = b->flush && !b->last_buf;
+    std::optional<Event> why;
+    if (size > 0 && !let_go) {
+      if (ngx_http_pagespeed_compare_elapsed(compare) >
+              pagespeed::PageCompareTable::kMaxTransferMs ||
+          size > pagespeed::kMaxHeldPageBytes) {
+        let_go = true;
+        why = Event::kOverLimit;
+      } else {
+        std::span<const unsigned char> piece(b->pos, size);
+        std::unique_ptr<unsigned char[]> from_file;
+        if (!ngx_buf_in_memory(b)) {
+          from_file.reset(new (std::nothrow) unsigned char[size]);
+          if (from_file == nullptr ||
+              ngx_read_file(b->file, from_file.get(), size, b->file_pos) !=
+                  static_cast<ssize_t>(size)) {
+            let_go = true;
+          }
+          piece = {from_file.get(), size};
+        }
+        if (!let_go) {
+          switch (compare->page->Append(piece)) {
+            case pagespeed::HeldPage::AppendResult::kOk:
+              b->pos = b->last;
+              if (b->in_file) b->file_pos = b->file_last;
+              break;
+            case pagespeed::HeldPage::AppendResult::kTooLarge:
+              let_go = true;
+              why = Event::kOverLimit;
+              break;
+            case pagespeed::HeldPage::AppendResult::kOverBudget:
+              let_go = true;
+              why = Event::kOverBudget;
+              break;
+          }
+          ngx_http_pagespeed_report_held_bytes();
+        }
+      }
+    }
+    if (let_go) {
+      if (why.has_value()) pagespeed::RecordHtmlCompare(g_serve_stats, *why);
+      ctx->uncacheable = 1;
+      compare->seen = compare->page->size();
+      ngx_http_pagespeed_compare_pass(compare, cl);
+      return ngx_http_pagespeed_compare_send_own(r, ctx, cl, false);
+    }
+    if (b->last_buf) {
+      return ngx_http_pagespeed_compare_finish(r, ctx);
+    }
+  }
+  return NGX_OK;
+}
+
 static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
   // Guard: skip if headers were already sent (avoids "header already sent"
   // crash under high concurrency).
@@ -4891,10 +5463,26 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
 
     // Update Cache-Control if 304 carried new directives.
     auto new_cc = ngx_http_pagespeed_parse_cache_control(r);
+    if ((new_cc.cc_flags & AlternateMetadata::kCCOriginHeaderPresent) == 0) {
+      // Without one, Pragma and Expires count as they do on a 200.  Where the
+      // entry states something already, that may be a Cache-Control line, which
+      // goes before Expires: then only when they forbid reuse, and they
+      // replace all of it.
+      const auto stated = ngx_http_pagespeed_stated_cache_control(r);
+      if ((updated_meta.origin_cc_flags &
+           AlternateMetadata::kCCOriginHeaderPresent) == 0 ||
+          pagespeed::NoCacheIsBlanket(stated.cc_flags) || stated.max_age == 0) {
+        new_cc = stated;
+      }
+    }
     if (new_cc.cc_flags & AlternateMetadata::kCCOriginHeaderPresent) {
       updated_meta.origin_max_age = new_cc.max_age;
       updated_meta.origin_s_maxage = new_cc.s_maxage;
       updated_meta.origin_cc_flags = new_cc.cc_flags;
+    }
+    if (updated_meta.content_type == ContentType::kHtml) {
+      updated_meta.SetOperatorLifetime(
+          static_cast<uint32_t>(conf->html_max_age));
     }
 
     // Update ETag if 304 carried a new one (RFC 9111 Section 4.3.4).
@@ -5064,6 +5652,9 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     if (unstorable_after_304) {
       storability_verdict = pagespeed::RestampVerdict::kSkipRestamp;
     }
+    const bool restamp_is_pointless = pagespeed::RestampIsPointless(
+        stale->metadata, updated_meta,
+        ngx_http_pagespeed_freshness_config(conf));
 
     // Response-header sidecar: for an entry recorded with
     // the gate, merge the stored block with the 304's lines (RFC 9111
@@ -5204,7 +5795,10 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
                       "pagespeed: 304 for %V is no longer storable (Vary) - "
                       "served the held bytes once and dropped the entry",
                       &r->uri);
-      } else if (!sidecar_removed) {
+      } else if (!sidecar_removed &&
+                 !(restamp_is_pointless &&
+                   storability_verdict ==
+                       pagespeed::RestampVerdict::kRestamp)) {
         const auto action = pagespeed::ApplyRestampVerdict(
             site_cache, storability_verdict, url, hostname, scheme, id,
             updated_meta, std::as_bytes(std::span(content_copy)));
@@ -5471,6 +6065,23 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
       }
     }
 
+    // A page without any lifetime was confirmed for this request only: tell
+    // the next cache the same.
+    if ((updated_meta.origin_cc_flags &
+         AlternateMetadata::kCCOriginHeaderPresent) == 0 &&
+        updated_meta.content_type == ContentType::kHtml &&
+        conf->html_max_age == 0) {
+      ngx_table_elt_t* cc_h =
+          static_cast<ngx_table_elt_t*>(ngx_list_push(&r->headers_out.headers));
+      if (cc_h != nullptr) {
+        cc_h->hash = 1;
+        cc_h->next = nullptr;
+        ngx_str_set(&cc_h->key, "Cache-Control");
+        ngx_str_set(&cc_h->value, "no-cache");
+        r->headers_out.cache_control = cc_h;
+      }
+    }
+
     // Transfer ownership: body filter will serve the cached content.
     ctx->read_result = stale;
     ctx->stale_read_result = nullptr;
@@ -5480,6 +6091,7 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     ctx->done = 1;
 
     g_conditional_304s.fetch_add(1, std::memory_order_relaxed);
+    g_changed_answers.OnConfirmed(ngx_http_pagespeed_page_key(r, url_str));
 
     return ngx_http_next_header_filter(r);
   }
@@ -5495,6 +6107,7 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     // alternates remain in cache — flag for the origin-refreshed sentinel
     // so the worker purges + rebuilds the variant set (issue #652).
     ctx->origin_refreshed = 1;
+    ctx->page_changed = ctx->page_never_fresh;
     // Restore client conditional headers.
     restore_client_conditional_headers(r, ctx);
     // Add revalidation debugging header.
@@ -5563,7 +6176,7 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
 
   if (ctx && !ctx->served_from_cache && r->headers_out.status >= 200 &&
       r->headers_out.status < 300) {
-    add_response_header_cstr(r, "X-PageSpeed", "MISS");
+    ctx->miss_line = add_response_header_cstr(r, "X-PageSpeed", "MISS");
 
     // Parse Cache-Control and Vary to decide whether to record/optimize.
     // IMPORTANT: Check origin's Vary BEFORE emitting our own Vary header,
@@ -5599,17 +6212,8 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     // Expires counts only when no Cache-Control line was sent.  A request
     // with a session cookie never records a page, whatever its mark: the
     // origin rendered it for a signed-in visitor.
+    const auto stated_cc = ngx_http_pagespeed_stated_cache_control(r);
     if (ngx_http_pagespeed_request_has_cookie(r)) {
-      uint16_t cookie_cc_flags = parsed_cc.cc_flags;
-      uint32_t cookie_max_age = parsed_cc.max_age;
-      if ((cookie_cc_flags & AlternateMetadata::kCCOriginHeaderPresent) == 0) {
-        int64_t from_expires = 0;
-        if (ngx_http_pagespeed_expires_lifetime(r, &from_expires)) {
-          cookie_cc_flags |= AlternateMetadata::kCCOriginHeaderPresent;
-          cookie_max_age = static_cast<uint32_t>(
-              std::min<int64_t>(from_expires, UINT32_MAX));
-        }
-      }
       const ngx_str_t& ct = r->headers_out.content_type;
       const std::string_view ct_view(reinterpret_cast<const char*>(ct.data),
                                      ct.len);
@@ -5618,8 +6222,8 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
               pagespeed::CookieShareClass::kPage &&
           ngx_http_pagespeed_session_cookie(r, ctx);
       if (!pagespeed::CookieCacheGateAllowsStore(
-              true, session_cookie, ct_view, cookie_cc_flags, cookie_max_age,
-              parsed_cc.s_maxage)) {
+              true, session_cookie, ct_view, stated_cc.cc_flags,
+              stated_cc.max_age, stated_cc.s_maxage)) {
         ctx->uncacheable = 1;
       }
     }
@@ -5647,7 +6251,8 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
       // A request kept out of the cache by the handler's path and host check
       // has no key of its own to drop entries under.
       if (!ctx->path_skips_cache) {
-        ngx_http_pagespeed_drop_on_vary_refusal(r);
+        ngx_http_pagespeed_drop_on_refusal(
+            r, "varies on a request header the cache does not key on");
       }
     }
     if (vary_verdict.varies_accept) {
@@ -5684,6 +6289,41 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
       ctx->uncacheable = 1;
     }
 
+    // A page whose stored copy could never be used is not stored
+    // (page_reuse_gate.h), except to compare later answers with it
+    // (page_compare.h).
+    bool compare_class = false;
+    if (!ctx->uncacheable && !ctx->head_request &&
+        r->headers_out.status == NGX_HTTP_OK &&
+        ngx_http_pagespeed_detect_content_type(r) == ContentType::kHtml) {
+      const auto* page_conf = static_cast<const ngx_http_pagespeed_loc_conf_t*>(
+          ngx_http_get_module_loc_conf(r, ngx_http_pagespeed_module));
+      const bool can_confirm = page_conf->conditional_revalidation &&
+                               (r->headers_out.etag != nullptr ||
+                                r->headers_out.last_modified_time > 0);
+      const FreshnessConfig config =
+          ngx_http_pagespeed_freshness_config(page_conf);
+      const bool reusable =
+          pagespeed::PageCanBeReused(stated_cc.cc_flags, stated_cc.max_age,
+                                     stated_cc.s_maxage, can_confirm, config);
+      compare_class =
+          !reusable && page_conf->html_compare &&
+          r->headers_out.etag == nullptr &&
+          r->headers_out.last_modified_time <= 0 &&
+          pagespeed::HtmlModeWritesHtmlVariant(g_shared_config.html_mode) &&
+          pagespeed::PageCanBeReused(stated_cc.cc_flags, stated_cc.max_age,
+                                     stated_cc.s_maxage, /*can_confirm=*/true,
+                                     config);
+      if (!reusable && !compare_class) {
+        ctx->uncacheable = 1;
+        pagespeed::RecordHtmlWithoutLifetime(g_serve_stats);
+        if ((stated_cc.cc_flags & AlternateMetadata::kCCOriginHeaderPresent) ==
+            0) {
+          ngx_http_pagespeed_warn_page_not_reusable(r);
+        }
+      }
+    }
+
     // Response-header sidecar gate (issue #208), last of the store gates:
     // a response another gate already refused is neither re-classified nor
     // counted again.  Only a 200 that will actually be recorded (the body
@@ -5691,6 +6331,30 @@ static ngx_int_t ngx_http_pagespeed_header_filter(ngx_http_request_t* r) {
     if (!ctx->uncacheable && !ctx->head_request &&
         r->headers_out.status == NGX_HTTP_OK) {
       ngx_http_pagespeed_classify_origin_headers(r, ctx);
+    }
+
+    // The answer to a refresh that may not be stored: the entry it was to
+    // replace is out of date and nothing will replace it, so it goes, instead
+    // of answering the requests that arrive during the next refresh.  Only for
+    // an anonymous request: otherwise the request may be the reason.  An entry
+    // that is still fresh goes only when the origin itself now says that the
+    // response is not for sharing; any other reason (a cookie it sets, no
+    // lifetime) says nothing about the stored one, and a reload would remove
+    // it and everything made from it each time.
+    const bool forbids_sharing =
+        (parsed_cc.cc_flags & (kCCNoStore | kCCPrivate)) != 0;
+    if ((ctx->uncacheable || compare_class) &&
+        (ctx->entry_expired || forbids_sharing) && !ctx->path_skips_cache &&
+        vary_verdict.storable && !ngx_http_pagespeed_authz_gate_has_auth(r) &&
+        !ngx_http_pagespeed_request_has_cookie(r)) {
+      ngx_http_pagespeed_drop_on_refusal(r, "may not be stored any more");
+    }
+
+    if (compare_class && !ctx->uncacheable) {
+      if (ngx_http_pagespeed_compare_begin(r, ctx)) {
+        return NGX_OK;  // held: the body filter sends the header
+      }
+      ctx->uncacheable = 1;  // passed on and not recorded
     }
   }
   return ngx_http_next_header_filter(r);
@@ -5802,6 +6466,13 @@ static ngx_int_t ngx_http_pagespeed_body_filter(ngx_http_request_t* r,
     }
 
     return ngx_http_next_body_filter(r, out);
+  }
+
+  if (ctx->compare != nullptr) {
+    if (ctx->compare->page != nullptr) {
+      return ngx_http_pagespeed_compare_hold(r, ctx, in);
+    }
+    ngx_http_pagespeed_compare_pass(ctx->compare, in);
   }
 
   if (ctx->done || ctx->served_from_cache) {
@@ -6230,6 +6901,60 @@ static bool ngx_http_pagespeed_recorded_page_shared(
   return pagespeed::CookieCacheGateAllowsServe(
       true, false, pagespeed::CookieShareClass::kPage,
       recorded->metadata.origin_cc_flags, recorded->metadata.origin_s_maxage);
+}
+
+// How the page recorded for `key` stands: what is derived from it (the
+// Markdown copy, the Early Hints set) must not go further than the page
+// itself.  No recorded page: neither.  `reload`: the client asks for an answer
+// of the origin, and the site honours that for pages.
+struct ngx_http_pagespeed_recorded_page_t {
+  bool fresh = false;     // the page could be served now, without asking
+  bool released = false;  // fresh, or past a lifetime its origin stated
+};
+static ngx_http_pagespeed_recorded_page_t ngx_http_pagespeed_recorded_page(
+    PageSpeedCache& cache, const cyclone::CacheKey& key,
+    const ngx_http_pagespeed_loc_conf_t* conf, bool reload) {
+  const AlternateId recorded_id =
+      MaskToAlternateId(static_cast<uint8_t>(CapabilityMask().Encode() & 0xFF));
+  auto recorded = cache.ReadAlternateByKey(key, recorded_id);
+  if (!recorded.has_value() || !recorded->is_valid()) {
+    return {};
+  }
+  const FreshnessInput fi = pagespeed::FreshnessInputFromMetadata(
+      recorded->metadata, static_cast<uint32_t>(ngx_time()),
+      /*is_shared_cache=*/true, reload);
+  const auto fr =
+      EvaluateFreshness(fi, ngx_http_pagespeed_freshness_config(conf));
+  ngx_http_pagespeed_recorded_page_t page;
+  page.fresh = fr.verdict == FreshnessVerdict::kFresh;
+  page.released =
+      page.fresh || (fr.expired_by_age && pagespeed::StaleReuseAllowed(fi, fr));
+  return page;
+}
+
+// May the page in `held` be stored, going by what it says itself
+// (page_reuse_gate.h)?  A compressed copy is judged by the uncompressed page;
+// without one: no.
+static bool ngx_http_pagespeed_held_page_storable(PageSpeedCache& cache,
+                                                  const cyclone::CacheKey& key,
+                                                  const ReadResult& held) {
+  const auto storable = [](const ReadResult& page) {
+    const auto content = page.content();
+    return pagespeed::ClassifyPageBody(
+               std::string_view(reinterpret_cast<const char*>(content.data()),
+                                content.size()),
+               (page.metadata.origin_cc_flags &
+                AlternateMetadata::kCCOriginHeaderPresent) != 0) ==
+           pagespeed::PageBodyVerdict::kStore;
+  };
+  if (CapabilityMask::Decode(held.metadata.full_mask).transfer_encoding() ==
+      CapabilityMask::TransferEncoding::kIdentity) {
+    return storable(held);
+  }
+  const AlternateId recorded_id =
+      MaskToAlternateId(static_cast<uint8_t>(CapabilityMask().Encode() & 0xFF));
+  auto recorded = cache.ReadAlternateByKey(key, recorded_id);
+  return recorded.has_value() && recorded->is_valid() && storable(*recorded);
 }
 
 static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
@@ -6961,7 +7686,19 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
                      &r->uri);
     }
   }
-  const bool request_cache_bypass = authz_cache_bypass || cookie_cache_bypass;
+  // The Markdown copy says nothing about its own lifetime.  It is used only
+  // while the page it was rendered from is fresh; otherwise the origin is
+  // asked.
+  const bool markdown_page_not_fresh =
+      read_result.has_value() && read_result->is_valid() &&
+      (read_result->metadata.full_mask & 0xFF) ==
+          static_cast<uint32_t>(SentinelId::kAgentMarkdown) &&
+      !ngx_http_pagespeed_recorded_page(
+           *cache, cache_key, conf,
+           ngx_http_pagespeed_client_directives(r, /*is_html=*/true).reload)
+           .fresh;
+  const bool request_cache_bypass =
+      authz_cache_bypass || cookie_cache_bypass || markdown_page_not_fresh;
   // Defense-in-depth (issue #1335): re-validate the selected variant's
   // image format against the request's negotiated mask before serving.
   // PageSpeedSelector already hard-disqualifies a format-incompatible
@@ -7176,15 +7913,8 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
         uint16_t cc_flags = meta.origin_cc_flags;
 
         // Populate freshness config from nginx location directives.
-        FreshnessConfig freshness_config;
-        freshness_config.max_age_cap = static_cast<uint32_t>(conf->max_age_cap);
-        freshness_config.immutable_max_age_cap =
-            static_cast<uint32_t>(conf->immutable_max_age_cap);
-        freshness_config.html_max_age =
-            static_cast<uint32_t>(conf->html_max_age);
-        freshness_config.css_max_age = static_cast<uint32_t>(conf->css_max_age);
-        freshness_config.image_max_age =
-            static_cast<uint32_t>(conf->image_max_age);
+        const FreshnessConfig freshness_config =
+            ngx_http_pagespeed_freshness_config(conf);
 
         // Populate per-request freshness input from metadata.
         FreshnessInput fi;
@@ -7252,34 +7982,22 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
 
         switch (freshness.verdict) {
           case FreshnessVerdict::kServeNoCache: {
-            // no-store/private or HTML-no-CC: serve with no-cache header.
-            //
-            // This IS a cache-HIT serve (the Age header below treats it as
-            // one), so it declares its Vary like any other.  It is also the
-            // DEFAULT arm for HTML from an origin that sends no
-            // Cache-Control, so losing the header here loses `User-Agent` —
-            // the viewport-variant key — on ordinary pages.
-            emit_served_vary();
-            if (cc_flags & (AlternateMetadata::kCCOriginNoStore |
-                            AlternateMetadata::kCCOriginPrivate)) {
-              ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
-                            "pagespeed: cached entry has no-store/private "
-                            "flag for %V",
-                            &r->uri);
-            }
-            ngx_table_elt_t* cc_h = static_cast<ngx_table_elt_t*>(
-                ngx_list_push(&r->headers_out.headers));
-            if (cc_h) {
-              cc_h->hash = 1;
-              cc_h->next = nullptr;
-              ngx_str_set(&cc_h->key, "Cache-Control");
-              ngx_str_set(&cc_h->value, "no-cache");
-              r->headers_out.cache_control = cc_h;
-            }
-            break;
+            // An entry with a no-store or private flag.  The record path
+            // stores none; if there is one, it is not for this client.  A
+            // miss, not a revalidation: a 304 would hand it out.
+            ngx_log_error(NGX_LOG_WARN, r->connection->log, 0,
+                          "pagespeed: cached entry has no-store/private "
+                          "flag for %V",
+                          &r->uri);
+            delete ctx->read_result;
+            ctx->read_result = nullptr;
+            ctx->served_from_cache = 0;
+            ngx_http_pagespeed_drop_on_refusal(r, "is not for a shared cache");
+            goto cache_miss;
           }
 
           case FreshnessVerdict::kRevalidate: {
+            ctx->entry_expired = freshness.expired_by_age;
             // Single-flight refresh coalescing (issue #652 review): for a
             // GENUINELY age-expired entry, only one request per URL per
             // grace window takes the origin re-fetch; concurrent requests
@@ -7289,8 +8007,10 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
             // false there): those must always revalidate per RFC 9111.  Nor
             // for a no-store request: its response is not stored, so it
             // cannot be the one that refreshes the entry for the others.
-            if (freshness.expired_by_age && effective_max_age > 0 &&
-                !client.no_store) {
+            // Nor to a page past the operator's default lifetime: that is a
+            // limit (StaleReuseAllowed).
+            if (freshness.expired_by_age && !client.no_store &&
+                pagespeed::StaleReuseAllowed(fi, freshness)) {
               uint32_t grace =
                   std::min(kRefreshGraceWindowSecs, effective_max_age);
               std::string slot_key;
@@ -7349,6 +8069,23 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
                 pagespeed::ConditionalRevalidationAllowed(
                     meta.flags, freshness.expired_by_age) &&
                 (!meta.origin_etag.empty() || meta.origin_last_modified > 0)) {
+              // A 304 hands out the held bytes, so they must be ones that may
+              // be stored: an earlier version stored pages that say they were
+              // made for one response.
+              if (meta.content_type == ContentType::kHtml &&
+                  !ngx_http_pagespeed_held_page_storable(*cache, cache_key,
+                                                         *ctx->read_result)) {
+                delete ctx->read_result;
+                ctx->read_result = nullptr;
+                ctx->served_from_cache = 0;
+                ngx_http_pagespeed_drop_on_refusal(r,
+                                                   "is made for one visitor");
+                goto cache_miss;
+              }
+              ctx->page_never_fresh = !pagespeed::PageCanBeReused(
+                  meta.origin_cc_flags, meta.origin_max_age,
+                  meta.origin_s_maxage, /*can_confirm=*/false,
+                  freshness_config);
               ctx->stale_revalidation = 1;
               ctx->stale_read_result = ctx->read_result;
               ctx->read_result = nullptr;
@@ -7359,6 +8096,22 @@ static ngx_int_t ngx_http_pagespeed_handler(ngx_http_request_t* r) {
               inject_conditional_headers(r, ctx, meta);
               g_conditional_revalidations.fetch_add(1,
                                                     std::memory_order_relaxed);
+              goto cache_miss;
+            }
+            // Every answer for this page is compared with the entry once it
+            // is here (page_compare.h).  Until then the entry is not needed,
+            // and it is not out of date: no refresh, and nothing to fall back
+            // on when the origin fails.
+            if (conf->html_compare && meta.content_type == ContentType::kHtml &&
+                meta.origin_etag.empty() && meta.origin_last_modified == 0 &&
+                !pagespeed::PageCanBeReused(
+                    meta.origin_cc_flags, meta.origin_max_age,
+                    meta.origin_s_maxage, /*can_confirm=*/false,
+                    freshness_config)) {
+              ctx->entry_expired = 0;
+              delete ctx->read_result;
+              ctx->read_result = nullptr;
+              ctx->served_from_cache = 0;
               goto cache_miss;
             }
             // No revalidation tokens or disabled: full re-fetch.
@@ -7958,6 +8711,9 @@ cache_miss:
   // The cookie rule takes the same view (cookie_cache_gate.h): the hint set is
   // derived from the recorded page, so a cookie-bearing miss gets it only
   // when that page is marked public or s-maxage above zero.
+  //
+  // For every client: only when the page was released for sharing.  A page
+  // that needs the origin's confirmation for each request has none here yet.
   if (pagespeed::AuthzCacheGateAllows(request_has_authorization,
                                       /*no stored CC signal*/ 0) &&
       (!request_has_cookie ||
@@ -7979,7 +8735,10 @@ cache_miss:
           SiteScopedCache(*cache, site)
               .ReadAlternate(url, hostname, scheme,
                              static_cast<AlternateId>(SentinelId::kEarlyHints));
-      if (hints_read.has_value()) {
+      if (hints_read.has_value() &&
+          ngx_http_pagespeed_recorded_page(*cache, cache_key, conf,
+                                           /*reload=*/false)
+              .released) {
         auto hints_content = hints_read->content();
         if (!hints_content.empty()) {
           std::vector<pagespeed::PreloadResource> resources;

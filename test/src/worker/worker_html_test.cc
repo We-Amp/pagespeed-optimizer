@@ -785,6 +785,8 @@ TEST_F(WorkerTest, SpeculationRulesInjectedWhenHotUrlsExist) {
     AlternateMetadata meta;
     meta.full_mask = default_mask.Encode();
     meta.content_type = ContentType::kOther;
+    meta.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent;
+    meta.origin_max_age = 60;
     auto wh = worker.cache()->WriteAlternate(norm_url, hostname, "https", id,
                                              html.size(), meta);
     ASSERT_TRUE(wh.has_value());
@@ -890,6 +892,8 @@ TEST_F(WorkerTest, SpeculationRulesNameTheClientUrlOfARewrittenKey) {
     AlternateMetadata meta;
     meta.full_mask = default_mask.Encode();
     meta.content_type = ContentType::kOther;
+    meta.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent;
+    meta.origin_max_age = 60;
     auto wh = worker.cache()->WriteAlternate(key, hostname, "https", id,
                                              html.size(), meta);
     ASSERT_TRUE(wh.has_value());
@@ -957,6 +961,93 @@ TEST_F(WorkerTest, SpeculationRulesNameTheClientUrlOfARewrittenKey) {
 
   worker.Shutdown();
   worker_thread.join();
+}
+
+// The addresses of recently requested pages go into the pages of other
+// visitors: only of pages released for sharing, and none with a query.
+TEST_F(WorkerTest, SpeculationRulesNameOnlyReleasedPagesWithoutAQuery) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.enable_speculation_rules = true;
+  config.enable_warmup = true;
+  Worker worker(config, nullptr);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string hostname = "spectest.example.com";
+  const std::string html =
+      "<html><head><style>body { margin: 0; }</style></head>"
+      "<body><h1>Page</h1></body></html>";
+  struct Page {
+    const char* url;
+    uint16_t cc_flags;
+    uint32_t max_age;
+    uint32_t operator_lifetime;
+    bool stored;
+    bool named;
+  };
+  constexpr uint16_t kStated = AlternateMetadata::kCCOriginHeaderPresent;
+  const Page pages[] = {
+      {"/released.html", kStated, 60, 0, true, true},
+      {"/by-operator.html", 0, 0, 60, true, true},
+      {"/no-lifetime.html", 0, 0, 0, true, false},
+      {"/no-cache.html", kStated | AlternateMetadata::kCCOriginNoCache, 60, 0,
+       true, false},
+      {"/not-stored.html", kStated, 60, 0, false, false},
+      {"/query.html?q=entered", kStated, 60, 0, true, false},
+  };
+  const auto store = [&](const Page& page) {
+    AlternateMetadata meta;
+    meta.full_mask = CapabilityMask().Encode();
+    meta.content_type = ContentType::kHtml;
+    meta.origin_cc_flags = page.cc_flags;
+    meta.origin_max_age = page.max_age;
+    meta.SetOperatorLifetime(page.operator_lifetime);
+    auto wh = worker.cache()->WriteAlternate(
+        page.url, hostname, "https",
+        MaskToAlternateId(static_cast<uint8_t>(meta.full_mask & 0xFF)),
+        html.size(), meta);
+    ASSERT_TRUE(wh.has_value());
+    (void)wh->write_sync(std::as_bytes(std::span(html.data(), html.size())));
+    (void)wh->close_sync();
+  };
+  const Page target = {"/target.html", kStated, 60, 0, true, false};
+  store(target);
+  for (const Page& page : pages) {
+    if (page.stored) store(page);
+  }
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  CacheNotification n;
+  n.hostname = hostname;
+  n.scheme = "https";
+  n.content_type = ContentType::kHtml;
+  n.capability_mask = kWarmupSentinel;
+  for (const Page& page : pages) {
+    n.url = page.url;
+    SendNotification(n);
+  }
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+      worker, std::size(pages), kWorkerStallBudget));
+
+  n.url = target.url;
+  n.capability_mask = CapabilityMask().Encode();
+  SendNotification(n);
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+      worker, std::size(pages) + 1, kWorkerStallBudget));
+  const std::string copy =
+      ReadVariant(worker.cache(), target.url, CapabilityMask(), hostname);
+  ASSERT_NE(copy.find("speculationrules"), std::string::npos) << copy;
+  for (const Page& page : pages) {
+    const std::string_view path = std::string_view(page.url).substr(
+        0, std::string_view(page.url).find('?'));
+    EXPECT_EQ(copy.find(path) != std::string::npos, page.named)
+        << page.url << "\n"
+        << copy;
+  }
 }
 
 TEST_F(WorkerTest, HtmlDetectsIncompleteCssViaRevalidationFlag) {

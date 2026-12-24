@@ -22,7 +22,7 @@ faq:
 This page is the reference for the **native module**: the in-process
 `mod_pagespeed` for Apache and nginx (and the IIS module, which reads the same
 directives). If you run the `pagespeed-nginx` image, the Helm chart or the
-optimizer worker beside a thin nginx, the 17 `pagespeed_*` directives and the
+optimizer worker beside a thin nginx, the `pagespeed_*` directives and the
 worker's command-line flags are on
 [Worker and reverse-proxy configuration](/docs/worker-configuration/).
 :::
@@ -193,8 +193,9 @@ pagespeed standby;
 
 On nginx, `pagespeed off;` is an alias for `unplugged`.
 
-In 2.13.0 with `DaemonHtmlCache on`, use `pagespeed standby;` instead of
-`pagespeed unplugged;` or `pagespeed off;`.
+In 2.13.0 with `DaemonHtmlCache` set to anything but `off`, use
+`pagespeed standby;` instead of `pagespeed unplugged;` or `pagespeed off;`. This
+is fixed in 2.14.0.
 
 </div>
 
@@ -206,8 +207,8 @@ In 2.13.0 with `DaemonHtmlCache on`, use `pagespeed standby;` instead of
 ModPagespeed standby
 ```
 
-In 2.13.0 with `DaemonHtmlCache on`, use `ModPagespeed off` instead of
-`ModPagespeed unplugged`.
+In 2.13.0 with `DaemonHtmlCache` set to anything but `off`, use
+`ModPagespeed off` instead of `ModPagespeed unplugged`. This is fixed in 2.14.0.
 
 </div>
 
@@ -223,8 +224,8 @@ IIS reads only `on`, `off` and `unplugged` as one-word switches; set standby
 with `EnableRewriting`.
 
 On IIS, use `pagespeed off` instead of `pagespeed unplugged` in 2.13.0 and
-earlier. With `unplugged`, IIS can't serve the site. This is fixed in the next
-release.
+earlier. With `unplugged`, IIS can't serve the site there. This is fixed in
+2.14.0.
 
 </div>
 
@@ -793,6 +794,38 @@ inlining resources or injecting scripts. Set it to `off` to optimize without
 consulting CSP, and verify pages that rely on strict policies. Since
 v1.15.0+r18 the filters that inject inline scripts also back off cleanly when
 the policy disallows inline script.
+
+**Policies with a nonce.** From 2.14.0, when the policy allows inline scripts by
+nonce (`script-src 'nonce-…'`, with or without `'strict-dynamic'`), these
+scripts of the module carry the nonce of the response they are in:
+
+- the critical images beacon, which `lazyload_images`,
+  `prioritize_critical_images` and other image filters use (nginx, Apache and
+  IIS; Envoy never sends this script);
+- `add_instrumentation`;
+- `insert_speculation_rules`.
+
+The other filters that add or move inline scripts, `defer_javascript` and
+`inline_javascript` among them, still leave such pages alone. Good to know:
+
+- If several policies apply, one nonce has to be in all of them. A policy with
+  only hashes, with more than four nonces, or with a nonce longer than 256 bytes
+  gets no scripts.
+- The beacons are requests to your own site. `connect-src` (or `default-src`
+  when there is none) has to allow them, usually with `'self'`. If it does not,
+  the script is left out.
+- The module has to see the policy. It sees one that the application sends or
+  that nginx sets with `add_header`. It does not see one that Apache's
+  mod_headers adds (`Header set`), one from `customHeaders` in the IIS
+  `web.config`, or one added by a proxy in front of the server. The scripts are
+  then written without a nonce and the browser blocks them. Send the policy from
+  the application, or repeat it in a `<meta>` tag.
+- `Content-Security-Policy-Report-Only` is not read. It blocks nothing, but
+  your report endpoint keeps receiving reports about the module's scripts.
+- The `sandbox` directive is not read either. On a page with `sandbox` without
+  `allow-scripts` no script runs, those of the module included.
+- A cache that stores the HTML, such as a CDN, sends the same nonce to every
+  visitor. Do not store pages that carry a nonce.
 
 #### InlineResourcesWithoutExplicitAuthorization {#inlineresourceswithoutexplicitauthorization}
 
@@ -3226,7 +3259,6 @@ resolves per server, and when to override it, is in
 
 OPT-IN, default off. Declares that the admin pages are reachable from the network on purpose. When on, the loopback warning for admin handlers is replaced by one informational line, and the console shows an informational finding instead of the exposure warning. Access control is unchanged.
 
-:::next-release{after="2.13.0"}
 Turning it on does not change who can open the pages, but limits what readers
 from elsewhere can do and see. Purging from the console, deleting a cache entry
 and re-arming the HTML cache breaker then work only for requests from the server
@@ -3244,7 +3276,6 @@ Neither changes who can re-arm the breaker. `PURGE` requests are not restricted 
 this option; `BlockPurges method` refuses them for everyone. See
 [Refuse purges over the network](/docs/cache-modes/#block-purges) and
 [Admin console access control](/docs/admin-console/#access-control).
-:::
 
 ### Experiments and analytics {#area-experiments-and-analytics}
 

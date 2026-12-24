@@ -12,6 +12,12 @@ cache: `reload-html`, `reload-files`, `all` or `none` (the default, as before).
 API refuses every purge, with `whole` only purges of the whole cache. An unknown
 word in either fails validation at startup.
 
+### Stored responses are used only within their lifetime
+
+Security: a stored page, stylesheet, script or image is now used without asking the application only within the lifetime the application stated (`Cache-Control` or `Expires`). Before, stored responses were used after that time and in spite of `no-cache`. An HTML page without a stated lifetime is still optimized, but no longer stored or handed to the worker: the application makes it again for every request, unless `HtmlMaxAgeSeconds` gives such pages a lifetime. Affected: 2.13.0 and earlier. Update recommended.
+
+Fixed: a stylesheet, script or image that changed on the server is now picked up when its lifetime ends; before, visitors kept getting the old file until the cache was cleared.
+
 ### Cached responses come from an anonymous request
 
 On a cache miss, a response that would be cached is fetched once more as an anonymous request (no signed-in user, cookies or credentials, from the client address `224.0.0.0`); only that response is stored, and the visitor still gets its own. The app therefore handles each response that gets cached twice. Put rules that admit clients by address or identity after `UsePageSpeed()`, or list their paths in `ExcludePaths`. Call `UseRouting()` after `UsePageSpeed()`: an endpoint selected ahead of it is cached only when nothing about its selection can depend on the client. For an app whose GET handlers have side effects, set the new `RecordResponses` option to `false`: pages are still optimized, and nothing new is cached.

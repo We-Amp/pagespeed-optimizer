@@ -173,6 +173,10 @@ internal static partial class NativePageSpeed
     [LibraryImport(Lib, EntryPoint = "ps_read_origin_s_maxage")]
     internal static partial uint ReadOriginSMaxage(IntPtr result);
 
+    // Origin max-age in seconds as recorded with the entry; 0 if absent.
+    [LibraryImport(Lib, EntryPoint = "ps_read_origin_max_age")]
+    internal static partial uint ReadOriginMaxAge(IntPtr result);
+
     // Re-stamp the read lease pinning this result's mmap borrow
     //. 1 = renewed; 0 = nothing to renew (RAM hit,
     // leases disabled, NULL/invalid). Holders keeping a result alive past
@@ -252,6 +256,34 @@ internal static partial class NativePageSpeed
         StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int ParseCacheControl(
         string headerValue, ref NativeCacheControl parsed);
+
+    // ---------- Freshness and page checks ----------
+
+    [LibraryImport(Lib, EntryPoint = "ps_freshness_config_init_sized")]
+    internal static partial void FreshnessConfigInitSized(
+        ref NativeFreshnessConfig config, nuint size);
+
+    [LibraryImport(Lib, EntryPoint = "ps_evaluate_freshness")]
+    internal static partial int EvaluateFreshness(
+        ref NativeFreshnessInput input, ref NativeFreshnessConfig config,
+        ref NativeFreshnessResult result);
+
+    // The HTML store policy. Returns PS_HTML_STORE_ACTION_*.
+    [LibraryImport(Lib, EntryPoint = "ps_html_store_classify",
+        StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int HtmlStoreClassify(
+        int mode, string method, string urlPath, uint requestFlags, int status,
+        IntPtr names, IntPtr values, nuint count,
+        ulong bodyBytes, int bodyComplete,
+        ReadOnlySpan<byte> bodyPrefix, nuint bodyPrefixLen, ulong maxBodyBytes,
+        uint nowSeconds, out int reason, out uint lifetimeSeconds,
+        out uint flags, out ushort ccFlags, out int sidecar,
+        Span<byte> detail, nuint detailCapacity, out nuint detailLength);
+
+    [LibraryImport(Lib, EntryPoint = "ps_html_store_reason_name")]
+    private static partial IntPtr HtmlStoreReasonNamePtr(int reason);
+    internal static string? HtmlStoreReasonName(int reason) =>
+        Marshal.PtrToStringUTF8(HtmlStoreReasonNamePtr(reason));
 
     // ---------- Vary store predicate ----------
     // 1 if a response carrying this combined Vary value may not be stored,

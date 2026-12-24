@@ -871,6 +871,63 @@ TEST_F(WorkerTest, NotifyWithOptionContextQueuesNoBrowserAnalysis) {
       << "the control was not queued, so this test proves nothing";
 }
 
+// A profile is used for every page of its template, so only a page that the
+// site released for sharing may be analysed. The three places that queue an
+// analysis: no profile yet, a validation record that no longer matches, and an
+// agent request for a page whose template is known.
+TEST_F(WorkerTest, OnlyAReleasedPageIsAnalysed) {
+  enum class Case : std::uint8_t { kNoProfile, kStaleRecord, kAgentRequest };
+  const std::string html =
+      "<html><head><style>.hero{color:red}</style></head><body>"
+      "<div class=\"hero\">Hello</div><img src=\"/a.png\"></body></html>";
+  int page = 0;
+  for (const Case c :
+       {Case::kNoProfile, Case::kStaleRecord, Case::kAgentRequest}) {
+    for (const bool released : {true, false}) {
+      SCOPED_TRACE(testing::Message() << "case " << static_cast<int>(c)
+                                      << ", released " << released);
+      WorkerConfig config = BrowserProfileConfig();
+      config.browser_analysis.agent_optimize = c == Case::kAgentRequest;
+      Worker worker(config, nullptr);
+      ASSERT_TRUE(worker.Initialize());
+      ASSERT_NE(worker.TestBrowserManager(), nullptr);
+
+      const std::string url =
+          "http://example.com/analysed" + std::to_string(page++) + ".html";
+      AlternateMetadata meta;
+      meta.content_type = ContentType::kHtml;
+      meta.origin_content_type = "text/html";
+      meta.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent;
+      meta.origin_max_age = released ? 60 : 0;
+      CacheOriginalWithMeta(worker.cache(), url, html, meta);
+      if (c != Case::kNoProfile) {
+        StoreBrowserProfile(worker, url, html, ".hero{color:red}",
+                            /*validated=*/true,
+                            /*validated_against_css=*/".old{color:blue}");
+      }
+
+      std::thread worker_thread([&worker]() { worker.Run(); });
+      WorkerStopper stopper(worker, worker_thread);
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      CacheNotification n;
+      n.url = url;
+      n.scheme = "https";
+      n.content_type = ContentType::kHtml;
+      n.capability_mask = CapabilityMask().Encode();
+      n.host_vouched = true;
+      n.agent_request = c == Case::kAgentRequest;
+      SendNotification(n);
+      ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+          worker, 1, kWorkerStallBudget));
+      // The agent case has a record that no longer matches as well, so it
+      // queues both.
+      const uint64_t queued = c == Case::kAgentRequest ? 2 : 1;
+      EXPECT_EQ(worker.TestBrowserManager()->stats().queue_enqueued.load(),
+                released ? queued : 0u);
+    }
+  }
+}
+
 // Two notifications for the SAME URL carrying DIFFERENT valid contexts produce
 // ONE OPTIMIZATION, not two: both are filed under the default context, so the
 // second is deduplicated exactly as a repeat of the first would be.
@@ -2090,6 +2147,10 @@ void CacheSitedOriginal(PageSpeedCache* cache, const std::string& path,
   AlternateMetadata meta;
   meta.full_mask = identity.Encode();
   meta.content_type = type;
+  if (type == ContentType::kHtml) {
+    meta.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent;
+    meta.origin_max_age = 60;
+  }
   auto wh = cache->WriteAlternate(
       path, hostname, "https",
       MaskToAlternateId(static_cast<uint8_t>(identity.Encode() & 0xFF)),

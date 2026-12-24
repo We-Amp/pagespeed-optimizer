@@ -77,6 +77,9 @@ hints /hints-unmarked
 page /hints-public "public, max-age=600" \
   "<html><body>stored hints public</body></html>"
 hints /hints-public
+page /hints-reload "public, max-age=600" \
+  "<html><body>stored hints reload</body></html>"
+hints /hints-reload
 
 # The /llms.txt index (0x8C).
 "$SEED" "${SITE[@]}" --cache "$vol" --url /llms.txt --host localhost --scheme http \

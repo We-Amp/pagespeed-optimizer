@@ -37,6 +37,35 @@ optimizer's cache directory moves with it: the default is now
 `4`. This applies to the optimizer worker, the nginx module and the
 `WeAmp.PageSpeed.NativeAssets.*` NuGet packages.
 
+- **HTML pages without a stated lifetime are no longer used from the cache
+  without asking your site.** This concerns the Docker images, the Helm chart,
+  the optimizer's own nginx module and the ASP.NET Core middleware. A page
+  states a lifetime with `Cache-Control: max-age` above zero or with `Expires`. A
+  standard WordPress site does not.
+  - **nginx, Docker and Helm:** a page without a lifetime and without an `ETag`
+    or `Last-Modified` is passed on without HTML optimization. Its images,
+    stylesheets and scripts are still optimized. With an `ETag` or
+    `Last-Modified` the page is still stored and optimized, and your site is
+    asked before every use.
+  - **ASP.NET Core:** a page without a lifetime is still optimized, but your
+    application now makes it again for every request. An `ETag` or
+    `Last-Modified` does not change that.
+  - **To check your site,** request one page a few times:
+    `curl -s -o /dev/null -D - https://example.com/ | grep -i x-pagespeed`. If it
+    says `MISS` every time, the page is not stored. The nginx error log then also
+    has a line "HTML pages of ... are passed on without optimization".
+  - **To get it back,** let the site send a lifetime, for example
+    `Cache-Control: max-age=300`. If you cannot change the site, set the lifetime
+    in seconds yourself: `PAGESPEED_HTML_MAX_AGE=300` for the Docker images,
+    `nginx.htmlMaxAge: 300` for the Helm chart, `pagespeed_html_max_age` in your own
+    nginx configuration, or `HtmlMaxAgeSeconds` in ASP.NET Core.
+    On nginx, Docker and Helm, the setting counts only for pages that the site
+    sends without a `Cache-Control` header, and browsers and a CDN may keep those
+    pages for this time too.
+  - **Do not set it** when pages differ per visitor (logged in, basket, language
+    or location) and the site does not say so with its own `Cache-Control`.
+    Pages with `Cache-Control: private` or `Set-Cookie` are never stored, and a
+    visitor who sends a cookie always gets the page from your site.
 - **The cache starts empty.** The new optimizer opens a new volume in `v4/`. The
   first requests after the upgrade are misses and the cache refills as traffic
   arrives. Pick a quiet hour if your origin is sensitive to that.

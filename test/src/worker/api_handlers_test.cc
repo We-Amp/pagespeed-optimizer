@@ -1492,6 +1492,9 @@ TEST_F(ApiHandlersIntegrationTest, MetricsExposesCacheBusyReadCounters) {
   ss.version = ServeStats::kVersion;
   ss.cache_busy_reads = 9;
   ss.cache_busy_retry_hits = 8;
+  ss.html_without_lifetime = 7;
+  ss.html_compare_equal = 6;
+  ss.html_compare_held_bytes = 4096;
   ctx_->serve_stats = &ss;
 
   std::string resp =
@@ -1500,6 +1503,12 @@ TEST_F(ApiHandlersIntegrationTest, MetricsExposesCacheBusyReadCounters) {
             std::string::npos);
   EXPECT_NE(resp.find("pagespeed_cache_busy_reads_total 9"), std::string::npos);
   EXPECT_NE(resp.find("pagespeed_cache_busy_retry_hits_total 8"),
+            std::string::npos);
+  EXPECT_NE(resp.find("pagespeed_html_without_lifetime_total 7"),
+            std::string::npos);
+  EXPECT_NE(resp.find("pagespeed_html_compare_equal_total 6"),
+            std::string::npos);
+  EXPECT_NE(resp.find("pagespeed_html_compare_held_bytes 4096"),
             std::string::npos);
 }
 

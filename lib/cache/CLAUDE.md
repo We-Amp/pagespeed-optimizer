@@ -39,6 +39,11 @@ Key methods:
   `HtmlExplicitlyShared`, `OriginStatesLifetime`, `CookieRequestMayStore` and
   `CookieRequestMayServe`; the nginx port applies it through
   `src/nginx/cookie_cache_gate.h`. Nothing calls the classifiers themselves yet
+- `html_head_policy.{h,cc}` -- `ClassifyHeadPolicy`: does the page's head carry a
+  Content-Security-Policy nonce in a `<meta>`, read with the HTML tokenizer rules up to
+  the end of the head or `kHeadPolicyScanBytes`. Such a page fits one response only. The
+  one check for the policy above (reason `nonce_csp`, detail `meta`; `incomplete`, detail
+  `head` when the head's end was not in the bytes given) and for the nginx record path
 - `html_cache_decision.{h,cc}` -- the one-line JSON decision record for that policy.
   A formatter only. Privacy is a property of the key set AND of the value grammar:
   the key set is closed and has no key for a body, header value, cookie, client

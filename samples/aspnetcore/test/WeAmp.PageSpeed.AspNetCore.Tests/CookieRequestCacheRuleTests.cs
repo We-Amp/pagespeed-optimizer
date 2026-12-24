@@ -128,7 +128,9 @@ public class CookieRequestCacheRuleTests
     [InlineData(0, "Sat, 14 Nov 2026 13:00:00 GMT", "Sat, 14 Nov 2026 12:30:00 GMT", true, 1800u)]
     [InlineData(0, "Saturday, 14-Nov-26 13:00:00 GMT", null, true, 3600u)]
     [InlineData(0, "Sat Nov 14 13:00:00 2026", null, true, 3600u)]
-    [InlineData(0, "0", null, false, 0u)]
+    [InlineData(0, "0", null, true, 0u)]
+    [InlineData(0, "-1", null, true, 0u)]
+    [InlineData(0, "", null, false, 0u)]
     [InlineData(0, null, null, false, 0u)]
     [InlineData(Hdr, "Sat, 14 Nov 2026 13:00:00 GMT", null, true, 0u)]
     public void FoldExpires_CountsOnlyWithoutACacheControlLine(

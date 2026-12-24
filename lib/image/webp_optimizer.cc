@@ -585,6 +585,13 @@ ScanlineStatus WebpFrameWriter::WriteNextScanline(const void* scanline_bytes) {
 }
 
 ScanlineStatus WebpFrameWriter::FinalizeWrite() {
+  // Nothing to write without a prepared image.
+  if (!image_prepared_) {
+    return PS_LOGGED_STATUS(PS_DLOG_INFO, message_handler(),
+                            SCANLINE_STATUS_INVOCATION_ERROR, FRAME_WEBPWRITER,
+                            "FinalizeWrite: image not prepared");
+  }
+
   ScanlineStatus status = CacheCurrentFrame();
   if (!status.Success()) {
     return status;

@@ -327,6 +327,11 @@ curl -s -o /dev/null -D - http://localhost:8080/
 
 You should now see `X-PageSpeed: HIT`.
 
+From 2.14.0 this needs a page with a lifetime: `Cache-Control: max-age` above
+zero or `Expires` from your site, or `PAGESPEED_HTML_MAX_AGE` for pages without
+`Cache-Control`. A page with only an `ETag` or `Last-Modified` shows
+`REVALIDATED`, and a page with none of these shows `MISS` every time.
+
 Optimization is asynchronous. The first request caches and serves the **original**
 bytes with `X-PageSpeed: MISS` and notifies the worker, which optimizes in the
 background. Later requests are served from the cache
@@ -380,10 +385,22 @@ unless you set `CACHE_SIZE` yourself); the image's entrypoint passes it to the
 worker. Sizing guidance is under
 [Run in production](/docs/deployment/#cache-sizing-recommendations).
 
-:::next-release{after="2.13.0"}
-`CACHE_SIZE` also accepts a number with a unit, for example `CACHE_SIZE=2G`. See
+From 2.14.0, `CACHE_SIZE` also accepts a number with a unit, for example
+`CACHE_SIZE=2G`. Earlier releases need the number of bytes. See
 [`--cache-size`](/docs/worker-configuration/#--cache-size).
-:::
+
+`PAGESPEED_HTML_MAX_AGE` on the nginx or combined container (empty by default)
+is the lifetime in seconds for HTML pages that your site sends without
+`Cache-Control` or `Expires`, for example `PAGESPEED_HTML_MAX_AGE=300`. Without
+it, such a page is not stored, and it is passed on without HTML optimization
+unless it has an `ETag` or `Last-Modified`. Do not set it when pages
+differ per visitor (logged in, basket, language or location) and the site does
+not say so with its own `Cache-Control`. Pages with `Cache-Control: private` or
+`Set-Cookie` are never stored, and a visitor who sends a cookie always gets the
+page from your site. Browsers and a CDN may keep the page for this time too.
+If you mount an nginx config of your own, set
+[`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_age)
+there instead.
 
 ## Stopping and restarting
 

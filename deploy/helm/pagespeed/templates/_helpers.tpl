@@ -115,3 +115,22 @@ refused: it fills up over time, and Kubernetes then evicts the pod.
 {{- end -}}
 {{- $size -}}
 {{- end }}
+
+{{/*
+nginx.htmlMaxAge for nginx, or nothing when it is not set.  A number in a values
+file is a float to Helm and has to be written out in full.  The same check as in
+docker/entrypoint-nginx.sh.
+*/}}
+{{- define "pagespeed.htmlMaxAge" -}}
+{{- $age := .Values.nginx.htmlMaxAge -}}
+{{- if kindIs "invalid" $age -}}
+{{- $age = "" -}}
+{{- else if and (kindIs "float64" $age) (eq $age (floor $age)) -}}
+{{- $age = printf "%.0f" $age -}}
+{{- end -}}
+{{- $text := toString $age -}}
+{{- if and (ne $text "") (not (regexMatch "^[0-9]{1,9}$" $text)) -}}
+{{- fail (printf "nginx.htmlMaxAge (%v) must be a whole number of seconds (at most 9 digits), or empty" $age) -}}
+{{- end -}}
+{{- $text -}}
+{{- end }}

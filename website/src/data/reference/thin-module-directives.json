@@ -123,6 +123,19 @@
       "defaultNote": null
     },
     {
+      "name": "pagespeed_html_compare",
+      "context": [
+        "http",
+        "server",
+        "location"
+      ],
+      "type": "flag",
+      "values": null,
+      "field": "html_compare",
+      "default": "off",
+      "defaultNote": null
+    },
+    {
       "name": "pagespeed_html_max_age",
       "context": [
         "http",

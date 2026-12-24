@@ -372,9 +372,10 @@ gives you one switch for the whole cache, the flush file. On lets you purge a
 single URL as well, at the cost of some
 [extra work in the metadata cache](/blog/single-url-cache-purge-optimizing-proxy/).
 
-**On IIS the installed `pagespeed.config` sets `EnableCachePurge on`**, so on IIS
-you purge through the admin page, as described under
-[Purge with EnableCachePurge on](#purge-with-enablecachepurge-on).
+**On IIS the installed `pagespeed.config` sets `EnableCachePurge on`.** You purge
+through the admin page, as described under
+[Purge with EnableCachePurge on](#purge-with-enablecachepurge-on). From 2.14.0
+you can also touch `cache.flush`.
 
 ### What a purge clears
 
@@ -412,11 +413,9 @@ the stored pages cleared, and optimized files not removed yet, though a file
 stored before the purge is not served again. For the HTML cache's own rules,
 see [Purging](/docs/html-cache/#purging) on the HTML cache page.
 
-:::next-release{after="2.13.0"}
 Where a purge may not make room in a full record, such as from the admin page of
 a single site, it fails instead. See
 [Refuse purges over the network](/docs/cache-modes/#block-purges).
-:::
 
 ### Flush everything with EnableCachePurge off
 
@@ -453,9 +452,9 @@ not start with `/` is taken relative to `FileCachePath`.
 ### Purge with EnableCachePurge on
 
 With `EnableCachePurge on` the module keeps its purge records in `cache.purge`
-in the `FileCachePath` directory (or in the file `CacheFlushFilename` names) and
-reads no timestamp from `cache.flush`, so touching that file does nothing.
-Purge through the admin pages instead. A purge is a `POST` with the header
+in the `FileCachePath` directory (or in the file `CacheFlushFilename` names). You
+purge through the admin pages. In 2.13.0 and earlier, touching `cache.flush` does
+nothing with this setting; from 2.14.0 it empties the whole cache. A purge is a `POST` with the header
 `X-Requested-With: XMLHttpRequest`, sent from a client your
 [admin access rules](/docs/admin-console/#setup) allow; a `GET` is answered with
 `405` and a `POST` without the header with `403`. The examples use the paths
@@ -477,17 +476,15 @@ and `*`, are refused with `403`. With `EnableCachePurge` off, a purge request is
 answered with a JSON body that says `"success":false` and names the directive to
 add, so a script should check that field and not only the status code.
 
-:::next-release{after="2.13.0"}
-Touching `cache.flush` in the `FileCachePath` directory empties the cache with
-`EnableCachePurge on` as well, unless `CacheFlushFilename` names that same file.
-The file is then checked every 5 seconds. If an old `cache.flush` in that
+From 2.14.0, touching `cache.flush` in the `FileCachePath` directory also empties
+the cache with `EnableCachePurge on`, unless `CacheFlushFilename` names that same
+file. The file is then checked every 5 seconds. If an old `cache.flush` in that
 directory has a time in the future, remove it before you upgrade. See
 [Flush the entire cache](/docs/cache-modes/#flush-the-entire-cache).
 
 [`BlockPurges`](/docs/cache-modes/#block-purges) refuses purges over the network
 with `403`: all of them, or only those by the purge method, from the admin pages
 or of the entire cache. It never applies to `cache.flush`.
-:::
 
 ### Purge with an HTTP method
 

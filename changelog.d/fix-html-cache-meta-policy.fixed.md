@@ -1,0 +1,1 @@
+Fixed: in the ASP.NET Core middleware, a stylesheet, script or image that changed on the server is now picked up when its lifetime ends; before, visitors kept getting the old file until the cache was cleared.

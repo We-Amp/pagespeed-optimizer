@@ -95,9 +95,9 @@ hashing](/blog/template-hashing-critical-css-reuse/).
 
 ## Enabling it in nginx
 
-The filter directive is `prioritize_critical_css`. It's not in
-`CoreFilters` by default because it changes the rendered HTML and needs
-a deploy-time smoke test.
+In the module, the filter directive is `prioritize_critical_css`. It is not in
+`CoreFilters`, because it changes the rendered HTML and needs a smoke test when
+you deploy it. The worker does not use this directive.
 
 For **the module** (the lineage continuation, drop-in for the
 archived Google module with the same syntax):
@@ -196,10 +196,15 @@ $ curl -sI http://localhost/ | grep -iE 'page-?speed'
 x-pagespeed: HIT
 ```
 
-A `HIT` means the rewritten HTML came from the Cyclone cache (no
-worker round-trip on this request). A `MISS` means the original went
-out and the rewrite ran asynchronously; the next request gets the
-inlined version.
+A `HIT` means the page came from the cache. A `MISS` means the original went
+out and the page is optimized in the background. The critical CSS is added later,
+after browser analysis has checked the page.
+
+From 2.14.0 a `HIT` needs a page with a lifetime: `Cache-Control: max-age` above
+zero or `Expires` from your site, or
+[`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_age)
+for pages without `Cache-Control`. A page with only an `ETag` or `Last-Modified`
+shows `REVALIDATED`, and a page with none of these shows `MISS` every time.
 
 ## Benchmark: 150–400 ms on a representative landing page
 
@@ -281,9 +286,10 @@ with class-based theming, verify with a manual scan.
 
 The heuristic retains 15 to 35% of the input stylesheet as critical. On
 a huge framework stylesheet (Tailwind generates 10 to 20 MB unminified),
-that fraction can still be too large to inline. The worker caps inlined
-critical CSS at 100 KB to avoid blowing up HTML size; over that, it
-falls back to a preload hint instead of full inlining.
+that fraction can still be too large to inline. Unless browser
+analysis has confirmed that the stylesheet can be deferred, the worker does not
+inline more than 64 KB: it leaves the block out and keeps the normal stylesheet
+link.
 
 If you're hitting the cap, Tailwind PurgeCSS / `tailwindcss --content`
 content scanning is upstream of this. Clip your CSS to the actual
@@ -293,8 +299,8 @@ input.
 ### First request after deploy
 
 The HTML processing is async. The first request to a new URL after
-deploy serves the original; the second request gets the rewritten
-version. For pre-launch warm-up, hit your top URLs once during deploy:
+deploy serves the original, and later requests get the optimized page. Critical
+CSS follows once browser analysis has checked the page. For pre-launch warm-up, hit your top URLs once during deploy:
 
 ```bash
 curl -s -o /dev/null http://localhost/  # warm /

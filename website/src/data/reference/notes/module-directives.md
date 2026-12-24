@@ -50,6 +50,38 @@ consulting CSP, and verify pages that rely on strict policies. Since
 v1.15.0+r18 the filters that inject inline scripts also back off cleanly when
 the policy disallows inline script.
 
+**Policies with a nonce.** From 2.14.0, when the policy allows inline scripts by
+nonce (`script-src 'nonce-…'`, with or without `'strict-dynamic'`), these
+scripts of the module carry the nonce of the response they are in:
+
+- the critical images beacon, which `lazyload_images`,
+  `prioritize_critical_images` and other image filters use (nginx, Apache and
+  IIS; Envoy never sends this script);
+- `add_instrumentation`;
+- `insert_speculation_rules`.
+
+The other filters that add or move inline scripts, `defer_javascript` and
+`inline_javascript` among them, still leave such pages alone. Good to know:
+
+- If several policies apply, one nonce has to be in all of them. A policy with
+  only hashes, with more than four nonces, or with a nonce longer than 256 bytes
+  gets no scripts.
+- The beacons are requests to your own site. `connect-src` (or `default-src`
+  when there is none) has to allow them, usually with `'self'`. If it does not,
+  the script is left out.
+- The module has to see the policy. It sees one that the application sends or
+  that nginx sets with `add_header`. It does not see one that Apache's
+  mod_headers adds (`Header set`), one from `customHeaders` in the IIS
+  `web.config`, or one added by a proxy in front of the server. The scripts are
+  then written without a nonce and the browser blocks them. Send the policy from
+  the application, or repeat it in a `<meta>` tag.
+- `Content-Security-Policy-Report-Only` is not read. It blocks nothing, but
+  your report endpoint keeps receiving reports about the module's scripts.
+- The `sandbox` directive is not read either. On a page with `sandbox` without
+  `allow-scripts` no script runs, those of the module included.
+- A cache that stores the HTML, such as a CDN, sends the same nonce to every
+  visitor. Do not store pages that carry a nonce.
+
 ## RespectVary
 
 When enabled, resources whose `Vary` header indicates per-request variation are
@@ -203,7 +235,6 @@ proxy or tunnel; prefer the `*Domains` allowlists.
 
 ## PublicAdminAccess
 
-:::next-release{after="2.13.0"}
 Turning it on does not change who can open the pages, but limits what readers
 from elsewhere can do and see. Purging from the console, deleting a cache entry
 and re-arming the HTML cache breaker then work only for requests from the server
@@ -221,7 +252,6 @@ Neither changes who can re-arm the breaker. `PURGE` requests are not restricted 
 this option; `BlockPurges method` refuses them for everyone. See
 [Refuse purges over the network](/docs/cache-modes/#block-purges) and
 [Admin console access control](/docs/admin-console/#access-control).
-:::
 
 ## WebpTimeoutMs
 

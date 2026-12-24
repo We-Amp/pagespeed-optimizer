@@ -45,7 +45,7 @@ public sealed class WorkerNotificationService : BackgroundService
     // 5 seconds. AgentRequest is part of the key: an agent-markdown
     // notification asks the worker for DIFFERENT work than a normal one for the
     // same URL, so the two must not collapse into a single dedup entry.
-    private readonly Dictionary<(string Url, string Hostname, string Scheme, PageSpeedContentType Type, bool AgentRequest), long> _dedup = new();
+    private readonly Dictionary<(string Url, string Hostname, string Scheme, PageSpeedContentType Type, bool AgentRequest, bool Refresh), long> _dedup = new();
     private const long DedupCooldownMs = 5000;
 
     /// <summary>
@@ -88,6 +88,22 @@ public sealed class WorkerNotificationService : BackgroundService
                 hostVouched));
     }
 
+    /// <summary>
+    /// kOriginRefreshedSentinel (lib/classify/capability_mask.h): sent as the
+    /// mask when an entry that was not fresh any more was stored again. The
+    /// worker then renews or rebuilds the URL's optimized variants, which
+    /// carry the lifetime of the earlier response.
+    /// </summary>
+    internal const uint OriginRefreshedMask = 0xFFFFFFFC;
+
+    /// <summary>Takes the oldest queued notification's mask (tests).</summary>
+    internal bool TryTakePendingMask(out uint mask)
+    {
+        var taken = _channel.Reader.TryRead(out var n);
+        mask = taken ? n!.Mask : 0;
+        return taken;
+    }
+
     /// <summary>Notifications queued and not yet sent (tests).</summary>
     internal int PendingCount => _channel.Reader.Count;
 
@@ -125,7 +141,10 @@ public sealed class WorkerNotificationService : BackgroundService
 
             // Deduplication: skip if same URL+hostname+scheme+type was notified recently.
             var now = Environment.TickCount64;
-            var key = (n.Url, n.Hostname, n.Scheme, n.ContentType, n.AgentRequest);
+            // A refresh notice says something else than a normal one, so neither
+            // hides the other.
+            var key = (n.Url, n.Hostname, n.Scheme, n.ContentType, n.AgentRequest,
+                       n.Mask == OriginRefreshedMask);
             if (_dedup.TryGetValue(key, out var lastTick) &&
                 (now - lastTick) < DedupCooldownMs)
             {
@@ -443,7 +462,7 @@ public sealed class WorkerNotificationService : BackgroundService
     private void PruneDedupEntries(long now)
     {
         var threshold = DedupCooldownMs;
-        var stale = new List<(string, string, string, PageSpeedContentType, bool)>();
+        var stale = new List<(string, string, string, PageSpeedContentType, bool, bool)>();
         foreach (var (k, v) in _dedup)
         {
             if ((now - v) >= threshold)

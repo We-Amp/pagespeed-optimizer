@@ -778,6 +778,111 @@ TEST_F(WorkerTest, ImageJobCostStatisticsRefusedAndBrokenDecodes) {
   worker_thread.join();
 }
 
+// An AVIF original is served as it is, also when it was stored with another
+// content type or with none: nothing is written for it, and it is not looked
+// at again for the same request. An ordinary JPEG still gets its AVIF.
+TEST_F(WorkerTest, AvifOriginalIsServedAsItIs) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.proactive_image_variants = false;
+  config.avif_speed = 10;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string avif = MakeSyntheticAvif(
+      96, 64, /*grayscale=*/false, SyntheticPattern::kNoise, 0, 90, 7);
+  ASSERT_FALSE(avif.empty());
+  const std::string jpeg = ReadTestFile("jpeg/quality100.jpg");
+  ASSERT_FALSE(jpeg.empty()) << "Test JPEG not found";
+  const std::string jpeg_url = "http://example.com/photo.jpg";
+  CacheOriginal(worker.cache(), jpeg_url, jpeg);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  const WorkerStats& stats = worker.stats();
+  CapabilityMask mask(
+      CapabilityMask::ImageFormat::kWebP, CapabilityMask::Viewport::kDesktop,
+      CapabilityMask::PixelDensity::k1x, CapabilityMask::SaveData::kOff,
+      CapabilityMask::TransferEncoding::kIdentity);
+  CacheNotification notification;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kImage;
+  uint64_t sent = 0;
+  for (const std::string type : {"image/jpeg", "image/webp", ""}) {
+    SCOPED_TRACE(type);
+    const std::string url =
+        "http://example.com/" + std::to_string(sent) + "/picture.jpg";
+    AlternateMetadata meta;
+    meta.content_type = ContentType::kImage;
+    meta.origin_content_type = type;
+    CacheOriginalWithMeta(worker.cache(), url, avif, meta);
+    notification.url = url;
+    for (const auto format : {CapabilityMask::ImageFormat::kWebP,
+                              CapabilityMask::ImageFormat::kAvif,
+                              CapabilityMask::ImageFormat::kOriginal}) {
+      mask.set_image_format(format);
+      notification.capability_mask = mask.Encode();
+      SendNotification(notification);
+      ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+          worker, ++sent, kWorkerStallBudget));
+      EXPECT_EQ(format == CapabilityMask::ImageFormat::kOriginal ? avif : "",
+                ReadVariant(worker.cache(), url, mask));
+    }
+  }
+  EXPECT_EQ(0u, stats.image_job_duration_ms_decoded.Count());
+  EXPECT_EQ(0u, stats.variants_written.load());
+
+  notification.url = jpeg_url;
+  mask.set_image_format(CapabilityMask::ImageFormat::kAvif);
+  notification.capability_mask = mask.Encode();
+  SendNotification(notification);
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, ++sent,
+                                                           kWorkerStallBudget));
+  EXPECT_GE(stats.avif_generated.load(), 1u);
+}
+
+// The same for the warmup.
+TEST_F(WorkerTest, WarmupLeavesAnAvifOriginalAsItIs) {
+  WorkerConfig config;
+  config.socket_path = socket_path_;
+  config.cache_path = cache_path_;
+  config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+  config.enable_warmup = true;
+  config.proactive_image_variants = false;
+
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string avif = MakeSyntheticAvif(
+      96, 64, /*grayscale=*/false, SyntheticPattern::kNoise, 0, 90, 7);
+  ASSERT_FALSE(avif.empty());
+  const std::string url = "http://example.com/warmup-picture.jpg";
+  CacheOriginal(worker.cache(), url, avif);
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kImage;
+  notification.capability_mask = kWarmupSentinel;
+  SendNotification(notification);
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 1,
+                                                           kWorkerStallBudget));
+  EXPECT_EQ(0u, worker.stats().image_job_duration_ms_decoded.Count());
+  EXPECT_EQ(0u, worker.stats().variants_written.load());
+  EXPECT_EQ(avif, ReadVariant(worker.cache(), url, CapabilityMask()));
+}
+
 TEST_F(WorkerTest, ImageCacheNotInitializedSkips) {
   // When cache is not initialized, image notifications should be skipped.
   // Covers worker.cc ~1902-1908.
@@ -1580,7 +1685,8 @@ TEST(DeclineTombstoneCodec, MalformedBlobReadsAsNoTombstone) {
 // original-format slot stays missing on every pass. The empty content type
 // is deliberate: a stored "image/avif" type hits the pipeline's
 // unsupported-type branch (only jpeg/png/gif/webp pass) and never reaches
-// the variant loops, while an empty type routes by magic bytes and does.
+// the variant loops, while an empty type routes by magic bytes and does. The
+// worker serves an AVIF original as it is, so the test hook lets it in.
 TEST_F(WorkerTest, DeclineTombstoneStopsTheSecondNotificationsLadder) {
   WorkerConfig config;
   config.socket_path = socket_path_;
@@ -1601,6 +1707,7 @@ TEST_F(WorkerTest, DeclineTombstoneStopsTheSecondNotificationsLadder) {
 
   NullMessageHandler handler;
   Worker worker(config, &handler);
+  worker.test_hook_process_avif_originals_ = true;
   ASSERT_TRUE(worker.Initialize());
 
   std::string url = "http://example.com/decline-tombstone.avif";
@@ -1718,6 +1825,7 @@ TEST_F(WorkerTest, DeclineTombstoneIgnoredWhenVerifierDisabled) {
 
     NullMessageHandler handler;
     Worker worker(config, &handler);
+    worker.test_hook_process_avif_originals_ = true;
     ASSERT_TRUE(worker.Initialize());
     CacheOriginalWithMeta(worker.cache(), url, noise, meta);
 
@@ -1763,6 +1871,7 @@ TEST_F(WorkerTest, DeclineTombstoneIgnoredWhenVerifierDisabled) {
 
     NullMessageHandler handler;
     Worker worker(config, &handler);
+    worker.test_hook_process_avif_originals_ = true;
     ASSERT_TRUE(worker.Initialize());
 
     std::thread worker_thread([&worker]() { worker.Run(); });

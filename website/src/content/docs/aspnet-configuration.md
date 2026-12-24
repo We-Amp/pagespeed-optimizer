@@ -55,19 +55,14 @@ The middleware binds to a `PageSpeedOptions` instance with four nested sections:
 | `CacheMode`              | enum     | `Safe`                                                | Cache-Control header strategy on cache HIT. `Safe` adds `must-revalidate` on assets; `Aggressive` adds `public, stale-if-error`. HTML always gets `no-cache`. See [Choose a cache mode](/docs/cache-modes/). |
 | `CssMaxAgeSeconds`       | int      | `300`                                                 | Max-age for CSS and JS cache HIT responses, in seconds.                                                                                                                                                      |
 | `ImageMaxAgeSeconds`     | int      | `1800`                                                | Max-age for image cache HIT responses, in seconds.                                                                                                                                                           |
-| `HtmlMaxAgeSeconds`      | int      | `0`                                                   | Not used. HTML always receives `no-cache` regardless of this value.                                                                                                                                          |
+| `HtmlMaxAgeSeconds`      | int      | `0`                                                   | How long a page for which the application states no lifetime may be used from the cache, in seconds. With `0` such a page is optimized for each request, but not stored and not handed to the worker. Set it only if these pages are the same for every visitor without cookies or an `Authorization` header. Do not set it on a site that signs visitors in by client certificate or Windows login: they would get the stored anonymous page too. A page in which the middleware recognises a form token, a login or checkout form, or a Content-Security-Policy nonce does not get this lifetime; do not rely on that for other personal content. Browsers always get `no-cache` for HTML. |
 | `MaxResponseBufferBytes` | int      | `5242880` (5 MB)                                      | Max response body size to buffer. Larger responses pass through unmodified.                                                                                                                                  |
 | `MaxAssetCacheBytes`     | int      | `10485760` (10 MB)                                    | Max asset (image/CSS/JS) size to cache. Larger assets pass through without caching or worker notification.                                                                                                   |
 | `ExcludePaths`           | string[] | `["/api/", "/signalr/", "/_blazor/", "/_framework/"]` | URL path prefixes the middleware skips entirely. Override to add your own prefixes.                                                                                                                          |
 | `EnableAgentOptimize`    | bool     | `false`                                               | Serve the page's Markdown copy to a request that asks for it (`Accept: text/markdown`), when the worker runs with `--agent-optimize`. See [Agent responses](#agent-responses). |
 | `RecordResponses`        | bool     | `true`                                                | On a cache miss whose response would be stored, the middleware requests the same URL once more as an anonymous request to record it. Set to `false` for an app whose GET handlers have side effects. |
 | `AgentContentSignal`     | string   | none                                                  | Value of the `content-signal` header sent with the Markdown copy, for example `search=yes, ai-input=yes, ai-train=no`. Unset: no header. Printable ASCII on one line, at most 512 characters; any other value fails validation at startup. |
-
-:::next-release{after="2.13.0"}
-| Option | Type | Default | Description |
-| ------ | ---- | ------- | ----------- |
 | `IgnoreClientDirectives` | string | `none` | What a client asks for in its `Cache-Control` or `Pragma` request header and the middleware ignores: `none`, `all`, or a comma-separated list of `reload-html` (a reload of a page) and `reload-files` (a reload of a stylesheet, script or image). An ignored reload is answered from the cache. Any other word fails validation at startup. |
-:::
 
 #### Agent responses
 
@@ -89,7 +84,6 @@ An application that sends `Vary: Accept` itself does not get it twice. With
 either switch off, `Vary` is as before. Stylesheets, scripts and images are not
 affected.
 
-:::next-release{after="2.13.0"}
 The middleware reads the worker's setting from the settings file that the worker
 publishes beside the cache volume, at most once a second. While that file is
 missing, cannot be read or is incomplete, the middleware keeps the last setting
@@ -97,7 +91,6 @@ it read, also over a full purge. If the file exists but was never usable, the
 middleware names `Accept` in `Vary` and serves no Markdown copy. If it was never
 there, the setting is off. The log has one warning for each reason, and one
 message when the file can be used again.
-:::
 
 ### Cache (`PageSpeed:Cache`)
 
@@ -114,8 +107,8 @@ The cache is a single mmap'd Cyclone volume file — not a directory of fragment
 ### HTML processing (`PageSpeed:Html`)
 
 Each rewrite is a boolean toggle — no rewrite-level abstraction, no filter strings.
-Toggles default to "on" except `EnableSpeculationRules` and `EnableAsyncCss`,
-which default to `false` in the middleware. `EnableAsyncCss` is opt-in: the
+Toggles default to "on" except `EnableImageDimensions`, `EnableSpeculationRules`
+and `EnableAsyncCss`, which default to `false` in the middleware. `EnableAsyncCss` is opt-in: the
 in-process middleware emits the async-CSS loader only when you set it to **true**
 **and** critical-CSS inlining actually produces inlined rules for the page. The
 toggle is a required precondition, not a label on behavior that happens anyway
@@ -127,7 +120,7 @@ the in-process .NET middleware does not default async-CSS on.
 | ------------------------ | ---- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `EnableCriticalCss`      | bool | `true`           | Extract above-the-fold CSS and inline it. The full stylesheet is deferred only with `EnableAsyncCss`.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `EnableLazyLoad`         | bool | `true`           | Add `loading="lazy"` to below-the-fold images. "Below the fold" is by DOM source order, not CSS layout, and how many leading body images are exempt depends on LCP detection. When a valid LCP candidate is found, that image gets `fetchpriority="high"` and body images #1–#3 are exempt as an above-fold safety guard (lazy starts at the 4th image). When there is no LCP candidate, only the first body image is protected (it gets `fetchpriority="high"`) and lazy-loading starts at the 2nd image. |
-| `EnableImageDimensions`  | bool | `true`           | Add explicit `width`/`height` to images that omit them.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `EnableImageDimensions`  | bool | `false`          | Add explicit `width`/`height` to images that omit them. Check your stylesheet first, see below. |
 | `EnableLcpPreload`       | bool | `true`           | Emit a `<link rel="preload">` hint for the detected LCP image.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `EnablePreconnect`       | bool | `true`           | Emit `<link rel="preconnect">` hints for referenced third-party origins.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `EnableSpeculationRules` | bool | `false`          | Emit a speculation-rules script for in-page prefetching.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -136,7 +129,6 @@ the in-process .NET middleware does not default async-CSS on.
 | `MaxHtmlSizeBytes`       | int  | `5242880` (5 MB) | Max HTML size to process. Larger documents pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `MaxCssSizeBytes`        | int  | `2097152` (2 MB) | Max CSS size to process. Larger stylesheets pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
-:::next-release{after="2.13.0"}
 `EnableImageDimensions` defaults to `false`. Set it to `true` to add missing
 `width` and `height` attributes. First check your stylesheet: an image that it
 sizes in only one direction is stretched. A rule with only a width needs
@@ -147,7 +139,6 @@ parent, and lazy-loading placeholders are left alone.
 **Check your `appsettings.json`.** The `BasicWebApp` sample up to 2.13.0 had
 `"EnableImageDimensions": true`. If you started from a copy of it, the feature
 stays on after the upgrade. Remove the line unless you want the feature.
-:::
 
 ### Worker (`PageSpeed:Worker`)
 
@@ -162,12 +153,7 @@ diagnostic console.
 | `ApiPort`    | int     | `0`     | Loopback TCP port for the worker's HTTP management API. `0` does not disable the API: the middleware picks a free loopback port. Either way the worker runs with API authentication off, and the console proxies its `/v1/*` paths from your site (see [Console](#console-pagespeedconsole)). **Never publish this port.**                                               |
 | `LogLevel`   | string? | `null`  | Worker log level: `debug`, `info`, `warning`, or `error`. `null` keeps the worker's default (`info`).                                                                                                                                                                                                                                                                  |
 | `ConsoleDir` | string? | `null`  | Filesystem path to the diagnostic-console SPA assets. When `null` and `AutoStart` is true, the middleware auto-discovers a `console` directory next to `factory_worker`. Set to `""` to disable. This only stops the worker's own loopback copy of the console, not the middleware's `/console/`; use [`Console.Enabled`](#console-pagespeedconsole) for that.                                    |
-
-:::next-release{after="2.13.0"}
-| Option | Type | Default | Description |
-| ------ | ---- | ------- | ----------- |
 | `BlockPurges` | string | `none` | Passed to the worker the package starts as [`--block-purges`](/docs/worker-configuration/#--block-purges): `none`, `all`, or a comma-separated list of `method`, `console`, `api` and `whole`. `api` refuses every purge over the worker's API, `whole` only purges of the whole cache; `method` and `console` do nothing here. It has no effect on a worker you run yourself. |
-:::
 
 Whenever the worker runs, its management API runs too, bound to loopback,
 with authentication off. With the top-level `Enabled` set to `false`, no worker
@@ -180,14 +166,12 @@ the [Console](#console-pagespeedconsole) section is about.
 
 The middleware serves the web console at `MountPath` on your app's own port
 and proxies the console's worker API calls, `/v1/health`, `/v1/ws`,
-`/v1/cache`, `/v1/stats`, `/v1/capture` and `/v1/config`, to the worker.
+`/v1/cache`, `/v1/stats` and `/v1/config`, to the worker.
 The `/v1/*` paths are fixed; `MountPath` does not move them.
 
-:::next-release{after="2.13.0"}
 The middleware no longer forwards `/v1/capture`, because page captures were
-removed. You can take it out of a list of paths you gate; leaving it in is
-harmless.
-:::
+removed in 2.14.0. You can take it out of a list of paths you gate; leaving it in
+is harmless.
 
 | Option         | Type   | Default    | Description                                                                                                                                                         |
 | -------------- | ------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -226,7 +210,7 @@ reload can take a few seconds to apply.
 #### Gate the console with your own authentication
 
 If you need the console in production, put your own authentication in front of
-`MountPath` and the six `/v1/*` paths instead. Register the gate immediately
+`MountPath` and the five `/v1/*` paths instead. Register the gate immediately
 before `UsePageSpeed()`, after `UseAuthentication()` and after any
 `UseRewriter()` or `UsePathBase()`, so it sees the same path the console does.
 This example requires a signed-in user in the `Admin` role and uses whatever
@@ -244,7 +228,7 @@ app.UseAuthentication();
 string[] pageSpeedConsolePaths =
 {
     "/console", // PageSpeed:Console:MountPath; change it here if you re-mount the console
-    "/v1/health", "/v1/ws", "/v1/cache", "/v1/stats", "/v1/capture", "/v1/config",
+    "/v1/health", "/v1/ws", "/v1/cache", "/v1/stats", "/v1/config",
 };
 
 app.UseWhen(
@@ -316,13 +300,14 @@ builder.Services
 ```
 
 The `/v1/*` paths are fixed: re-mounting the console with `MountPath` does not
-move them. Gate exactly these six rather than all of `/v1`, so your own `/v1`
-routes keep their own rules.
+move them. Gate exactly these five rather than all of `/v1`, so your own `/v1`
+routes keep their own rules. On 2.13.0 and earlier, add `"/v1/capture"` to the
+list as well.
 
 #### Check an existing deployment
 
-Every release since 2.0.13 serves the console and all six `/v1/*` paths this
-way. The middleware does not authenticate these paths, so gate them as shown
+Every release since 2.0.13 serves the console and these `/v1/*` paths this
+way; before 2.14.0 `/v1/capture` was one of them. The middleware does not authenticate these paths, so gate them as shown
 above. 2.0.4 through 2.0.12 served the console and a smaller set of proxied
 paths, also without authentication. From outside your network:
 

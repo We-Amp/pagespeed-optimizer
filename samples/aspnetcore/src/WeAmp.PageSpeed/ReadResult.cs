@@ -238,6 +238,22 @@ public sealed class ReadResult : IReadResult
     }
 
     /// <summary>
+    /// The origin's max-age in seconds as recorded with the entry; 0 when
+    /// absent.
+    /// </summary>
+    public uint OriginMaxAge
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            bool added = false;
+            _handle.DangerousAddRef(ref added);
+            try { return NativePageSpeed.ReadOriginMaxAge(_handle.DangerousGetHandle()); }
+            finally { if (added) _handle.DangerousRelease(); }
+        }
+    }
+
+    /// <summary>
     /// The origin's s-maxage in seconds as recorded with the entry; 0 when
     /// absent.
     /// </summary>

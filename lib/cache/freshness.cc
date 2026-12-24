@@ -55,7 +55,7 @@ FreshnessResult EvaluateFreshness(const FreshnessInput& input,
   uint32_t age = ClampAge(age_raw, input.cache_inserted_at, input.now_seconds);
 
   // 2. Defensive: no-store / private should never be cached.
-  //    Serve with no-cache header (same as nginx goto emit_age path).
+  //    An entry that has the flags anyway is not for a second client.
   if ((cc & (AM::kCCOriginNoStore | AM::kCCOriginPrivate)) != 0) {
     if (input.is_shared_cache || ((cc & AM::kCCOriginNoStore) != 0)) {
       return {FreshnessVerdict::kServeNoCache, age, 0, 0, true};
@@ -83,11 +83,12 @@ FreshnessResult EvaluateFreshness(const FreshnessInput& input,
     }
   }
 
-  // HTML with no max-age and no CC header: treat as no-cache.
-  if (shared_max_age == 0 && input.content_type == ContentType::kHtml &&
-      ((cc & AM::kCCOriginHeaderPresent) == 0)) {
-    return {FreshnessVerdict::kServeNoCache, age, 0, 0, true};
-  }
+  // HTML with no lifetime from the origin or the operator: nobody said that
+  // the page may be shared, so every use needs the origin's confirmation, as
+  // for no-cache.
+  const bool html_without_lifetime = shared_max_age == 0 &&
+                                     input.content_type == ContentType::kHtml &&
+                                     ((cc & AM::kCCOriginHeaderPresent) == 0);
 
   // 4. Apply cap.
   uint32_t effective_max_age;
@@ -134,8 +135,10 @@ FreshnessResult EvaluateFreshness(const FreshnessInput& input,
     // permanently "stale" by definition (every use revalidates) — that
     // must NOT count as expiry, or no-cache pages (a very common CMS
     // default) would churn the worker's purge → re-optimize cycle on
-    // every revalidation (issue #652 review).
-    const bool expired_by_age = !is_no_cache && (age >= effective_max_age);
+    // every revalidation (issue #652 review).  HTML without a lifetime is
+    // the same case.
+    const bool expired_by_age =
+        !is_no_cache && !html_without_lifetime && (age >= effective_max_age);
     return {FreshnessVerdict::kRevalidate,
             age,
             effective_max_age,
@@ -145,6 +148,20 @@ FreshnessResult EvaluateFreshness(const FreshnessInput& input,
   }
   return {FreshnessVerdict::kFresh, age, effective_max_age, remaining_ttl,
           false};
+}
+
+bool StaleReuseAllowed(const FreshnessInput& input,
+                       const FreshnessResult& result) {
+  if (result.effective_max_age == 0) return false;
+  switch (input.content_type) {
+    case ContentType::kCss:
+    case ContentType::kJs:
+    case ContentType::kImage:
+      return true;
+    default:
+      return (input.origin_cc_flags &
+              AlternateMetadata::kCCOriginHeaderPresent) != 0;
+  }
 }
 
 }  // namespace pagespeed

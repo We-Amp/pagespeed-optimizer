@@ -86,6 +86,12 @@ http {
         # (mmap'd cross-process cache sharing is the worker's default — no nginx
         # directive needed; the module auto-discovers the volume via the socket.)
 
+        # Lifetime in seconds for HTML pages the site sends without
+        # Cache-Control or Expires; without it such a page is not stored. Only
+        # for sites whose pages are the same for every visitor.
+        # In the Docker images PAGESPEED_HTML_MAX_AGE sets this line.
+        # pagespeed_html_max_age 300;
+
         # Exclude paths from optimization
         # pagespeed_disallow /api/;
         # pagespeed_disallow /admin/;

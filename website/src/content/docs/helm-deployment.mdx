@@ -156,6 +156,15 @@ worker:
 | ------------------------ | -------------------------------- | --------------------- |
 | `nginx.image.repository` | `ghcr.io/we-amp/pagespeed-nginx` | Nginx container image |
 
+`nginx.htmlMaxAge` (empty by default) is the lifetime in seconds for HTML pages
+that your site sends without `Cache-Control` or `Expires`, for example `300`.
+Without it, such a page is not stored, and it is passed on without HTML
+optimization unless it has an `ETag` or `Last-Modified`. Do not set it when pages
+differ per visitor (logged in, basket, language or location) and the site does
+not say so with its own `Cache-Control`. Pages with `Cache-Control: private` or
+`Set-Cookie` are never stored, and a visitor who sends a cookie always gets the
+page from your site. Browsers and a CDN may keep the page for this time too.
+
 ### Cache volume
 
 | Value             | Default | Description         |
@@ -166,13 +175,11 @@ The `sizeLimit` caps the disk space the emptyDir volume can consume. Set this
 higher than `worker.cacheSize` to account for Unix socket files and any
 temporary data. A good rule: set `sizeLimit` to at least 1.5x `worker.cacheSize`.
 
-:::next-release{after="2.13.0"}
-`worker.cacheSize` also accepts a number with a unit, for example `2Gi`; K, M and
+From 2.14.0, `worker.cacheSize` also accepts a number with a unit, for example `2Gi`; K, M and
 G count in steps of 1024 with or without the `i`. The chart refuses a
 `worker.cacheSize` that is not smaller than `cache.sizeLimit`: such a cache
 fills up over time, and Kubernetes then evicts the pod. When you raise one,
 raise the other.
-:::
 
 ### Service and Ingress
 
@@ -208,10 +215,8 @@ threads with [`--num-threads`](/docs/worker-configuration/#--num-threads) in
 `worker.extraArgs`. Do the same when you remove the CPU limit: the worker then
 starts one thread per CPU of the node, up to 128.
 
-:::next-release{after="2.13.0"}
-The default memory limit of the worker is `2Gi`; it was `1Gi`. The request stays
+The default memory limit of the worker is `2Gi`; up to 2.13.0 it was `1Gi`. The request stays
 `256Mi`.
-:::
 
 ### Small deployment (< 500 images)
 
@@ -288,7 +293,9 @@ memory limit of `1Gi`. The default is now `2Gi`: add
 The chart also refuses a `worker.cacheSize` that is not smaller than
 `cache.sizeLimit`. `helm upgrade` then stops with an error and the running
 release stays as it is; set `cache.sizeLimit` to at least 1.5 times
-`worker.cacheSize`.
+`worker.cacheSize`. If you installed with the chart defaults of 2.12.0 or earlier,
+`cache.sizeLimit` is `1Gi` and the upgrade is refused: also add
+`--set cache.sizeLimit=1536Mi`.
 
 The emptyDir cache is lost on pod restart. After an upgrade, the cache rebuilds
 as requests arrive -- the first few responses will be cache misses while the
@@ -350,6 +357,11 @@ curl -s -o /dev/null -D - http://localhost:8080/ | grep -i x-pagespeed
 # X-PageSpeed: HIT
 kill %%
 ```
+
+From 2.14.0 this needs a page with a lifetime: `Cache-Control: max-age` above
+zero or `Expires` from your site, or `nginx.htmlMaxAge` for pages without
+`Cache-Control`. A page with only an `ETag` or `Last-Modified` shows
+`REVALIDATED`, and a page with none of these shows `MISS` every time.
 
 ## Next steps
 

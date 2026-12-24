@@ -262,7 +262,12 @@ std::string EncodeAvif(const uint8_t* pixels, size_t w, size_t h,
   encoder->speed = 6;  // Balanced speed for sweep (matches transcoder default).
 
   avifRWData output = AVIF_DATA_EMPTY;
-  avifResult result = avifEncoderWrite(encoder, image, &output);
+  // The same tuning as the transcoder (ConfigureAvifEncoder).
+  avifResult result =
+      avifEncoderSetCodecSpecificOption(encoder, "tune", "ssim");
+  if (result == AVIF_RESULT_OK) {
+    result = avifEncoderWrite(encoder, image, &output);
+  }
   avifEncoderDestroy(encoder);
   avifImageDestroy(image);
 
@@ -283,6 +288,11 @@ uint8_t* DecodeAvif(const std::string& encoded, size_t* out_w, size_t* out_h,
                     int* out_bpp) {
   avifDecoder* decoder = avifDecoderCreate();
   if (!decoder) return nullptr;
+  // The transcoder's limits: at least 3 bytes per pixel within the budget.
+  decoder->imageSizeLimit =
+      static_cast<uint32_t>(ic::kMaxDecodedImageBytes / 3);
+  decoder->imageDimensionLimit = ic::kScanlineMaxDimension;
+  decoder->imageCountLimit = 10 * 60 * 60;
 
   avifResult result = avifDecoderSetIOMemory(
       decoder, reinterpret_cast<const uint8_t*>(encoded.data()),

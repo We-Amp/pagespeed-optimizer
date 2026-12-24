@@ -5,6 +5,12 @@
 
 #include "src/worker/serve_stats.h"
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -285,6 +291,27 @@ TEST_F(ServeStatsTest, CacheBusyReadCountersRecordPersistAndReset) {
   RecordCacheBusyRead(nullptr, true);
 }
 
+TEST_F(ServeStatsTest, HtmlWithoutLifetimeCounts) {
+  ServeStats* stats = CreateServeStats(path_);
+  ASSERT_NE(stats, nullptr);
+  RecordHtmlWithoutLifetime(stats);
+  RecordHtmlWithoutLifetime(stats);
+  EXPECT_EQ(stats->html_without_lifetime, 2u);
+  CloseServeStats(stats);
+
+  // Kept over a restart of the worker, like the other counters.
+  stats = CreateServeStats(path_);
+  ASSERT_NE(stats, nullptr);
+  EXPECT_EQ(stats->html_without_lifetime, 2u);
+  CloseServeStats(stats);
+
+  stats = ResetAndReopen();
+  ASSERT_NE(stats, nullptr);
+  EXPECT_EQ(stats->html_without_lifetime, 0u);
+  CloseServeStats(stats);
+  RecordHtmlWithoutLifetime(nullptr);
+}
+
 // The v11 block sits after the v10 block and before the identity/epoch pair.
 TEST_F(ServeStatsTest, V11LayoutOrdering) {
   EXPECT_LT(offsetof(ServeStats, serve_hosts_other_optimized_bytes),
@@ -302,8 +329,58 @@ TEST_F(ServeStatsTest, SplitBlockFollowsTheIdentityPairAndMovesNothing) {
   EXPECT_EQ(offsetof(ServeStats, cache_busy_reads), 11592u);
   // And the counting-period block follows that one.
   EXPECT_EQ(offsetof(ServeStats, counters_since_ms), 11608u);
-  EXPECT_EQ(sizeof(ServeStats), 11616u);
+  // The count of pages without a lifetime follows it.
+  EXPECT_EQ(offsetof(ServeStats, html_without_lifetime), 11616u);
+  EXPECT_EQ(sizeof(ServeStats), 11688u);
   EXPECT_LE(sizeof(ServeStats), ServeStats::kFileSize);
+}
+
+TEST_F(ServeStatsTest, PageComparisonCounts) {
+  EXPECT_EQ(offsetof(ServeStats, html_compare_compared), 11624u);
+  ServeStats* stats = CreateServeStats(path_);
+  ASSERT_NE(stats, nullptr);
+  using Event = HtmlCompareEvent;
+  for (const Event event :
+       {Event::kEqual, Event::kDifferent, Event::kNoCopy, Event::kFirst,
+        Event::kOverLimit, Event::kOverBudget, Event::kExempt}) {
+    RecordHtmlCompare(stats, event);
+    RecordHtmlCompare(nullptr, event);
+  }
+  EXPECT_EQ(stats->html_compare_compared, 4u);
+  EXPECT_EQ(stats->html_compare_equal, 1u);
+  EXPECT_EQ(stats->html_compare_different, 1u);
+  EXPECT_EQ(stats->html_compare_no_copy, 1u);
+  EXPECT_EQ(stats->html_compare_over_limit, 1u);
+  EXPECT_EQ(stats->html_compare_over_budget, 1u);
+  EXPECT_EQ(stats->html_compare_exempt, 1u);
+  AddHtmlCompareHeldBytes(stats, 5000);
+  AddHtmlCompareHeldBytes(stats, -2000);
+  AddHtmlCompareHeldBytes(nullptr, 1);
+  EXPECT_EQ(stats->html_compare_held_bytes, 3000u);
+
+  // Kept over a restart of the worker, like the other counters.
+  CloseServeStats(stats);
+  stats = CreateServeStats(path_);
+  ASSERT_NE(stats, nullptr);
+  EXPECT_EQ(stats->html_compare_compared, 4u);
+  EXPECT_EQ(stats->html_compare_held_bytes, 3000u);
+  CloseServeStats(stats);
+
+  // A reset zeroes the counters.  The front ends still hold the bytes and
+  // subtract them later.
+  stats = ResetAndReopen();
+  ASSERT_NE(stats, nullptr);
+  for (const uint64_t* counter :
+       {&stats->html_compare_compared, &stats->html_compare_equal,
+        &stats->html_compare_different, &stats->html_compare_no_copy,
+        &stats->html_compare_over_limit, &stats->html_compare_over_budget,
+        &stats->html_compare_exempt}) {
+    EXPECT_EQ(*counter, 0u);
+  }
+  EXPECT_EQ(stats->html_compare_held_bytes, 3000u);
+  AddHtmlCompareHeldBytes(stats, -3000);
+  EXPECT_EQ(stats->html_compare_held_bytes, 0u);
+  CloseServeStats(stats);
 }
 
 TEST_F(ServeStatsTest, SplitCountsOnlyServesWithAnEncodedSize) {
@@ -554,11 +631,12 @@ TEST_F(ServeStatsTest, StructSize) {
   // The exact size is pinned in the header too; asserted here so the failure
   // names the surface rather than a translation unit.
   // 11496 through v11, plus the 96-byte split block appended after boot_id
-  // and the 16-byte busy-read and 8-byte counting-period blocks after it,
-  // all without a version bump.
-  EXPECT_EQ(sizeof(ServeStats), 11616u);
+  // and the 16-byte busy-read, 8-byte counting-period and 8-byte
+  // html_without_lifetime blocks after it, and the 64-byte page comparison
+  // block at the end, all without a version bump.
+  EXPECT_EQ(sizeof(ServeStats), 11688u);
   EXPECT_EQ(sizeof(ServeStats::HostSlot), 168u);
-  EXPECT_EQ(ServeStats::kFileSize - sizeof(ServeStats), 4768u)
+  EXPECT_EQ(ServeStats::kFileSize - sizeof(ServeStats), 4696u)
       << "headroom shrank: the next append may need a kFileSize bump";
 }
 
@@ -1128,6 +1206,50 @@ class RecordingHandler : public MessageHandler {
  private:
   std::vector<Entry> entries_;
 };
+
+#ifndef _WIN32
+// Whatever is at the path, the file is made anew without waiting for it and
+// without reading through a link.
+TEST_F(ServeStatsTest, CreateReplacesWhatIsNotARegularFile) {
+  const std::string other = path_ + "-other";
+
+  // A link to a file of another version: not read, so no warning about it.
+  ServeStats* stats = CreateServeStats(other);
+  ASSERT_NE(stats, nullptr);
+  stats->version = 1;
+  CloseServeStats(stats);
+  ASSERT_EQ(0, symlink(other.c_str(), path_.c_str()));
+  RecordingHandler handler;
+  stats = CreateServeStats(path_, &handler);
+  ASSERT_NE(stats, nullptr);
+  CloseServeStats(stats);
+  EXPECT_TRUE(handler.entries().empty());
+  std::remove(other.c_str());
+
+  // A named pipe. If opening it waits, the helper ends that after two seconds.
+  std::remove(path_.c_str());
+  ASSERT_EQ(0, mkfifo(path_.c_str(), 0600));
+  std::atomic<bool> done = false;
+  std::atomic<bool> waited = false;
+  std::thread helper([&] {
+    for (int i = 0; i < 200 && !done; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    if (!done) {
+      waited = true;
+      const int fd = open(path_.c_str(), O_WRONLY | O_NONBLOCK | O_NOFOLLOW);
+      if (fd >= 0) close(fd);
+    }
+  });
+  stats = CreateServeStats(path_, &handler);
+  done = true;
+  helper.join();
+  EXPECT_FALSE(waited);
+  ASSERT_NE(stats, nullptr);
+  EXPECT_EQ(ServeStats::kVersion, stats->version);
+  CloseServeStats(stats);
+}
+#endif
 
 // Write a header-only file carrying `version` at the current file size, as a
 // peer built against that version would have left it.

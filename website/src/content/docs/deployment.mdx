@@ -259,6 +259,8 @@ Enable HPA-based autoscaling:
 
 ```bash
 helm install pagespeed weamp/pagespeed \
+  --set backend.host=<your-origin> \
+  --set backend.port=8080 \
   --set autoscaling.enabled=true \
   --set autoscaling.minReplicas=2 \
   --set autoscaling.maxReplicas=10
@@ -463,11 +465,7 @@ memory limit. How you set it depends on how the worker runs:
   pagespeed-optimizer` shows the value in bytes.
 - **Docker:** no limit unless you set one: `docker run --memory=2g`, or
   `mem_limit: 2g` on the `worker` service in Compose.
-- **Helm:** `worker.resources.limits.memory`, `1Gi` by default.
-
-:::next-release{after="2.13.0"}
-The default in the Helm chart is `2Gi`.
-:::
+- **Helm:** `worker.resources.limits.memory`, `2Gi` by default.
 
 With a memory limit, set the number of threads to match it: allow 700 MiB per
 thread plus 300 MiB, and more with browser analysis. That is enough for most

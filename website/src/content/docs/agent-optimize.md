@@ -4,7 +4,7 @@ description: 'Serve AI agents a Markdown variant of each page at the same URL (A
 order: 60
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-24
 faq:
   - q: 'Does this change what browsers and search engines see?'
     a: 'No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the Markdown variant. The response carries Vary: Accept so shared caches never mix the two.'
@@ -167,20 +167,19 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from an earlier release refuses the module's notifications.
-2. Start the worker with `--html-mode markdown-static` (or `markdown-rendered`)
-   and `--agent-optimize`. The Docker images set these with
-   `PAGESPEED_HTML_MODE=markdown-static` and `PAGESPEED_AGENT_OPTIMIZE=true`,
-   or you can pass the flags as container arguments (`docker run IMAGE
-   --html-mode markdown-static --agent-optimize`, or `worker.extraArgs` in the
-   Helm chart). In 2.12.0 and earlier the images have no HTML-mode variable and
-   do not pass arguments through; there, set the mode with the `html_mode` key
-   in `pagespeed.json`, which the worker reads at start from the directory that
-   holds its cache volume (`/data` by default in the images), or with
-   `PATCH /v1/config` on the worker's API, with the management API enabled
-   (`PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`). The mode applies to the
-   whole worker: in a `markdown-*` mode it writes no optimized HTML variants for any site it
-   serves, and variants already stored are served until the page changes, is
-   refreshed or is purged.
+2. Start the worker with `--agent-optimize`, and leave `--html-mode` at its
+   default, `full`, or at any other value but `off`. A module or optimizer from
+   before 2.12.0 also needs `--html-mode markdown-static` (or
+   `markdown-rendered`). In the Docker images, set
+   `PAGESPEED_AGENT_OPTIMIZE=true` and leave `PAGESPEED_HTML_MODE` unset; in the
+   Helm chart, pass `--agent-optimize` in `worker.extraArgs`. Use images from
+   2.13.0 or later: earlier images do not pass arguments through, and the
+   earlier quick-start image ignores the variable. If the module is from before
+   2.12.0, also set `PAGESPEED_HTML_MODE=markdown-static`, or in the Helm chart
+   add `--html-mode` and `markdown-static` to `worker.extraArgs`. The mode
+   applies to the whole worker: in a `markdown-*` mode it writes no optimized
+   HTML variants for any site it serves, and variants already stored are served
+   until the page changes, is refreshed or is purged.
 3. In the module, turn on `AgentOptimize` and start with `report-only`:
 
    ```nginx
@@ -189,11 +188,22 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
    ```
 
    On Apache the directives are `ModPagespeedAgentOptimize on` and
-   `ModPagespeedDaemonHtmlCache report-only`. Set both in the virtual host (or at
-   server level), not inside `<Location>`, `<Directory>` or `.htaccess`: there,
-   `AgentOptimize` does not turn serving on, and `AgentOptimize off` does not
-   stop it. To keep a path out, turn PageSpeed off there (`ModPagespeed off`) or
-   use `ModPagespeedDisallow`.
+   `ModPagespeedDaemonHtmlCache report-only`. Set both in the virtual host. At
+   server level they work only for virtual hosts that have a PageSpeed directive
+   of their own, such as `ModPagespeed on`. Do not set them inside `<Location>`,
+   `<Directory>` or `.htaccess`: there, `AgentOptimize on` does not turn serving on. To keep
+   private pages such as `/account/` out, the safest way is that your application
+   sends `Cache-Control: private` or `no-store` with them: such a page is never
+   stored. A copy from before you added the header can still be answered until it
+   expires, so [purge](/docs/html-cache/#purging) those pages. You can also add a rule at the same level as the two directives,
+   `ModPagespeedDaemonHtmlCachePolicy /account* off` (from 2.13.0; on nginx
+   `pagespeed DaemonHtmlCachePolicy /account* off;`).
+   `AgentOptimize off` inside a location or directory keeps out only requests
+   that also end there. It does **not** work for `/account/` when your site sends
+   that to `index.php`, as WordPress, Drupal and Laravel do. In 2.12.0 and
+   earlier, use `ModPagespeedDisallow "*/account*"` in the virtual host, not
+   inside `<Location>`. It matches the full URL, so start the pattern with `*`. It
+   also turns off all other optimization for these pages.
    `report-only` changes nothing a client receives. It counts which pages the
    module could store and why it would refuse the others, so you can see what
    `serve-variants` would do for your site first.
@@ -203,13 +213,9 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
    `DaemonHtmlCache report-only` stops serving again, and `off` (the default)
    turns the HTML cache off entirely.
 
-From 2.12.0, with the module and the optimizer both on 2.12.0 or later, step 2
-needs only `--agent-optimize`:
-the worker derives the Markdown copies of pages the module stores in `full` too,
-and the module reads that from the worker instead of asking for a Markdown mode.
-`--html-mode` then governs only the optimizer's own nginx front, so a worker that
-also serves that front can keep optimizing its HTML in `full`. `off` still turns
-the copies off.
+With the module and the optimizer both on 2.12.0 or later, `--html-mode` governs
+only the optimizer's own nginx front, so a worker that also serves that front can
+keep optimizing its HTML in `full`. `off` still turns the copies off.
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
 or `Expires`), and that a shared cache may keep, are stored, unless you set
@@ -244,16 +250,13 @@ nothing from it unless you set `DaemonHtmlCacheServeScope all`.
 It needs everything the Markdown copies need:
 
 - `AgentOptimize on` in the module.
-- The optimizer worker in a Markdown mode (`--html-mode markdown-static` or
-  `markdown-rendered`) with `--agent-optimize`, as in the steps above.
+- The optimizer worker with `--agent-optimize` and an `--html-mode` other than
+  `off`, as in the steps above.
 - An optimizer library that publishes C API minor version 15 or later. With an older
   library the server only reports: nothing is stored or served from the HTML
   cache, Markdown copies included.
 - On nginx, nginx 1.13.10 or later. With an older nginx nothing is stored or
   served.
-
-From 2.12.0 (module and optimizer), any `--html-mode` but `off` will do
-for the worker, `full` included, as long as `--agent-optimize` is on.
 
 Start with `report-only` as in the steps above, then set the mode:
 
@@ -274,7 +277,7 @@ same place. nginx spells each one `pagespeed <setting> <value>;` (for example
 | `DaemonHtmlCacheMaxAge` | Seconds, 0 to 86400. It only shortens the lifetime the origin gives a page; 0 means no cap. | `3600` |
 | `DaemonHtmlCacheCredentialed` | `anonymous-only` or `explicit-public` | `anonymous-only` |
 | `DaemonHtmlCacheIgnoreCookies` | `on` or `off`: whether the built-in list of analytics cookies is ignored | `on` |
-| `DaemonHtmlCacheAgentDefaultMaxAge` | Seconds, 0 to 86400. The lifetime given to a page that arrives with no caching header; such a page is answered only to agents (`DaemonHtmlCacheServeScope agents`). 0 means off. See [the reference](/docs/configuration/#daemonhtmlcacheagentdefaultmaxage). | `0` |
+| `DaemonHtmlCacheAgentDefaultMaxAge` | Seconds, 0 to 86400. The lifetime given to a page that arrives with no caching header; such a page is answered to agents (`DaemonHtmlCacheServeScope agents`), and to any client that asks for Markdown. 0 means off. See [the reference](/docs/configuration/#daemonhtmlcacheagentdefaultmaxage). | `0` |
 | `DaemonHtmlCacheIgnoreCookie` | One cookie name, or a prefix ending in `*`, per line; repeat it for more. Session cookies are never ignored. | none |
 
 A stored page is served only while it is fresh: only pages the origin marks

@@ -10,7 +10,8 @@
 # docker/lib-worker-env.sh, sourced by both. This check fails when:
 #   1. either entrypoint stops sourcing the shared library, or
 #   2. the set of PAGESPEED_*/CACHE_SIZE/DATA_DIR variables referenced by the
-#      two entrypoints (plus the libraries they source) differs, or
+#      two entrypoints (plus the libraries they source, and on the worker's
+#      side docker/entrypoint-nginx.sh) differs, or
 #   3. the shared mapping stops producing a flag for a variable it claims, or
 #   4. an entrypoint or the systemd unit does not pass its default cache size
 #      before CACHE_SIZE.
@@ -40,7 +41,8 @@ for e in entrypoint-worker.sh entrypoint-combined.sh; do
 done
 
 shared=("$d/lib-worker-env.sh" "$d/lib-cache-perms.sh")
-w="$(vars_of "$d/entrypoint-worker.sh" "${shared[@]}")"
+# The combined image runs nginx too, so it also honors the nginx image's own.
+w="$(vars_of "$d/entrypoint-worker.sh" "$d/entrypoint-nginx.sh" "${shared[@]}")"
 c="$(vars_of "$d/entrypoint-combined.sh" "${shared[@]}")"
 if [ "$w" != "$c" ]; then
   echo "FAIL: entrypoints handle different variable sets:" >&2

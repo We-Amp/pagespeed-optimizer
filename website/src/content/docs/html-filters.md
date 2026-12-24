@@ -353,7 +353,7 @@ By default the module also removes `<link rel="preload">` hints that your own pa
 
 Injects a same-origin prefetch `<script type="speculationrules">` block so that supporting browsers prefetch a link as the visitor starts interacting with it; browsers without speculation-rules support ignore the tag. Only same-origin links are eligible.
 
-The filter stands down in several cases rather than injecting a ruleset that would be wasted or unsafe: it backs off when the page already carries its own speculation ruleset, when a `Content-Security-Policy` forbids inline scripts, on non-200 responses, on cookie-setting responses, on `no-store` responses, and on AMP documents.
+The filter stands down in several cases rather than injecting a ruleset that would be wasted or unsafe: it backs off when the page already carries its own speculation ruleset, when a `Content-Security-Policy` forbids inline scripts (from 2.14.0 a policy with a nonce [is supported](/docs/configuration/#honorcsp)), on non-200 responses, on cookie-setting responses, on `no-store` responses, and on AMP documents.
 
 The injected ruleset is fixed: one rule that prefetches same-origin document URLs (`href_matches: "/*"`) with `eagerness: moderate`, meaning the browser applies its own heuristic for when a prefetch is worth starting rather than prefetching every link on sight. There is no prerender and nothing cross-origin. The script is placed at the end of `<body>`. Requests that negotiate markdown (`Accept: text/markdown`), such as AI-agent fetches, are also left clean: they run no scripts and get no benefit, so the tag stays out of the variant those caches key on under `Vary: Accept`.
 
@@ -517,7 +517,7 @@ Injects JavaScript that measures page load time and reports it back to the mod_p
 
 Test this filter before deploying to production. The injected JavaScript adds a small overhead and sends beacon requests on every page load.
 
-Since v1.15.0+r18, with `HonorCsp` (default on) nothing is injected on pages whose `Content-Security-Policy` disallows the instrumentation script — no beacon fires for those pages, so they contribute no data to the console histograms.
+Since v1.15.0+r18, with `HonorCsp` (default on) nothing is injected on pages whose `Content-Security-Policy` disallows the instrumentation script — no beacon fires for those pages, so they contribute no data to the console histograms. From 2.14.0 it works under [a policy with a nonce](/docs/configuration/#honorcsp), if `connect-src` allows the beacon URL.
 
 ## See also
 

@@ -231,6 +231,12 @@ gtest_test(
 )
 
 gtest_test(
+    name = "html_head_policy_test",
+    srcs = ["html_head_policy_test.cc"],
+    deps = ["//lib/cache:html_head_policy"],
+)
+
+gtest_test(
     name = "html_cache_policy_test",
     srcs = ["html_cache_policy_test.cc"],
     deps = [

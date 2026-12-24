@@ -36,6 +36,7 @@
 #include <iostream>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "absl/flags/flag.h"
@@ -48,6 +49,7 @@
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
 #include "lib/classify/content_type.h"
+#include "sha256.hpp"
 #include "src/nginx/site_identity.h"
 
 ABSL_FLAG(std::string, cache, "", "Path to cache volume file");
@@ -89,6 +91,14 @@ ABSL_FLAG(std::string, site_names, "",
           "Comma-separated server names of that block, regular expressions "
           "with their leading ~ (e.g. localhost,site.test).  Empty = the one "
           "empty name nginx gives a block without server_name.");
+ABSL_FLAG(bool, worker_copy, false,
+          "Write --content over the entry stored at --mask the way the worker "
+          "does: with that entry's metadata, the worker's mark and the SHA-256 "
+          "of that entry's bytes (or --origin_html_hash).  Works beside a "
+          "running server.");
+ABSL_FLAG(bool, worker_mark, true,
+          "With --worker_copy: set the worker's mark.  Without it the entry "
+          "is one that the worker looked at and left as it is.");
 ABSL_FLAG(bool, create_only, false,
           "Create the volume and exit without writing an entry. Used to "
           "pre-create empty volumes for the resolve-only nginx module "
@@ -103,6 +113,9 @@ ABSL_FLAG(bool, dump, false,
           "flags byte of the --mask entry and the stored response-header "
           "lines (one 'header <name>: <value>' per line), for Test::Nginx "
           "files that check what the module recorded.");
+ABSL_FLAG(bool, dump_content, false,
+          "With --dump: after the first line print when the entry was stored "
+          "and its bytes, and nothing else.");
 
 namespace {
 
@@ -229,6 +242,14 @@ int main(int argc, char* argv[]) {
                         ? 1
                         : 0)
                 << "\n";
+      if (absl::GetFlag(FLAGS_dump_content)) {
+        const auto bytes = entry->content();
+        std::cout << "inserted=" << entry->metadata.cache_inserted_at << "\n"
+                  << std::string_view(
+                         reinterpret_cast<const char*>(bytes.data()),
+                         bytes.size());
+        return 0;
+      }
     } else {
       std::cout << "entry absent\n";
     }
@@ -298,6 +319,9 @@ int main(int argc, char* argv[]) {
     config.volume_size = size;
   }
   config.enable_checksum = true;
+  if (absl::GetFlag(FLAGS_worker_copy)) {
+    config.volume_size = 0;  // resolve-only: the volume is in use
+  }
 
   auto cache_result = pagespeed::PageSpeedCache::Create(config);
   if (!cache_result.has_value()) {
@@ -336,6 +360,20 @@ int main(int argc, char* argv[]) {
     meta.origin_cc_flags = cc.cc_flags;
     meta.origin_max_age = cc.max_age;
     meta.origin_s_maxage = cc.s_maxage;
+  }
+
+  if (absl::GetFlag(FLAGS_worker_copy)) {
+    auto stored = cache->ReadAlternate(url, host, absl::GetFlag(FLAGS_scheme),
+                                       id, site);
+    if (!stored.has_value() || !stored->is_valid()) {
+      std::cerr << "Error: --worker_copy: nothing stored for " << url << "\n";
+      return 1;
+    }
+    meta = stored->metadata;
+    if (absl::GetFlag(FLAGS_worker_mark)) {
+      meta.flags |= pagespeed::AlternateMetadata::kFlagWorkerProcessed;
+    }
+    meta.origin_html_hash = cyclone::crypto::SHA256::hash(stored->content());
   }
 
   // Optional v7 content-identity stamp (64 hex chars = 32 bytes).

@@ -8,7 +8,7 @@ lastUpdated: 2026-12-10
 
 This page documents the internal protocols and interfaces of mod_pagespeed:
 the IPC wire format between nginx and the worker, the health check endpoint,
-the management socket protocol (STATS, PURGE, METRICS, BROWSER-STATUS), the
+the management socket protocol (STATS, PURGE, PURGE-ALL, METRICS, BROWSER-STATUS), the
 capability mask encoding, and the `ps_` C API for embedding the cache and HTML
 processor into other applications.
 
@@ -173,7 +173,7 @@ a connection, writes the response, and closes. No request data is needed.
 The worker listens on a Unix socket at `{socket_path}.mgmt` for
 newline-terminated text commands. After processing a command, the worker writes
 a response and closes the connection; the one exception is a successful `AUTH`,
-which keeps the connection open for the `PURGE` that follows.
+which keeps the connection open for the `PURGE` or `PURGE-ALL` that follows.
 
 ### Socket path
 
@@ -273,7 +273,6 @@ The HTTP API offers the same operation as
 credential is group membership over the API's unix socket, or the bearer token
 over TCP where one is configured.
 
-:::next-release{after="2.13.0"}
 #### `PURGE-ALL`
 
 Empties the whole cache. It takes no argument and needs `AUTH` first on the same
@@ -289,12 +288,11 @@ the reset runs, and a client that disconnects does not stop it.
 
 `PURGE` and `PURGE-ALL` are not affected by
 [`--block-purges`](/docs/worker-configuration/#--block-purges).
-:::
 
 #### `AUTH <token>`
 
-Authenticates the connection for `PURGE` commands. Every `PURGE` requires it:
-the worker refuses a `PURGE` on a connection that has not sent a valid `AUTH`,
+Authenticates the connection for `PURGE` and `PURGE-ALL`. Both require it: the
+worker refuses them on a connection that has not sent a valid `AUTH`,
 and there is no unauthenticated mode. The token is the worker's
 `PAGESPEED_PURGE_TOKEN` environment variable. The packages generate one into
 `/etc/pagespeed-optimizer/daemon.env`; the container images generate one per
@@ -315,8 +313,8 @@ another, which is why a one-shot `echo "PURGE …" | socat` cannot purge. The
 token is compared using constant-time comparison to prevent timing attacks.
 STATS, METRICS and BROWSER-STATUS work without authentication.
 
-When `PAGESPEED_PURGE_TOKEN` is not set, `PURGE` is unavailable: the worker
-answers `ERR no purge token configured\n`, and `AUTH` answers
+When `PAGESPEED_PURGE_TOKEN` is not set, `PURGE` and `PURGE-ALL` are unavailable: the
+worker answers `ERR no purge token configured\n`, and `AUTH` answers
 `ERR no token configured\n`.
 
 #### `METRICS`
@@ -438,7 +436,7 @@ enabled, returns `{"enabled":false}`.
 
 #### Unknown commands
 
-Any command other than `AUTH`, `STATS`, `PURGE`, `METRICS`, or `BROWSER-STATUS` returns:
+Any command other than `AUTH`, `STATS`, `PURGE`, `PURGE-ALL`, `METRICS`, or `BROWSER-STATUS` returns:
 
 ```text
 ERR unknown command\n

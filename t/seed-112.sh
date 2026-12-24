@@ -43,10 +43,14 @@ seed_block() {  # dir listen
     --origin_ct text/markdown --origin_html_hash "$hash" --content "# markdown"
   "$SEED" "${site[@]}" "${key[@]}" --url /llms.txt --content_type other \
     --mask 0x8C --content "# stored index"
+  "$SEED" "${site[@]}" "${key[@]}" --url /hints --content_type html --mask 0x08 \
+    --origin_cc "public, max-age=600" --content "<html><body>page</body></html>"
   "$SEED" "${site[@]}" "${key[@]}" --url /hints --mask 0x1C \
     --content "/hint.css"
   "$SEED" "${site[@]}" "${key[@]}" --url /stale.css --content_type css \
-    --mask 0x08 --origin_cc "max-age=0" --content "p{color:gray}"
+    --mask 0x08 --origin_cc "max-age=1" --content "p{color:gray}"
 }
 seed_block /tmp/ps-112-own "0.0.0.0:${port}"
 seed_block /tmp/ps-112-other "127.0.0.1:$((port + 31))"
+# /stale.css had a lifetime and is past it.
+sleep 2

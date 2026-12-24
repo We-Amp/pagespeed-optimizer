@@ -1,0 +1,192 @@
+Backport of the frame size limit of libaom 3.14.0
+(AOMD_SET_FRAME_SIZE_LIMIT). libavif passes its imageSizeLimit to it when it
+exists. Drop it when the pin moves to 3.14.0 or later.
+
+diff --git a/aom/aomdx.h b/aom/aomdx.h
+--- a/aom/aomdx.h
++++ b/aom/aomdx.h
+@@ -466,6 +466,15 @@
+    * be used.
+    */
+   AV1D_GET_MI_INFO,
++
++  /*!\brief Codec control function to set the maximum frame size, unsigned int
++   * parameter
++   *
++   * - 0 = unlimited (default)
++   * - nonzero = frame size (width * height) must be less than or equal to this
++   *   maximum
++   */
++  AOMD_SET_FRAME_SIZE_LIMIT,
+ };
+ 
+ /*!\cond */
+@@ -598,6 +607,9 @@
+ // The AOM_CTRL_USE_TYPE macro can't be used with AV1D_GET_MI_INFO because
+ // AV1D_GET_MI_INFO takes more than one parameter.
+ #define AOM_CTRL_AV1D_GET_MI_INFO
++
++AOM_CTRL_USE_TYPE(AOMD_SET_FRAME_SIZE_LIMIT, unsigned int)
++#define AOM_CTRL_AOMD_SET_FRAME_SIZE_LIMIT
+ /*!\endcond */
+ /*! @} - end defgroup aom_decoder */
+ #ifdef __cplusplus
+diff --git a/av1/av1_dx_iface.c b/av1/av1_dx_iface.c
+--- a/av1/av1_dx_iface.c
++++ b/av1/av1_dx_iface.c
+@@ -62,6 +62,7 @@
+   unsigned int is_annexb;
+   int operating_point;
+   int output_all_layers;
++  unsigned int frame_size_limit;
+ 
+   AVxWorker *frame_worker;
+ 
+@@ -112,6 +113,8 @@
+     priv->tile_mode = 0;
+     priv->decode_tile_row = -1;
+     priv->decode_tile_col = -1;
++
++    priv->frame_size_limit = 0;
+   }
+ 
+   return AOM_CODEC_OK;
+@@ -495,6 +498,7 @@
+   frame_worker_data->pbi->dec_tile_col = ctx->decode_tile_col;
+   frame_worker_data->pbi->operating_point = ctx->operating_point;
+   frame_worker_data->pbi->output_all_layers = ctx->output_all_layers;
++  frame_worker_data->pbi->frame_size_limit = ctx->frame_size_limit;
+   frame_worker_data->pbi->ext_tile_debug = ctx->ext_tile_debug;
+   frame_worker_data->pbi->row_mt = ctx->row_mt;
+   frame_worker_data->pbi->is_fwd_kf_present = 0;
+@@ -1666,6 +1670,12 @@
+   return AOM_CODEC_OK;
+ }
+ 
++static aom_codec_err_t ctrl_set_frame_size_limit(aom_codec_alg_priv_t *ctx,
++                                                 va_list args) {
++  ctx->frame_size_limit = va_arg(args, unsigned int);
++  return AOM_CODEC_OK;
++}
++
+ static aom_codec_ctrl_fn_map_t decoder_ctrl_maps[] = {
+   { AV1_COPY_REFERENCE, ctrl_copy_reference },
+ 
+@@ -1685,6 +1695,7 @@
+   { AV1D_SET_ROW_MT, ctrl_set_row_mt },
+   { AV1D_SET_EXT_REF_PTR, ctrl_set_ext_ref_ptr },
+   { AV1D_SET_SKIP_FILM_GRAIN, ctrl_set_skip_film_grain },
++  { AOMD_SET_FRAME_SIZE_LIMIT, ctrl_set_frame_size_limit },
+ 
+   // Getters
+   { AOMD_GET_FRAME_CORRUPTED, ctrl_get_frame_corrupted },
+diff --git a/av1/decoder/decoder.h b/av1/decoder/decoder.h
+--- a/av1/decoder/decoder.h
++++ b/av1/decoder/decoder.h
+@@ -290,6 +290,8 @@
+ #endif
+   int operating_point;
+   int current_operating_point;
++  // If nonzero, the maximum frame size (width * height). 0 means unlimited.
++  unsigned int frame_size_limit;
+   int seen_frame_header;
+   // The expected start_tile (tg_start syntax element) of the next tile group.
+   int next_start_tile;
+diff --git a/av1/decoder/decodeframe.c b/av1/decoder/decodeframe.c
+--- a/av1/decoder/decodeframe.c
++++ b/av1/decoder/decodeframe.c
+@@ -1907,14 +1907,19 @@
+   }
+ }
+ 
+-static inline void resize_context_buffers(AV1_COMMON *cm, int width,
+-                                          int height) {
++static inline void resize_context_buffers(AV1_COMMON *cm, int width, int height,
++                                          unsigned int frame_size_limit) {
+ #if CONFIG_SIZE_LIMIT
+   if (width > DECODE_WIDTH_LIMIT || height > DECODE_HEIGHT_LIMIT)
+     aom_internal_error(cm->error, AOM_CODEC_CORRUPT_FRAME,
+                        "Dimensions of %dx%d beyond allowed size of %dx%d.",
+                        width, height, DECODE_WIDTH_LIMIT, DECODE_HEIGHT_LIMIT);
+ #endif
++  if (frame_size_limit && (uint64_t)width * height > frame_size_limit) {
++    aom_internal_error(cm->error, AOM_CODEC_CORRUPT_FRAME,
++                       "Dimensions of %dx%d beyond allowed size of %u.", width,
++                       height, frame_size_limit);
++  }
+   if (cm->width != width || cm->height != height) {
+     const int new_mi_rows = CEIL_POWER_OF_TWO(height, MI_SIZE_LOG2);
+     const int new_mi_cols = CEIL_POWER_OF_TWO(width, MI_SIZE_LOG2);
+@@ -1977,6 +1982,7 @@
+ 
+ static inline void setup_frame_size(AV1_COMMON *cm,
+                                     int frame_size_override_flag,
++                                    unsigned int frame_size_limit,
+                                     struct aom_read_bit_buffer *rb) {
+   const SequenceHeader *const seq_params = cm->seq_params;
+   int width, height;
+@@ -1996,7 +2002,7 @@
+   }
+ 
+   setup_superres(cm, rb, &width, &height);
+-  resize_context_buffers(cm, width, height);
++  resize_context_buffers(cm, width, height, frame_size_limit);
+   setup_render_size(cm, rb);
+   setup_buffer_pool(cm);
+ }
+@@ -2015,6 +2021,7 @@
+ }
+ 
+ static inline void setup_frame_size_with_refs(AV1_COMMON *cm,
++                                              unsigned int frame_size_limit,
+                                               struct aom_read_bit_buffer *rb) {
+   int width, height;
+   int found = 0;
+@@ -2037,7 +2044,7 @@
+         cm->render_width = buf->render_width;
+         cm->render_height = buf->render_height;
+         setup_superres(cm, rb, &width, &height);
+-        resize_context_buffers(cm, width, height);
++        resize_context_buffers(cm, width, height, frame_size_limit);
+         found = 1;
+         break;
+       }
+@@ -2051,7 +2058,7 @@
+ 
+     read_frame_size(rb, num_bits_width, num_bits_height, &width, &height);
+     setup_superres(cm, rb, &width, &height);
+-    resize_context_buffers(cm, width, height);
++    resize_context_buffers(cm, width, height, frame_size_limit);
+     setup_render_size(cm, rb);
+   }
+ 
+@@ -4845,7 +4852,7 @@
+   }
+ 
+   if (current_frame->frame_type == KEY_FRAME) {
+-    setup_frame_size(cm, frame_size_override_flag, rb);
++    setup_frame_size(cm, frame_size_override_flag, pbi->frame_size_limit, rb);
+ 
+     if (features->allow_screen_content_tools && !av1_superres_scaled(cm))
+       features->allow_intrabc = aom_rb_read_bit(rb);
+@@ -4857,7 +4864,7 @@
+     if (current_frame->frame_type == INTRA_ONLY_FRAME) {
+       cm->cur_frame->film_grain_params_present =
+           seq_params->film_grain_params_present;
+-      setup_frame_size(cm, frame_size_override_flag, rb);
++      setup_frame_size(cm, frame_size_override_flag, pbi->frame_size_limit, rb);
+       if (features->allow_screen_content_tools && !av1_superres_scaled(cm))
+         features->allow_intrabc = aom_rb_read_bit(rb);
+ 
+@@ -4934,9 +4941,9 @@
+       }
+ 
+       if (!features->error_resilient_mode && frame_size_override_flag) {
+-        setup_frame_size_with_refs(cm, rb);
++        setup_frame_size_with_refs(cm, pbi->frame_size_limit, rb);
+       } else {
+-        setup_frame_size(cm, frame_size_override_flag, rb);
++        setup_frame_size(cm, frame_size_override_flag, pbi->frame_size_limit, rb);
+       }
+ 
+       if (features->cur_frame_force_integer_mv) {

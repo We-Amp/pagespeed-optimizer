@@ -57,8 +57,7 @@ is full, the oldest entries are overwritten first. See [Sizing the cache](#sizin
 After you change the size, restart the optimizer and then reload nginx: a
 running nginx keeps using the volume of the old size until it is reloaded.
 
-:::next-release{after="2.13.0"}
-**Sizes with a unit.** Every flag that takes `BYTES` also accepts a whole number
+**Sizes with a unit.** From 2.14.0, every flag that takes `BYTES` also accepts a whole number
 followed by K, M or G, counted in steps of 1024: `--cache-size 2G` is
 2147483648 bytes. `KB`, `KiB` and `Ki` mean the same as `K`, and so on for M and G;
 upper and lower case are the same, and there is no space before the unit. The
@@ -73,7 +72,6 @@ size just below the smallest possible one, from 512 KiB, becomes 1 MiB. All are
 logged as a warning at startup that names the setting and
 the value in use. A value that does not start with a number stops the worker
 with an error that names the setting.
-:::
 
 ## --ram-cache-size
 
@@ -108,10 +106,8 @@ back to copying.
 `auto` sizes the pool from the CPUs the worker may use, following the CPU limit of its container or cgroup. See
 [Threading and memory](#threading).
 
-:::next-release{after="2.13.0"}
 The limit is also followed when it is set on a systemd service, with
 `CPUQuota=`, or on a slice above it. The worker starts at least two threads.
-:::
 
 ## --max-connections
 
@@ -529,16 +525,9 @@ Optimization profiles expire after this many seconds and are re-analyzed.
 
 ## --allow-private-urls
 
-Off by default for security. Enable only in development, or when the worker
-has to analyze sites on private networks. `--allow-private-urls` allows private
-and loopback URLs past the request check; captures still answer `504` (see
-[Browser capture](/docs/http-api/#browser-capture)).
-
-:::next-release{after="2.13.0"}
 This option is deprecated and ignored: page captures are removed, and nothing
 else read it. The optimizer still starts with it and prints one warning; remove
 it, or `PAGESPEED_ALLOW_PRIVATE_URLS`, from your configuration.
-:::
 
 ## --strip-query-extensions
 
@@ -605,11 +594,9 @@ Reserved for a later release; accepted but not yet applied.
 
 `0` picks a value from the number of colors in the image.
 
-:::next-release{after="2.13.0"}
 A fixed value applies to every image: higher values keep similar colors apart,
 lower values merge them. `1` acts as `2`, because a real `1` would merge every
 color into one. Up to 2.13.0, a fixed value was ignored for most images.
-:::
 
 ## --svg-fidelity-threshold
 

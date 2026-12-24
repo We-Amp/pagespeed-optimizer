@@ -531,13 +531,44 @@ struct ServeStats {
   // whenever the counters are reset.  Read it through ReadCountersSinceMs().
   uint64_t counters_since_ms;
   // ---- end counting-period block (8 bytes) ----
+
+  // Appended the same way: no version bump, no field moves.
+  // WRITER: the nginx front stage.  HTML responses passed on without being
+  // stored or optimized, because a stored copy could never be used: no
+  // lifetime from the origin or pagespeed_html_max_age, and nothing (ETag,
+  // Last-Modified) to ask the origin about it with.
+  uint64_t html_without_lifetime;
+
+  // ---- page comparison block ----
+  // Appended the same way.  WRITER: the nginx front stage, with
+  // pagespeed_html_compare on (src/nginx/page_compare.h).
+  //   compared    — answers held to their end and compared;
+  //   equal       — of those: the optimized copy was sent;
+  //   different   — of those: the stored page is another one;
+  //   no_copy     — of those: the page is stored, no copy of it to send yet;
+  //   over_limit  — answers let go while they were held: too slow or too large;
+  //   over_budget — answers not held, or let go: no memory left for them;
+  //   exempt      — answers not held: the URL's last answer took too long, or
+  //                 comparing it was of no use lately;
+  //   held_bytes  — a gauge: memory held now, all nginx workers together.  A
+  //                 worker that is killed leaves its share behind until the
+  //                 file is reset.
+  uint64_t html_compare_compared;
+  uint64_t html_compare_equal;
+  uint64_t html_compare_different;
+  uint64_t html_compare_no_copy;
+  uint64_t html_compare_over_limit;
+  uint64_t html_compare_over_budget;
+  uint64_t html_compare_exempt;
+  uint64_t html_compare_held_bytes;
+  // ---- end page comparison block (64 bytes) ----
 };
 static_assert(sizeof(ServeStats) <= ServeStats::kFileSize);
-// Pin the EXACT size (v11 plus the split, busy-read and counting-period
-// blocks, each appended without a version bump).  The <= assert above only
+// Pin the EXACT size (v11 plus the blocks appended after it, each without a
+// version bump).  The <= assert above only
 // catches an overflow; it would happily accept a field silently dropped or re-typed.  Anything that
 // changes the layout must change this number and the version together.
-static_assert(sizeof(ServeStats) == 11616,
+static_assert(sizeof(ServeStats) == 11688,
               "ServeStats layout changed: bump kVersion and update this pin");
 static_assert(alignof(ServeStats) == 8);
 // The v8 block must stay 8-byte aligned so every u64 in it can be updated with
@@ -562,6 +593,10 @@ static_assert(offsetof(ServeStats, cache_busy_reads) >=
 static_assert(offsetof(ServeStats, cache_busy_reads) % 8 == 0);
 static_assert(offsetof(ServeStats, counters_since_ms) ==
               offsetof(ServeStats, cache_busy_retry_hits) + sizeof(uint64_t));
+static_assert(offsetof(ServeStats, html_without_lifetime) ==
+              offsetof(ServeStats, counters_since_ms) + sizeof(uint64_t));
+static_assert(offsetof(ServeStats, html_compare_compared) ==
+              offsetof(ServeStats, html_without_lifetime) + sizeof(uint64_t));
 static_assert(offsetof(ServeStats, serve_hits_by_encoding) % 8 == 0);
 static_assert(offsetof(ServeStats, serve_bytes_by_encoding) % 8 == 0);
 static_assert(offsetof(ServeStats, serve_bytes_by_encoding) <
@@ -820,6 +855,24 @@ void RecordHeadersSidecarStored(ServeStats* stats);
 // (the busy-read block): cache_busy_reads always, cache_busy_retry_hits too
 // when `retry_hit`.  Same discipline; stats == nullptr is a no-op.
 void RecordCacheBusyRead(ServeStats* stats, bool retry_hit);
+
+// Atomically record one HTML response that was not stored because a stored
+// copy could never be used (html_without_lifetime).  Same discipline; stats ==
+// nullptr is a no-op.
+void RecordHtmlWithoutLifetime(ServeStats* stats);
+
+// The page comparison block.  Same discipline; stats == nullptr is a no-op.
+enum class HtmlCompareEvent : uint8_t {
+  kEqual,  // counts compared too, as do the next two and kFirst
+  kDifferent,
+  kNoCopy,
+  kFirst,  // compared, nothing stored yet
+  kOverLimit,
+  kOverBudget,
+  kExempt,
+};
+void RecordHtmlCompare(ServeStats* stats, HtmlCompareEvent event);
+void AddHtmlCompareHeldBytes(ServeStats* stats, int64_t change);
 
 // Atomically record ONE classified serve: exactly one serve-class counter is
 // incremented, plus notify_suppressed_total when `flags` carries

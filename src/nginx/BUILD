@@ -31,6 +31,36 @@ cc_library(
     ],
 )
 
+# Store side of the page reuse rule - pure C++, testable without nginx
+# headers.
+cc_library(
+    name = "page_reuse_gate",
+    srcs = ["page_reuse_gate.cc"],
+    hdrs = ["page_reuse_gate.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/cache:freshness",
+        "//lib/cache:html_cache_policy",
+        "//lib/cache:html_head_policy",
+        "//lib/classify:alternate_metadata",
+        "//lib/classify:content_type",
+    ],
+)
+
+# Comparing the origin's answer with the page an optimized copy was made from -
+# pure C++, testable without nginx headers.  Cyclone is here only for its
+# bundled SHA-256.
+cc_library(
+    name = "page_compare",
+    srcs = ["page_compare.cc"],
+    hdrs = ["page_compare.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/classify:alternate_metadata",
+        "@cyclone",
+    ],
+)
+
 # 304-restamp storability re-evaluation (issue #1016) - pure C++, testable
 # without nginx headers.
 cc_library(
@@ -287,6 +317,8 @@ cc_library(
         ":header_key_util",
         ":headers_sidecar_record",
         ":headers_sidecar_replay",
+        ":page_compare",
+        ":page_reuse_gate",
         ":host_vouch",
         ":mime_util",
         ":request_path_gate",

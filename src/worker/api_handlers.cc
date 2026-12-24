@@ -1494,6 +1494,38 @@ std::string BuildPrometheusMetricsText(const PrometheusMetricsInputs& in) {
     counter("pagespeed_cache_busy_retry_hits_total",
             "Retried busy cache reads that then found the entry.",
             load(ss->cache_busy_retry_hits));
+    counter("pagespeed_html_without_lifetime_total",
+            "HTML responses not stored or optimized because they have no "
+            "lifetime and no validator.",
+            load(ss->html_without_lifetime));
+    // Page comparison (shared mmap, page comparison block).
+    counter("pagespeed_html_compare_compared_total",
+            "HTML responses held to their end and compared with the stored "
+            "page.",
+            load(ss->html_compare_compared));
+    counter("pagespeed_html_compare_equal_total",
+            "Compared HTML responses for which the optimized copy was sent.",
+            load(ss->html_compare_equal));
+    counter("pagespeed_html_compare_different_total",
+            "Compared HTML responses that differ from the stored page.",
+            load(ss->html_compare_different));
+    counter("pagespeed_html_compare_no_copy_total",
+            "Compared HTML responses whose page has no optimized copy yet.",
+            load(ss->html_compare_no_copy));
+    counter("pagespeed_html_compare_over_limit_total",
+            "HTML responses passed on uncompared: too slow or too large.",
+            load(ss->html_compare_over_limit));
+    counter("pagespeed_html_compare_over_budget_total",
+            "HTML responses passed on uncompared: the memory for held "
+            "responses was in use.",
+            load(ss->html_compare_over_budget));
+    counter("pagespeed_html_compare_exempt_total",
+            "HTML responses not held: the page's last response took too long, "
+            "or comparing it was of no use lately.",
+            load(ss->html_compare_exempt));
+    gauge("pagespeed_html_compare_held_bytes",
+          "Memory that held HTML responses take now, in bytes.",
+          load(ss->html_compare_held_bytes));
   }
 
   return m;

@@ -29,6 +29,7 @@ cc_library(
         "src/reformat.c",
         "src/reformat_libsharpyuv.c",
         "src/reformat_libyuv.c",
+        "src/sampletransform.c",
         "src/scale.c",
         "src/stream.c",
         "src/utils.c",
@@ -50,7 +51,9 @@ cc_library(
         "-DAVIF_CODEC_AOM_DECODE=1",
         "-DAVIF_LIBYUV_ENABLED=1",
     ] + select({
-        "@platforms//os:windows": [],
+        # libavif needs C11 since 1.4.2; MSVC compiles C as C89 plus
+        # extensions unless told otherwise.
+        "@platforms//os:windows": ["/std:c11"],
         "//conditions:default": [
             # Upstream libavif codec interface has unused parameters
             "-Wno-unused-parameter",

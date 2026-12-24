@@ -4,7 +4,7 @@ description: 'Upgrade mod_pagespeed per shape: apt or dnf, Docker tag, Helm, the
 order: 10
 group: 'Upgrade and migrate'
 menu: true
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-24
 datePublished: 2026-10-08
 faq:
   - q: 'Do I upgrade the module and the optimizer worker separately?'
@@ -63,10 +63,14 @@ sudo systemctl restart pagespeed-optimizer
 ```
 
 Until you do this, pages are served and rewritten as before, but images,
-stylesheets and scripts requested at their own address are not optimized. The
-nginx error log then says "in-place optimization is OFF" and names the new path.
-There is nothing to change on Apache with the packaged `pagespeed_daemon.conf`,
-on IIS, or on nginx without a `DaemonVolumePath` line.
+stylesheets and scripts requested at their own address are not optimized. When
+nginx starts, it then reports "in-place optimization is OFF" and names the new
+path. On Enterprise Linux, and with nginx.org's nginx, this is in the nginx error
+log. With the nginx of Debian and Ubuntu it is in the journal:
+`sudo journalctl -u nginx`.
+
+There is no path to change on Apache with a `pagespeed_daemon.conf` that you did
+not edit, on IIS, or on nginx without a `DaemonVolumePath` line.
 
 - **Read the release notes.** A release that changes the cache format starts
   the cache empty once: the new optimizer opens a new volume beside the old one
@@ -80,18 +84,18 @@ on IIS, or on nginx without a `DaemonVolumePath` line.
 - **Other configurations that name the old cache path.** The same change, from
   `.../v3/cache` to `.../v4/cache`, applies to `pagespeed_cache_path` in the
   reverse-proxy nginx and to `ModPagespeedDaemonVolumePath` in an Apache
-  `pagespeed_daemon.conf` that you edited. Make it once the new optimizer runs,
-  then restart the web server. Until then the module runs without the
-  optimizer's cache.
+  `pagespeed_daemon.conf` that you edited. Make it after the package upgrade,
+  then restart the web server, and after that the optimizer. Until then the
+  module runs without the optimizer's cache.
 - **Pick a quiet hour** if your origin is sensitive to the refill.
 - **Plan to purge cached HTML in your CDN** once the upgrade is done. See
   [Hydrated pages](/docs/hydrated-pages/).
-- **Move both parts together, optimizer first.** A module and an optimizer on
-  different cache formats do not share a cache: the Apache module refuses to
-  attach and says so; the native nginx module turns in-place optimization
-  through the optimizer off and logs the reason; the reverse-proxy nginx keeps
-  serving with its cache off and logs one error until the two agree. Starting
-  the optimizer and then restarting the web server clears all three.
+- **Update both packages together.** A module and an optimizer on different
+  cache formats do not share a cache. Pages are still served, but in-place
+  optimization stays off until both are updated, and the reverse-proxy nginx
+  runs with its cache off. If your configuration names the old cache path, keep
+  to this order: upgrade both packages, change the path, restart the web server,
+  restart the optimizer.
 
 ## Apache and nginx packages
 
@@ -106,6 +110,33 @@ sudo dnf upgrade mod-pagespeed pagespeed-optimizer            # Apache
 sudo dnf upgrade nginx-module-pagespeed pagespeed-optimizer   # nginx
 ```
 
+**If you edited a settings file, `apt-get` can ask about it.** On Debian and Ubuntu it
+asks once for each file that you edited and that is also new in this release:
+`/etc/default/pagespeed-optimizer` and, on Apache, `pagespeed.conf` and
+`pagespeed_daemon.conf`. Keep your version: that is the default answer, so press
+Enter. The new file is saved beside yours with `.dpkg-dist` added to its name. On
+Enterprise Linux there is no question: your file stays, and the new one is saved
+with `.rpmnew` added.
+
+**Upgrades without a terminal, such as from a script:** on Debian and Ubuntu, tell
+`apt-get` to keep your files. Otherwise it stops at the first question with exit
+code 100, also with `DEBIAN_FRONTEND=noninteractive`, and leaves the packages half
+installed:
+
+```bash
+# Apache; on nginx, use nginx-module-pagespeed instead of mod-pagespeed
+sudo apt-get install -y --only-upgrade \
+  -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+  mod-pagespeed pagespeed-optimizer
+```
+
+If an upgrade stopped that way, finish it before you restart the web server. This
+keeps your files too:
+
+```bash
+sudo dpkg --configure -a --force-confold
+```
+
 Upgrading or reinstalling the `pagespeed-optimizer` package turns the optimizer
 service back on and restarts it, even if you had turned it off.
 
@@ -114,11 +145,18 @@ On Apache, coming from 2.8 or earlier,
 before you restart: a few directives now give a 500 error there. `configtest`
 does not read `.htaccess` files, so it does not find them.
 
-Then restart the web server: `sudo systemctl restart apache2` (`httpd` on
-Enterprise Linux) or `sudo systemctl restart nginx`. At boot the packaged unit orders the
-optimizer ahead of `apache2.service`, `httpd.service` and `nginx.service`;
-during a hand-run upgrade that order is yours to keep: optimizer first, web
-server second.
+After the upgrade:
+
+1. If your configuration names the old cache path, change it now: see
+   [Before you upgrade](#before-you-upgrade).
+2. Restart the web server: `sudo systemctl restart apache2` (`httpd` on
+   Enterprise Linux) or `sudo systemctl restart nginx`.
+3. Restart the optimizer, on Apache too: `sudo systemctl restart pagespeed-optimizer`.
+   This frees the disk space of the old cache.
+
+The upgrade itself has already started the new optimizer, so it runs before you
+restart the web server. At boot the packaged unit orders the optimizer ahead of
+`apache2.service`, `httpd.service` and `nginx.service`.
 
 The nginx module is built for the exact nginx version your distribution ships,
 and nginx refuses to load a module built for another version; see the
@@ -183,7 +221,9 @@ memory limit of `1Gi`. The default is now `2Gi`: add
 The chart also refuses a `worker.cacheSize` that is not smaller than
 `cache.sizeLimit`. `helm upgrade` then stops with an error and the running
 release stays as it is; set `cache.sizeLimit` to at least 1.5 times
-`worker.cacheSize`.
+`worker.cacheSize`. If you installed with the chart defaults of 2.12.0 or earlier,
+`cache.sizeLimit` is `1Gi` and the upgrade is refused: also add
+`--set cache.sizeLimit=1536Mi`.
 
 The `emptyDir` cache is lost on pod restart and rebuilds as requests arrive.
 [Deploy with Helm](/docs/helm-deployment/) has the values.
@@ -247,9 +287,11 @@ table, none of them stops the server from starting, so you can remove them when
 convenient. For the settings that can fail at load or break pages, see
 [Settings to check after upgrading](#settings-to-check-after-upgrading). On
 Apache the directive names carry the `ModPagespeed` prefix, for example
-`ModPagespeedFileCacheInodeLimit`. A repeated directive is listed once:
-nginx has 33 such lines and Apache 44, which are 43 distinct names because
-`LogMobilizationSamples` appears twice on Apache. `sudo nginx -t` and
+`ModPagespeedFileCacheInodeLimit`. A repeated directive is listed once.
+The Server column covers nginx and Apache. An option whose entry in the
+[configuration reference](/docs/configuration/) also lists IIS syntax loads there
+too, with the same warning in the log.
+`sudo nginx -t` and
 `sudo apachectl configtest` print every warning, so run one before you restart.
 
 | Option | Server | What happens now |
@@ -264,19 +306,23 @@ nginx has 33 such lines and Apache 44, which are 43 distinct names because
 | `DistributedRewriteServers` | nginx, Apache | Warns, does nothing |
 | `DistributedRewriteTimeoutMs` | nginx, Apache | Warns, does nothing |
 | `DistributeFetches` | nginx, Apache | Warns, does nothing |
+| `DomainShardCount` | nginx | Warns, does nothing |
 | `ExperimentalCentralControllerPort` | nginx, Apache | Warns, does nothing |
 | `ExperimentalPopularityContestMaxInFlight` | nginx, Apache | Warns, does nothing |
 | `ExperimentalPopularityContestMaxQueueSize` | nginx, Apache | Warns, does nothing |
+| `ExperimentSlot` | nginx | Warns, does nothing |
 | `ExperimentVariable` | nginx, Apache | Warns, does nothing |
 | `FetchFromModSpdy` | Apache | Warns, does nothing |
 | `FileCacheCleanIntervalMs` | nginx, Apache | Warns, does nothing |
 | `FileCacheInodeLimit` | nginx, Apache | Warns, does nothing |
+| `FinderPropertiesCacheRefreshTimeMs` | nginx | Warns, does nothing |
 | `GeneratedFilePrefix` | Apache | Warns, does nothing |
 | `HashRefererStatistics` | Apache | Warns, does nothing |
 | `IncreaseSpeedTracking` | nginx, Apache | Warns, does nothing |
 | `InheritVHostConfig` | Apache | Warns, does nothing |
 | `LogMobilizationSamples` | nginx, Apache | Warns, does nothing |
 | `MaxPrefetchJsElements` | nginx, Apache | Warns, does nothing |
+| `NonCacheablesForCachePartialHtml` | nginx | Warns, does nothing |
 | `NumShards` | Apache | Warns, does nothing |
 | `PrivateNotVaryForIE` | nginx, Apache | Warns, does nothing |
 | `RefererStatisticsOutputLevel` | Apache | Warns, does nothing |
@@ -287,6 +333,7 @@ nginx has 33 such lines and Apache 44, which are 43 distinct names because
 | `UseExperimentalJsMinifier` | nginx, Apache | Warns, does nothing |
 | `EnableFilters defer_iframe` | nginx, Apache | Warns, does nothing |
 | `EnableFilters div_structure` | nginx, Apache | Warns, does nothing |
+| `EnableFilters experiment_http2` | nginx, Apache | Warns, does nothing |
 | `EnableFilters explicit_close_tags` | nginx, Apache | Warns, does nothing |
 | `EnableFilters flush_subresources` | nginx, Apache | Warns, does nothing |
 | `EnableFilters in_place_optimize_for_browser` | nginx, Apache | Warns, does nothing |
@@ -408,10 +455,40 @@ several releases, read every section between yours and the current one.
 
 ### Upgrading to 2.14.0
 
+- **HTML pages without a stated lifetime are no longer used from the cache
+  without asking your site.** This concerns the Docker images, the Helm chart,
+  the optimizer's own nginx module and the ASP.NET Core middleware. A page
+  states a lifetime with `Cache-Control: max-age` above zero or with `Expires`. A
+  standard WordPress site does not.
+  - **nginx, Docker and Helm:** a page without a lifetime and without an `ETag`
+    or `Last-Modified` is passed on without HTML optimization. Its images,
+    stylesheets and scripts are still optimized. With an `ETag` or
+    `Last-Modified` the page is still stored and optimized, and your site is
+    asked before every use.
+  - **ASP.NET Core:** a page without a lifetime is still optimized, but your
+    application now makes it again for every request. An `ETag` or
+    `Last-Modified` does not change that.
+  - **To check your site,** request one page a few times:
+    `curl -s -o /dev/null -D - https://example.com/ | grep -i x-pagespeed`. If it
+    says `MISS` every time, the page is not stored. The nginx error log then also
+    has a line "HTML pages of ... are passed on without optimization".
+  - **To get it back,** let the site send a lifetime, for example
+    `Cache-Control: max-age=300`. If you cannot change the site, set the lifetime
+    in seconds yourself: `PAGESPEED_HTML_MAX_AGE=300` for the Docker images,
+    `nginx.htmlMaxAge: 300` for the Helm chart, [`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_age) in your own
+    nginx configuration, or [`HtmlMaxAgeSeconds`](/docs/aspnet-configuration/) in ASP.NET Core.
+    On nginx, Docker and Helm, the setting counts only for pages that the site
+    sends without a `Cache-Control` header, and browsers and a CDN may keep those
+    pages for this time too.
+  - **Do not set it** when pages differ per visitor (logged in, basket, language
+    or location) and the site does not say so with its own `Cache-Control`.
+    Pages with `Cache-Control: private` or `Set-Cookie` are never stored, and a
+    visitor who sends a cookie always gets the page from your site.
 - **Read [Before you upgrade](#before-you-upgrade) first.** Every cache starts
   empty once, and the old and the new cache files are on disk together for a
   while. On nginx with the optimizer, change `v3` to `v4` in the
-  `DaemonVolumePath` line after the upgrade.
+  `DaemonVolumePath` line after the upgrade. On Apache and nginx, restart the
+  web server and then the optimizer.
 - **Behind a CDN or other shared cache, purge stylesheets, scripts and images.**
   Files that your pages name with an `integrity` hash, and files whose origin
   sends `Cache-Control: no-transform`, now keep their original bytes. A copy the
@@ -472,6 +549,31 @@ several releases, read every section between yours and the current one.
   delete by that rule: their keys do not start with `v10/` either. After a
   rollback, the earlier release finds its old entries again, including any you
   purged in the meantime: flush memcached or Redis when you roll back.
+- **With `EnableCachePurge on`, look for a `cache.flush` file in your
+  `FileCachePath` before you upgrade.** From 2.14.0 it counts. If its modification
+  time is in the future, the cache is emptied again at that time: remove the file
+  first.
+- **`MapProxyDomain` on nginx and Apache: files that were cut short are now
+  errors.** If the origin needs more than 5 seconds to send a file, visitors got
+  only the first part of it, with status 200. They now get an error. For sites with
+  large or slow files, raise `FetcherTimeOutMs`, in milliseconds, in the server or
+  virtual host: `pagespeed FetcherTimeOutMs 60000;` on nginx,
+  `ModPagespeedFetcherTimeOutMs 60000` on Apache. It applies to everything the
+  module fetches for that server. Files over 256 MB cannot be passed on this way,
+  whatever the setting; use `proxy_pass` or `ProxyPass` for those.
+- **Critical CSS and critical images are measured again after the upgrade.** Data
+  reported by browsers before it is not used. Until a page has new reports,
+  `prioritize_critical_css` leaves its stylesheets as they are.
+- **More images are optimized: the `<source>` elements of a `<picture>`, and lists
+  in `data-srcset`.** The server does extra image work after the upgrade until
+  these are in the cache. To leave them as written, set `RewritePictureSources off`
+  or `RewriteDataSrcset off`. To leave out one picture, put
+  `data-pagespeed-no-transform` on it.
+- **Fonts, module scripts and `crossorigin` files that other sites load from you
+  through a CDN:** with the optimizer, your own pages now get these files optimized,
+  with `Vary: Origin`. A CDN that ignores `Vary` can give another site a copy
+  without `Access-Control-Allow-Origin`. Send that header with every response for
+  those files, not only when the request has an `Origin`.
 - **Sites that share a `FileCachePath` but set different sizes:** the cache now
   gets the largest `FileCacheSizeKb` and the largest `FileCacheSmallTierPercent`
   that any of them sets. Before, the site that was set up first decided, so the
@@ -495,7 +597,9 @@ several releases, read every section between yours and the current one.
   `2T` now gives the default size and a warning in the log.
 - **Helm: `worker.cacheSize` must be smaller than `cache.sizeLimit`.** Otherwise
   `helm upgrade` now stops with an error. Set `cache.sizeLimit` to at least 1.5
-  times `worker.cacheSize`.
+  times `worker.cacheSize`. Coming from 2.12.0 or earlier with `--reuse-values`,
+  this also happens when you never set either value: add
+  `--set cache.sizeLimit=1536Mi`.
 - **Give each optimizer its own cache directory, and stop the old optimizer
   before you start the new one.** The packages do this for you. If you start the
   optimizer yourself, two of them with different `--cache-size` values in one
@@ -856,6 +960,33 @@ from, and every one is listed under Security in the
 are free for everyone. Security fixes reach everyone at the same
 time. Every release from 2.6.0 on carries its SPDX SBOM and VEX document,
 and both are also in the source tree.
+
+## Replace a token
+
+The optimizer can have two tokens: `PAGESPEED_API_TOKEN` for its
+[HTTP API and console](/docs/http-api/#authentication) over TCP, and
+`PAGESPEED_PURGE_TOKEN` for purges over the
+[management socket](/docs/api-reference/#auth-token). To replace them:
+
+1. Set new values in the optimizer. `openssl rand -hex 32` makes one.
+   - **Linux packages:** the installation made both tokens, and an upgrade keeps
+     them. Change the values in `/etc/pagespeed-optimizer/daemon.env`, then run
+     `sudo systemctl restart pagespeed-optimizer`. A console token that you pass
+     with `--api-token` on the command line overrides this file: change it there.
+   - **Docker and Helm:** tokens that the image made itself are new after every
+     container start. If you set them yourself, change them there and create the
+     container again, with Compose for example with `docker compose up -d`. A
+     restart keeps the old values.
+   - **Windows:** the IIS installer sets no tokens. There is nothing to do unless
+     you set one yourself.
+   - **ASP.NET Core:** `WeAmp.PageSpeed.AspNetCore` sets no tokens of its own. If
+     you gave the app one of these variables, change it there and restart the app.
+2. Right after that, give the same new values to everything that sends them:
+   your own purge and monitoring scripts, a proxy that adds the `Authorization`
+   header, and the API key in the WordPress plugin. Until then their purges and
+   API calls are refused. Your pages are served as usual.
+
+The Apache, nginx and IIS modules send neither token, so they need no change.
 
 ## Roll back
 

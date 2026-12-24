@@ -3,7 +3,7 @@ title: 'Uninstall and rollback'
 description: 'Remove mod_pagespeed per shape (apt, dnf, cPanel, Docker, Helm, IIS, NuGet), what each leaves behind, cache cleanup, and rolling back a release.'
 order: 56
 group: 'Operate'
-lastUpdated: 2026-12-22
+lastUpdated: 2026-12-24
 datePublished: 2026-10-08
 faq:
   - q: 'Does removing the packages delete the cache?'
@@ -35,6 +35,9 @@ sudo dnf remove --noautoremove mod-pagespeed pagespeed-optimizer            # Ap
 sudo dnf remove --noautoremove nginx-module-pagespeed pagespeed-optimizer   # nginx: --noautoremove keeps nginx
 sudo systemctl restart apache2   # httpd on Enterprise Linux, or nginx
 ```
+
+On nginx, restart after removing the module; do not reload. With 2.13.0 or
+earlier, a later reload can stop nginx.
 
 :::warning[Removing the module package can take the web server with it]
 When the module package pulled the web server in as a dependency, the package
@@ -162,12 +165,25 @@ dnf repoquery --requires mod-pagespeed-2.11.0-1 | grep pagespeed-optimizer
 #   pagespeed-optimizer = 2.11.0
 sudo dnf downgrade mod-pagespeed-2.11.0-1 pagespeed-optimizer-2.11.0-1
 
+# If your configuration names the cache path, change it back first (see below)
 sudo systemctl restart pagespeed-optimizer && sudo systemctl restart apache2   # or nginx
 ```
 
-Replace `2.11.0` with the release you are rolling back to. Add
-`--allow-downgrades` to `apt-get install` if you pass `-y` or run it from a
-script. On nginx, the module package is `nginx-module-pagespeed`
+Replace `2.11.0` with the release you are rolling back to. On Debian and Ubuntu,
+`apt-get` can ask about settings files that you edited, as it does for an upgrade.
+Keep your version: that is the default answer. If you pass `-y` or run it from a
+script, add these options, or it can stop with exit code 100:
+
+```bash
+sudo apt-get install -y --allow-downgrades \
+  -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+  mod-pagespeed=2.11.0-r1 pagespeed-optimizer=2.11.0
+```
+
+If it stopped at a question and left the packages half installed, run
+`sudo dpkg --configure -a --force-confold`.
+
+On nginx, the module package is `nginx-module-pagespeed`
 (`2.11.0-r1~<codename>` on Debian and Ubuntu, `2.11.0-1.el9` on AlmaLinux,
 RHEL and Rocky). Pin it in place of `mod-pagespeed`, together with the worker
 version it recommends. The nginx packages only recommend the worker, they do
@@ -201,8 +217,9 @@ Otherwise install the `.deb` or `.rpm` files you kept from the previous
 release (`dpkg -i`, or `dnf install ./<file>.rpm`).
 
 If your web-server configuration names the optimizer's cache path, change it
-back to the directory of the release you return to: releases 2.5 through 2.13
-use `/var/cache/pagespeed-optimizer/v3/cache`, 2.14.0 uses
+back to the directory of the release you return to, after the package command and
+before the restarts: releases 2.5 through 2.13 use
+`/var/cache/pagespeed-optimizer/v3/cache`, 2.14.0 uses
 `/var/cache/pagespeed-optimizer/v4/cache`.
 
 **Docker.** Set the previous tag in `deploy/.env` (`PAGESPEED_VERSION=`) and

@@ -8,7 +8,7 @@ lastUpdated: 2026-12-23
 datePublished: 2026-10-08
 faq:
   - q: 'Which response header tells me mod_pagespeed is active?'
-    a: 'It depends on the integration. The Apache module adds `X-Mod-Pagespeed`, the nginx and IIS modules add `X-Page-Speed`, each carrying `on` by default from 2.7.0 (the version only when you set `ExposeVersionInHeaders`). The Docker reverse proxy and the ASP.NET Core middleware add `X-PageSpeed` with the cache outcome: `MISS` on the first request, `HIT` when a later response comes from the cache. A `HIT` can still be the original; the optimized variant follows once the worker has written it.'
+    a: 'It depends on the integration. The Apache module adds `X-Mod-Pagespeed`, the nginx and IIS modules add `X-Page-Speed`, each carrying `on` by default from 2.7.0 (the version only when you set `ExposeVersionInHeaders`). The Docker reverse proxy and the ASP.NET Core middleware add `X-PageSpeed` with the cache outcome: `MISS` on the first request, `HIT` when a later response comes from the cache. With the reverse proxy, from 2.14.0 an HTML page needs a lifetime for a `HIT`. A `HIT` can still be the original; the optimized variant follows once the worker has written it.'
   - q: 'Why is the first request a MISS and the second a HIT?'
     a: 'A page never waits for an image, stylesheet or script to be optimized. The first request for such a file serves the original bytes, stores them in the cache and notifies the worker; the worker writes the optimized variant; later requests for the same URL are served from the cache, with the original until that variant is ready.'
   - q: 'How do I see a page without optimization for one request?'
@@ -33,7 +33,7 @@ so repeating a HEAD there never turns into a HIT.
 | Apache module                | `X-Mod-Pagespeed` | `on` (the version with `ExposeVersionInHeaders`)   | the module handled the response                             |
 | nginx module (native)        | `X-Page-Speed`    | `on` (the version with `ExposeVersionInHeaders`)   | the module handled the response                             |
 | IIS module                   | `X-Page-Speed`    | `on` (the version with `ExposeVersionInHeaders`)   | the module handled the response                             |
-| Docker / nginx reverse proxy | `X-PageSpeed`     | `MISS`                                             | proxied to the origin, stored, the worker notified          |
+| Docker / nginx reverse proxy | `X-PageSpeed`     | `MISS`                                             | proxied to the origin; stored if it can be, and the worker is notified |
 |                              |                   | `HIT`                                              | served from the cache                                       |
 |                              |                   | `STALE`, with `X-PageSpeed-Stale: if-error`        | the origin failed; a stale cached entry was served instead  |
 |                              |                   | `REVALIDATED`, with `X-PageSpeed-Revalidation: 304` | the origin confirmed the cached entry; served from the cache |

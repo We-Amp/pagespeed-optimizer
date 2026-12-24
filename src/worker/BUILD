@@ -505,6 +505,22 @@ cc_library(
     deps = ["@com_google_absl//absl/strings"],
 )
 
+# Whether a stored page may be read by others than the server that confirms it.
+cc_library(
+    name = "released_page",
+    srcs = ["released_page.cc"],
+    hdrs = ["released_page.h"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/cache:cache_control_header",
+        "//lib/cache:pagespeed_cache",
+        "//lib/classify:alternate_id",
+        "//lib/classify:alternate_metadata",
+        "//lib/classify:capability_mask",
+        "//lib/classify:content_type",
+    ],
+)
+
 # Cache inspection & mutation API handlers (/v1/cache/*)
 cc_library(
     name = "cache_handlers",
@@ -515,6 +531,7 @@ cc_library(
         ":http_server",
         ":json_dump",
         ":query_mask",
+        ":released_page",
         ":url_registry",
         "//lib/cache:operator_policy",
         "//lib/cache:pagespeed_cache",
@@ -848,6 +865,7 @@ cc_library(
         ":optimization_policy",
         ":pipe_dacl",
         ":posix_compat",
+        ":released_page",
         ":shared_config",
         ":sheet_charset",
         ":static_file_handler",
@@ -907,9 +925,18 @@ cc_library(
     ],
 )
 
+# In the program itself, and linked into the test of it.
+exports_files(
+    ["zeroed_memory.cc"],
+    visibility = ["//test/src/worker:__pkg__"],
+)
+
 cc_binary(
     name = "factory_worker",
-    srcs = ["main.cc"],
+    srcs = [
+        "main.cc",
+        "zeroed_memory.cc",
+    ],
     linkopts = select({
         "@platforms//os:windows": [
             "ntdll.lib",

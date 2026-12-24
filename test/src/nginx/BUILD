@@ -38,6 +38,23 @@ gtest_test(
 )
 
 gtest_test(
+    name = "page_compare_test",
+    deps = [
+        "//lib/classify:alternate_metadata",
+        "//src/nginx:page_compare",
+        "@cyclone",
+    ],
+)
+
+gtest_test(
+    name = "page_reuse_gate_test",
+    deps = [
+        "//lib/classify:alternate_metadata",
+        "//src/nginx:page_reuse_gate",
+    ],
+)
+
+gtest_test(
     name = "agent_self_fetch_test",
     deps = [
         "//lib/net:curl_fetcher",

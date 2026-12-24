@@ -10,6 +10,14 @@
 
 set -euo pipefail
 
+# PAGESPEED_HTML_MAX_AGE sets pagespeed_html_max_age: it takes the place of the
+# commented-out line in the template. Empty or unset leaves the template as is.
+html_max_age="${PAGESPEED_HTML_MAX_AGE:-}"
+if [ -n "$html_max_age" ] && ! [[ "$html_max_age" =~ ^[0-9]{1,9}$ ]]; then
+    echo "PAGESPEED_HTML_MAX_AGE must be a whole number of seconds (at most 9 digits), not '$html_max_age'" >&2
+    exit 1
+fi
+
 # If a template exists and the config file is writable, render it with envsubst.
 # When nginx.conf is volume-mounted as :ro, skip template rendering.
 if [ -f /etc/nginx/nginx.conf.template ] && [ -w /etc/nginx/nginx.conf ]; then
@@ -19,7 +27,12 @@ if [ -f /etc/nginx/nginx.conf.template ] && [ -w /etc/nginx/nginx.conf ]; then
     # carries no other variables.
     envsubst '${BACKEND_HOST} ${BACKEND_PORT}' \
         < /etc/nginx/nginx.conf.template \
+        | sed -E "${html_max_age:+s/^( *)# pagespeed_html_max_age .*/\\1pagespeed_html_max_age $html_max_age;/}" \
         > /etc/nginx/nginx.conf
+fi
+if [ -n "$html_max_age" ] \
+    && ! grep -qE "^[[:space:]]*pagespeed_html_max_age[[:space:]]+$html_max_age[[:space:]]*;" /etc/nginx/nginx.conf; then
+    echo "PAGESPEED_HTML_MAX_AGE is not used: this container runs an nginx config of your own. Set pagespeed_html_max_age there." >&2
 fi
 
 # Self-heal nginx cache ownership before dropping privileges. The proxy cache

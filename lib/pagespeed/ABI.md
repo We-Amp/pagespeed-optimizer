@@ -267,6 +267,11 @@ treat a reason it does not know as "refused", which is how the library itself
 treats an out-of-range value it is handed (`NULL` from the name function).
 Reordering or renumbering is a MAJOR change.
 
+`ps_html_store_classify` also reads the page's head: a Content-Security-Policy
+nonce in a `<meta>` gives `nonce_csp`, and a `body_prefix` that ends before the
+head does gives `incomplete`. So a caller passes the whole head, best the whole
+body up to 1 MiB. No value, name or layout changed.
+
 **The policy's strictness is the library's, not the caller's.** A page would be
 stored only on an explicit lifetime or a validator, never on a heuristic one; a
 request with credentials, or with `Cache-Control: no-store`, is refused;
