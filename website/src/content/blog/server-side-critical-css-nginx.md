@@ -1,6 +1,6 @@
 ---
 title: 'Server-side critical CSS for nginx, any backend'
-description: 'Extract and inline critical CSS at the nginx layer for any backend: PHP, Rails, Django, ASP.NET, Go. No WordPress plugin, headless browser or Node build.'
+description: 'Extract and inline critical CSS at the nginx layer for any backend: PHP, Rails, Django, ASP.NET, Go. No WordPress plugin or Node build.'
 date: 2026-05-20
 lastUpdated: 2026-12-23
 author: 'Otto van der Schaaf'
