@@ -4,7 +4,7 @@ description: 'Fix common mod_pagespeed issues: cache misses, images not converti
 order: 58
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-25
 ---
 
 Most mod_pagespeed problems surface in one place: the `X-PageSpeed`
@@ -1041,6 +1041,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 - Check `CycloneRamCacheKb`. From v1.15.0+r18 the RAM tier is off by default (`0`); a positive value or `-1` (the pre-r18 default, which sizes it from `LRUCacheKbPerProcess`) adds per-process RAM on top of the shared memory-mapped cache.
 - Reduce `DefaultSharedMemoryCacheKB` (default: 51200; 5120 on IIS).
 - If using IPRO on a site with many unique uncacheable URLs, the metadata cache can grow. Consider disabling IPRO for those URL patterns.
+- On Apache, look at `MaxConnectionsPerChild`. With `0`, the default, processes are not replaced, and under heavy load with large images each one can hold on to several hundred MB of free memory. This is also the case in 2.13.0. Set [`MaxConnectionsPerChild`](https://httpd.apache.org/docs/2.4/mod/mpm_common.html#maxconnectionsperchild) to a number above `0` to limit how long: Apache then replaces a process after that many connections.
 
 ### SELinux blocks mod_pagespeed
 

@@ -5,7 +5,7 @@ order: 23
 group: 'Configure'
 menu: true
 navLabel: 'Cache modes'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-25
 ---
 
 mod_pagespeed transforms your origin's content — optimizing images, minifying
@@ -810,6 +810,7 @@ Considerations when using IPRO:
 - On nginx and Apache, a stylesheet, script or image that states no cache lifetime and is requested with a cookie is not optimized in place. Give such resources a `max-age` or `Expires` to have them optimized for all visitors.
 - The `s-maxage` from `InPlaceSMaxAgeSec` is added only to a successful response that a shared cache may keep for other visitors under the origin's own caching headers. A resource optimized with options from the request's headers or cookies is served with `private`, for no longer than the implicit cache lifetime.
 - On Apache, a request answered with a local error page (`ErrorDocument`), a request that a rewrite or an internal redirect sends to another file or server, and a response to an HTTP/0.9 request are not optimized in place.
+- On Apache, stylesheets and scripts that Apache gets from another server, for example with `ProxyPass`, and compresses itself, for example with `mod_deflate`, are not optimized when a browser requests them by their own address. Pages do get the optimized versions.
 - In-place optimization applies only when the request's `Host` header names the host the server builds the URL from. A request whose `Host` spells the host differently (upper-case letters, a trailing dot) is served as if in-place optimization were off; on IIS this includes a request without a `Host` header, and on Apache with `UseCanonicalName On` every name other than the `ServerName`, such as a `ServerAlias`.
 - A request with PageSpeed query parameters is answered from the in-place entry of the URL without them, but does not create that entry: the resource is optimized once its plain URL has been requested.
 - An in-place optimized resource expires with the file it was made from. After the origin replaces a stylesheet or script, the new file is optimized in its place once the old one has expired.

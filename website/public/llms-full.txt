@@ -4634,6 +4634,11 @@ several releases, read every section between yours and the current one.
   `ModPagespeedFetcherTimeOutMs 60000` on Apache. It applies to everything the
   module fetches for that server. Files over 256 MB cannot be passed on this way,
   whatever the setting; use `proxy_pass` or `ProxyPass` for those.
+  - The error also comes for an `https` origin that sends neither `Content-Length`
+    nor chunks and closes the connection without ending TLS properly: the module
+    cannot tell whether the file is complete. Let that origin send a
+    `Content-Length`, or use `proxy_pass` or `ProxyPass` for it. Raising
+    `FetcherTimeOutMs` does not help in this case.
 - **Critical CSS and critical images are measured again after the upgrade.** Data
   reported by browsers before it is not used. Until a page has new reports,
   `prioritize_critical_css` leaves its stylesheets as they are.
@@ -13554,6 +13559,9 @@ allowed to run on and the CPU limit of its container (for example
 starts 12 threads. The worker logs the chosen size and where it came from at
 startup. Setting `--num-threads` explicitly overrides this.
 
+On Linux, from 2.14.0, the worker clears the memory it requests before using it,
+which costs a little extra time for each stylesheet or script.
+
 Each thread can work on one large image at a time. If the worker has a memory
 limit, allow 700 MiB per thread plus 300 MiB, and lower `--num-threads` if that
 does not fit. That is enough for most large images. See
@@ -14844,6 +14852,7 @@ Considerations when using IPRO:
 - On nginx and Apache, a stylesheet, script or image that states no cache lifetime and is requested with a cookie is not optimized in place. Give such resources a `max-age` or `Expires` to have them optimized for all visitors.
 - The `s-maxage` from `InPlaceSMaxAgeSec` is added only to a successful response that a shared cache may keep for other visitors under the origin's own caching headers. A resource optimized with options from the request's headers or cookies is served with `private`, for no longer than the implicit cache lifetime.
 - On Apache, a request answered with a local error page (`ErrorDocument`), a request that a rewrite or an internal redirect sends to another file or server, and a response to an HTTP/0.9 request are not optimized in place.
+- On Apache, stylesheets and scripts that Apache gets from another server, for example with `ProxyPass`, and compresses itself, for example with `mod_deflate`, are not optimized when a browser requests them by their own address. Pages do get the optimized versions.
 - In-place optimization applies only when the request's `Host` header names the host the server builds the URL from. A request whose `Host` spells the host differently (upper-case letters, a trailing dot) is served as if in-place optimization were off; on IIS this includes a request without a `Host` header, and on Apache with `UseCanonicalName On` every name other than the `ServerName`, such as a `ServerAlias`.
 - A request with PageSpeed query parameters is answered from the in-place entry of the URL without them, but does not create that entry: the resource is optimized once its plain URL has been requested.
 - An in-place optimized resource expires with the file it was made from. After the origin replaces a stylesheet or script, the new file is optimized in its place once the old one has expired.
@@ -24729,6 +24738,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 - Check `CycloneRamCacheKb`. From v1.15.0+r18 the RAM tier is off by default (`0`); a positive value or `-1` (the pre-r18 default, which sizes it from `LRUCacheKbPerProcess`) adds per-process RAM on top of the shared memory-mapped cache.
 - Reduce `DefaultSharedMemoryCacheKB` (default: 51200; 5120 on IIS).
 - If using IPRO on a site with many unique uncacheable URLs, the metadata cache can grow. Consider disabling IPRO for those URL patterns.
+- On Apache, look at `MaxConnectionsPerChild`. With `0`, the default, processes are not replaced, and under heavy load with large images each one can hold on to several hundred MB of free memory. This is also the case in 2.13.0. Set [`MaxConnectionsPerChild`](https://httpd.apache.org/docs/2.4/mod/mpm_common.html#maxconnectionsperchild) to a number above `0` to limit how long: Apache then replaces a process after that many connections.
 
 ### SELinux blocks mod_pagespeed
 

@@ -5,7 +5,7 @@ order: 22
 group: 'Configure'
 menu: true
 navLabel: 'Worker configuration'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-25
 faq:
   - q: 'What is the difference between safe and aggressive cache modes?'
     a: 'Safe mode adds `must-revalidate` to responses with a `max-age`, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML gets `no-cache` in both modes, unless the origin or `pagespeed_html_max_age` gives it a lifetime.'
@@ -2779,6 +2779,9 @@ allowed to run on and the CPU limit of its container (for example
 `docker run --cpus=12`), so a container limited to 12 CPUs on a larger host
 starts 12 threads. The worker logs the chosen size and where it came from at
 startup. Setting `--num-threads` explicitly overrides this.
+
+On Linux, from 2.14.0, the worker clears the memory it requests before using it,
+which costs a little extra time for each stylesheet or script.
 
 Each thread can work on one large image at a time. If the worker has a memory
 limit, allow 700 MiB per thread plus 300 MiB, and lower `--num-threads` if that
