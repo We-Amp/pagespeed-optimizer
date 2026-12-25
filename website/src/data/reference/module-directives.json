@@ -10825,8 +10825,7 @@
         ],
         "query": false,
         "iis": [
-          "pagespeed.config",
-          "match rules"
+          "pagespeed.config, outside match rules"
         ]
       },
       "since": null,

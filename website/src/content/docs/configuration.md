@@ -1299,7 +1299,7 @@ Timeout for fetch of remote configuration file.
 
 - **Syntax:** `ModPagespeedRemoteConfigurationUrl value` (Apache) · `pagespeed RemoteConfigurationUrl value;` (nginx) · `pagespeed RemoteConfigurationUrl value` (IIS)
 - **Default:** `(empty)`
-- **Context:** Apache: server config, virtual host, directory · nginx: http, server · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 URL of site from which to pull remote configuration files
 

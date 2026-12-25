@@ -139,6 +139,10 @@ const IIS_CONTEXT_BY_SCOPE = {
   process: ['pagespeed.config, outside match rules'],
 };
 
+// Directives that IIS accepts inside a match rule but reads only from the
+// configuration of the site (ps_determine_remote_options, iis_misc.cpp).
+const IIS_SITE_CONFIG_ONLY = new Set(['RemoteConfigurationUrl']);
+
 // Directives that nginx accepts in a location but reads only from the
 // configuration of the server (ps_determine_remote_options, ngx_pagespeed.cc).
 const NGINX_SERVER_CONFIG_ONLY = new Set(['RemoteConfigurationUrl']);
@@ -1157,7 +1161,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
       if (d.platforms.includes('iis')) {
         const iisScope = inList(iisMainOnly, d.name)
           ? 'process'
-          : inList(iisServerOnly, d.name)
+          : inList(iisServerOnly, d.name) || IIS_SITE_CONFIG_ONLY.has(d.name)
             ? 'server'
             : (d.scopeIis ?? d.scope);
         context.iis = d.contextIis ?? IIS_CONTEXT_BY_SCOPE[iisScope] ?? null;
