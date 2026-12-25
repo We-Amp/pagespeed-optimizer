@@ -406,6 +406,12 @@ declarative way:
 sudo systemd-tmpfiles --create pagespeed-optimizer.conf
 ```
 
+Up to 2.13.0, when the web server user was not in the `pagespeed` group,
+`pagespeed-doctor` advised giving the optimizer's cache directory to that user.
+After that command the optimizer did not start. If you followed that advice, run
+`pagespeed-doctor` from 2.14.0 or later as root: it recognizes the wrong owner and
+prints the command that gives the directory back to the optimizer.
+
 ### nginx: "failed to open cache at ..." {#nginx-failed-to-open-cache}
 
 The nginx module logs this line when the cache file is there and it cannot open

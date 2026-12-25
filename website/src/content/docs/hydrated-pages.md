@@ -3,7 +3,7 @@ title: 'Hydrated pages'
 description: 'How mod_pagespeed handles hydrated React, Next.js, Vue, Nuxt and Svelte pages, what to do when recognition misses one, and the DetectHydratedPages option.'
 order: 48
 group: 'Filters'
-lastUpdated: 2026-11-02
+lastUpdated: 2026-12-24
 ---
 
 ## Overview
@@ -44,8 +44,18 @@ these pages.
 
 The critical image beacon is not added on these pages, because its script
 would land inside the framework's markup. Preload hints for stylesheets and
-scripts stay; image preload hints are removed as on any other page, since the
-images they name are rewritten.
+scripts stay.
+
+From 2.14.0, image preloads normally stay on pages of the Next.js App Router; up
+to 2.13.0 they were removed. When the image got another address, its preload
+stays with `media="not all"`, so browsers fetch only what the image asks for.
+Both files can still be fetched when the image comes more than about 100 KB of
+HTML after its preload, when that much HTML comes before the first
+`self.__next_f` script, or when the preload is in a `Link` response header.
+
+On all other hydrated pages, the module still removes preloads of images that it
+can rewrite. On pages of the Next.js Pages Router and of other React
+applications, both files can then still be fetched.
 
 ## If recognition misses a page
 

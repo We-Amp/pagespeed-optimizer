@@ -4558,11 +4558,12 @@ several releases, read every section between yours and the current one.
   while. On nginx with the optimizer, change `v3` to `v4` in the
   `DaemonVolumePath` line after the upgrade. On Apache and nginx, restart the
   web server and then the optimizer.
-- **Behind a CDN or other shared cache, purge stylesheets, scripts and images.**
-  Files that your pages name with an `integrity` hash, and files whose origin
-  sends `Cache-Control: no-transform`, now keep their original bytes. A copy the
-  CDN stored earlier can still be the optimized one, and a browser refuses a
-  file that does not match its `integrity` hash. Without a purge that lasts
+- **Behind a CDN or other shared cache, purge pages, stylesheets, scripts and
+  images.** It can still hold damaged PNG images and stylesheets, pages with a
+  broken address of a compressed file, and optimized copies of files that now
+  keep their original bytes: files that your pages name with an `integrity` hash,
+  and files whose origin sends `Cache-Control: no-transform`. A browser refuses a
+  file that does not match its `integrity` hash. Without a purge, that lasts
   until the stored copy expires. With `DisableRewriteOnNoTransform off`, files
   with `no-transform` are still optimized: remove that setting if they must keep
   their original bytes.
@@ -4618,6 +4619,9 @@ several releases, read every section between yours and the current one.
   delete by that rule: their keys do not start with `v10/` either. After a
   rollback, the earlier release finds its old entries again, including any you
   purged in the meantime: flush memcached or Redis when you roll back.
+- **A proxy filters option headers such as `PageSpeedFilters`:** make that rule
+  ignore case. The module now accepts them in lower case, as every HTTP/2 request
+  sends them. `RequestOptionOverride` limits them as before.
 - **With `EnableCachePurge on`, look for a `cache.flush` file in your
   `FileCachePath` before you upgrade.** From 2.14.0 it counts. If its modification
   time is in the future, the cache is emptied again at that time: remove the file
@@ -10850,7 +10854,7 @@ reads everything else (the worker socket, the HTML toggle, URL normalization, th
 
 <!-- generated:begin thin-module-directives -->
 
-[`pagespeed`](https://modpagespeed.com/docs/worker-configuration/#pagespeed), [`pagespeed_cache_path`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_cache_path), [`pagespeed_disallow`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_disallow), [`pagespeed_hot_threshold`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_hot_threshold), [`pagespeed_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_max_age), [`pagespeed_immutable_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_immutable_max_age), [`pagespeed_synthesize_swr`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_synthesize_swr), [`pagespeed_conditional_revalidation`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_conditional_revalidation), [`pagespeed_stale_if_error_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_stale_if_error_max_age), [`pagespeed_html_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_html_max_age), [`pagespeed_css_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_css_max_age), [`pagespeed_image_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_image_max_age), [`pagespeed_force_refresh_html`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_force_refresh_html), [`pagespeed_force_refresh`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_force_refresh), [`pagespeed_trust_x_forwarded_proto`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_trust_x_forwarded_proto), [`pagespeed_cache_mode`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_cache_mode), [`pagespeed_agent_content_signal`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_agent_content_signal), [`pagespeed_vouch_hosts`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_vouch_hosts)
+[`pagespeed`](https://modpagespeed.com/docs/worker-configuration/#pagespeed), [`pagespeed_cache_path`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_cache_path), [`pagespeed_disallow`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_disallow), [`pagespeed_hot_threshold`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_hot_threshold), [`pagespeed_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_max_age), [`pagespeed_immutable_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_immutable_max_age), [`pagespeed_synthesize_swr`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_synthesize_swr), [`pagespeed_conditional_revalidation`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_conditional_revalidation), [`pagespeed_stale_if_error_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_stale_if_error_max_age), [`pagespeed_html_compare`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_html_compare), [`pagespeed_html_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_html_max_age), [`pagespeed_css_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_css_max_age), [`pagespeed_image_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_image_max_age), [`pagespeed_ignore_client_directives`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_ignore_client_directives), [`pagespeed_force_refresh_html`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_force_refresh_html), [`pagespeed_force_refresh`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_force_refresh), [`pagespeed_trust_x_forwarded_proto`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_trust_x_forwarded_proto), [`pagespeed_cache_mode`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_cache_mode), [`pagespeed_agent_content_signal`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_agent_content_signal), [`pagespeed_vouch_hosts`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_vouch_hosts)
 
 #### pagespeed
 
@@ -10976,37 +10980,35 @@ Window in seconds during which a stale cached response may be served when the
 origin fails; `0` disables it. The default matches the `stale-if-error=86400`
 that aggressive mode advertises to downstream caches.
 
-> **From the next release**
->
-> #### pagespeed_html_compare
->
-> - **Syntax:** `pagespeed_html_compare on | off;`
-> - **Default:** `off`
-> - **Context:** http, server, location
->
-> For HTML that the origin sends without a lifetime above zero and without an
-> `ETag` or `Last-Modified` header. When on, the module waits for the end of the
-> origin's response and compares it with the page it stored earlier. If the page
-> and its headers are the same, the visitor gets the optimized copy, with
-> `X-PageSpeed: REVALIDATED` and `X-PageSpeed-Revalidation: compare`. If anything
-> differs, the visitor gets the origin's response unchanged.
->
-> - This is not a page cache: every request still goes to the origin.
-> - The first visits to a page are not optimized. A page is stored after two
->   responses in a row were the same, and pages that differ on every request (a
->   token or a timestamp in the HTML) are never optimized.
-> - A response that needs more than 50 ms from its first to its last byte, or is
->   larger than 1 MB, is passed on as it arrives. Each nginx worker process holds
->   at most 16 MB of responses.
-> - Measure your own pages before you leave it on. In our page load test with a
->   WordPress shop, the compressed HTML was 15 to 20% smaller, but the pages did
->   not appear sooner, also not with the origin on the same machine. On a slow
->   connection, the largest element of two pages appeared 20 to 30 ms later.
-> - With an origin at a distance, leave it off: the visitor waits for the last
->   byte from the origin before the first byte is sent, up to 50 ms later than
->   without it.
-> - Needs `proxy_buffering` (or its FastCGI counterpart), which is on by default.
-> - Use one front end per cache volume.
+#### pagespeed_html_compare
+
+- **Syntax:** `pagespeed_html_compare on | off;`
+- **Default:** `off`
+- **Context:** http, server, location
+
+For HTML that the origin sends without a lifetime above zero and without an
+`ETag` or `Last-Modified` header. When on, the module waits for the end of the
+origin's response and compares it with the page it stored earlier. If the page
+and its headers are the same, the visitor gets the optimized copy, with
+`X-PageSpeed: REVALIDATED` and `X-PageSpeed-Revalidation: compare`. If anything
+differs, the visitor gets the origin's response unchanged.
+
+- This is not a page cache: every request still goes to the origin.
+- The first visits to a page are not optimized. A page is stored after two
+  responses in a row were the same, and pages that differ on every request (a
+  token or a timestamp in the HTML) are never optimized.
+- A response that needs more than 50 ms from its first to its last byte, or is
+  larger than 1 MB, is passed on as it arrives. Each nginx worker process holds
+  at most 16 MB of responses.
+- Measure your own pages before you leave it on. In our page load test with a
+  WordPress shop, the compressed HTML was 15 to 20% smaller, but the pages did
+  not appear sooner, also not with the origin on the same machine. On a slow
+  connection, the largest element of two pages appeared 20 to 30 ms later.
+- With an origin at a distance, leave it off: the visitor waits for the last
+  byte from the origin before the first byte is sent, up to 50 ms later than
+  without it.
+- Needs `proxy_buffering` (or its FastCGI counterpart), which is on by default.
+- Use one front end per cache volume.
 
 #### pagespeed_html_max_age
 
@@ -11040,30 +11042,28 @@ Default `max-age` in seconds for CSS and JavaScript the origin serves without a
 Default `max-age` in seconds for images the origin serves without a
 `Cache-Control` header. The default follows the cache mode.
 
-> **From the next release**
->
-> #### pagespeed_ignore_client_directives
->
-> - **Syntax:** `pagespeed_ignore_client_directives none | all | word[,word ...];`
-> - **Default:** `reload-files,no-transform`
-> - **Context:** http, server, location
->
-> What a client asks for in its own `Cache-Control` or `Pragma` request header and
-> the module ignores: `none`, `all`, or a comma-separated list of these words.
->
-> - `reload-html`: a reload (`no-cache`, `max-age=0`, or `Pragma: no-cache` without
->   a `Cache-Control` header) of a page.
-> - `reload-files`: the same for every other type, such as stylesheets, scripts and
->   images.
-> - `no-transform`: accepted so the list reads the same as in the native module.
->   This module never acts on a client's `no-transform`; leaving the word out
->   changes nothing and is logged once.
->
-> A list replaces the inherited one. With the default, a reload of a page is
-> checked at the origin and a reload of any other file is answered from the cache.
-> The response to a request with `Cache-Control: no-store` is never stored,
-> whatever this is set to. An unknown word stops nginx from starting. See
-> [Browser force-refresh](https://modpagespeed.com/docs/cache-control/#browser-force-refresh).
+#### pagespeed_ignore_client_directives
+
+- **Syntax:** `pagespeed_ignore_client_directives none | all | word[,word ...];`
+- **Default:** `reload-files,no-transform`
+- **Context:** http, server, location
+
+What a client asks for in its own `Cache-Control` or `Pragma` request header and
+the module ignores: `none`, `all`, or a comma-separated list of these words.
+
+- `reload-html`: a reload (`no-cache`, `max-age=0`, or `Pragma: no-cache` without
+  a `Cache-Control` header) of a page.
+- `reload-files`: the same for every other type, such as stylesheets, scripts and
+  images.
+- `no-transform`: accepted so the list reads the same as in the native module.
+  This module never acts on a client's `no-transform`; leaving the word out
+  changes nothing and is logged once.
+
+A list replaces the inherited one. With the default, a reload of a page is
+checked at the origin and a reload of any other file is answered from the cache.
+The response to a request with `Cache-Control: no-store` is never stored,
+whatever this is set to. An unknown word stops nginx from starting. See
+[Browser force-refresh](https://modpagespeed.com/docs/cache-control/#browser-force-refresh).
 
 #### pagespeed_force_refresh_html
 
@@ -11396,11 +11396,11 @@ Boolean `--no-…` flags switch a transform off, and
 
 <!-- generated:begin worker-flags -->
 
-Sections: [General options](https://modpagespeed.com/docs/worker-configuration/#flags-general-options) (89) · [Windows service](https://modpagespeed.com/docs/worker-configuration/#flags-windows-service) (2) · [Cache key normalization](https://modpagespeed.com/docs/worker-configuration/#flags-cache-key-normalization) (4) · [SVG auto-vectorization](https://modpagespeed.com/docs/worker-configuration/#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-agent-optimize-experimental-off-by-default) (9) · [Web Bot Auth (observe-only, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
+Sections: [General options](https://modpagespeed.com/docs/worker-configuration/#flags-general-options) (94) · [Windows service](https://modpagespeed.com/docs/worker-configuration/#flags-windows-service) (2) · [Cache key normalization](https://modpagespeed.com/docs/worker-configuration/#flags-cache-key-normalization) (4) · [SVG auto-vectorization](https://modpagespeed.com/docs/worker-configuration/#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-agent-optimize-experimental-off-by-default) (9) · [Web Bot Auth (observe-only, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](https://modpagespeed.com/docs/worker-configuration/#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
 
 ### General options
 
-[`--socket`](https://modpagespeed.com/docs/worker-configuration/#--socket), [`--cache-dir`](https://modpagespeed.com/docs/worker-configuration/#--cache-dir), [`--cache-path`](https://modpagespeed.com/docs/worker-configuration/#--cache-path), [`--cache-size`](https://modpagespeed.com/docs/worker-configuration/#--cache-size), [`--ram-cache-size`](https://modpagespeed.com/docs/worker-configuration/#--ram-cache-size), [`--read-lease-duration`](https://modpagespeed.com/docs/worker-configuration/#--read-lease-duration), [`--lease-wrap-ceiling`](https://modpagespeed.com/docs/worker-configuration/#--lease-wrap-ceiling), [`--num-threads`](https://modpagespeed.com/docs/worker-configuration/#--num-threads), [`--max-connections`](https://modpagespeed.com/docs/worker-configuration/#--max-connections), [`--max-buffer-size`](https://modpagespeed.com/docs/worker-configuration/#--max-buffer-size), [`--connection-timeout`](https://modpagespeed.com/docs/worker-configuration/#--connection-timeout), [`--shutdown-timeout`](https://modpagespeed.com/docs/worker-configuration/#--shutdown-timeout), [`--html-mode`](https://modpagespeed.com/docs/worker-configuration/#--html-mode), [`--disable-html`](https://modpagespeed.com/docs/worker-configuration/#--disable-html), [`--disable-css`](https://modpagespeed.com/docs/worker-configuration/#--disable-css), [`--disable-js`](https://modpagespeed.com/docs/worker-configuration/#--disable-js), [`--disable-image`](https://modpagespeed.com/docs/worker-configuration/#--disable-image), [`--proactive-image-variants`](https://modpagespeed.com/docs/worker-configuration/#--proactive-image-variants), [`--no-proactive-viewport-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-viewport-variants), [`--no-proactive-savedata-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-savedata-variants), [`--no-proactive-density-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-density-variants), [`--enable-warmup`](https://modpagespeed.com/docs/worker-configuration/#--enable-warmup), [`--no-lazy-load-images`](https://modpagespeed.com/docs/worker-configuration/#--no-lazy-load-images), [`--no-image-dimensions`](https://modpagespeed.com/docs/worker-configuration/#--no-image-dimensions), [`--no-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-lcp-preload), [`--no-preconnect-injection`](https://modpagespeed.com/docs/worker-configuration/#--no-preconnect-injection), [`--no-async-css`](https://modpagespeed.com/docs/worker-configuration/#--no-async-css), [`--async-css-min-coverage`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-coverage), [`--async-css-min-deferred-bytes`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-deferred-bytes), [`--enable-speculation-rules`](https://modpagespeed.com/docs/worker-configuration/#--enable-speculation-rules), [`--no-content-analysis`](https://modpagespeed.com/docs/worker-configuration/#--no-content-analysis), [`--no-preserve-c2pa`](https://modpagespeed.com/docs/worker-configuration/#--no-preserve-c2pa), [`--c2pa-carry`](https://modpagespeed.com/docs/worker-configuration/#--c2pa-carry), [`--denoise-threshold`](https://modpagespeed.com/docs/worker-configuration/#--denoise-threshold), [`--denoise-sigma-spatial`](https://modpagespeed.com/docs/worker-configuration/#--denoise-sigma-spatial), [`--denoise-sigma-range`](https://modpagespeed.com/docs/worker-configuration/#--denoise-sigma-range), [`--no-quality-verify`](https://modpagespeed.com/docs/worker-configuration/#--no-quality-verify), [`--target-ssimulacra2`](https://modpagespeed.com/docs/worker-configuration/#--target-ssimulacra2), [`--ssimulacra2-tolerance`](https://modpagespeed.com/docs/worker-configuration/#--ssimulacra2-tolerance), [`--no-learned-quality`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality), [`--no-learned-quality-jpeg`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-jpeg), [`--no-learned-quality-webp`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-webp), [`--no-learned-quality-avif`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-avif), [`--savedata-score-reduction`](https://modpagespeed.com/docs/worker-configuration/#--savedata-score-reduction), [`--gzip-level`](https://modpagespeed.com/docs/worker-configuration/#--gzip-level), [`--brotli-level`](https://modpagespeed.com/docs/worker-configuration/#--brotli-level), [`--no-css-import-flattening`](https://modpagespeed.com/docs/worker-configuration/#--no-css-import-flattening), [`--mobile-width`](https://modpagespeed.com/docs/worker-configuration/#--mobile-width), [`--tablet-width`](https://modpagespeed.com/docs/worker-configuration/#--tablet-width), [`--desktop-width`](https://modpagespeed.com/docs/worker-configuration/#--desktop-width), [`--jpeg-quality`](https://modpagespeed.com/docs/worker-configuration/#--jpeg-quality), [`--webp-quality`](https://modpagespeed.com/docs/worker-configuration/#--webp-quality), [`--avif-quality`](https://modpagespeed.com/docs/worker-configuration/#--avif-quality), [`--savedata-jpeg-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-jpeg-quality), [`--savedata-webp-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-webp-quality), [`--savedata-avif-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-avif-quality), [`--max-url-length`](https://modpagespeed.com/docs/worker-configuration/#--max-url-length), [`--max-html-size`](https://modpagespeed.com/docs/worker-configuration/#--max-html-size), [`--max-css-size`](https://modpagespeed.com/docs/worker-configuration/#--max-css-size), [`--max-js-size`](https://modpagespeed.com/docs/worker-configuration/#--max-js-size), [`--max-image-size`](https://modpagespeed.com/docs/worker-configuration/#--max-image-size), [`--log-level`](https://modpagespeed.com/docs/worker-configuration/#--log-level), [`--log-format`](https://modpagespeed.com/docs/worker-configuration/#--log-format), [`--api-socket`](https://modpagespeed.com/docs/worker-configuration/#--api-socket), [`--api-port`](https://modpagespeed.com/docs/worker-configuration/#--api-port), [`--api-bind`](https://modpagespeed.com/docs/worker-configuration/#--api-bind), [`--api-allow-remote`](https://modpagespeed.com/docs/worker-configuration/#--api-allow-remote), [`--api-no-auth`](https://modpagespeed.com/docs/worker-configuration/#--api-no-auth), [`--api-token`](https://modpagespeed.com/docs/worker-configuration/#--api-token), [`--api-read-open`](https://modpagespeed.com/docs/worker-configuration/#--api-read-open), [`--no-security-headers`](https://modpagespeed.com/docs/worker-configuration/#--no-security-headers), [`--console-dir`](https://modpagespeed.com/docs/worker-configuration/#--console-dir), [`--enable-browser-analysis`](https://modpagespeed.com/docs/worker-configuration/#--enable-browser-analysis), [`--browser-sandbox`](https://modpagespeed.com/docs/worker-configuration/#--browser-sandbox), [`--browser-user-data-dir`](https://modpagespeed.com/docs/worker-configuration/#--browser-user-data-dir), [`--chrome-binary`](https://modpagespeed.com/docs/worker-configuration/#--chrome-binary), [`--chrome-recycle-interval`](https://modpagespeed.com/docs/worker-configuration/#--chrome-recycle-interval), [`--chrome-page-timeout`](https://modpagespeed.com/docs/worker-configuration/#--chrome-page-timeout), [`--chrome-max-memory`](https://modpagespeed.com/docs/worker-configuration/#--chrome-max-memory), [`--chrome-startup-timeout`](https://modpagespeed.com/docs/worker-configuration/#--chrome-startup-timeout), [`--no-browser-critical-css`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-critical-css), [`--no-browser-lazy-loading`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-lazy-loading), [`--no-browser-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-lcp-preload), [`--no-browser-image-sizing`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-image-sizing), [`--browser-queue-size`](https://modpagespeed.com/docs/worker-configuration/#--browser-queue-size), [`--browser-profile-ttl`](https://modpagespeed.com/docs/worker-configuration/#--browser-profile-ttl), [`--allow-private-urls`](https://modpagespeed.com/docs/worker-configuration/#--allow-private-urls), [`--version`](https://modpagespeed.com/docs/worker-configuration/#--version), [`--help`](https://modpagespeed.com/docs/worker-configuration/#--help)
+[`--socket`](https://modpagespeed.com/docs/worker-configuration/#--socket), [`--cache-dir`](https://modpagespeed.com/docs/worker-configuration/#--cache-dir), [`--cache-path`](https://modpagespeed.com/docs/worker-configuration/#--cache-path), [`--cache-size`](https://modpagespeed.com/docs/worker-configuration/#--cache-size), [`--ram-cache-size`](https://modpagespeed.com/docs/worker-configuration/#--ram-cache-size), [`--read-lease-duration`](https://modpagespeed.com/docs/worker-configuration/#--read-lease-duration), [`--lease-wrap-ceiling`](https://modpagespeed.com/docs/worker-configuration/#--lease-wrap-ceiling), [`--num-threads`](https://modpagespeed.com/docs/worker-configuration/#--num-threads), [`--max-connections`](https://modpagespeed.com/docs/worker-configuration/#--max-connections), [`--max-buffer-size`](https://modpagespeed.com/docs/worker-configuration/#--max-buffer-size), [`--connection-timeout`](https://modpagespeed.com/docs/worker-configuration/#--connection-timeout), [`--shutdown-timeout`](https://modpagespeed.com/docs/worker-configuration/#--shutdown-timeout), [`--html-mode`](https://modpagespeed.com/docs/worker-configuration/#--html-mode), [`--disable-html`](https://modpagespeed.com/docs/worker-configuration/#--disable-html), [`--disable-css`](https://modpagespeed.com/docs/worker-configuration/#--disable-css), [`--disable-js`](https://modpagespeed.com/docs/worker-configuration/#--disable-js), [`--disable-image`](https://modpagespeed.com/docs/worker-configuration/#--disable-image), [`--proactive-image-variants`](https://modpagespeed.com/docs/worker-configuration/#--proactive-image-variants), [`--no-proactive-viewport-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-viewport-variants), [`--no-proactive-savedata-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-savedata-variants), [`--no-proactive-density-variants`](https://modpagespeed.com/docs/worker-configuration/#--no-proactive-density-variants), [`--enable-warmup`](https://modpagespeed.com/docs/worker-configuration/#--enable-warmup), [`--no-lazy-load-images`](https://modpagespeed.com/docs/worker-configuration/#--no-lazy-load-images), [`--enable-image-dimensions`](https://modpagespeed.com/docs/worker-configuration/#--enable-image-dimensions), [`--no-image-dimensions`](https://modpagespeed.com/docs/worker-configuration/#--no-image-dimensions), [`--no-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-lcp-preload), [`--no-preconnect-injection`](https://modpagespeed.com/docs/worker-configuration/#--no-preconnect-injection), [`--no-async-css`](https://modpagespeed.com/docs/worker-configuration/#--no-async-css), [`--async-css-min-coverage`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-coverage), [`--async-css-min-deferred-bytes`](https://modpagespeed.com/docs/worker-configuration/#--async-css-min-deferred-bytes), [`--enable-script-deferral`](https://modpagespeed.com/docs/worker-configuration/#--enable-script-deferral), [`--no-script-deferral`](https://modpagespeed.com/docs/worker-configuration/#--no-script-deferral), [`--enable-speculation-rules`](https://modpagespeed.com/docs/worker-configuration/#--enable-speculation-rules), [`--no-content-analysis`](https://modpagespeed.com/docs/worker-configuration/#--no-content-analysis), [`--no-preserve-c2pa`](https://modpagespeed.com/docs/worker-configuration/#--no-preserve-c2pa), [`--c2pa-carry`](https://modpagespeed.com/docs/worker-configuration/#--c2pa-carry), [`--denoise-threshold`](https://modpagespeed.com/docs/worker-configuration/#--denoise-threshold), [`--denoise-sigma-spatial`](https://modpagespeed.com/docs/worker-configuration/#--denoise-sigma-spatial), [`--denoise-sigma-range`](https://modpagespeed.com/docs/worker-configuration/#--denoise-sigma-range), [`--no-quality-verify`](https://modpagespeed.com/docs/worker-configuration/#--no-quality-verify), [`--target-ssimulacra2`](https://modpagespeed.com/docs/worker-configuration/#--target-ssimulacra2), [`--ssimulacra2-tolerance`](https://modpagespeed.com/docs/worker-configuration/#--ssimulacra2-tolerance), [`--no-learned-quality`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality), [`--no-learned-quality-jpeg`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-jpeg), [`--no-learned-quality-webp`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-webp), [`--no-learned-quality-avif`](https://modpagespeed.com/docs/worker-configuration/#--no-learned-quality-avif), [`--savedata-score-reduction`](https://modpagespeed.com/docs/worker-configuration/#--savedata-score-reduction), [`--gzip-level`](https://modpagespeed.com/docs/worker-configuration/#--gzip-level), [`--brotli-level`](https://modpagespeed.com/docs/worker-configuration/#--brotli-level), [`--no-css-import-flattening`](https://modpagespeed.com/docs/worker-configuration/#--no-css-import-flattening), [`--mobile-width`](https://modpagespeed.com/docs/worker-configuration/#--mobile-width), [`--tablet-width`](https://modpagespeed.com/docs/worker-configuration/#--tablet-width), [`--desktop-width`](https://modpagespeed.com/docs/worker-configuration/#--desktop-width), [`--jpeg-quality`](https://modpagespeed.com/docs/worker-configuration/#--jpeg-quality), [`--webp-quality`](https://modpagespeed.com/docs/worker-configuration/#--webp-quality), [`--avif-quality`](https://modpagespeed.com/docs/worker-configuration/#--avif-quality), [`--savedata-jpeg-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-jpeg-quality), [`--savedata-webp-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-webp-quality), [`--savedata-avif-quality`](https://modpagespeed.com/docs/worker-configuration/#--savedata-avif-quality), [`--max-url-length`](https://modpagespeed.com/docs/worker-configuration/#--max-url-length), [`--max-html-size`](https://modpagespeed.com/docs/worker-configuration/#--max-html-size), [`--max-css-size`](https://modpagespeed.com/docs/worker-configuration/#--max-css-size), [`--max-js-size`](https://modpagespeed.com/docs/worker-configuration/#--max-js-size), [`--max-image-size`](https://modpagespeed.com/docs/worker-configuration/#--max-image-size), [`--log-level`](https://modpagespeed.com/docs/worker-configuration/#--log-level), [`--log-format`](https://modpagespeed.com/docs/worker-configuration/#--log-format), [`--api-socket`](https://modpagespeed.com/docs/worker-configuration/#--api-socket), [`--api-port`](https://modpagespeed.com/docs/worker-configuration/#--api-port), [`--api-bind`](https://modpagespeed.com/docs/worker-configuration/#--api-bind), [`--api-allow-remote`](https://modpagespeed.com/docs/worker-configuration/#--api-allow-remote), [`--api-no-auth`](https://modpagespeed.com/docs/worker-configuration/#--api-no-auth), [`--api-token`](https://modpagespeed.com/docs/worker-configuration/#--api-token), [`--api-read-open`](https://modpagespeed.com/docs/worker-configuration/#--api-read-open), [`--block-purges`](https://modpagespeed.com/docs/worker-configuration/#--block-purges), [`--no-security-headers`](https://modpagespeed.com/docs/worker-configuration/#--no-security-headers), [`--console-dir`](https://modpagespeed.com/docs/worker-configuration/#--console-dir), [`--enable-browser-analysis`](https://modpagespeed.com/docs/worker-configuration/#--enable-browser-analysis), [`--browser-sandbox`](https://modpagespeed.com/docs/worker-configuration/#--browser-sandbox), [`--browser-user-data-dir`](https://modpagespeed.com/docs/worker-configuration/#--browser-user-data-dir), [`--chrome-binary`](https://modpagespeed.com/docs/worker-configuration/#--chrome-binary), [`--chrome-recycle-interval`](https://modpagespeed.com/docs/worker-configuration/#--chrome-recycle-interval), [`--chrome-page-timeout`](https://modpagespeed.com/docs/worker-configuration/#--chrome-page-timeout), [`--chrome-max-memory`](https://modpagespeed.com/docs/worker-configuration/#--chrome-max-memory), [`--chrome-startup-timeout`](https://modpagespeed.com/docs/worker-configuration/#--chrome-startup-timeout), [`--no-browser-critical-css`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-critical-css), [`--no-browser-lazy-loading`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-lazy-loading), [`--no-browser-lcp-preload`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-lcp-preload), [`--no-browser-image-sizing`](https://modpagespeed.com/docs/worker-configuration/#--no-browser-image-sizing), [`--browser-queue-size`](https://modpagespeed.com/docs/worker-configuration/#--browser-queue-size), [`--browser-profile-ttl`](https://modpagespeed.com/docs/worker-configuration/#--browser-profile-ttl), [`--allow-private-urls`](https://modpagespeed.com/docs/worker-configuration/#--allow-private-urls), [`--reset-serve-counters`](https://modpagespeed.com/docs/worker-configuration/#--reset-serve-counters), [`--version`](https://modpagespeed.com/docs/worker-configuration/#--version), [`--help`](https://modpagespeed.com/docs/worker-configuration/#--help)
 
 #### --socket
 
@@ -11742,18 +11742,16 @@ Disable loading="lazy" injection
 See [Lazy load images](https://modpagespeed.com/docs/worker-configuration/#lazy-load-images) for what is skipped (the LCP
 candidate, the first body images, the first iframe, invisible images).
 
-> **From the next release**
->
-> #### --enable-image-dimensions
->
-> - **Syntax:** `--enable-image-dimensions`
-> - **Default:** `off`
->
-> Add width/height to images that have neither (default: off; can change the layout)
->
-> This stretches images that your stylesheet sizes in only one direction, and the
-> optimizer cannot detect that. Check your stylesheet before you switch it on: see
-> [Image dimensions](https://modpagespeed.com/docs/worker-configuration/#image-dimensions).
+#### --enable-image-dimensions
+
+- **Syntax:** `--enable-image-dimensions`
+- **Default:** `off`
+
+Add width/height to images that have neither (default: off; can change the layout)
+
+This stretches images that your stylesheet sizes in only one direction, and the
+optimizer cannot detect that. Check your stylesheet before you switch it on: see
+[Image dimensions](https://modpagespeed.com/docs/worker-configuration/#image-dimensions).
 
 #### --no-image-dimensions
 
@@ -11812,28 +11810,24 @@ Sheets below this size always defer regardless of coverage (default: 15000)
 Stylesheets below this size defer regardless of coverage. See
 [Async CSS](https://modpagespeed.com/docs/worker-configuration/#async-css).
 
-> **From the next release**
->
-> #### --enable-script-deferral
->
-> - **Syntax:** `--enable-script-deferral`
-> - **Default:** `off`
->
-> Add defer to scripts that browser analysis saw idle before first paint (default: off; can break scripts that depend on each other)
->
-> Needs [`--enable-browser-analysis`](https://modpagespeed.com/docs/worker-configuration/#--enable-browser-analysis). See
-> [Script deferral](https://modpagespeed.com/docs/worker-configuration/#script-deferral) for what it cannot check.
+#### --enable-script-deferral
 
-> **From the next release**
->
-> #### --no-script-deferral
->
-> - **Syntax:** `--no-script-deferral`
-> - **Default:** —
->
-> Do not add defer to scripts, whatever the config file says
->
-> See [Script deferral](https://modpagespeed.com/docs/worker-configuration/#script-deferral).
+- **Syntax:** `--enable-script-deferral`
+- **Default:** `off`
+
+Add defer to scripts that browser analysis saw idle before first paint (default: off; can break scripts that depend on each other)
+
+Needs [`--enable-browser-analysis`](https://modpagespeed.com/docs/worker-configuration/#--enable-browser-analysis). See
+[Script deferral](https://modpagespeed.com/docs/worker-configuration/#script-deferral) for what it cannot check.
+
+#### --no-script-deferral
+
+- **Syntax:** `--no-script-deferral`
+- **Default:** —
+
+Do not add defer to scripts, whatever the config file says
+
+See [Script deferral](https://modpagespeed.com/docs/worker-configuration/#script-deferral).
 
 #### --enable-speculation-rules
 
@@ -12231,25 +12225,23 @@ events streams) without the token; the log endpoint and stream stay token-only.
 Query values of URLs stay hidden without the token.
 Use it only behind a reverse proxy that does its own authentication.
 
-> **From the next release**
->
-> #### --block-purges
->
-> - **Syntax:** `--block-purges LIST`
-> - **Default:** `none`
->
-> Purges the management API refuses, even with a valid token: none, all, or a list of method,console,api,whole (default: none). api: every purge and reprocess; whole: only purges of the whole cache. method and console are accepted and do nothing in the worker. The management socket's PURGE and PURGE-ALL keep working
->
-> The words are those of the module's `BlockPurges` setting, so one value can be
-> used in both places. A refused request gets `403` with `Cache-Control: no-store`
-> and the body
-> `{"success":false,"error":"purge_blocked","kind":"api","setting":"--block-purges"}`
-> (`"kind":"whole"` when only purges of the whole cache are refused). This holds
-> over TCP and over the unix socket. Use
-> [`PURGE` and `PURGE-ALL`](https://modpagespeed.com/docs/worker-configuration/#purge-command) on the
-> management socket instead; they need `PAGESPEED_PURGE_TOKEN`, and the worker
-> warns at startup when purges are blocked and no token is set. The setting is
-> read at startup: restart the worker after changing it.
+#### --block-purges
+
+- **Syntax:** `--block-purges LIST`
+- **Default:** `none`
+
+Purges the management API refuses, even with a valid token: none, all, or a list of method,console,api,whole (default: none). api: every purge and reprocess; whole: only purges of the whole cache. method and console are accepted and do nothing in the worker. The management socket's PURGE and PURGE-ALL keep working
+
+The words are those of the module's `BlockPurges` setting, so one value can be
+used in both places. A refused request gets `403` with `Cache-Control: no-store`
+and the body
+`{"success":false,"error":"purge_blocked","kind":"api","setting":"--block-purges"}`
+(`"kind":"whole"` when only purges of the whole cache are refused). This holds
+over TCP and over the unix socket. Use
+[`PURGE` and `PURGE-ALL`](https://modpagespeed.com/docs/worker-configuration/#purge-command) on the
+management socket instead; they need `PAGESPEED_PURGE_TOKEN`, and the worker
+warns at startup when purges are blocked and no token is set. The setting is
+read at startup: restart the worker after changing it.
 
 #### --no-security-headers
 
@@ -12411,25 +12403,23 @@ This option is deprecated and ignored: page captures are removed, and nothing
 else read it. The optimizer still starts with it and prints one warning; remove
 it, or `PAGESPEED_ALLOW_PRIVATE_URLS`, from your configuration.
 
-> **From the next release**
->
-> #### --reset-serve-counters
->
-> - **Syntax:** `--reset-serve-counters`
-> - **Default:** —
->
-> Reset the serve savings and the other counters of the serve statistics file in the cache directory, then exit. Safe while the worker runs
->
-> ```bash
-> sudo -u pagespeed pagespeed-optimizer --reset-serve-counters
-> ```
->
-> Run it as the user the service runs as: `pagespeed` in the packages. This is a
-> one-shot command, not a setting: do not add it to the service's options. It
-> resets the counters of the serve statistics file and leaves everything else in
-> the cache directory alone. The counters survive a restart of the worker, and
-> [`GET /v1/stats`](https://modpagespeed.com/docs/http-api/#get-v1stats) says since when they count. Add
-> `--cache-dir` when yours is not the default.
+#### --reset-serve-counters
+
+- **Syntax:** `--reset-serve-counters`
+- **Default:** —
+
+Reset the serve savings and the other counters of the serve statistics file in the cache directory, then exit. Safe while the worker runs
+
+```bash
+sudo -u pagespeed pagespeed-optimizer --reset-serve-counters
+```
+
+Run it as the user the service runs as: `pagespeed` in the packages. This is a
+one-shot command, not a setting: do not add it to the service's options. It
+resets the counters of the serve statistics file and leaves everything else in
+the cache directory alone. The counters survive a restart of the worker, and
+[`GET /v1/stats`](https://modpagespeed.com/docs/http-api/#get-v1stats) says since when they count. Add
+`--cache-dir` when yours is not the default.
 
 #### --version
 
@@ -20000,7 +19990,11 @@ Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on
 
 Since v1.15.0+r21, `<script type="module">` subresources are hinted with `rel=modulepreload` in the `Link` response header instead of `rel=preload`; modules carrying `integrity` or `crossorigin="use-credentials"` are left unhinted.
 
-By default the module also removes `<link rel="preload">` hints that your own pages carry for scripts, stylesheets and images it can rewrite, because a hint for the original URL would make the browser fetch the original file in addition to the optimized one. A hand-written preload for the LCP image therefore disappears from the served HTML. For a similar effect, enable [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/), which marks up to two of the images visitors' browsers reported in the first view `fetchpriority="high"`; unlike a preload, that does not make the browser find the image earlier. Or keep your hints with [`PreserveSubresourceHints`](https://modpagespeed.com/docs/configuration/#preservesubresourcehints) `on` (the browser may then fetch both the original and the optimized file). Preload hints for fonts and other types are left alone.
+By default the module also removes `<link rel="preload">` hints that your own pages carry for stylesheets and scripts it can rewrite, because a hint for the original URL would make the browser fetch the original file in addition to the optimized one. From 2.14.0, a preload or module preload with an `onload` attribute, as loadCSS uses, stays as it is. Preload hints for fonts and other types are left alone.
+
+From 2.14.0, image preloads are kept and name the optimized image: they get the same new address as the image in the page, in `href` and in `imagesrcset`, so the preload and the image are one download. A preload is still removed when its image is not in the same part of the page (about 100 KB of HTML) or comes after the first 1024 image addresses, when a stylesheet may be its only user, when the image was put into the page itself, when it appears in several sizes, or when the preload has an `integrity` attribute and its address would change. A preload in a `Link` response header is not changed, so a browser can fetch both files. With `ImagePreserveURLs on`, preloads stay as they are, unless a filter that still changes image addresses, such as `extend_cache_images`, is enabled by name. Up to 2.13.0, preloads of images that the module can rewrite were removed. Pages that a framework such as React or Vue hydrates have their own rules: see [Hydrated pages](https://modpagespeed.com/docs/hydrated-pages/).
+
+To keep all hints as you wrote them, set [`PreserveSubresourceHints`](https://modpagespeed.com/docs/configuration/#preservesubresourcehints) `on`; the browser may then fetch both the original and the optimized file.
 
 ### insert_speculation_rules
 
@@ -20566,8 +20560,18 @@ these pages.
 
 The critical image beacon is not added on these pages, because its script
 would land inside the framework's markup. Preload hints for stylesheets and
-scripts stay; image preload hints are removed as on any other page, since the
-images they name are rewritten.
+scripts stay.
+
+From 2.14.0, image preloads normally stay on pages of the Next.js App Router; up
+to 2.13.0 they were removed. When the image got another address, its preload
+stays with `media="not all"`, so browsers fetch only what the image asks for.
+Both files can still be fetched when the image comes more than about 100 KB of
+HTML after its preload, when that much HTML comes before the first
+`self.__next_f` script, or when the preload is in a `Link` response header.
+
+On all other hydrated pages, the module still removes preloads of images that it
+can rewrite. On pages of the Next.js Pages Router and of other React
+applications, both files can then still be fetched.
 
 ## If recognition misses a page
 
@@ -24125,6 +24129,12 @@ declarative way:
 ```bash
 sudo systemd-tmpfiles --create pagespeed-optimizer.conf
 ```
+
+Up to 2.13.0, when the web server user was not in the `pagespeed` group,
+`pagespeed-doctor` advised giving the optimizer's cache directory to that user.
+After that command the optimizer did not start. If you followed that advice, run
+`pagespeed-doctor` from 2.14.0 or later as root: it recognizes the wrong owner and
+prints the command that gives the directory back to the optimizer.
 
 ### nginx: "failed to open cache at ..."
 
@@ -32894,7 +32904,7 @@ Also: `s-maxage` is honoured for shared-cache freshness (it can only shorten the
 
 **Before you upgrade**
 
-Changed (all servers): the optimizer worker's cache directory moves from `/var/cache/pagespeed-optimizer/v2` to `/var/cache/pagespeed-optimizer/v3` and the packaged configuration follows. If you set `ModPagespeedDaemonVolumePath` (Apache) or `pagespeed DaemonVolumePath` (nginx) yourself, change `v2` to `v3` before you restart. A module and worker that disagree refuse to attach and say so in the log, and in-place optimization stays off until they agree. Upgrade the module and the worker together, as the packages require.
+Changed (all servers): the optimizer worker's cache directory moves from `/var/cache/pagespeed-optimizer/v2` to `/var/cache/pagespeed-optimizer/v3` and the packaged configuration follows. If you set `ModPagespeedDaemonVolumePath` (Apache) or `pagespeed DaemonVolumePath` (nginx) yourself, change `v2` to `v3` before you restart. If you upgrade straight to 2.14.0 or later, change it to `v4` instead. A module and worker that disagree refuse to attach and say so in the log, and in-place optimization stays off until they agree. Upgrade the module and the worker together, as the packages require.
 
 Changed (version pins): see "One version number" above. Nothing else in the configuration changes.
 
@@ -38314,7 +38324,11 @@ Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on
 
 Since v1.15.0+r21, `<script type="module">` subresources are hinted with `rel=modulepreload` in the `Link` response header instead of `rel=preload`; modules carrying `integrity` or `crossorigin="use-credentials"` are left unhinted.
 
-By default the module also removes `<link rel="preload">` hints that your own pages carry for scripts, stylesheets and images it can rewrite, because a hint for the original URL would make the browser fetch the original file in addition to the optimized one. A hand-written preload for the LCP image therefore disappears from the served HTML. For a similar effect, enable [`prioritize_critical_images`](https://modpagespeed.com/docs/filters/prioritize_critical_images/), which marks up to two of the images visitors' browsers reported in the first view `fetchpriority="high"`; unlike a preload, that does not make the browser find the image earlier. Or keep your hints with [`PreserveSubresourceHints`](https://modpagespeed.com/docs/configuration/#preservesubresourcehints) `on` (the browser may then fetch both the original and the optimized file). Preload hints for fonts and other types are left alone.
+By default the module also removes `<link rel="preload">` hints that your own pages carry for stylesheets and scripts it can rewrite, because a hint for the original URL would make the browser fetch the original file in addition to the optimized one. From 2.14.0, a preload or module preload with an `onload` attribute, as loadCSS uses, stays as it is. Preload hints for fonts and other types are left alone.
+
+From 2.14.0, image preloads are kept and name the optimized image: they get the same new address as the image in the page, in `href` and in `imagesrcset`, so the preload and the image are one download. A preload is still removed when its image is not in the same part of the page (about 100 KB of HTML) or comes after the first 1024 image addresses, when a stylesheet may be its only user, when the image was put into the page itself, when it appears in several sizes, or when the preload has an `integrity` attribute and its address would change. A preload in a `Link` response header is not changed, so a browser can fetch both files. With `ImagePreserveURLs on`, preloads stay as they are, unless a filter that still changes image addresses, such as `extend_cache_images`, is enabled by name. Up to 2.13.0, preloads of images that the module can rewrite were removed. Pages that a framework such as React or Vue hydrates have their own rules: see [Hydrated pages](https://modpagespeed.com/docs/hydrated-pages/).
+
+To keep all hints as you wrote them, set [`PreserveSubresourceHints`](https://modpagespeed.com/docs/configuration/#preservesubresourcehints) `on`; the browser may then fetch both the original and the optimized file.
 
 ## When to use it
 

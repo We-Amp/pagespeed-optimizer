@@ -489,11 +489,12 @@ several releases, read every section between yours and the current one.
   while. On nginx with the optimizer, change `v3` to `v4` in the
   `DaemonVolumePath` line after the upgrade. On Apache and nginx, restart the
   web server and then the optimizer.
-- **Behind a CDN or other shared cache, purge stylesheets, scripts and images.**
-  Files that your pages name with an `integrity` hash, and files whose origin
-  sends `Cache-Control: no-transform`, now keep their original bytes. A copy the
-  CDN stored earlier can still be the optimized one, and a browser refuses a
-  file that does not match its `integrity` hash. Without a purge that lasts
+- **Behind a CDN or other shared cache, purge pages, stylesheets, scripts and
+  images.** It can still hold damaged PNG images and stylesheets, pages with a
+  broken address of a compressed file, and optimized copies of files that now
+  keep their original bytes: files that your pages name with an `integrity` hash,
+  and files whose origin sends `Cache-Control: no-transform`. A browser refuses a
+  file that does not match its `integrity` hash. Without a purge, that lasts
   until the stored copy expires. With `DisableRewriteOnNoTransform off`, files
   with `no-transform` are still optimized: remove that setting if they must keep
   their original bytes.
@@ -549,6 +550,9 @@ several releases, read every section between yours and the current one.
   delete by that rule: their keys do not start with `v10/` either. After a
   rollback, the earlier release finds its old entries again, including any you
   purged in the meantime: flush memcached or Redis when you roll back.
+- **A proxy filters option headers such as `PageSpeedFilters`:** make that rule
+  ignore case. The module now accepts them in lower case, as every HTTP/2 request
+  sends them. `RequestOptionOverride` limits them as before.
 - **With `EnableCachePurge on`, look for a `cache.flush` file in your
   `FileCachePath` before you upgrade.** From 2.14.0 it counts. If its modification
   time is in the future, the cache is emptied again at that time: remove the file
