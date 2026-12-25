@@ -3,7 +3,7 @@ title: 'Migrate from IISpeed'
 description: 'Move from IISpeed to the mod_pagespeed IIS module: save the configuration, uninstall IISpeed, put the server file back, run the MSI, verify, roll back.'
 order: 14
 group: 'Upgrade and migrate'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-25
 datePublished: 2026-10-08
 faq:
   - q: 'What happens to my IISpeed subscription?'
@@ -76,7 +76,7 @@ requests are dropped. Plan a maintenance window.
 5. **Verify.** On IIS the module emits `X-Page-Speed`:
 
    ```powershell
-   (Invoke-WebRequest http://localhost/ -Method Head).Headers["X-Page-Speed"]
+   (Invoke-WebRequest http://localhost/ -UseBasicParsing).Headers["X-Page-Speed"]
    ```
 
    Then open `/pagespeed_global_admin` on the server itself: the Configuration

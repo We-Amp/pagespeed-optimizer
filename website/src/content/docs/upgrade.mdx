@@ -489,6 +489,31 @@ several releases, read every section between yours and the current one.
   while. On nginx with the optimizer, change `v3` to `v4` in the
   `DaemonVolumePath` line after the upgrade. On Apache and nginx, restart the
   web server and then the optimizer.
+- **IIS: check who owns the server-wide `pagespeed.config` and `iiswebspeed.config`
+  before you upgrade.** When the owner is not SYSTEM or an administrator, setup
+  stops before it changes anything. An application pool with an account of its own
+  that is not in IIS_IUSRS needs rights on the cache and log folders again. See
+  [Rights of the data folders](/docs/install-iis/#folder-rights).
+- **ASP.NET Core sidecar (`WeAmp.PageSpeed.Sidecar`) behind a proxy or TLS
+  terminator: list the proxy before you upgrade.** Your application now sees
+  optimized requests like all others, so it accepts `X-Forwarded-For` and
+  `X-Forwarded-Proto` only from a proxy in `KnownProxies` or `KnownNetworks`
+  (`KnownIPNetworks` from .NET 10). Without that you can get a redirect loop, links
+  that start with `http://`, or the address of the proxy for every visitor. If you
+  do not know the address in advance, clear both lists and make sure that the
+  application can only be reached through the proxy.
+- **Apache: move four directives out of `.htaccess`.** `ModPagespeedCacheFragment`,
+  `ModPagespeedDownstreamCachePurgeLocationPrefix`, `ModPagespeedProxySuffix` and
+  `ModPagespeedRemoteConfigurationUrl` are now ignored there, and the error log
+  names the directive and the file. Put them in the server or virtual host
+  configuration.
+- **`MapOriginDomain`: give each line its own host header.** Before, the last line
+  for a server set the header for every domain on that server. If several lines
+  name the same server and only the last one has a host header, add it to each line
+  that needs it.
+- **cPanel: the module's own pages are closed after the update.** If you changed
+  `pagespeed.conf`, your file stays as it is and you add the lines yourself: see
+  [cPanel / EasyApache 4](/docs/cpanel/).
 - **Behind a CDN or other shared cache, purge pages, stylesheets, scripts and
   images.** It can still hold damaged PNG images and stylesheets, pages with a
   broken address of a compressed file, and optimized copies of files that now

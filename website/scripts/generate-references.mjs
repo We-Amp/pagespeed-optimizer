@@ -139,6 +139,19 @@ const IIS_CONTEXT_BY_SCOPE = {
   process: ['pagespeed.config, outside match rules'],
 };
 
+// Directives that nginx accepts in a location but reads only from the
+// configuration of the server (ps_determine_remote_options, ngx_pagespeed.cc).
+const NGINX_SERVER_CONFIG_ONLY = new Set(['RemoteConfigurationUrl']);
+
+// Directives that Apache ignores in .htaccess, with a log line
+// (RewriteOptions::IsServerWideChoice).
+const APACHE_IGNORED_IN_HTACCESS = new Set([
+  'CacheFragment',
+  'DownstreamCachePurgeLocationPrefix',
+  'ProxySuffix',
+  'RemoteConfigurationUrl',
+]);
+
 // Enum-valued defaults that are enumerator tokens without a numeric definition.
 const ENUM_DEFAULTS = new Map([
   ['kPassThrough', 'PassThrough'],
@@ -1122,12 +1135,18 @@ export function buildModuleDirectives(moduleSrc, warnings) {
   const directives = [...byName.values()]
     .map((d) => {
       const base = CONTEXT_BY_SCOPE[d.scope] ?? { apache: null, nginx: null, query: false };
-      const apacheScope = d.apacheScope ?? d.scope;
+      const apacheScope = APACHE_IGNORED_IN_HTACCESS.has(d.name)
+        ? 'directory-no-htaccess'
+        : (d.apacheScope ?? d.scope);
       // NgxRewriteOptions::GetOptionScope consults its server-only and
       // main-only name lists before the option's own scope.
       const nginxScope =
         d.scopeNginx ??
-        (inList(mainOnly, d.name) ? 'process' : inList(serverOnly, d.name) ? 'server' : d.scope);
+        (inList(mainOnly, d.name)
+          ? 'process'
+          : inList(serverOnly, d.name) || NGINX_SERVER_CONFIG_ONLY.has(d.name)
+            ? 'server'
+            : d.scope);
       const context = {
         apache: d.platforms.includes('apache')
           ? (CONTEXT_BY_SCOPE[apacheScope]?.apache ?? null)

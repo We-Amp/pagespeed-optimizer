@@ -3,7 +3,7 @@ title: 'Envoy HTTP filter (experimental)'
 description: 'PageSpeed for Envoy is an experimental HTTP filter built from the public source repository, not a packaged release: configuration, checks, known limits.'
 order: 8
 group: 'Install'
-lastUpdated: 2026-10-30
+lastUpdated: 2026-12-25
 datePublished: 2026-10-08
 ---
 
@@ -60,7 +60,7 @@ without waiting. With no `blocking_rewrite_key` set, the header has no effect.
 ## Verify it runs
 
 ```bash
-curl -I http://localhost:8080/
+curl -s -o /dev/null -D - http://localhost:8080/
 ```
 
 The response carries the header the shared rewriting path adds,

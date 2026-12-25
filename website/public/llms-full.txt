@@ -3495,7 +3495,7 @@ without waiting. With no `blocking_rewrite_key` set, the header has no effect.
 ## Verify it runs
 
 ```bash
-curl -I http://localhost:8080/
+curl -s -o /dev/null -D - http://localhost:8080/
 ```
 
 The response carries the header the shared rewriting path adds,
@@ -4558,6 +4558,31 @@ several releases, read every section between yours and the current one.
   while. On nginx with the optimizer, change `v3` to `v4` in the
   `DaemonVolumePath` line after the upgrade. On Apache and nginx, restart the
   web server and then the optimizer.
+- **IIS: check who owns the server-wide `pagespeed.config` and `iiswebspeed.config`
+  before you upgrade.** When the owner is not SYSTEM or an administrator, setup
+  stops before it changes anything. An application pool with an account of its own
+  that is not in IIS_IUSRS needs rights on the cache and log folders again. See
+  [Rights of the data folders](https://modpagespeed.com/docs/install-iis/#folder-rights).
+- **ASP.NET Core sidecar (`WeAmp.PageSpeed.Sidecar`) behind a proxy or TLS
+  terminator: list the proxy before you upgrade.** Your application now sees
+  optimized requests like all others, so it accepts `X-Forwarded-For` and
+  `X-Forwarded-Proto` only from a proxy in `KnownProxies` or `KnownNetworks`
+  (`KnownIPNetworks` from .NET 10). Without that you can get a redirect loop, links
+  that start with `http://`, or the address of the proxy for every visitor. If you
+  do not know the address in advance, clear both lists and make sure that the
+  application can only be reached through the proxy.
+- **Apache: move four directives out of `.htaccess`.** `ModPagespeedCacheFragment`,
+  `ModPagespeedDownstreamCachePurgeLocationPrefix`, `ModPagespeedProxySuffix` and
+  `ModPagespeedRemoteConfigurationUrl` are now ignored there, and the error log
+  names the directive and the file. Put them in the server or virtual host
+  configuration.
+- **`MapOriginDomain`: give each line its own host header.** Before, the last line
+  for a server set the header for every domain on that server. If several lines
+  name the same server and only the last one has a host header, add it to each line
+  that needs it.
+- **cPanel: the module's own pages are closed after the update.** If you changed
+  `pagespeed.conf`, your file stays as it is and you add the lines yourself: see
+  [cPanel / EasyApache 4](https://modpagespeed.com/docs/cpanel/).
 - **Behind a CDN or other shared cache, purge pages, stylesheets, scripts and
   images.** It can still hold damaged PNG images and stylesheets, pages with a
   broken address of a compressed file, and optimized copies of files that now
@@ -5851,7 +5876,7 @@ and the first-run check.
 5. **Verify.** On IIS the module emits `X-Page-Speed`:
 
    ```powershell
-   (Invoke-WebRequest http://localhost/ -Method Head).Headers["X-Page-Speed"]
+   (Invoke-WebRequest http://localhost/ -UseBasicParsing).Headers["X-Page-Speed"]
    ```
 
    Then open `/pagespeed_global_admin` on the server itself: the Configuration
@@ -7837,7 +7862,7 @@ converted to absolute URLs.
 
 - **Syntax:** `ModPagespeedProxySuffix suffix` (Apache) · `pagespeed ProxySuffix suffix;` (nginx) · `pagespeed ProxySuffix suffix` (IIS)
 - **Default:** —
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Sets up a proxy suffix to be used when slurping.
 
@@ -7853,7 +7878,7 @@ Timeout for fetch of remote configuration file.
 
 - **Syntax:** `ModPagespeedRemoteConfigurationUrl value` (Apache) · `pagespeed RemoteConfigurationUrl value;` (nginx) · `pagespeed RemoteConfigurationUrl value` (IIS)
 - **Default:** `(empty)`
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server · IIS: pagespeed.config, match rules
 
 URL of site from which to pull remote configuration files
 
@@ -9150,7 +9175,7 @@ Number of seconds to wait between polling for cache-flush requests
 
 - **Syntax:** `ModPagespeedCacheFragment value` (Apache) · `pagespeed CacheFragment value;` (nginx) · `pagespeed CacheFragment value` (IIS)
 - **Default:** `(empty)`
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Set a cache fragment to allow servers with different hostnames to share a cache. Allowed: letters, numbers, underscores, and hyphens.
 
@@ -9214,7 +9239,7 @@ Size of the default shared memory cache used by all virtual hosts that don't use
 
 - **Syntax:** `ModPagespeedDownstreamCachePurgeLocationPrefix host:port/path` (Apache) · `pagespeed DownstreamCachePurgeLocationPrefix host:port/path;` (nginx) · `pagespeed DownstreamCachePurgeLocationPrefix host:port/path` (IIS)
 - **Default:** —
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 The host:port/path prefix to be used for purging requests from the downstream cache.
 

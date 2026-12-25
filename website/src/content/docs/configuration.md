@@ -6,7 +6,7 @@ order: 20
 group: 'Configure'
 menu: true
 navLabel: 'Apache and nginx directives'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-25
 faq:
   - q: 'Where is the mod_pagespeed configuration file?'
     a: 'Apache reads `pagespeed.conf` from `/etc/apache2/mods-available/` (Debian, Ubuntu) or `/etc/httpd/conf.d/` (RHEL, AlmaLinux, Rocky); nginx reads `pagespeed` directives from `nginx.conf`, in the `http`, `server` or `location` block; IIS reads `pagespeed.config` from the site root or `%ProgramData%\We-Amp\PageSpeed\`.'
@@ -1283,7 +1283,7 @@ converted to absolute URLs.
 
 - **Syntax:** `ModPagespeedProxySuffix suffix` (Apache) · `pagespeed ProxySuffix suffix;` (nginx) · `pagespeed ProxySuffix suffix` (IIS)
 - **Default:** —
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Sets up a proxy suffix to be used when slurping.
 
@@ -1299,7 +1299,7 @@ Timeout for fetch of remote configuration file.
 
 - **Syntax:** `ModPagespeedRemoteConfigurationUrl value` (Apache) · `pagespeed RemoteConfigurationUrl value;` (nginx) · `pagespeed RemoteConfigurationUrl value` (IIS)
 - **Default:** `(empty)`
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server · IIS: pagespeed.config, match rules
 
 URL of site from which to pull remote configuration files
 
@@ -2596,7 +2596,7 @@ Number of seconds to wait between polling for cache-flush requests
 
 - **Syntax:** `ModPagespeedCacheFragment value` (Apache) · `pagespeed CacheFragment value;` (nginx) · `pagespeed CacheFragment value` (IIS)
 - **Default:** `(empty)`
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Set a cache fragment to allow servers with different hostnames to share a cache. Allowed: letters, numbers, underscores, and hyphens.
 
@@ -2660,7 +2660,7 @@ Size of the default shared memory cache used by all virtual hosts that don't use
 
 - **Syntax:** `ModPagespeedDownstreamCachePurgeLocationPrefix host:port/path` (Apache) · `pagespeed DownstreamCachePurgeLocationPrefix host:port/path;` (nginx) · `pagespeed DownstreamCachePurgeLocationPrefix host:port/path` (IIS)
 - **Default:** —
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 The host:port/path prefix to be used for purging requests from the downstream cache.
 

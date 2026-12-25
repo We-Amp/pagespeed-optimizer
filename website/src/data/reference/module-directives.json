@@ -1363,8 +1363,7 @@
         "apache": [
           "server config",
           "virtual host",
-          "directory",
-          ".htaccess"
+          "directory"
         ],
         "nginx": [
           "http",
@@ -3694,8 +3693,7 @@
         "apache": [
           "server config",
           "virtual host",
-          "directory",
-          ".htaccess"
+          "directory"
         ],
         "nginx": [
           "http",
@@ -10200,8 +10198,7 @@
         "apache": [
           "server config",
           "virtual host",
-          "directory",
-          ".htaccess"
+          "directory"
         ],
         "nginx": [
           "http",
@@ -10820,13 +10817,11 @@
         "apache": [
           "server config",
           "virtual host",
-          "directory",
-          ".htaccess"
+          "directory"
         ],
         "nginx": [
           "http",
-          "server",
-          "location"
+          "server"
         ],
         "query": false,
         "iis": [
