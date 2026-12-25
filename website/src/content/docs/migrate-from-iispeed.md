@@ -73,7 +73,11 @@ requests are dropped. Plan a maintenance window.
    coexist; this step is not optional.
 2. **Put the server-level file back** at
    `%ProgramData%\We-Amp\IISWebSpeed\iiswebspeed.config`; create the folder if
-   it is gone. Do this before you run the MSI: the installer (2.13.0 and later) then leaves out its own default
+   it is gone. Copy the file as an administrator, for example from a Command
+   Prompt that you opened with "Run as administrator". On a first install, setup
+   renames a server-level file that neither SYSTEM nor an administrator owns and
+   uses the default configuration, so your settings would not be read. Do this
+   before you run the MSI: the installer (2.13.0 and later) then leaves out its own default
    files, which would hide your settings.
 3. **Install the module.** Download the signed MSI from the
    [download page](/download/) and run it, then `iisreset`. The installer
@@ -88,7 +92,9 @@ requests are dropped. Plan a maintenance window.
    site that has its own `pagespeed.config` or `iiswebspeed.config` in its root.
    Directives with the `iispeed` prefix are accepted alongside `pagespeed` and `ModPagespeed`. A
    `FileCachePath` under `%ProgramData%\We-Amp\IISWebSpeed\cache\` keeps
-   working: the module makes the directory again on the first request. If the
+   working: the module makes the directory again on the first request. Better is
+   to change it to `C:\ProgramData\We-Amp\PageSpeed\cache`: setup sets the
+   rights of that folder, but not of a cache under `IISWebSpeed`. If the
    path is anywhere else outside the module's own default cache directory and
    the directory is missing, create it by hand. [IIS configuration](/docs/iis-configuration/) has the lookup
    order.
