@@ -3,7 +3,7 @@ title: 'IIS configuration'
 description: 'mod_pagespeed on IIS via pagespeed.config, the native IIS module and successor to IISpeed: directive syntax, path matching, server and site-level config.'
 order: 27
 group: 'Configure'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-22
 ---
 
 mod_pagespeed runs on IIS as a native, in-process module — the successor to IISpeed. This page documents the `pagespeed.config` file format it reads. For the directives that apply across every platform (Apache, nginx, IIS), see [Configuration](/docs/configuration/); to install the module first, see [Install on IIS](/docs/install-iis/).
@@ -66,7 +66,7 @@ The module searches for configuration files in two locations:
 %ProgramData%\We-Amp\PageSpeed\pagespeed.config
 ```
 
-The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. A new installation creates the file under `PageSpeed\`. If the installer (2.13.0 and later) finds a server-level IISpeed file, it leaves its own out, and the module reads the `IISWebSpeed` directory. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
+The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. A new installation creates the file under `PageSpeed\`. If the installer (2.13.0 and later) finds a server-level IISpeed file, it leaves its own out, and the module reads the `IISWebSpeed` directory. Settings here are the defaults for every website that has its own `pagespeed.config` or `iiswebspeed.config`; this file alone turns no website on.
 
 ### Site-level config
 

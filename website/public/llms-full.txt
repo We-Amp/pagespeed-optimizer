@@ -229,7 +229,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [mod_pagespeed alternative](https://modpagespeed.com/alternatives/mod-pagespeed/): The archived Google module gets no more fixes; how to move to the maintained module and optimizer worker.
 - [The Google PageSpeed module](https://modpagespeed.com/alternatives/google-pagespeed-module/): What the original PageSpeed module was, its archived status, and where its maintained continuation runs.
 - [ngx_pagespeed alternative](https://modpagespeed.com/alternatives/ngx-pagespeed/): ngx_pagespeed no longer builds on current nginx; the maintained nginx module takes the same directives.
-- [IISpeed successor](https://modpagespeed.com/alternatives/iispeed/): IISpeed is end of life and gets no further fixes, including security fixes; its successor is the mod_pagespeed IIS module, and ASP.NET Core apps use the NuGet package.
+- [IISpeed successor](https://modpagespeed.com/alternatives/iispeed/): IISpeed is end of life, with no new builds: critical fixes until 1 December 2027 are delivered as the mod_pagespeed IIS module, starting with 2.14.0. ASP.NET Core apps use the NuGet package.
 - [mod_pagespeed vs Cloudflare APO](https://modpagespeed.com/alternatives/cloudflare-apo/): Edge HTML caching for WordPress compared with optimization at your own origin on any stack.
 - [mod_pagespeed vs Cloudinary](https://modpagespeed.com/alternatives/cloudinary/): A managed image service compared with self-hosted image, CSS, JavaScript and HTML optimization.
 - [mod_pagespeed vs imgix](https://modpagespeed.com/alternatives/imgix/): An image CDN compared with a self-hosted optimizer for images, CSS, JavaScript and HTML.
@@ -557,8 +557,7 @@ pagespeed on
 pagespeed FileCachePath %ProgramData%\We-Amp\PageSpeed\Cache
 ```
 
-After a fresh install of 2.13.0: open a page on each optimized site and run
-`iisreset` once more, so that the disk cache is used. Then [verify](https://modpagespeed.com/docs/getting-started/#verify-it-works).
+Then [verify](https://modpagespeed.com/docs/getting-started/#verify-it-works).
 
 Running IISpeed on that host? Save its
 configuration files, then uninstall it first: the two register the same handler.
@@ -3191,8 +3190,6 @@ Machine-readable recipe for coding agents: [modpagespeed.com/recipes/iis.md](htt
    Worker Process, choose Ignore or OK: the installer itself stops IIS and starts
    it again.
 4. Run `iisreset`.
-5. After a fresh install of 2.13.0: open a page on each optimized site and run
-   `iisreset` once more, so that the disk cache is used.
 
 The module reads `pagespeed.config`. A site is optimized only when its own
 physical root holds one; the server-level file at
@@ -3214,9 +3211,10 @@ If IISpeed is installed on this host, **uninstall it before running the MSI**.
 The two modules register the same handler in IIS and cannot coexist.
 
 **Save your IISpeed configuration files before you uninstall it.** The uninstall
-deletes the server-level file; the files in the sites' own folders stay.
-[Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/) has the steps in order,
-rollback included.
+deletes the server-level file; the files in the sites' own folders stay. The
+module has diverged a lot from IISpeed, so test it in an acceptance (staging)
+environment before production. [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/)
+has the steps in order, rollback included.
 
 ### The optimizer service
 
@@ -3429,7 +3427,7 @@ Then open `/pagespeed_global_admin` on the server itself.
 
 ### Can the IIS module and IISpeed run on the same host?
 
-No. Both register the same handler in IIS and one or both fail at site startup. Save your IISpeed configuration files first: uninstalling IISpeed deletes the server-level one. Then follow the steps in [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/).
+No. Both register the same handler in IIS and one or both fail at site startup. Save your IISpeed configuration files first: uninstalling IISpeed deletes the server-level one. Then follow the steps in [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/), and test the module in an acceptance (staging) environment before production.
 
 ### Does the IIS installer include the optimizer worker?
 
@@ -5813,13 +5811,33 @@ Move from IISpeed to the mod_pagespeed IIS module: save the configuration, unins
 
 Canonical URL: https://modpagespeed.com/docs/migrate-from-iispeed/
 
-IISpeed is end of life and gets no further fixes, including security fixes. Its successor is the native IIS module that
-mod_pagespeed ships, from the same code lineage, and the license transfer is free. The move is an uninstall,
-an install and a check. Uninstalling IISpeed deletes its server-level
-`iiswebspeed.config`. Save that file first and put it back before you run the
-MSI (step 2). The per-site files stay in place. The IIS package ships as a signed installer on the
+IISpeed is a separate, paid product that has reached end of life. There will be
+no new IISpeed builds. Critical fixes until 1 December 2027 are delivered as the current
+mod_pagespeed IIS module, a pre-built, signed installer that takes the place of IISpeed,
+starting with 2.14.0. "Critical" means security issues rated critical or high, data loss,
+and server crashes. The old IISpeed installer, from September 2022, does not contain the
+fix for CVE-2023-4863 and will not get it; the module does contain it. The
+[end-of-life advisory](https://modpagespeed.com/docs/end-of-life-releases/) says what is known and what to do.
+
+> **Test before production**
+>
+> The module comes from the same code lineage, but it has diverged a lot from IISpeed. Do
+> the whole move in an acceptance (staging) environment first, and check your own pages
+> there, before you change a production server.
+
+The move is an uninstall, an install and a check. Uninstalling IISpeed deletes its
+server-level `iiswebspeed.config`. Save that file first and put it back before you run
+the MSI (step 2). The per-site files stay in place. The IIS package ships as a signed installer on the
 mod_pagespeed GitHub release. [The IIS module page](https://modpagespeed.com/iis/) has the requirements
 and the first-run check.
+
+## Help with the move
+
+A running IISpeed subscription includes help by email with the move and with
+mod_pagespeed, at no extra cost, for as long as it runs. You carry out the move yourself.
+
+No running IISpeed subscription? For paid help with the move, write to
+[info@modpagespeed.com](mailto:info@modpagespeed.com).
 
 ## Before you start
 
@@ -5833,7 +5851,7 @@ and the first-run check.
 2. **Keep the IISpeed installer** you installed from. It is your rollback.
 3. **Plan for an empty cache.** Uninstalling IISpeed deletes its cache and log
    directories. The module optimizes your resources again on the first requests
-   after the move.
+   after the move, also in your acceptance test.
 
 ## Steps
 
@@ -5860,14 +5878,13 @@ and the first-run check.
    [download page](https://modpagespeed.com/download/) and run it, then `iisreset`. The installer
    registers the module as a native HTTP module and creates the default cache
    directory at `%ProgramData%\We-Amp\PageSpeed\Cache`.
-   [Install on IIS](https://modpagespeed.com/docs/install-iis/) has the requirements. After a fresh
-   install of 2.13.0, open a page on each optimized site and run `iisreset`
-   once more, so that the disk cache is used.
+   [Install on IIS](https://modpagespeed.com/docs/install-iis/) has the requirements.
 4. **Check that the configuration is read.** The module reads the server-level
    file you put back and the per-site IISpeed files. In each place it looks, it
    prefers `pagespeed.config` over `iiswebspeed.config`. At the server level it
    uses the first of the `PageSpeed\` and `IISWebSpeed\` directories under
-   `%ProgramData%\We-Amp\` that has a config file.
+   `%ProgramData%\We-Amp\` that has a config file. The module only optimizes a
+   site that has its own `pagespeed.config` or `iiswebspeed.config` in its root.
    Directives with the `iispeed` prefix are accepted alongside `pagespeed` and `ModPagespeed`. A
    `FileCachePath` under `%ProgramData%\We-Amp\IISWebSpeed\cache\` keeps
    working: the module makes the directory again on the first request. If the
@@ -5901,9 +5918,7 @@ Put your saved file back at
 `%ProgramData%\We-Amp\PageSpeed\pagespeed.config` and the `pagespeed.config` in
 the IIS default web root, normally `C:\inetpub\wwwroot`, but only if the
 installer made them and you have not changed them. If you put your settings in
-them, keep them: the module reads them. Run `iisreset`. With 2.13.0, open a page
-on each optimized site and run `iisreset` once more, so that the disk cache is
-used. If you later use Repair on the module, remove both files again. No saved
+them, keep them: the module reads them. Run `iisreset`. If you later use Repair on the module, remove both files again. No saved
 copy? Restore the file from a backup of the server.
 
 ## Common stumbles
@@ -5930,11 +5945,15 @@ any per-site files you renamed back to `iiswebspeed.config`, and run `iisreset`
 again. Nothing on our side needs undoing. Uninstalling the module takes
 every IIS site on the server down for the duration, as installing it did.
 
+Going back to IISpeed also brings back the libraries in its installer, without the fix
+for CVE-2023-4863. If you do not need optimization in the meantime, leave IISpeed
+uninstalled; see the [end-of-life advisory](https://modpagespeed.com/docs/end-of-life-releases/#what-to-do).
+
 ## Frequently asked questions
 
 ### What happens to my IISpeed subscription?
 
-Request the license transfer through the form at https://modpagespeed.com/contact/?topic=iispeed-transfer. A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs. The software itself is free to install and run, in development and in production, and needs no subscription or licence. Other questions go to info@we-amp.com.
+You can renew it until 1 December 2027, at your current rate. If your paid term runs past that date, it still includes help by email, but we promise no critical fixes after 1 December 2027. A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs. You carry out the move yourself. IISpeed customers can also transfer their subscription or license to mod_pagespeed at no cost, and keep the paid term they have left: request the transfer through the form at https://modpagespeed.com/contact/?topic=iispeed-transfer. A license without a paid term left does not include support. No new license is needed. Other questions go to info@we-amp.com.
 
 ### Do I have to rewrite my IISpeed configuration?
 
@@ -6443,8 +6462,13 @@ Google.
 - Builds made from the original project's unreleased source after 1.14.36.1. They
   identify themselves as `1.15.0.0-` followed by a number.
 - IISpeed, We-Amp's product for IIS, which was built on these releases. It reports five
-  numbers, such as `1.14.36.1.4`. It is end of life and gets no further fixes, including
-  security fixes. The free license transfer to mod_pagespeed is the way forward.
+  numbers, such as `1.14.36.1.4`. It is a separate, paid product that has reached end of
+  life. There will be no new IISpeed builds. Critical fixes until 1 December 2027 are
+  delivered as the current mod_pagespeed IIS module, a pre-built, signed installer that
+  takes the place of IISpeed, starting with 2.14.0. "Critical" means security issues rated
+  critical or high, data loss, and server crashes. The old IISpeed installer does not
+  contain the fix for CVE-2023-4863 and will not get it; the module does contain it. See
+  [what to do](https://modpagespeed.com/docs/end-of-life-releases/#what-to-do) below.
 
 It does not cover releases of the current mod_pagespeed. For those, see the
 [security updates](https://modpagespeed.com/docs/release-notes/#security-updates) in the release notes and the
@@ -6464,7 +6488,7 @@ curl -sL -o /dev/null -D - https://www.example.com/ | grep -i -E 'x-mod-pagespee
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Four numbers up to `1.14.36.1`, such as `1.13.35.2-0` or `1.14.36.1-0` | Identifies as a release of the original project. End of life. |
 | `1.15.0.0-` and a number                                               | Identifies as a build of the original project's unreleased source. End of life.                                                   |
-| Five numbers, such as `1.14.36.1.4` | Usually IISpeed, We-Amp's product for IIS. End of life, with no further fixes, including security fixes. |
+| Five numbers, such as `1.14.36.1.4` | Usually IISpeed, We-Amp's product for IIS. End of life. It does not contain the fix for CVE-2023-4863 and will not get it. |
 | Three numbers, such as `1.19.0` or `2.8.2`                             | A release of the current mod_pagespeed. Not covered here; check it against the [security updates](https://modpagespeed.com/docs/release-notes/#security-updates). |
 | Any other suffix, such as `1.13.35.2-5w` | Not matched here. Ask whoever built it what it contains. |
 | `on`, `1` or other text | The version is hidden. The current mod_pagespeed shows `on` by default since 2.7.0, but any build can be set to show it. Check the installed package, as shown below. |
@@ -6514,9 +6538,9 @@ module's own code.
 - **What third-party builds contain.** We looked at public packaging information and
   found no packager that states it updated these libraries under an original version
   number. We have not inspected third-party binaries.
-- **Which library versions IISpeed carries.** The IISpeed installer on our download
-  page was built in September 2022, before the fixed libwebp existed. Treat IISpeed like
-  the releases above.
+- **Which library versions IISpeed carries.** The last IISpeed installer was built in September
+  2022, before the fixed libwebp existed, so it does not contain that fix. Treat IISpeed
+  like the releases above.
 
 ## What to do
 
@@ -6538,8 +6562,9 @@ Back up the module's configuration and test each step in staging first.
    keeps the directives and the filter names, with a few exceptions listed in the
    guides: [Migrate from the archived Google module](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/)
    and [Migrate from ngx_pagespeed](https://modpagespeed.com/docs/migrate-from-ngx-pagespeed/). From IISpeed, see
-   [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/). Other maintained
-   builds and implementations exist; we have not assessed them.
+   [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/); the IIS module has diverged a lot
+   from IISpeed, so test it in an acceptance (staging) environment before production.
+   Other maintained builds and implementations exist; we have not assessed them.
 
 ### If you cannot do either yet
 
@@ -16572,7 +16597,7 @@ The module searches for configuration files in two locations:
 %ProgramData%\We-Amp\PageSpeed\pagespeed.config
 ```
 
-The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. A new installation creates the file under `PageSpeed\`. If the installer (2.13.0 and later) finds a server-level IISpeed file, it leaves its own out, and the module reads the `IISWebSpeed` directory. Settings here are the defaults for every website that has its own `pagespeed.config`; this file alone turns no website on.
+The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If no file exists there, the module looks in `%ProgramData%\We-Amp\IISWebSpeed\` instead. The first directory with a config file is used and the two are not merged. A new installation creates the file under `PageSpeed\`. If the installer (2.13.0 and later) finds a server-level IISpeed file, it leaves its own out, and the module reads the `IISWebSpeed` directory. Settings here are the defaults for every website that has its own `pagespeed.config` or `iiswebspeed.config`; this file alone turns no website on.
 
 ### Site-level config
 

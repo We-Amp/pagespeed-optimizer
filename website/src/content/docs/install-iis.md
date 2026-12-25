@@ -8,7 +8,7 @@ lastUpdated: 2026-12-23
 datePublished: 2026-10-08
 faq:
   - q: 'Can the IIS module and IISpeed run on the same host?'
-    a: 'No. Both register the same handler in IIS and one or both fail at site startup. Save your IISpeed configuration files first: uninstalling IISpeed deletes the server-level one. Then follow the steps in [Migrate from IISpeed](/docs/migrate-from-iispeed/).'
+    a: 'No. Both register the same handler in IIS and one or both fail at site startup. Save your IISpeed configuration files first: uninstalling IISpeed deletes the server-level one. Then follow the steps in [Migrate from IISpeed](/docs/migrate-from-iispeed/), and test the module in an acceptance (staging) environment before production.'
   - q: 'Does the IIS installer include the optimizer worker?'
     a: 'Yes, from the 2.5.0 installer on, as the Windows service `WeAmpPageSpeedOptimizer`, installed disabled. Until you turn it on and point the module at it with `DaemonSocketPath` and `DaemonVolumePath`, the module optimizes on its own exactly as before.'
 ---
@@ -67,8 +67,6 @@ requests are dropped. Plan a maintenance window.
    Worker Process, choose Ignore or OK: the installer itself stops IIS and starts
    it again.
 4. Run `iisreset`.
-5. After a fresh install of 2.13.0: open a page on each optimized site and run
-   `iisreset` once more, so that the disk cache is used.
 
 The module reads `pagespeed.config`. A site is optimized only when its own
 physical root holds one; the server-level file at
@@ -90,9 +88,10 @@ If IISpeed is installed on this host, **uninstall it before running the MSI**.
 The two modules register the same handler in IIS and cannot coexist.
 
 **Save your IISpeed configuration files before you uninstall it.** The uninstall
-deletes the server-level file; the files in the sites' own folders stay.
-[Migrate from IISpeed](/docs/migrate-from-iispeed/) has the steps in order,
-rollback included.
+deletes the server-level file; the files in the sites' own folders stay. The
+module has diverged a lot from IISpeed, so test it in an acceptance (staging)
+environment before production. [Migrate from IISpeed](/docs/migrate-from-iispeed/)
+has the steps in order, rollback included.
 
 ### The optimizer service {#the-optimizer-service}
 
