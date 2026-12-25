@@ -1,1 +1,0 @@
-Added: a proxy that serves a public, read-only console from the optimizer's API can mark its requests with the header `X-PageSpeed-Public-Reader: 1`. They are answered as `--api-read-open` answers a reader without the token, also over the unix socket.

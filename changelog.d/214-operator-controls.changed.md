@@ -1,1 +1,0 @@
-Changed: **nginx reload directives.** `pagespeed_force_refresh_html` and `pagespeed_force_refresh` are now older names for one word each of `pagespeed_ignore_client_directives`. They keep working and the defaults are the same; where both names are set at one level, the new one wins and nginx logs a warning.

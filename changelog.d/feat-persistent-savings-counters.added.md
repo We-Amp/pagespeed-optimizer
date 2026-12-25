@@ -1,1 +1,0 @@
-Added: `pagespeed-optimizer --reset-serve-counters` sets the serve counters back to zero and exits; the optimizer and the web server can keep running. The optimizer keeps a row for each of the first 64 host names it sees after a reset, so use it when hosts you no longer serve fill those rows.
