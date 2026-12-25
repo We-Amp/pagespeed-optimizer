@@ -1,8 +1,8 @@
 {
   "source": {
     "repo": "https://github.com/We-Amp/mod_pagespeed",
-    "tag": "v2.13.0",
-    "commit": "5ca23bff75a1f9defcfd37f33d63d8dc665c8acb"
+    "tag": "v2.14.0",
+    "commit": "70040f7de02d5e18632b03cdcace879f82a8dd41"
   },
   "generator": "website/scripts/generate-references.mjs",
   "areas": [
@@ -1267,6 +1267,49 @@
       "safeToPrint": null
     },
     {
+      "name": "BlockPurges",
+      "kind": "option",
+      "area": "Caching",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedBlockPurges none|all|word[,word ...]",
+        "nginx": "pagespeed BlockPurges none|all|word[,word ...];",
+        "iis": "pagespeed BlockPurges none|all|word[,word ...]"
+      },
+      "default": null,
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory",
+          ".htaccess"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "Which cache purges over the network are refused: none, all, or a list of method, console, api and whole. Below server level only the purge method for single URLs is decided. The flush file always works.",
+      "descriptionSource": "source",
+      "scope": "directory",
+      "valueType": "keywords",
+      "id": "bp",
+      "origin": "system",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
       "name": "CacheFlushFilename",
       "kind": "option",
       "area": "Caching",
@@ -1363,8 +1406,7 @@
         "apache": [
           "server config",
           "virtual host",
-          "directory",
-          ".htaccess"
+          "directory"
         ],
         "nginx": [
           "http",
@@ -2804,12 +2846,12 @@
         ]
       },
       "since": null,
-      "description": "Let a client's reload headers (Cache-Control: no-cache or max-age=0, or Pragma: no-cache without a Cache-Control) bypass the optimizer daemon's cached copy of a resource, so the origin's own bytes are sent. Default off: a reload is served from the cache.",
+      "description": "Let a client's reload headers (Cache-Control: no-cache or max-age=0, or Pragma: no-cache without a Cache-Control) bypass the optimizer daemon's cached copy of a resource, so the origin's own bytes are sent. On takes reload-files out of IgnoreClientDirectives, off puts it in; IgnoreClientDirectives at the same level wins.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "bool",
       "id": "dshrf",
-      "origin": "apache",
+      "origin": "system",
       "deprecated": false,
       "safeToPrint": true
     },
@@ -3694,8 +3736,7 @@
         "apache": [
           "server config",
           "virtual host",
-          "directory",
-          ".htaccess"
+          "directory"
         ],
         "nginx": [
           "http",
@@ -5748,6 +5789,49 @@
       "origin": "apache",
       "deprecated": true,
       "safeToPrint": null
+    },
+    {
+      "name": "IgnoreClientDirectives",
+      "kind": "option",
+      "area": "Other",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedIgnoreClientDirectives none|all|word[,word ...]",
+        "nginx": "pagespeed IgnoreClientDirectives none|all|word[,word ...];",
+        "iis": "pagespeed IgnoreClientDirectives none|all|word[,word ...]"
+      },
+      "default": "reload-files",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory",
+          ".htaccess"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "Which wishes in a client's Cache-Control and Pragma are ignored: none, all, or a list of reload-html, reload-files and no-transform. Default reload-files.",
+      "descriptionSource": "source",
+      "scope": "directory",
+      "valueType": "keywords",
+      "id": "icd",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
     },
     {
       "name": "ImageInlineMaxBytes",
@@ -10200,8 +10284,7 @@
         "apache": [
           "server config",
           "virtual host",
-          "directory",
-          ".htaccess"
+          "directory"
         ],
         "nginx": [
           "http",
@@ -10253,7 +10336,7 @@
         ]
       },
       "since": null,
-      "description": "OPT-IN, default off. Declares that the admin pages are reachable from the network on purpose. When on, the loopback warning for admin handlers is replaced by one informational line, and the console shows an informational finding instead of the exposure warning. Access control is unchanged.",
+      "description": "OPT-IN, default off. Declares that the admin pages are reachable from the network on purpose. When on, the loopback warning for admin handlers is replaced by one informational line, and the console shows an informational finding instead of the exposure warning. Purging from the console, deleting a cache entry and re-arming the HTML cache breaker then work only for requests from the server itself, and other readers do not see the query values of URLs. BlockPurges none allows purging and deleting from everywhere again. PURGE requests follow BlockPurges only.",
       "descriptionSource": "source",
       "scope": "process",
       "valueType": "bool",
@@ -10820,18 +10903,15 @@
         "apache": [
           "server config",
           "virtual host",
-          "directory",
-          ".htaccess"
+          "directory"
         ],
         "nginx": [
           "http",
-          "server",
-          "location"
+          "server"
         ],
         "query": false,
         "iis": [
-          "pagespeed.config",
-          "match rules"
+          "pagespeed.config, outside match rules"
         ]
       },
       "since": null,
@@ -11104,6 +11184,49 @@
       "safeToPrint": null
     },
     {
+      "name": "RewriteDataSrcset",
+      "kind": "option",
+      "area": "Images",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedRewriteDataSrcset on|off",
+        "nginx": "pagespeed RewriteDataSrcset on|off;",
+        "iis": "pagespeed RewriteDataSrcset on|off"
+      },
+      "default": "on",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory",
+          ".htaccess"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "Optimize the images listed in the data-srcset of an <img>, where lazy loading scripts keep its srcset.",
+      "descriptionSource": "source",
+      "scope": "directory",
+      "valueType": "bool",
+      "id": "rwds",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
       "name": "RewriteDeadlinePerFlushMs",
       "kind": "option",
       "area": "Enabling and filter selection",
@@ -11185,6 +11308,49 @@
       "scope": "directory",
       "valueType": "enum",
       "id": "l",
+      "origin": "rewrite_options",
+      "deprecated": false,
+      "safeToPrint": true
+    },
+    {
+      "name": "RewritePictureSources",
+      "kind": "option",
+      "area": "Other",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedRewritePictureSources on|off",
+        "nginx": "pagespeed RewritePictureSources on|off;",
+        "iis": "pagespeed RewritePictureSources on|off"
+      },
+      "default": "on",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host",
+          "directory",
+          ".htaccess"
+        ],
+        "nginx": [
+          "http",
+          "server",
+          "location"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config",
+          "match rules"
+        ]
+      },
+      "since": null,
+      "description": "Optimize the images listed in the <source> elements of a <picture>.",
+      "descriptionSource": "source",
+      "scope": "directory",
+      "valueType": "bool",
+      "id": "rps",
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": true
@@ -13374,20 +13540,29 @@
       "kind": "option",
       "area": "Bot authentication and licensing",
       "platforms": [
+        "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
-        "apache": null,
-        "nginx": "pagespeed WebBotAuth on|off;"
+        "apache": "ModPagespeedWebBotAuth on|off",
+        "nginx": "pagespeed WebBotAuth on|off;",
+        "iis": "pagespeed WebBotAuth on|off"
       },
       "default": "off",
       "context": {
-        "apache": null,
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Enable observe-only Web-Bot-Auth (RFC 9421) request classification, surfaced as $x_verified_bot. Never blocks. Default off.",
@@ -13395,7 +13570,46 @@
       "scope": "server",
       "valueType": "bool",
       "id": "wba",
-      "origin": "nginx",
+      "origin": "system",
+      "deprecated": false,
+      "safeToPrint": false
+    },
+    {
+      "name": "WebBotAuthAcceptUnknownSigners",
+      "kind": "option",
+      "area": "Bot authentication and licensing",
+      "platforms": [
+        "apache",
+        "iis",
+        "nginx"
+      ],
+      "syntax": {
+        "apache": "ModPagespeedWebBotAuthAcceptUnknownSigners on|off",
+        "nginx": "pagespeed WebBotAuthAcceptUnknownSigners on|off;",
+        "iis": "pagespeed WebBotAuthAcceptUnknownSigners on|off"
+      },
+      "default": "off",
+      "context": {
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
+        "nginx": [
+          "http",
+          "server"
+        ],
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
+      },
+      "since": null,
+      "description": "Treat a request with complete, current signature material whose key id names no key in any configured key source (the key is never fetched) as a known agent for serving, like a request whose User-Agent names a known agent: $x_verified_bot / X_VERIFIED_BOT reads \"unverified\". Anyone can attach signature headers, so this grants nothing that needs a proven identity: such a request never counts as verified, never gets a WebBotAuthVerifiedBots name and never feeds WebBotAuthBotDetection. With it on, a key id missing from a configured directory that the request's Signature-Agent names reads \"key-not-ready\" instead. A single key without a key id in WebBotAuthKeyDirectoryFile answers every key id, so with one no signer is unknown. Unknown signers are counted whether this is on or off; the counter document keeps up to 32 claimed hosts. A new host then takes the place of the one with the lowest count and counts on from it, so a count can include requests of hosts it replaced, and a host that sends more than 1 in 32 of these requests keeps its place. Requires WebBotAuth. Default off.",
+      "descriptionSource": "source",
+      "scope": "server",
+      "valueType": "bool",
+      "id": "wbaus",
+      "origin": "system",
       "deprecated": false,
       "safeToPrint": false
     },
@@ -13404,20 +13618,29 @@
       "kind": "option",
       "area": "Bot authentication and licensing",
       "platforms": [
+        "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
-        "apache": null,
-        "nginx": "pagespeed WebBotAuthBotDetection on|off;"
+        "apache": "ModPagespeedWebBotAuthBotDetection on|off",
+        "nginx": "pagespeed WebBotAuthBotDetection on|off;",
+        "iis": "pagespeed WebBotAuthBotDetection on|off"
       },
       "default": "off",
       "context": {
-        "apache": null,
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Let a verified Web-Bot-Auth signature classify the request as an automated client for PageSpeed's own bot detection, so a signed agent is recognised even when it presents a browser user-agent. Suppresses the measurement beacons and lazyload for that request; never blocks it. Requires WebBotAuth. Default off (verdict stays observe-only).",
@@ -13425,7 +13648,7 @@
       "scope": "server",
       "valueType": "bool",
       "id": "wbabd",
-      "origin": "nginx",
+      "origin": "system",
       "deprecated": false,
       "safeToPrint": false
     },
@@ -13434,28 +13657,37 @@
       "kind": "option",
       "area": "Bot authentication and licensing",
       "platforms": [
+        "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
-        "apache": null,
-        "nginx": "pagespeed WebBotAuthDirectoryHost value;"
+        "apache": "ModPagespeedWebBotAuthDirectoryHost value",
+        "nginx": "pagespeed WebBotAuthDirectoryHost value;",
+        "iis": "pagespeed WebBotAuthDirectoryHost value"
       },
       "default": "",
       "context": {
-        "apache": null,
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
-      "description": "The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl, and the name of that key source in WebBotAuthVerifiedBots (keyid@host=name). Ignored by the local-file static provider. Never request-derived. Default empty.",
+      "description": "Overrides the name of a single fetched key directory: the warm-fetch cache key and the name of that key source in WebBotAuthVerifiedBots (keyid@host=name). Without it each directory in WebBotAuthKeyDirectoryUrl is named by its URL's host. Valid only with a single directory. Never request-derived. Default empty.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
       "id": "wbadh",
-      "origin": "nginx",
+      "origin": "system",
       "deprecated": false,
       "safeToPrint": false
     },
@@ -13464,20 +13696,29 @@
       "kind": "option",
       "area": "Bot authentication and licensing",
       "platforms": [
+        "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
-        "apache": null,
-        "nginx": "pagespeed WebBotAuthKeyDirectoryAllowlist value;"
+        "apache": "ModPagespeedWebBotAuthKeyDirectoryAllowlist value",
+        "nginx": "pagespeed WebBotAuthKeyDirectoryAllowlist value;",
+        "iis": "pagespeed WebBotAuthKeyDirectoryAllowlist value"
       },
       "default": "",
       "context": {
-        "apache": null,
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "SSRF allowlist: comma-separated https origins (scheme://host[:port]) the warm-fetch may contact. Empty => warm-fetch disabled (fail-closed). Default empty.",
@@ -13485,7 +13726,7 @@
       "scope": "server",
       "valueType": "string",
       "id": "wbakda",
-      "origin": "nginx",
+      "origin": "system",
       "deprecated": false,
       "safeToPrint": false
     },
@@ -13494,20 +13735,29 @@
       "kind": "option",
       "area": "Bot authentication and licensing",
       "platforms": [
+        "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
-        "apache": null,
-        "nginx": "pagespeed WebBotAuthKeyDirectoryFile value;"
+        "apache": "ModPagespeedWebBotAuthKeyDirectoryFile value",
+        "nginx": "pagespeed WebBotAuthKeyDirectoryFile value;",
+        "iis": "pagespeed WebBotAuthKeyDirectoryFile value"
       },
       "default": "",
       "context": {
-        "apache": null,
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. No network fetch. A key id that names a key in this file is verified with that key, also when WebBotAuthKeyDirectoryUrl is configured. Default empty.",
@@ -13515,7 +13765,7 @@
       "scope": "server",
       "valueType": "string",
       "id": "wbakdf",
-      "origin": "nginx",
+      "origin": "system",
       "deprecated": false,
       "safeToPrint": false
     },
@@ -13524,20 +13774,29 @@
       "kind": "option",
       "area": "Bot authentication and licensing",
       "platforms": [
+        "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
-        "apache": null,
-        "nginx": "pagespeed WebBotAuthKeyDirectoryRefreshSec value;"
+        "apache": "ModPagespeedWebBotAuthKeyDirectoryRefreshSec value",
+        "nginx": "pagespeed WebBotAuthKeyDirectoryRefreshSec value;",
+        "iis": "pagespeed WebBotAuthKeyDirectoryRefreshSec value"
       },
       "default": "",
       "context": {
-        "apache": null,
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Warm-fetch refresh interval in seconds (clamped). Empty => default 3600. Default empty.",
@@ -13545,7 +13804,7 @@
       "scope": "server",
       "valueType": "string",
       "id": "wbakdr",
-      "origin": "nginx",
+      "origin": "system",
       "deprecated": false,
       "safeToPrint": false
     },
@@ -13554,28 +13813,37 @@
       "kind": "option",
       "area": "Bot authentication and licensing",
       "platforms": [
+        "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
-        "apache": null,
-        "nginx": "pagespeed WebBotAuthKeyDirectoryUrl value;"
+        "apache": "ModPagespeedWebBotAuthKeyDirectoryUrl value",
+        "nginx": "pagespeed WebBotAuthKeyDirectoryUrl value;",
+        "iis": "pagespeed WebBotAuthKeyDirectoryUrl value"
       },
       "default": "",
       "context": {
-        "apache": null,
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
-      "description": "HTTPS URL of the signer's JWKS directory, fetched off-request by a background thread and cached; the request path reads cache-only and never fetches. Requires WebBotAuthKeyDirectoryAllowlist and WebBotAuthDirectoryHost. Default empty (no network fetch).",
+      "description": "HTTPS URLs of signer JWKS directories, comma-separated; repeating the directive adds to the list (at most 16, one per host). Each is fetched off-request by a background thread and cached under its host; the request path reads cache-only and never fetches. Requires WebBotAuthKeyDirectoryAllowlist, which must list each URL's origin as written (a host with a final dot needs it on the allowlist too). When two directories publish one key id with different keys, the first listed is used. Default empty (no network fetch).",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
       "id": "wbakdu",
-      "origin": "nginx",
+      "origin": "system",
       "deprecated": false,
       "safeToPrint": false
     },
@@ -13584,20 +13852,29 @@
       "kind": "option",
       "area": "Bot authentication and licensing",
       "platforms": [
+        "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
-        "apache": null,
-        "nginx": "pagespeed WebBotAuthPublicCounter value;"
+        "apache": "ModPagespeedWebBotAuthPublicCounter value",
+        "nginx": "pagespeed WebBotAuthPublicCounter value;",
+        "iis": "pagespeed WebBotAuthPublicCounter value"
       },
       "default": "",
       "context": {
-        "apache": null,
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
       "description": "Opt-in verified-crawl counter mode (experimental): off (default) | private | public. Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter; the exact document is gated by the PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN env bearer token. Default off (endpoint invisible).",
@@ -13605,7 +13882,7 @@
       "scope": "server",
       "valueType": "string",
       "id": "wbapc",
-      "origin": "nginx",
+      "origin": "system",
       "deprecated": false,
       "safeToPrint": false
     },
@@ -13614,28 +13891,37 @@
       "kind": "option",
       "area": "Bot authentication and licensing",
       "platforms": [
+        "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
-        "apache": null,
-        "nginx": "pagespeed WebBotAuthTelemetry on|off;"
+        "apache": "ModPagespeedWebBotAuthTelemetry on|off",
+        "nginx": "pagespeed WebBotAuthTelemetry on|off;",
+        "iis": "pagespeed WebBotAuthTelemetry on|off"
       },
       "default": "off",
       "context": {
-        "apache": null,
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
-      "description": "Count verified/signed-agent requests in the opt-in web_bot_auth_verified_signed_requests statistic (and non-web-bot-auth signature material in web_bot_auth_other_signature_requests). Default off.",
+      "description": "Count verified/signed-agent requests in the opt-in web_bot_auth_verified_signed_requests statistic (and non-web-bot-auth signature material in web_bot_auth_other_signature_requests, and signers no configured key source knows in web_bot_auth_unknown_signer). Default off.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "bool",
       "id": "wbat",
-      "origin": "nginx",
+      "origin": "system",
       "deprecated": false,
       "safeToPrint": false
     },
@@ -13644,28 +13930,37 @@
       "kind": "option",
       "area": "Bot authentication and licensing",
       "platforms": [
+        "apache",
+        "iis",
         "nginx"
       ],
       "syntax": {
-        "apache": null,
-        "nginx": "pagespeed WebBotAuthVerifiedBots value;"
+        "apache": "ModPagespeedWebBotAuthVerifiedBots value",
+        "nginx": "pagespeed WebBotAuthVerifiedBots value;",
+        "iis": "pagespeed WebBotAuthVerifiedBots value"
       },
       "default": "",
       "context": {
-        "apache": null,
+        "apache": [
+          "server config",
+          "virtual host"
+        ],
         "nginx": [
           "http",
           "server"
         ],
-        "query": false
+        "query": false,
+        "iis": [
+          "pagespeed.config, outside match rules"
+        ]
       },
       "since": null,
-      "description": "Verified-bot registry: comma-separated keyid=name pairs. With both WebBotAuthKeyDirectoryFile and WebBotAuthKeyDirectoryUrl configured, a name is applied only when keyid is the key's JWK thumbprint or the entry names its key source: keyid@file=name or keyid@<WebBotAuthDirectoryHost>=name.",
+      "description": "Verified-bot registry: comma-separated keyid=name pairs. With more than one key source configured (the WebBotAuthKeyDirectoryFile and each directory of WebBotAuthKeyDirectoryUrl), a name is applied only when keyid is the key's JWK thumbprint or the entry names its key source: keyid@file=name or keyid@<directory host>=name.",
       "descriptionSource": "source",
       "scope": "server",
       "valueType": "string",
       "id": "wbavb",
-      "origin": "nginx",
+      "origin": "system",
       "deprecated": false,
       "safeToPrint": false
     },

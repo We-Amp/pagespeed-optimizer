@@ -5,7 +5,7 @@ order: 22
 group: 'Configure'
 menu: true
 navLabel: 'Worker configuration'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-25
 faq:
   - q: 'What is the difference between safe and aggressive cache modes?'
     a: 'Safe mode adds `must-revalidate` to responses with a `max-age`, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML gets `no-cache` in both modes, unless the origin or `pagespeed_html_max_age` gives it a lifetime.'
@@ -80,7 +80,7 @@ reads everything else (the worker socket, the HTML toggle, URL normalization, th
 
 <!-- generated:begin thin-module-directives -->
 
-[`pagespeed`](#pagespeed), [`pagespeed_cache_path`](#pagespeed_cache_path), [`pagespeed_disallow`](#pagespeed_disallow), [`pagespeed_hot_threshold`](#pagespeed_hot_threshold), [`pagespeed_max_age`](#pagespeed_max_age), [`pagespeed_immutable_max_age`](#pagespeed_immutable_max_age), [`pagespeed_synthesize_swr`](#pagespeed_synthesize_swr), [`pagespeed_conditional_revalidation`](#pagespeed_conditional_revalidation), [`pagespeed_stale_if_error_max_age`](#pagespeed_stale_if_error_max_age), [`pagespeed_html_max_age`](#pagespeed_html_max_age), [`pagespeed_css_max_age`](#pagespeed_css_max_age), [`pagespeed_image_max_age`](#pagespeed_image_max_age), [`pagespeed_force_refresh_html`](#pagespeed_force_refresh_html), [`pagespeed_force_refresh`](#pagespeed_force_refresh), [`pagespeed_trust_x_forwarded_proto`](#pagespeed_trust_x_forwarded_proto), [`pagespeed_cache_mode`](#pagespeed_cache_mode), [`pagespeed_agent_content_signal`](#pagespeed_agent_content_signal), [`pagespeed_vouch_hosts`](#pagespeed_vouch_hosts)
+[`pagespeed`](#pagespeed), [`pagespeed_cache_path`](#pagespeed_cache_path), [`pagespeed_disallow`](#pagespeed_disallow), [`pagespeed_hot_threshold`](#pagespeed_hot_threshold), [`pagespeed_max_age`](#pagespeed_max_age), [`pagespeed_immutable_max_age`](#pagespeed_immutable_max_age), [`pagespeed_synthesize_swr`](#pagespeed_synthesize_swr), [`pagespeed_conditional_revalidation`](#pagespeed_conditional_revalidation), [`pagespeed_stale_if_error_max_age`](#pagespeed_stale_if_error_max_age), [`pagespeed_html_compare`](#pagespeed_html_compare), [`pagespeed_html_max_age`](#pagespeed_html_max_age), [`pagespeed_css_max_age`](#pagespeed_css_max_age), [`pagespeed_image_max_age`](#pagespeed_image_max_age), [`pagespeed_ignore_client_directives`](#pagespeed_ignore_client_directives), [`pagespeed_force_refresh_html`](#pagespeed_force_refresh_html), [`pagespeed_force_refresh`](#pagespeed_force_refresh), [`pagespeed_trust_x_forwarded_proto`](#pagespeed_trust_x_forwarded_proto), [`pagespeed_cache_mode`](#pagespeed_cache_mode), [`pagespeed_agent_content_signal`](#pagespeed_agent_content_signal), [`pagespeed_vouch_hosts`](#pagespeed_vouch_hosts)
 
 #### pagespeed {#pagespeed}
 
@@ -206,7 +206,6 @@ Window in seconds during which a stale cached response may be served when the
 origin fails; `0` disables it. The default matches the `stale-if-error=86400`
 that aggressive mode advertises to downstream caches.
 
-:::next-release{after="2.13.0"}
 #### pagespeed_html_compare {#pagespeed_html_compare}
 
 - **Syntax:** `pagespeed_html_compare on | off;`
@@ -236,7 +235,6 @@ differs, the visitor gets the origin's response unchanged.
   without it.
 - Needs `proxy_buffering` (or its FastCGI counterpart), which is on by default.
 - Use one front end per cache volume.
-:::
 
 #### pagespeed_html_max_age {#pagespeed_html_max_age}
 
@@ -270,7 +268,6 @@ Default `max-age` in seconds for CSS and JavaScript the origin serves without a
 Default `max-age` in seconds for images the origin serves without a
 `Cache-Control` header. The default follows the cache mode.
 
-:::next-release{after="2.13.0"}
 #### pagespeed_ignore_client_directives {#pagespeed_ignore_client_directives}
 
 - **Syntax:** `pagespeed_ignore_client_directives none | all | word[,word ...];`
@@ -293,7 +290,6 @@ checked at the origin and a reload of any other file is answered from the cache.
 The response to a request with `Cache-Control: no-store` is never stored,
 whatever this is set to. An unknown word stops nginx from starting. See
 [Browser force-refresh](/docs/cache-control/#browser-force-refresh).
-:::
 
 #### pagespeed_force_refresh_html {#pagespeed_force_refresh_html}
 
@@ -626,11 +622,11 @@ Boolean `--no-…` flags switch a transform off, and
 
 <!-- generated:begin worker-flags -->
 
-Sections: [General options](#flags-general-options) (89) · [Windows service](#flags-windows-service) (2) · [Cache key normalization](#flags-cache-key-normalization) (4) · [SVG auto-vectorization](#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](#flags-agent-optimize-experimental-off-by-default) (9) · [Web Bot Auth (observe-only, off by default)](#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
+Sections: [General options](#flags-general-options) (94) · [Windows service](#flags-windows-service) (2) · [Cache key normalization](#flags-cache-key-normalization) (4) · [SVG auto-vectorization](#flags-svg-auto-vectorization) (11) · [Agent optimize (experimental, off by default)](#flags-agent-optimize-experimental-off-by-default) (9) · [Web Bot Auth (observe-only, off by default)](#flags-web-bot-auth-observe-only-off-by-default) (4) · [RSL-CAP enforcement (experimental, off by default)](#flags-rsl-cap-enforcement-experimental-off-by-default) (5).
 
 ### General options {#flags-general-options}
 
-[`--socket`](#--socket), [`--cache-dir`](#--cache-dir), [`--cache-path`](#--cache-path), [`--cache-size`](#--cache-size), [`--ram-cache-size`](#--ram-cache-size), [`--read-lease-duration`](#--read-lease-duration), [`--lease-wrap-ceiling`](#--lease-wrap-ceiling), [`--num-threads`](#--num-threads), [`--max-connections`](#--max-connections), [`--max-buffer-size`](#--max-buffer-size), [`--connection-timeout`](#--connection-timeout), [`--shutdown-timeout`](#--shutdown-timeout), [`--html-mode`](#--html-mode), [`--disable-html`](#--disable-html), [`--disable-css`](#--disable-css), [`--disable-js`](#--disable-js), [`--disable-image`](#--disable-image), [`--proactive-image-variants`](#--proactive-image-variants), [`--no-proactive-viewport-variants`](#--no-proactive-viewport-variants), [`--no-proactive-savedata-variants`](#--no-proactive-savedata-variants), [`--no-proactive-density-variants`](#--no-proactive-density-variants), [`--enable-warmup`](#--enable-warmup), [`--no-lazy-load-images`](#--no-lazy-load-images), [`--no-image-dimensions`](#--no-image-dimensions), [`--no-lcp-preload`](#--no-lcp-preload), [`--no-preconnect-injection`](#--no-preconnect-injection), [`--no-async-css`](#--no-async-css), [`--async-css-min-coverage`](#--async-css-min-coverage), [`--async-css-min-deferred-bytes`](#--async-css-min-deferred-bytes), [`--enable-speculation-rules`](#--enable-speculation-rules), [`--no-content-analysis`](#--no-content-analysis), [`--no-preserve-c2pa`](#--no-preserve-c2pa), [`--c2pa-carry`](#--c2pa-carry), [`--denoise-threshold`](#--denoise-threshold), [`--denoise-sigma-spatial`](#--denoise-sigma-spatial), [`--denoise-sigma-range`](#--denoise-sigma-range), [`--no-quality-verify`](#--no-quality-verify), [`--target-ssimulacra2`](#--target-ssimulacra2), [`--ssimulacra2-tolerance`](#--ssimulacra2-tolerance), [`--no-learned-quality`](#--no-learned-quality), [`--no-learned-quality-jpeg`](#--no-learned-quality-jpeg), [`--no-learned-quality-webp`](#--no-learned-quality-webp), [`--no-learned-quality-avif`](#--no-learned-quality-avif), [`--savedata-score-reduction`](#--savedata-score-reduction), [`--gzip-level`](#--gzip-level), [`--brotli-level`](#--brotli-level), [`--no-css-import-flattening`](#--no-css-import-flattening), [`--mobile-width`](#--mobile-width), [`--tablet-width`](#--tablet-width), [`--desktop-width`](#--desktop-width), [`--jpeg-quality`](#--jpeg-quality), [`--webp-quality`](#--webp-quality), [`--avif-quality`](#--avif-quality), [`--savedata-jpeg-quality`](#--savedata-jpeg-quality), [`--savedata-webp-quality`](#--savedata-webp-quality), [`--savedata-avif-quality`](#--savedata-avif-quality), [`--max-url-length`](#--max-url-length), [`--max-html-size`](#--max-html-size), [`--max-css-size`](#--max-css-size), [`--max-js-size`](#--max-js-size), [`--max-image-size`](#--max-image-size), [`--log-level`](#--log-level), [`--log-format`](#--log-format), [`--api-socket`](#--api-socket), [`--api-port`](#--api-port), [`--api-bind`](#--api-bind), [`--api-allow-remote`](#--api-allow-remote), [`--api-no-auth`](#--api-no-auth), [`--api-token`](#--api-token), [`--api-read-open`](#--api-read-open), [`--no-security-headers`](#--no-security-headers), [`--console-dir`](#--console-dir), [`--enable-browser-analysis`](#--enable-browser-analysis), [`--browser-sandbox`](#--browser-sandbox), [`--browser-user-data-dir`](#--browser-user-data-dir), [`--chrome-binary`](#--chrome-binary), [`--chrome-recycle-interval`](#--chrome-recycle-interval), [`--chrome-page-timeout`](#--chrome-page-timeout), [`--chrome-max-memory`](#--chrome-max-memory), [`--chrome-startup-timeout`](#--chrome-startup-timeout), [`--no-browser-critical-css`](#--no-browser-critical-css), [`--no-browser-lazy-loading`](#--no-browser-lazy-loading), [`--no-browser-lcp-preload`](#--no-browser-lcp-preload), [`--no-browser-image-sizing`](#--no-browser-image-sizing), [`--browser-queue-size`](#--browser-queue-size), [`--browser-profile-ttl`](#--browser-profile-ttl), [`--allow-private-urls`](#--allow-private-urls), [`--version`](#--version), [`--help`](#--help)
+[`--socket`](#--socket), [`--cache-dir`](#--cache-dir), [`--cache-path`](#--cache-path), [`--cache-size`](#--cache-size), [`--ram-cache-size`](#--ram-cache-size), [`--read-lease-duration`](#--read-lease-duration), [`--lease-wrap-ceiling`](#--lease-wrap-ceiling), [`--num-threads`](#--num-threads), [`--max-connections`](#--max-connections), [`--max-buffer-size`](#--max-buffer-size), [`--connection-timeout`](#--connection-timeout), [`--shutdown-timeout`](#--shutdown-timeout), [`--html-mode`](#--html-mode), [`--disable-html`](#--disable-html), [`--disable-css`](#--disable-css), [`--disable-js`](#--disable-js), [`--disable-image`](#--disable-image), [`--proactive-image-variants`](#--proactive-image-variants), [`--no-proactive-viewport-variants`](#--no-proactive-viewport-variants), [`--no-proactive-savedata-variants`](#--no-proactive-savedata-variants), [`--no-proactive-density-variants`](#--no-proactive-density-variants), [`--enable-warmup`](#--enable-warmup), [`--no-lazy-load-images`](#--no-lazy-load-images), [`--enable-image-dimensions`](#--enable-image-dimensions), [`--no-image-dimensions`](#--no-image-dimensions), [`--no-lcp-preload`](#--no-lcp-preload), [`--no-preconnect-injection`](#--no-preconnect-injection), [`--no-async-css`](#--no-async-css), [`--async-css-min-coverage`](#--async-css-min-coverage), [`--async-css-min-deferred-bytes`](#--async-css-min-deferred-bytes), [`--enable-script-deferral`](#--enable-script-deferral), [`--no-script-deferral`](#--no-script-deferral), [`--enable-speculation-rules`](#--enable-speculation-rules), [`--no-content-analysis`](#--no-content-analysis), [`--no-preserve-c2pa`](#--no-preserve-c2pa), [`--c2pa-carry`](#--c2pa-carry), [`--denoise-threshold`](#--denoise-threshold), [`--denoise-sigma-spatial`](#--denoise-sigma-spatial), [`--denoise-sigma-range`](#--denoise-sigma-range), [`--no-quality-verify`](#--no-quality-verify), [`--target-ssimulacra2`](#--target-ssimulacra2), [`--ssimulacra2-tolerance`](#--ssimulacra2-tolerance), [`--no-learned-quality`](#--no-learned-quality), [`--no-learned-quality-jpeg`](#--no-learned-quality-jpeg), [`--no-learned-quality-webp`](#--no-learned-quality-webp), [`--no-learned-quality-avif`](#--no-learned-quality-avif), [`--savedata-score-reduction`](#--savedata-score-reduction), [`--gzip-level`](#--gzip-level), [`--brotli-level`](#--brotli-level), [`--no-css-import-flattening`](#--no-css-import-flattening), [`--mobile-width`](#--mobile-width), [`--tablet-width`](#--tablet-width), [`--desktop-width`](#--desktop-width), [`--jpeg-quality`](#--jpeg-quality), [`--webp-quality`](#--webp-quality), [`--avif-quality`](#--avif-quality), [`--savedata-jpeg-quality`](#--savedata-jpeg-quality), [`--savedata-webp-quality`](#--savedata-webp-quality), [`--savedata-avif-quality`](#--savedata-avif-quality), [`--max-url-length`](#--max-url-length), [`--max-html-size`](#--max-html-size), [`--max-css-size`](#--max-css-size), [`--max-js-size`](#--max-js-size), [`--max-image-size`](#--max-image-size), [`--log-level`](#--log-level), [`--log-format`](#--log-format), [`--api-socket`](#--api-socket), [`--api-port`](#--api-port), [`--api-bind`](#--api-bind), [`--api-allow-remote`](#--api-allow-remote), [`--api-no-auth`](#--api-no-auth), [`--api-token`](#--api-token), [`--api-read-open`](#--api-read-open), [`--block-purges`](#--block-purges), [`--no-security-headers`](#--no-security-headers), [`--console-dir`](#--console-dir), [`--enable-browser-analysis`](#--enable-browser-analysis), [`--browser-sandbox`](#--browser-sandbox), [`--browser-user-data-dir`](#--browser-user-data-dir), [`--chrome-binary`](#--chrome-binary), [`--chrome-recycle-interval`](#--chrome-recycle-interval), [`--chrome-page-timeout`](#--chrome-page-timeout), [`--chrome-max-memory`](#--chrome-max-memory), [`--chrome-startup-timeout`](#--chrome-startup-timeout), [`--no-browser-critical-css`](#--no-browser-critical-css), [`--no-browser-lazy-loading`](#--no-browser-lazy-loading), [`--no-browser-lcp-preload`](#--no-browser-lcp-preload), [`--no-browser-image-sizing`](#--no-browser-image-sizing), [`--browser-queue-size`](#--browser-queue-size), [`--browser-profile-ttl`](#--browser-profile-ttl), [`--allow-private-urls`](#--allow-private-urls), [`--reset-serve-counters`](#--reset-serve-counters), [`--version`](#--version), [`--help`](#--help)
 
 #### --socket {#--socket}
 
@@ -972,7 +968,6 @@ Disable loading="lazy" injection
 See [Lazy load images](#lazy-load-images) for what is skipped (the LCP
 candidate, the first body images, the first iframe, invisible images).
 
-:::next-release{after="2.13.0"}
 #### --enable-image-dimensions {#--enable-image-dimensions}
 
 - **Syntax:** `--enable-image-dimensions`
@@ -983,7 +978,6 @@ Add width/height to images that have neither (default: off; can change the layou
 This stretches images that your stylesheet sizes in only one direction, and the
 optimizer cannot detect that. Check your stylesheet before you switch it on: see
 [Image dimensions](#image-dimensions).
-:::
 
 #### --no-image-dimensions {#--no-image-dimensions}
 
@@ -1042,7 +1036,6 @@ Sheets below this size always defer regardless of coverage (default: 15000)
 Stylesheets below this size defer regardless of coverage. See
 [Async CSS](#async-css).
 
-:::next-release{after="2.13.0"}
 #### --enable-script-deferral {#--enable-script-deferral}
 
 - **Syntax:** `--enable-script-deferral`
@@ -1052,9 +1045,7 @@ Add defer to scripts that browser analysis saw idle before first paint (default:
 
 Needs [`--enable-browser-analysis`](#--enable-browser-analysis). See
 [Script deferral](#script-deferral) for what it cannot check.
-:::
 
-:::next-release{after="2.13.0"}
 #### --no-script-deferral {#--no-script-deferral}
 
 - **Syntax:** `--no-script-deferral`
@@ -1063,7 +1054,6 @@ Needs [`--enable-browser-analysis`](#--enable-browser-analysis). See
 Do not add defer to scripts, whatever the config file says
 
 See [Script deferral](#script-deferral).
-:::
 
 #### --enable-speculation-rules {#--enable-speculation-rules}
 
@@ -1461,7 +1451,6 @@ events streams) without the token; the log endpoint and stream stay token-only.
 Query values of URLs stay hidden without the token.
 Use it only behind a reverse proxy that does its own authentication.
 
-:::next-release{after="2.13.0"}
 #### --block-purges {#--block-purges}
 
 - **Syntax:** `--block-purges LIST`
@@ -1479,7 +1468,6 @@ over TCP and over the unix socket. Use
 management socket instead; they need `PAGESPEED_PURGE_TOKEN`, and the worker
 warns at startup when purges are blocked and no token is set. The setting is
 read at startup: restart the worker after changing it.
-:::
 
 #### --no-security-headers {#--no-security-headers}
 
@@ -1641,7 +1629,6 @@ This option is deprecated and ignored: page captures are removed, and nothing
 else read it. The optimizer still starts with it and prints one warning; remove
 it, or `PAGESPEED_ALLOW_PRIVATE_URLS`, from your configuration.
 
-:::next-release{after="2.13.0"}
 #### --reset-serve-counters {#--reset-serve-counters}
 
 - **Syntax:** `--reset-serve-counters`
@@ -1659,7 +1646,6 @@ resets the counters of the serve statistics file and leaves everything else in
 the cache directory alone. The counters survive a restart of the worker, and
 [`GET /v1/stats`](/docs/http-api/#get-v1stats) says since when they count. Add
 `--cache-dir` when yours is not the default.
-:::
 
 #### --version {#--version}
 
@@ -2793,6 +2779,9 @@ allowed to run on and the CPU limit of its container (for example
 `docker run --cpus=12`), so a container limited to 12 CPUs on a larger host
 starts 12 threads. The worker logs the chosen size and where it came from at
 startup. Setting `--num-threads` explicitly overrides this.
+
+On Linux, from 2.14.0, the worker clears the memory it requests before using it,
+which costs a little extra time for each stylesheet or script.
 
 Each thread can work on one large image at a time. If the worker has a memory
 limit, allow 700 MiB per thread plus 300 MiB, and lower `--num-threads` if that
