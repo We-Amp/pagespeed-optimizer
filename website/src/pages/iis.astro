@@ -10,7 +10,12 @@ import PageHero from '../components/PageHero.astro';
 import { techArticleJsonLd } from '../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import { getRelease } from '../lib/release';
-import { FREE_TO_RUN_LINE, PKG_ASPNETCORE, SUPPORT_EMAIL } from '../data/product-facts.mjs';
+import {
+  FREE_TO_RUN_LINE,
+  IISPEED_FIXES_FROM_VERSION,
+  PKG_ASPNETCORE,
+  SUPPORT_EMAIL,
+} from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
 import ServerPageClosing from '../components/ServerPageClosing.astro';
@@ -184,10 +189,11 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
       <p>
         IISpeed is a separate, paid product that has reached end of life. There will be no new
         IISpeed builds: critical fixes until 1 December 2027 are delivered as this module, starting
-        with 2.14.0. The old IISpeed installer does not contain the fix for CVE-2023-4863 and will
-        not get it; see the <a href="/docs/end-of-life-releases/">end-of-life advisory</a>. IISpeed
-        customers can transfer their subscription or license to mod_pagespeed at no cost. A license
-        without a paid term left does not include support.
+        with {IISPEED_FIXES_FROM_VERSION}. The old IISpeed installer does not contain the fix for
+        CVE-2023-4863 and will not get it; see the{' '}
+        <a href="/docs/end-of-life-releases/">end-of-life advisory</a>. IISpeed customers can
+        transfer their subscription or license to mod_pagespeed at no cost. A license without a paid
+        term left does not include support.
       </p>
       <p>
         The module has diverged a lot from IISpeed, so test it in an acceptance (staging)

@@ -6,13 +6,18 @@ import PageHero from '../../components/PageHero.astro';
 import { techArticleJsonLd } from '../../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../../lib/page-dates';
 import NugetCmd from '../../components/release/NugetCmd.astro';
-import { COMMERCIAL_EMAIL, LICENSE_CLAUSE, SUPPORT_EMAIL } from '../../data/product-facts.mjs';
+import {
+  COMMERCIAL_EMAIL,
+  IISPEED_FIXES_FROM_VERSION,
+  LICENSE_CLAUSE,
+  SUPPORT_EMAIL,
+} from '../../data/product-facts.mjs';
 import Button from '../../components/Button.astro';
 
 const faq = [
   {
     q: 'Is IISpeed still supported?',
-    a: 'IISpeed is end of life, and there will be no new IISpeed builds. Critical fixes until 1 December 2027 are delivered as the current mod_pagespeed IIS module, a pre-built, signed installer that takes the place of IISpeed, starting with 2.14.0. "Critical" means security issues rated critical or high, data loss, and server crashes. The old IISpeed installer, from September 2022, does not contain the fix for CVE-2023-4863 and will not get it; the module does contain it. The advisory at https://modpagespeed.com/docs/end-of-life-releases/ has the details.',
+    a: `IISpeed is end of life, and there will be no new IISpeed builds. Critical fixes until 1 December 2027 are delivered as the current mod_pagespeed IIS module, a pre-built, signed installer that takes the place of IISpeed, starting with ${IISPEED_FIXES_FROM_VERSION}. "Critical" means security issues rated critical or high, data loss, and server crashes. The old IISpeed installer, from September 2022, does not contain the fix for CVE-2023-4863 and will not get it; the module does contain it. The advisory at https://modpagespeed.com/docs/end-of-life-releases/ has the details.`,
   },
   {
     q: 'I have an IISpeed subscription or license. What do I need to do?',
@@ -71,9 +76,9 @@ const jsonLd = [
       <p>
         IISpeed is a separate, paid product that has reached end of life. There will be no new
         IISpeed builds: critical fixes until 1 December 2027 are delivered as the current
-        mod_pagespeed IIS module, starting with 2.14.0. IISpeed was We-Amp's native IIS port of
-        mod_pagespeed &mdash; image optimization, CSS/JS minification, and critical CSS injection on
-        the IIS pipeline for Windows-hosted sites. Its successor is{' '}
+        mod_pagespeed IIS module, starting with {IISPEED_FIXES_FROM_VERSION}. IISpeed was We-Amp's
+        native IIS port of mod_pagespeed &mdash; image optimization, CSS/JS minification, and
+        critical CSS injection on the IIS pipeline for Windows-hosted sites. Its successor is{' '}
         <a href="/iis/" class="text-interactive hover:text-interactive-hover underline">
           PageSpeed for IIS
         </a>

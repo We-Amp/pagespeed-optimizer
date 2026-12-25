@@ -402,6 +402,9 @@ export const MODULE_PACKAGE_VERSION = '2.14.0';
 // The release from which a page needs a lifetime to be stored. A fixed fact
 // about that release: do not bump it.
 export const PAGE_LIFETIME_VERSION = '2.14.0';
+// The first release that carries the critical fixes for IISpeed customers. A
+// fixed fact about that release too: do not bump it.
+export const IISPEED_FIXES_FROM_VERSION = '2.14.0';
 
 // --- NuGet packages ---------------------------------------------------------
 export const PKG_ASPNETCORE = 'WeAmp.PageSpeed.AspNetCore'; // the ASP.NET Core middleware
