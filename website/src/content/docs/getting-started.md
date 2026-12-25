@@ -6,7 +6,7 @@ description: 'Pick an integration and get mod_pagespeed serving optimized pages:
 order: 1
 group: 'Start here'
 menu: true
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-25
 faq:
   - q: 'Which mod_pagespeed integration should I pick?'
     a: 'The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. The defaults differ: the native module changes pages with its own filters, the Docker reverse proxy with the optimizer worker.'

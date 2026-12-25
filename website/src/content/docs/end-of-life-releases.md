@@ -4,7 +4,7 @@ seoTitle: 'mod_pagespeed 1.14.36.1 and earlier: end-of-life advisory'
 description: 'Advisory for the archived mod_pagespeed and ngx_pagespeed releases, 1.14.36.1 and earlier: what is known, how to check a server, what to do.'
 order: 17
 group: 'Upgrade and migrate'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-25
 datePublished: 2026-11-17
 ---
 

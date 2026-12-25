@@ -4,7 +4,7 @@ description: 'Install the mod_pagespeed IIS module on Windows Server: requiremen
 order: 7
 group: 'Install'
 menu: true
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-25
 datePublished: 2026-10-08
 faq:
   - q: 'Can the IIS module and IISpeed run on the same host?'
