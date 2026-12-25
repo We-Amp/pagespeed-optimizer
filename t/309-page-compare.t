@@ -334,7 +334,7 @@ $case{stamp} = sub {
 # The recorder and the comparison see the bytes the origin sent, however they
 # arrive: from memory, from a temporary file, in small pieces.
 $case{bytes} = sub {
-    for my $size (100, 127, 128, 5000, 300_000, 1024 * 1024) {
+    for my $size (100, 127, 128, 5000, 300_000) {
         for my $how ('', 'pieces') {
             next if $how eq 'pieces' && $size > 5000;
             my $p = "/bytes/$size$how";
@@ -343,6 +343,18 @@ $case{bytes} = sub {
             is_copy(get($p, %o), "$size bytes $how");
         }
     }
+    # The largest page that is held.  A test build can need more than the 50 ms
+    # an answer is held for just to hash it, so whether the page gets stored
+    # differs per machine.  The visitor gets the whole page either way.
+    my $p = '/bytes/largest';
+    my $size = 1024 * 1024;
+    for my $visit (1 .. 5) {
+        my $got = get($p, body => "big $size");
+        is_own($got, page_of_size($size), "$size bytes, visit $visit");
+        ok($got->{whole}, "$size bytes, visit $visit: whole");
+    }
+    my $stored = stored($p);
+    ok($stored eq '' || $stored eq page_of_size($size), "$size bytes: stored whole or not");
 };
 
 $case{headers} = sub {
