@@ -3,7 +3,7 @@ title: 'Domain configuration'
 description: 'Domain mapping in mod_pagespeed on nginx, Apache and IIS: Domain, MapOriginDomain, MapRewriteDomain, MapProxyDomain, ShardDomain and LoadFromFile.'
 order: 25
 group: 'Configure'
-lastUpdated: 2026-12-25
+lastUpdated: 2026-12-26
 ---
 
 mod_pagespeed rewrites and optimizes resources referenced by HTML pages. To do this safely, it must know which domains it is allowed to fetch from and how domain names map between the public-facing URL and the actual origin.
@@ -17,8 +17,8 @@ mod_pagespeed only fetches and optimizes resources from authorized domains. By d
 <div data-platform="nginx" data-platform-label="nginx">
 
 ```nginx
-pagespeed Domain cdn.example.com;
-pagespeed Domain *.example.com;
+pagespeed Domain https://cdn.example.com;
+pagespeed Domain https://*.example.com;
 ```
 
 </div>
@@ -28,8 +28,8 @@ pagespeed Domain *.example.com;
 <div data-platform="apache" data-platform-label="Apache">
 
 ```apache
-ModPagespeedDomain cdn.example.com
-ModPagespeedDomain *.example.com
+ModPagespeedDomain https://cdn.example.com
+ModPagespeedDomain https://*.example.com
 ```
 
 </div>
@@ -39,13 +39,21 @@ ModPagespeedDomain *.example.com
 <div data-platform="iis" data-platform-label="IIS">
 
 ```text
-pagespeed Domain cdn.example.com
-pagespeed Domain *.example.com
+pagespeed Domain https://cdn.example.com
+pagespeed Domain https://*.example.com
 ```
 
 </div>
 
-Wildcards are supported. A wildcard entry like `*.example.com` authorizes all subdomains under `example.com`. Without authorization, mod_pagespeed ignores resources from unlisted domains entirely — it does not fetch, rewrite, or cache them.
+Wildcards are supported. A wildcard entry like `https://*.example.com` authorizes all subdomains of `example.com`, over HTTPS. Do not add a path to a name with a wildcard: it then matches nothing. Without authorization, mod_pagespeed ignores resources from unlisted domains entirely — it does not fetch, rewrite, or cache them.
+
+**A name without a scheme means `http://`.** `Domain cdn.example.com` does not cover `https://cdn.example.com`. If your pages load files over HTTPS, write the scheme, as in the examples on this page.
+
+The same goes for the mapping directives below: `MapRewriteDomain cdn.example.com www.example.com` moves only `http://` URLs. For a site that answers on both schemes, write one line for each.
+
+A path limits the rule to that directory: `Domain https://static.example.com/css/` authorizes the files under `/css/` and nothing else on that host.
+
+You do not need a `Domain` line for the host your pages are on. Adding one changes how the module fetches that host's files: it looks the name up in DNS instead of asking its own server. See [how the module fetches your resources](/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn).
 
 ## MapOriginDomain
 
@@ -56,7 +64,7 @@ Maps a public-facing domain to a different origin server for fetching. Use this 
 <div data-platform="nginx" data-platform-label="nginx">
 
 ```nginx
-pagespeed MapOriginDomain localhost www.example.com;
+pagespeed MapOriginDomain http://localhost https://www.example.com;
 ```
 
 </div>
@@ -66,7 +74,7 @@ pagespeed MapOriginDomain localhost www.example.com;
 <div data-platform="apache" data-platform-label="Apache">
 
 ```apache
-ModPagespeedMapOriginDomain localhost www.example.com
+ModPagespeedMapOriginDomain http://localhost https://www.example.com
 ```
 
 </div>
@@ -76,12 +84,55 @@ ModPagespeedMapOriginDomain localhost www.example.com
 <div data-platform="iis" data-platform-label="IIS">
 
 ```text
-pagespeed MapOriginDomain localhost www.example.com
+pagespeed MapOriginDomain http://localhost https://www.example.com
 ```
 
 </div>
 
-This directive tells mod_pagespeed to fetch resources for `www.example.com` from `localhost` instead. The rewritten URLs in the HTML still reference `www.example.com` — only the fetch target changes. This also authorizes the public domain (`www.example.com`) for rewriting. The origin (`localhost`) is only a fetch target and is not authorized: resources referenced on it are left alone unless you add a `Domain` line for it.
+This directive tells mod_pagespeed to fetch resources for `www.example.com` from `localhost` instead. The rewritten URLs in the HTML still reference `www.example.com` — only the fetch target changes. The directive also authorizes the public domain (`www.example.com`) for rewriting. The origin (`localhost`) is only a fetch target and is not authorized: resources referenced on it are left alone unless you add a `Domain` line for it.
+
+The server on `localhost` must answer requests for `www.example.com` on port 80 with the files themselves. If it redirects them to HTTPS, nothing is optimized.
+
+The rules for the arguments:
+
+- The first argument is the origin and cannot contain a wildcard. The module logs `Cannot map to a wildcarded domain` and ignores the line, but the server still starts, so check the error log after a change.
+- The second argument may be a list separated by commas, and may contain wildcards.
+- The optional third argument is the `Host` header to send to the origin. Without it, the origin gets the public host name.
+- Both names may end in a path, but not a name with a wildcard: together with a path, a wildcard matches nothing.
+
+For example, to fetch the files of `https://img.example.com/` from the directory `/site-a/` on an internal server that expects the name `storage.internal.example`:
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed MapOriginDomain "http://10.0.0.5/site-a" "https://img.example.com" "storage.internal.example";
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedMapOriginDomain "http://10.0.0.5/site-a" "https://img.example.com" "storage.internal.example"
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed MapOriginDomain "http://10.0.0.5/site-a" "https://img.example.com" "storage.internal.example"
+```
+
+</div>
+
+`https://img.example.com/logo.png` is then fetched as `http://10.0.0.5/site-a/logo.png`.
 
 The front server's access rules do not apply to these fetches: see [Access rules and mapped servers](#access-rules-and-mapped-servers).
 
@@ -94,7 +145,7 @@ Rewrites resource URLs in the HTML output to use a different domain. Use this to
 <div data-platform="nginx" data-platform-label="nginx">
 
 ```nginx
-pagespeed MapRewriteDomain cdn.example.com www.example.com;
+pagespeed MapRewriteDomain https://cdn.example.com https://www.example.com;
 ```
 
 </div>
@@ -104,7 +155,7 @@ pagespeed MapRewriteDomain cdn.example.com www.example.com;
 <div data-platform="apache" data-platform-label="Apache">
 
 ```apache
-ModPagespeedMapRewriteDomain cdn.example.com www.example.com
+ModPagespeedMapRewriteDomain https://cdn.example.com https://www.example.com
 ```
 
 </div>
@@ -114,12 +165,46 @@ ModPagespeedMapRewriteDomain cdn.example.com www.example.com
 <div data-platform="iis" data-platform-label="IIS">
 
 ```text
-pagespeed MapRewriteDomain cdn.example.com www.example.com
+pagespeed MapRewriteDomain https://cdn.example.com https://www.example.com
 ```
 
 </div>
 
 The URLs of resources the module optimizes are written with `cdn.example.com` in the HTML output. To move the URLs of other resources too, enable the `rewrite_domains` filter. The target domain (`cdn.example.com`) must serve the same optimized resources — typically by proxying back to the mod_pagespeed server or by using `MapOriginDomain` on the CDN's origin.
+
+The target cannot contain a wildcard; the names after it can, and may be a list separated by commas. A name with a wildcard cannot have a path as well: it then matches nothing. The target may end in a path. With that, several sites can share one CDN host name:
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed MapRewriteDomain "https://cdn.example.com/site-a" "https://www.site-a.example";
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedMapRewriteDomain "https://cdn.example.com/site-a" "https://www.site-a.example"
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed MapRewriteDomain "https://cdn.example.com/site-a" "https://www.site-a.example"
+```
+
+</div>
+
+`https://www.site-a.example/css/main.css` becomes a URL under `https://cdn.example.com/site-a/css/`. Set up the CDN so that it fetches `/site-a/` from `https://www.site-a.example/`.
 
 ### JavaScript module scripts {#module-scripts}
 
@@ -160,7 +245,7 @@ Distributes optimized resource URLs across multiple domains. Browsers enforce a 
 <div data-platform="nginx" data-platform-label="nginx">
 
 ```nginx
-pagespeed ShardDomain www.example.com shard1.example.com,shard2.example.com;
+pagespeed ShardDomain https://www.example.com https://shard1.example.com,https://shard2.example.com;
 ```
 
 </div>
@@ -170,7 +255,7 @@ pagespeed ShardDomain www.example.com shard1.example.com,shard2.example.com;
 <div data-platform="apache" data-platform-label="Apache">
 
 ```apache
-ModPagespeedShardDomain www.example.com shard1.example.com,shard2.example.com
+ModPagespeedShardDomain https://www.example.com https://shard1.example.com,https://shard2.example.com
 ```
 
 </div>
@@ -180,7 +265,7 @@ ModPagespeedShardDomain www.example.com shard1.example.com,shard2.example.com
 <div data-platform="iis" data-platform-label="IIS">
 
 ```text
-pagespeed ShardDomain www.example.com shard1.example.com,shard2.example.com
+pagespeed ShardDomain https://www.example.com https://shard1.example.com,https://shard2.example.com
 ```
 
 </div>
@@ -196,7 +281,7 @@ Proxies and optimizes content from an entirely separate origin through the mod_p
 <div data-platform="nginx" data-platform-label="nginx">
 
 ```nginx
-pagespeed MapProxyDomain www.example.com/external https://other-site.example.com;
+pagespeed MapProxyDomain https://www.example.com/external https://other-site.example.com;
 ```
 
 </div>
@@ -206,7 +291,7 @@ pagespeed MapProxyDomain www.example.com/external https://other-site.example.com
 <div data-platform="apache" data-platform-label="Apache">
 
 ```apache
-ModPagespeedMapProxyDomain www.example.com/external https://other-site.example.com
+ModPagespeedMapProxyDomain https://www.example.com/external https://other-site.example.com
 ```
 
 </div>
@@ -216,12 +301,50 @@ ModPagespeedMapProxyDomain www.example.com/external https://other-site.example.c
 <div data-platform="iis" data-platform-label="IIS">
 
 ```text
-pagespeed MapProxyDomain www.example.com/external https://other-site.example.com
+pagespeed MapProxyDomain https://www.example.com/external https://other-site.example.com
 ```
 
 </div>
 
 Requests to `www.example.com/external/` are fetched from `https://other-site.example.com/`, optimized, and served through the local server. Use this directive with caution — it exposes the mod_pagespeed server as a proxy for external content.
+
+On nginx and Apache, a file that the origin needs more than 5 seconds to send ends in an error from 2.14.0, or on nginx in a download that breaks off when part of it was already sent. Up to 2.13.0, visitors got only the first part of it, with status 200. For large or slow files, raise [`FetcherTimeOutMs`](/docs/configuration/#fetchertimeoutms) in the server or virtual host. It applies to everything the module fetches for that server. Files over 256 MB cannot be passed on this way, whatever the setting: use `proxy_pass` or `ProxyPass` for those.
+
+The error also comes for an `https` origin that sends neither `Content-Length` nor chunks and closes the connection without ending TLS properly: the module cannot tell whether the file is complete. Let that origin send a `Content-Length`, or use `proxy_pass` or `ProxyPass` for it. Raising `FetcherTimeOutMs` does not help in this case.
+
+Give each origin a path of its own, such as `/external-a` and `/external-b`. One path cannot stand for two origins: the module logs `has conflicting origins` and keeps the first. Wildcards are not allowed.
+
+To serve the optimized files from a CDN, add the CDN address as a third argument. The HTML then names the CDN, and the CDN fetches the files from the path on your own site:
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed MapProxyDomain "https://www.example.com/external" "https://other-site.example.com" "https://cdn.example.com/external";
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedMapProxyDomain "https://www.example.com/external" "https://other-site.example.com" "https://cdn.example.com/external"
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed MapProxyDomain "https://www.example.com/external" "https://other-site.example.com" "https://cdn.example.com/external"
+```
+
+</div>
 
 The requests the module sends to the mapped origin do not carry the visitor's cookies, credentials or client-address headers: `X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `X-Client-IP`, `True-Client-IP`, `CF-Connecting-IP`, `Fastly-Client-IP`, `X-Cluster-Client-IP`, `X-ARR-ClientIP`, `X-Azure-ClientIP`, `X-Azure-SocketIP` and `X-Envoy-External-Address` are removed. `X-Forwarded-Proto`, `X-Forwarded-Host` and `Via` are passed on. A response that sets a cookie is fetched from the origin for every request.
 
@@ -286,7 +409,7 @@ Loads resources directly from the local filesystem instead of fetching them over
 <div data-platform="nginx" data-platform-label="nginx">
 
 ```nginx
-pagespeed LoadFromFile "http://www.example.com/static/" "/var/www/static/";
+pagespeed LoadFromFile "https://www.example.com/static/" "/var/www/static/";
 ```
 
 </div>
@@ -296,7 +419,7 @@ pagespeed LoadFromFile "http://www.example.com/static/" "/var/www/static/";
 <div data-platform="apache" data-platform-label="Apache">
 
 ```apache
-ModPagespeedLoadFromFile "http://www.example.com/static/" "/var/www/static/"
+ModPagespeedLoadFromFile "https://www.example.com/static/" "/var/www/static/"
 ```
 
 </div>
@@ -306,7 +429,7 @@ ModPagespeedLoadFromFile "http://www.example.com/static/" "/var/www/static/"
 <div data-platform="iis" data-platform-label="IIS">
 
 ```text
-pagespeed LoadFromFile "http://www.example.com/static/" "C:\inetpub\wwwroot\static\"
+pagespeed LoadFromFile "https://www.example.com/static/" "C:\inetpub\wwwroot\static\"
 ```
 
 Windows-style backslash paths are converted to forward slashes internally.
@@ -315,7 +438,132 @@ Windows-style backslash paths are converted to forward slashes internally.
 
 The first argument is the URL prefix. The second is the filesystem path that corresponds to it. Resources loaded from files bypass the HTTP cache entirely. When mod_pagespeed looks up its own stored result, it compares the file's modification time and optimizes the file again when that time has changed. If the module uses the optimizer worker (`DaemonSocketPath`), a request for the file's original URL can be answered from the optimizer's cache, without this check, until the lifetime of the stored response ends.
 
+Some rules to know before you map a directory:
+
+- **The URL prefix includes the scheme.** `https://www.example.com/static/` does not match `http://` URLs. Write one line for each scheme, or use `LoadFromFileMatch`.
+- **Only static file types are read from disk.** The module looks at the file name extension (`.css`, `.js`, `.png` and so on). A file with another extension, such as `.php`, or without one is fetched over HTTP.
+- **The query string is ignored.** `main.css?v=2` is read from `main.css`.
+- **Do not map files that the server changes or generates**, for example CSS that a handler compiles. The module reads the raw file.
+- **Response headers from your server configuration are not seen.** If you mark files `Cache-Control: private` or `no-transform` in the server configuration, keep them out of the mapping. The module sets the content type from the extension and a lifetime of five minutes, which [`LoadFromFileCacheTtlMs`](/docs/configuration/#loadfromfilecachettlms) changes.
+- **A missing file is not fetched over HTTP instead.** Its URL stays in the page as it was.
+- **The last mapping that matches is used** when more than one matches the URL.
+
 **Access control.** Files served through a `LoadFromFile` mapping are read by mod_pagespeed directly from disk, so the web server's own access rules for those paths (Apache `<Directory>`, `<Files>` and `Require`; nginx `location` allow/deny and authentication) are not applied to them. To control access per path, use the mapping's own rules: `LoadFromFileRule Disallow` for a filename prefix, or `LoadFromFileRuleMatch Disallow` for a filename pattern. A disallowed file is fetched over HTTP instead, where the web server's rules apply as usual. Do not map a folder with files that not everyone may read. That is the safest way on every server.
+
+### Map with a pattern: LoadFromFileMatch {#loadfromfilematch}
+
+`LoadFromFileMatch` takes a regular expression ([RE2 syntax](https://github.com/google/re2/wiki/Syntax)) that must start with `^`. `\1` in the file path stands for the first group. This line covers both schemes and one directory per user:
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed LoadFromFileMatch "^https?://www.example.com/~([^/]*)/static/" "/var/www/users/\1/";
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedLoadFromFileMatch "^https?://www.example.com/~([^/]*)/static/" "/var/www/users/\1/"
+```
+
+</div>
+
+`https://www.example.com/~sam/static/site.css` is read from `/var/www/users/sam/site.css`.
+
+On IIS, `\1` does not work in the file path. Write one `LoadFromFile` line for each directory.
+
+## URLs in other attributes: UrlValuedAttribute {#urlvaluedattribute}
+
+The module knows the standard HTML attributes that hold a URL, and `data-src` on `<img>`. If your pages keep a URL in another attribute, for example for a script that loads background images later, name the element, the attribute and the kind of URL:
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed UrlValuedAttribute div data-bg image;
+pagespeed UrlValuedAttribute a data-target hyperlink;
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedUrlValuedAttribute div data-bg image
+ModPagespeedUrlValuedAttribute a data-target hyperlink
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed UrlValuedAttribute div data-bg image
+pagespeed UrlValuedAttribute a data-target hyperlink
+```
+
+</div>
+
+The kind is one of:
+
+| Kind | Use it for |
+| --- | --- |
+| `image`, `stylesheet` | A file of that type. The module optimizes it like any other. |
+| `script` | A script. `extend_cache` gives it a long cache lifetime, but it is not minified. |
+| `otherResource` | Something else that the browser loads with the page |
+| `hyperlink` | A link to another page. The module does not load it. |
+
+If you are not sure, use `hyperlink`.
+
+## Inline files from other domains {#inline-unauthorized}
+
+By default the module inlines only files from authorized domains. `InlineResourcesWithoutExplicitAuthorization` lets it also inline small scripts and stylesheets from any other host, without a `Domain` line for each:
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed InlineResourcesWithoutExplicitAuthorization script,stylesheet;
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedInlineResourcesWithoutExplicitAuthorization script,stylesheet
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed InlineResourcesWithoutExplicitAuthorization script,stylesheet
+```
+
+</div>
+
+- It works with the inlining filters, such as `inline_css` and `inline_javascript`, and their size limits. The other filters still leave these files alone.
+- It covers hosts on the standard ports, 80 and 443.
+- The page keeps the copy that the module fetched until that copy expires, also when the other site changes the file.
+- Use it only if you decide yourself which scripts and stylesheets your pages load. On a site where visitors can add HTML, authorize hosts one by one with `Domain`.
 
 ## See also
 

@@ -5,7 +5,7 @@ date: 2026-10-19
 author: 'Otto van der Schaaf'
 tags: ['deep-dive', 'security', 'caching', 'architecture', 'mod_pagespeed']
 draft: false
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-26
 ---
 
 Is mod_pagespeed safe? It rewrites the HTML, CSS, JavaScript and images your origin serves, and a wrong rewrite breaks a page or drops a security header. Old reviews call its JavaScript minification risky, and hosting docs warn of crashes. Since 2.5.0, a rewrite that fails any check the optimizer runs on it is not applied: mod_pagespeed serves the response without it.
@@ -64,7 +64,7 @@ The module hands work to the worker in a notification that carries URL metadata,
 
 On Linux hosts, since 2.1.0 the packaged worker runs as an unprivileged `pagespeed` user with an empty capability set and `NoNewPrivileges`, and its API token stays off the command line. Under the systemd unit, the filesystem is read-only except its cache and socket directories, kernel and host surfaces are closed, and core dumps, which would contain cache pages and tokens, are off. A system-call allow-list is enforced there by default. In containers the worker runs as UID 918 with no capabilities by default, under the runtime's seccomp profile instead.
 
-The management API is off by default, and the worker refuses to start with tokenless remote access; the ASP.NET Core console is an exception, below. Headless Chrome never runs unsandboxed unless you turn the sandbox off yourself; without one, browser analysis stays off. The optimizer sends no telemetry. Its only outbound traffic is what you configure: origin fetches and any key directories you enable ([SSRF pinning](/blog/air-gapped-headless-fetch-ssrf-pinning/)). Since 2.5.0 the Enterprise Linux Apache packages (EL8, EL9 and EL10) ship an SELinux policy, installed where SELinux is enabled, that confines the worker on an enforcing host.
+The management API is off by default, and the worker refuses to start with tokenless remote access; the ASP.NET Core console is an exception, below. Headless Chrome never runs unsandboxed unless you turn the sandbox off yourself; without one, browser analysis stays off. The optimizer sends no telemetry. Its only outbound traffic is what you configure: origin fetches and any key directories you enable ([SSRF pinning](/blog/air-gapped-headless-fetch-ssrf-pinning/)). Since 2.5.0 the Enterprise Linux Apache packages (EL8, EL9 and EL10) ship an SELinux policy, installed where SELinux is enabled, that confines the worker on an enforcing host. On Enterprise Linux 10 with SELinux enforcing, the worker starts from 2.14.0 on; with earlier Apache packages it did not, and in-place optimization stayed off there.
 
 ## Cyclone Cache: cache files as untrusted input
 

@@ -4,7 +4,7 @@ seoTitle: 'mod_pagespeed on HTTPS sites: fetch, map or load from disk'
 description: 'Fetch HTTPS resources on nginx, Apache and IIS with mod_pagespeed: FetchHttps with certificate checks, MapOriginDomain to HTTP, or LoadFromFile.'
 order: 26
 group: 'Configure'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-26
 ---
 
 mod_pagespeed fetches resources (CSS, JavaScript, images) from your site to optimize them. When your site serves pages over HTTPS, mod_pagespeed must be able to make HTTPS connections to fetch those resources.
@@ -111,7 +111,7 @@ pagespeed MapOriginDomain "http://localhost" "https://www.example.com"
 
 </div>
 
-This avoids HTTPS fetch overhead entirely. mod_pagespeed fetches from `http://localhost` instead of making an HTTPS connection to the public domain. The rewritten resource URLs still use `https://www.example.com` as seen by the browser.
+This avoids HTTPS fetch overhead entirely. mod_pagespeed fetches from `http://localhost` instead of making an HTTPS connection to the public domain. The server on `localhost` must answer requests for `www.example.com` on port 80 with the files themselves: if it redirects them to HTTPS, nothing is optimized. The rewritten resource URLs still use `https://www.example.com` as seen by the browser.
 
 ## Approach 3: LoadFromFile
 

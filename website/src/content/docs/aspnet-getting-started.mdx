@@ -4,7 +4,7 @@ description: 'Install the mod_pagespeed ASP.NET Core middleware via NuGet — th
 order: 9
 group: 'Install'
 menu: true
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-26
 ---
 
 import NugetCmd from '../../components/release/NugetCmd.astro';
@@ -61,6 +61,7 @@ var app = builder.Build();
 app.UsePageSpeed();
 
 app.UseStaticFiles();
+app.UseRouting();
 app.MapRazorPages();
 
 app.Run();
@@ -322,6 +323,8 @@ dotnet publish -c Release -r linux-x64    # or: -r linux-arm64
 ### Wire up the sidecar
 
 ```csharp
+using WeAmp.PageSpeed.AspNetCore.DependencyInjection;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Reads the "PageSpeed" configuration section. Mode defaults to Inverse; the package
@@ -388,11 +391,106 @@ default (the defaults below are the Inverse defaults):
 | `Sidecar.UseLaunchShim`             | `true`                       | On by default: launches the bundled nginx through the native PR_SET_PDEATHSIG shim so a hard SIGKILL/OOM/container-hard-stop can't orphan nginx (and leave it holding its loopback port). Degrades gracefully on packages built without the shim binary; set `false` to force a direct launch. |
 | `Domains.AuthorizedDomains`         | `["localhost", "127.0.0.1"]` | Hosts authorized for **cross-origin** rewriting (e.g. a CDN). A request's own same-origin resources are always authorized without listing the host here, so this is **not** required for normal optimization; it is the strict allowlist only when `Sidecar.RestrictToAuthorizedHosts = true`. |
 | `Cache.FileCachePath`               | `cache` in a new per-process temp dir | On-disk cache location for optimized resources. With the default (`ps-sidecar-<pid>-<guid>/cache` under the system temp dir) the cache does not survive a restart; set this (or `Sidecar.ConfigDirectory`) to keep it.                                                                                                                                                                                                                                                |
+| `Cache.LogDirectory`                | `logs` in the sidecar's work folder | Up to and including 2.13.0, leave it out: with any folder other than that `logs` folder the sidecar does not start (repaired in 2.14.0). To choose where the logs go on those versions, set `Sidecar.ConfigDirectory` (the work folder): they are then in its `logs` folder. |
 | `Cache.FileCacheSizeKb`             | `10240000` (10 GB)           | File-cache size cap, in KB.                                                                                                                                                                                                                                                                    |
 | `AdminAuth.Enabled`                 | `true`                       | Gates the `/pagespeed_*` admin endpoints behind a bearer token. Must be `true` in Inverse mode (the default); `false` fails startup validation. Also required if `Sidecar.AllowPublicAdmin = true`.                                                                                                                                                                    |
 
 Source `AdminAuth.Token` from a secret store or environment variable — do not put it in
 `appsettings.json`.
+
+#### Filters and excluded paths
+
+| Key               | Default | Notes                                                                                                                                                     |
+| ----------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EnabledFilters`  | none    | Comma-separated [filter names](/docs/filters/) to add to the rewrite level.                                                                       |
+| `DisabledFilters` | none    | Comma-separated filter names to turn off. A filter in both lists is off.                                                                                  |
+| `ExcludePaths`    | `[]`    | Paths to leave alone: a prefix such as `/api/`, or a pattern for the whole path with `*` and `?`, such as `*.json`. Case does not matter. Not a regular expression; an invalid entry stops the start. |
+| `CustomOptions`   | `{}`    | Other [module directives](/docs/configuration/) by name, for example `ImageRecompressionQuality`, `CssInlineMaxBytes` or `HonorCsp`. Only tuning directives are accepted; any other name stops the start. |
+
+```json
+{
+  "PageSpeed": {
+    "DisabledFilters": "collapse_whitespace",
+    "ExcludePaths": ["/api/", "*.json"],
+    "CustomOptions": { "CssInlineMaxBytes": "4096" }
+  }
+}
+```
+
+`Redis`, `VirtualHosts`, `Domains.RewriteMappings`, `Domains.OriginMappings` and
+`Domains.Shards` can be set but have no effect; the log has a warning at startup.
+
+#### Cache memory, admin access and the nginx process
+
+| Key                                | Default                          | Notes                                                                                                                                               |
+| ---------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cache.LruCacheSizeKb`             | `512000` (500 MB)                | Memory cache size for each nginx process, in KB.                                                                                                    |
+| `AdminAuth.Token`                  | generated at startup             | At most 100 characters: letters, digits and `-._+/=`. Clients send it as `Authorization: Bearer <token>`. Read a generated token from `ISidecarManager.AdminToken`. |
+| `AdminAuth.AllowedIps`             | `["127.0.0.1/32", "::1/128"]`    | Addresses that may reach the admin endpoints in nginx. In the default Inverse mode nginx sees every request as local, so this list does not restrict visitors; only the token does. |
+| `AdminAuth.RateLimitRpm`           | `60`                             | Admin requests per minute for each client address; in Inverse mode, for all clients together. `0` turns the limit off. |
+| `Sidecar.BinaryPath`, `Sidecar.ModulePath` | the bundled files        | Another nginx binary and module. The two must be built for the same nginx version.                                                                 |
+| `Sidecar.ConfigDirectory`          | a new per-process temp directory | Where the generated `nginx.conf` and the runtime files go.                                                                                          |
+| `Sidecar.EnvironmentVariables`     | `{}`                             | Extra environment variables for the nginx process.                                                                                                  |
+| `Sidecar.AutoRestart`              | `true`                           | Start nginx again after a crash.                                                                                                                    |
+| `Sidecar.MaxRestartAttempts`       | `5`                              | Give up after this many failed restarts in a row.                                                                                                               |
+| `Sidecar.RestartDelayMs`           | `1000`                           | Wait before a restart.                                                                                                                              |
+| `Sidecar.StartupTimeoutMs`         | `30000`                          | Time nginx gets to answer its first health check.                                                                                                   |
+| `Sidecar.ConfigValidationTimeoutMs` | `60000`                         | Time for the check of the generated configuration before the start.                                                                                 |
+| `Sidecar.HealthCheckIntervalMs`    | `5000`                           | Time between health checks.                                                                                                                         |
+| `Sidecar.HealthCheckTimeoutMs`     | `2000`                           | Time one health check may take.                                                                                                                     |
+| `Sidecar.ShutdownTimeoutMs`        | `10000`                          | Time for a clean stop.                                                                                                                              |
+
+To see the state of the sidecar, add `app.MapPageSpeedInfo()`. It answers at
+`/pagespeed/info` with the mode, the ports and the restart count, and requires an
+authorized user, so your application needs authentication and
+`AddAuthorization()`.
+
+### Sidecar behind a proxy {#sidecar-behind-a-proxy}
+
+In the default Inverse mode, call `UsePageSpeed()` before
+`UseForwardedHeaders()`:
+
+```csharp
+using System.Net;
+using Microsoft.AspNetCore.HttpOverrides;
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownProxies.Add(IPAddress.Parse("10.0.0.100")); // your proxy
+});
+
+// after builder.Build():
+app.UsePageSpeed();
+app.UseForwardedHeaders();
+```
+
+From 2.14.0, your application sees an optimized request like any other: the same
+client address, scheme and headers. So list your proxy in `KnownProxies` or
+`KnownNetworks` (`KnownIPNetworks` from .NET 10). Without it you can get a redirect
+loop, links that start with `http://`, or the address of the proxy for every
+visitor. With 2.13.0 or earlier, also set `options.ForwardLimit = null`; otherwise
+your application sees `127.0.0.1` for every visitor on optimized pages.
+
+If you do not know the proxy's address in advance, as with many cloud load balancers,
+clear both lists with `options.KnownProxies.Clear()` and
+`options.KnownNetworks.Clear()` (`KnownIPNetworks` from .NET 10), and make sure that
+your application can only be reached through the proxy.
+
+In the other order, once `X-Forwarded-For` is processed, the sidecar rejects its own
+requests: visitors get a 502 error on optimized pages, and the log says
+`forwarded-header processing ran before UsePageSpeed`.
+
+**Files that only some client addresses may get:** send them with
+`Cache-Control: private` or `no-store`. The optimizer is a shared cache: without that
+header it can store a stylesheet, script or image and give it to every visitor.
+`ExcludePaths` is not enough for these files. The optimizer's own requests come from
+the address `224.0.0.0`; do not admit that address to such a file.
+
+Adding the header later does not remove copies that are already stored. Then also stop
+the application and empty the folder of `Cache.FileCachePath`, and purge a CDN in front
+of it.
 
 ### Sidecar container & runtime requirements
 
@@ -419,6 +517,17 @@ tooling and `mcr.microsoft.com/dotnet/aspnet` images) so `SIGTERM` from `docker 
 systemd reaches the host's graceful shutdown and stops the bundled nginx cleanly. Launching the
 apphost directly (`./YourApp`) does not reliably propagate `SIGTERM`, so the bundled nginx can
 survive shutdown and keep holding its loopback port.
+
+Up to and including 2.13.0, your application must not be process 1 of a container
+while `Sidecar.UseLaunchShim` is on, which is the default. Otherwise it stops at
+start-up, and the log says `parent already exited; not starting nginx`. This is
+repaired in 2.14.0. On older versions, do one of these:
+
+- Start the container with `docker run --init`, or set `init: true` for the service
+  in Docker Compose.
+- Set `Sidecar.UseLaunchShim` to `false`, for example with the environment variable
+  `PageSpeed__Sidecar__UseLaunchShim=false`. Use this on Kubernetes. When your
+  application is process 1, nginx stops with the container anyway.
 
 ### Verify the sidecar is working
 

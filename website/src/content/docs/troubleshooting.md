@@ -4,14 +4,21 @@ description: 'Fix common mod_pagespeed issues: cache misses, images not converti
 order: 58
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-25
+lastUpdated: 2026-12-26
 ---
 
-Most mod_pagespeed problems surface in one place: the `X-PageSpeed`
-response header. `HIT` means the response came from the cache: the optimized
-variant, or still the original while the worker has not written one. `MISS`
-means it came from your origin. Read that header first, then jump to the symptom
-below that matches what you see. Flags referenced throughout are documented in
+Start with what you run:
+
+- **The Apache, nginx or IIS module.** It sends `X-Mod-Pagespeed` or
+  `X-Page-Speed`. Go to [Native module issues](#native-module-issues). If only the
+  files at their own address stay unoptimized, see
+  [Worker not processing content](#worker-not-processing-content).
+- **Docker, Helm or ASP.NET Core.** It sends `X-PageSpeed`, without the second
+  hyphen. `HIT` means the response came from the cache: the optimized variant, or
+  still the original while the worker has not written one. `MISS` means it came from
+  your origin. Look for your symptom below.
+
+Flags referenced throughout are documented in
 the [configuration reference](/docs/configuration/).
 
 ## Cache miss on every request
@@ -229,10 +236,12 @@ only.
 
 ## Images not converting to WebP/AVIF
 
-**Symptom:** Image requests with `Accept: image/webp` still return the original
-JPEG or PNG.
+**Symptom:** Image requests with `Accept: image/webp` still return a JPEG or PNG.
 
-**Possible causes:**
+**Look at the size first.** If the image is smaller than your own file, this is not a
+fault: the WebP was not smaller, so you get the optimized JPEG or PNG.
+
+**Possible causes when the image is unchanged:**
 
 1. **Worker has not processed yet.** After the first request (cache miss), the
    worker optimizes asynchronously. The first few requests may serve the
@@ -654,7 +663,10 @@ headers.
 ## Native module issues
 
 The issues below are specific to the in-process module (Apache, nginx, IIS)
-rather than the Docker / nginx reverse-proxy worker.
+rather than the Docker / nginx reverse-proxy worker. With the Apache or nginx
+package, start with `sudo pagespeed-doctor --host <your-domain>`, or
+`--url https://<your-domain>/` if your site redirects to HTTPS: it
+[checks the installation](/docs/pagespeed-doctor/) and names what to repair.
 
 ### No X-Mod-Pagespeed or X-Page-Speed header
 
@@ -667,6 +679,7 @@ rather than the Docker / nginx reverse-proxy worker.
 <div data-platform="nginx" data-platform-label="nginx">
 
 - Verify the module is loaded: `sudo nginx -T 2>/dev/null | grep -n 'load_module.*pagespeed'` should print the `load_module` line (run it when `nginx -t` passes). `nginx -V` lists only modules compiled into nginx, not a packaged dynamic module.
+- Ask your site at its own address, not `localhost`, and follow a `301` to its new address: see [the first check](/docs/is-it-working/).
 - Verify `pagespeed on;` is set in your server block.
 - Check that the response Content-Type is `text/html`. mod_pagespeed only rewrites HTML responses.
 
@@ -798,7 +811,7 @@ A rewritten URL such as `/css/a.css+b.css.pagespeed.cc.HASH.css` carries what th
 
 <a id="pagespeed-404-signing"></a>
 
-**URL signing.** With `UrlSigningKey` set, every `.pagespeed.` URL carries a signature, and the module treats a URL with a wrong or missing one as not its own, so the web server answers 404 for the file it does not have. Changing the key invalidates every signed URL in HTML that is already cached downstream. `pagespeed AcceptInvalidSignatures on;` (nginx) or `ModPagespeedAcceptInvalidSignatures on` (Apache) accepts them while you rotate the key. On nginx the signature also makes the hash segment longer (ten more characters by default), so the `[^.]{10}` in the `.pagespeed.` location block of the sample configuration no longer matches; use `[^.]{20}`.
+**URL signing.** With `UrlSigningKey` set, every `.pagespeed.` URL carries a signature, and the module answers `403 Forbidden` for a URL with a wrong or missing one. [`UrlSigningKey`](/docs/configuration/#urlsigningkey) has the steps to turn signing on. Changing the key invalidates every signed URL in HTML that is already cached downstream. `pagespeed AcceptInvalidSignatures on;` (nginx) or `ModPagespeedAcceptInvalidSignatures on` (Apache) accepts them while you rotate the key. On nginx the signature also makes the hash segment longer (ten more characters by default), so the `[^.]{10}` in the `.pagespeed.` block [below](#pagespeed-404-routing), if you use it, no longer matches; use `[^.]{20}`.
 
 <a id="pagespeed-404-routing"></a>
 
@@ -808,7 +821,33 @@ A rewritten URL such as `/css/a.css+b.css.pagespeed.cc.HASH.css` carries what th
 
 <div data-platform="nginx" data-platform-label="nginx">
 
-Keep the three `location` blocks of the [sample configuration](/docs/configuration/#minimal-working-configuration) in the server that serves the page: the `.pagespeed.` pattern, `^/pagespeed_static/` and `^/ngx_pagespeed_beacon$`. A regular-expression `location` earlier in the file that matches `.js`, `.css` or image extensions (a static-file or cache rule) takes the request first, and the module never sees it.
+On an ordinary site nothing is needed. The module answers its own addresses before `try_files`, `proxy_pass` and static files, also when you have a cache rule for `.css`, `.js` or images. Look at the `location` that the address falls under. These rules get in the way:
+
+| That `location` has | Blocks to add |
+| --- | --- |
+| `return`, such as a 404 or a redirect | all three |
+| `pagespeed off` | 1 |
+| `if (!-e $request_filename) { rewrite … }` | 2 |
+| `limit_except GET { deny all; }` | 3 |
+
+Add the blocks you need to the `server` block of the site:
+
+```nginx
+# 1. Optimized files
+location ~ "\.pagespeed\.([a-z]\.)?[a-z]{2}\.[^.]{10}\.[^.]+" { }
+# 2. Scripts of the module
+location ~ "^/pagespeed_static/" { }
+# 3. Beacon
+location ~ "^/ngx_pagespeed_beacon$" { }
+```
+
+Put them above every other regular-expression `location` (`location ~`) that matches the same address. Below it they do nothing. Next to a plain `location /` the position does not matter. A `location ^~` or `location =` that matches the address always wins: there these blocks do nothing.
+
+<a id="pagespeed-location-access"></a>
+
+Access rules on a location, such as a password or an address list, also have to cover the optimized files below it. If your configuration has a separate location for `.pagespeed.` addresses, use `location ^~` for the protected path, or put the same rules in both locations. `pagespeed off` is not an access rule. If a path must stay private, also exclude it with `Disallow`.
+
+If the same `if … rewrite` stands directly in the `server` block, the scripts under `/pagespeed_static/` do not load and these blocks do not help. Move the rule into `location /` and add block 2.
 
 </div>
 
@@ -841,7 +880,7 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 **A CDN or load balancer in front.** The CDN must send `.pagespeed.` requests to the server that runs the module, not to a separate storage origin, and it must forward the request path unchanged. If the CDN caches error responses, one early failure (a request that arrived while the original was unreachable) is replayed until its cache lifetime ends; give 404 responses a short TTL at the CDN. See [Behind a TLS terminator, load balancer or CDN](/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn).
 
-**The beacon returns 404.** The beacon endpoint (`/mod_pagespeed_beacon` on Apache, `/ngx_pagespeed_beacon` on nginx, or the path set by `BeaconUrl`) is answered by the module, so the request has to reach it: on nginx that means the `^/ngx_pagespeed_beacon$` location block above, and on Apache the module answers the path itself, so a 404 there usually comes from a rule that sends the path elsewhere first, such as a `ProxyPass` or a redirect. The module matches the beacon path without its query string; check that the `BeaconUrl` in the page source is the path your server actually routes to the module. A beacon 404 costs the beacon-driven filters their data but does not affect the page. Without those filters, set `pagespeed CriticalImagesBeaconEnabled false;` (nginx) or `ModPagespeedCriticalImagesBeaconEnabled false` (Apache).
+**The beacon returns 404.** The beacon endpoint (`/mod_pagespeed_beacon` on Apache, `/ngx_pagespeed_beacon` on nginx, or the path set by `BeaconUrl`) is answered by the module, so the request has to reach it: on nginx a `return` or `limit_except` rule can stop it (see [the table above](#pagespeed-404-routing)), and on Apache the module answers the path itself, so a 404 there usually comes from a rule that sends the path elsewhere first, such as a `ProxyPass` or a redirect. The module matches the beacon path without its query string; check that the `BeaconUrl` in the page source is the path your server actually routes to the module. A beacon 404 costs the beacon-driven filters their data but does not affect the page. Without those filters, set `pagespeed CriticalImagesBeaconEnabled false;` (nginx) or `ModPagespeedCriticalImagesBeaconEnabled false` (Apache).
 
 ### mod_pagespeed broke my page layout or JavaScript
 
@@ -849,11 +888,13 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 **Fix:**
 
+To give visitors the original pages at once, [turn the module off](/docs/uninstall/#turn-off). Then find the filter, on a test copy of the site or with the module on again:
+
 1. Identify which filter causes the issue by adding [`?PageSpeed=off`](/pagespeed-markers/#pagespeed-off) to the URL to disable all optimization.
-2. If the page works with `?PageSpeed=off`, narrow down the filter by disabling them one at a time.
+2. If the page works with `?PageSpeed=off`, narrow down the filter by disabling them one at a time, for example with [`?PageSpeedFilters=-combine_css`](/docs/filter-selection/#try-a-filter) on one request.
 3. Common culprits:
    - [`defer_javascript`](/docs/javascript-filters/#defer_javascript) — can break scripts that use `document.write` or expect to run during parse.
-   - [`combine_javascript`](/docs/javascript-filters/#combine_javascript) — can break order-dependent scripts.
+   - [`combine_javascript`](/docs/javascript-filters/#combine_javascript) — can break a script that looks for its own `<script>` tag.
    - [`prioritize_critical_css`](/docs/css-filters/#prioritize_critical_css) — can cause flash of unstyled content if critical CSS detection is incomplete.
 4. Disable the offending filter with `DisableFilters`.
 
@@ -1015,6 +1056,76 @@ ModPagespeedImagePreserveURLs on
 
 Reload the web server after the change. Purge pages and photos that a CDN or another cache still holds.
 
+### An image loses its padding, size or border {#styles-by-image-address}
+
+**Symptom:** Some images on an optimized page lose styling that your stylesheet gives them, such as padding, a size or a border. With [`?PageSpeed=off`](/pagespeed-markers/#pagespeed-off) added to the address of the page, they look right.
+
+**Cause:** The stylesheet picks the images by their address, for example:
+
+```css
+img[src$="/icons/phone.png"] {
+  padding-left: 20px;
+}
+```
+
+mod_pagespeed changes the address of an image in the page when it optimizes the image or extends its cache time, and puts small images into the page itself. The address then no longer ends in `/icons/phone.png`, so the rule does not match. This can happen with the default filters. To check, search your stylesheets for `img[src`. Rules on `srcset` or on the address in a link can stop matching in the same way.
+
+**Fix:** use one of these three.
+
+1. **Select by class.** This is the best fix if you can change the site: give the images a class and use it in the stylesheet. The images stay fully optimized.
+
+   ```css
+   .icon-phone {
+     padding-left: 20px;
+   }
+   ```
+
+2. **Leave those images alone** with a [`Disallow`](/docs/configuration/#disallow) line that matches their addresses. They are then served as you stored them, without optimization.
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed Disallow */icons/*;
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedDisallow */icons/*
+```
+
+</div>
+
+3. **Keep the addresses of all images** with [`ImagePreserveURLs`](/docs/configuration/#imagepreserveurls). Images are still optimized, but at their own address: they are not resized to the size in the HTML and not put into the page (unless you switched on those filters by name), and their cache time is not extended.
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed ImagePreserveURLs on;
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedImagePreserveURLs on
+```
+
+</div>
+
+On IIS, use the nginx lines without the `;`, in `pagespeed.config`. Reload the web server after the change. Purge pages that a CDN or another cache still holds.
+
 ### mod_pagespeed is not picking up file changes
 
 **Cause:** Resources are cached with their original TTL or mod_pagespeed's implicit cache TTL.
@@ -1062,6 +1173,13 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 - **A cache directory you chose yourself:** the same two commands with your path. Do not use `chcon`: its label is lost at the next `restorecon` or file-system relabel.
 - **Fetching:** the module fetches subresources over HTTP, including from the server itself over loopback, and the stock policy denies the web server outbound connections. Without the boolean below, resources are served unoptimized: `sudo setsebool -P httpd_can_network_connect 1`.
 - **The optimizer worker:** the Apache module RPM installs the `pagespeed-optimizer` SELinux policy module and relabels `/var/cache/pagespeed-optimizer` and `/run/pagespeed-optimizer` itself; `sudo semodule -l | grep pagespeed-optimizer` confirms it is loaded. If the install could not load it, the package printed the retry command: `sudo semodule -i /usr/share/selinux/targeted/pagespeed-optimizer.pp`. The nginx module RPM does not ship this policy module, so on a host with only the nginx module nothing installs it: with SELinux enforcing, nginx cannot reach the worker's cache volume and notify socket, and in-place optimization through the worker stays off.
+- **The optimizer worker on Enterprise Linux 10:** with the Apache package of 2.13.0 and earlier and SELinux enforcing, the worker did not start (`Failed to bind to /run/pagespeed-optimizer/notify.sock` in its journal), so in-place optimization stayed off. From 2.14.0 it starts. If you added the SELinux rules from our release notes for this, they are no longer needed after the update. Remove them then, as root:
+
+  ```bash
+  semanage fcontext -d '/run/pagespeed-optimizer(/.*)?'
+  semanage fcontext -d -f s '/run/pagespeed-optimizer/notify\.sock'
+  semanage fcontext -d -f s '/run/pagespeed-optimizer/notify\.sock\.health'
+  ```
 
 ### Beacons causing unexpected POST requests
 
@@ -1079,8 +1197,8 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 
 <div data-platform="nginx" data-platform-label="nginx">
 
-- Check the admin page at `/pagespeed_admin/` for statistics, active filters, and cache status.
-- Enable message history: set `MessageBufferSize` to a non-zero value, then view messages at `/pagespeed_admin/message_history`.
+- Check the admin page at `/pagespeed_global_admin/` for statistics, active filters, and cache status.
+- Enable message history: set `MessageBufferSize` to a non-zero value, then view messages at `/pagespeed_global_admin/message_history`.
 - Add the `debug` filter temporarily to see detailed rewriting information in HTML comments: `pagespeed EnableFilters debug;`
 - Check nginx error logs for mod_pagespeed messages.
 
@@ -1103,7 +1221,9 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 
 - **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for entries from the source **PageSpeed**. Fatal errors and problems with the optimizer service are written here by default. For other warnings and errors, set `pagespeed UseEventLog on` in `pagespeed.config`. Look for mistakes in `pagespeed.config` itself in the message history.
 - **Admin pages:** Navigate to `/pagespeed_admin/` for statistics, active filters, and cache status.
-- **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. Messages are collected globally from all IIS worker processes.
+- **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. They are the messages of that application in the worker process that answers; see [Statistics and messages per worker process](/docs/iis-configuration/#per-worker-process).
+- **Start-up status:** If the module cannot start for a site, a request from the server itself gets a page with the reason and an `X-Pagespeed-Init-Status` header; see [When a site does not start](/docs/iis-configuration/#init-status).
+- **Error 500.19 after you edit `web.config`:** The installer registers the module for the whole server. Remove a second registration from the site's `web.config`.
 - **DebugView:** Use the [Sysinternals DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) tool for real-time debug output. Enable debug logging by adding `pagespeed diagnose` to your server-level `pagespeed.config`. In DebugView, enable **Capture > Capture Global Win32** to see the output.
 - **Debug filter:** Add `?PageSpeedFilters=+debug` to any URL to see detailed optimization decisions, timing data, and filter descriptions in HTML comments. The request needs the `RequestOptionOverride` token, or `AllowAllRequestOptions on` in the configuration; see [Request options](/docs/configuration/#request-options).
 - **App pool permissions:** Verify that the IIS app pool identity has read access to `pagespeed.config` and write access to the cache directory. If the cache directory is not writable, open the site from the server itself: the module shows a page with the path, the identity and the error. With `UseEventLog on` the error is also in Event Viewer.

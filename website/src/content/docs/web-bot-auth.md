@@ -3,7 +3,7 @@ title: 'Verify AI crawlers with Web Bot Auth'
 description: 'Check RFC 9421 signatures from AI crawlers at your origin and label each request with a verified bot identity — observe-only, off by default.'
 order: 61
 group: 'Agents'
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-26
 faq:
   - q: 'Does it ever block a request?'
     a: 'No. The verifier is observe-only: it labels signature-bearing requests with an x-verified-bot response header and counts verdicts in /v1/metrics. It never changes how a request is served — no blocking, no cache variation, no redirect.'
@@ -277,6 +277,15 @@ This page covers the optimizer worker's configuration; the module's nginx
 directives are in
 [Verify AI crawlers with Web Bot Auth](/blog/verify-ai-crawlers-web-bot-auth/).
 On Apache, from 2.14.0, the directive names start with `ModPagespeed`.
+
+From 2.14.0, the module on nginx and Apache also counts requests signed with a key
+that none of your key sources holds, in the `web_bot_auth_unknown_signer`
+statistic, when `WebBotAuthTelemetry` is on. `WebBotAuthAcceptUnknownSigners`, off
+by default, serves such requests as a known agent and labels them `unverified`, or
+`key-not-ready` when the request names one of your key directories and that
+directory has not published the key yet. Nothing is verified for these requests,
+and anyone can send them: do not grant access on either label. See
+[the directives](/blog/verify-ai-crawlers-web-bot-auth/#the-directives-with-their-real-defaults).
 
 The verifier described here is observe-only — it labels and counts, and never
 blocks. If you need to gate a surface on a signed capability token, see the

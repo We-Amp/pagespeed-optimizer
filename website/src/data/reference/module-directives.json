@@ -4455,8 +4455,8 @@
         ]
       },
       "since": null,
-      "description": null,
-      "descriptionSource": null,
+      "description": "How long the PageSpeedExperiment cookie, which keeps a visitor in the same experiment group, stays valid after the assignment, in milliseconds. The default is one week.",
+      "descriptionSource": "docs",
       "scope": "directory",
       "valueType": "int",
       "id": "fcd",
@@ -4535,8 +4535,8 @@
         ]
       },
       "since": null,
-      "description": "Configuration for one side of an experiment in the form: 'id= ;enabled= ;disabled= ;ga= ;percent= ...' The 'ga=' component is accepted for compatibility and ignored.",
-      "descriptionSource": "source",
+      "description": "Defines one group of an experiment, as parts separated by semicolons: id=N;percent=N, both required, and optionally default, level=, enabled=, disabled=, options=, matches_device_type= and alternate_origin_domain=. Repeat it for each group. The ga= and slot= parts are accepted for compatibility and have no effect.",
+      "descriptionSource": "docs",
       "scope": "directory",
       "scopeNginx": "directory",
       "valueType": null,

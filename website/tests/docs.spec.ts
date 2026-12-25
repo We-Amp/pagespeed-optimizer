@@ -43,6 +43,8 @@ const docSlugs = [
   'migrate-from-iispeed',
   'migrate-from-google-mod-pagespeed',
   'monitoring',
+  'optimizer-worker-apache',
+  'pagespeed-doctor',
   'uninstall',
   'production-deployment',
   'cpanel',
@@ -72,6 +74,8 @@ const NEW_PAGES = [
   'migrate-from-iispeed',
   'migrate-from-google-mod-pagespeed',
   'monitoring',
+  'optimizer-worker-apache',
+  'pagespeed-doctor',
   'uninstall',
 ];
 
@@ -554,8 +558,11 @@ test.describe('Docs structure', () => {
     // Every quickstart ends in the same verify step, which uses GET: the
     // Docker reverse proxy does not cache HEAD, so `curl -I` never shows a HIT.
     expect(await main.locator('a[href="#verify-it-works"]').count()).toBeGreaterThanOrEqual(4);
-    await expect(main).toContainText('curl -s -o /dev/null -D - http://localhost/');
-    await expect(main).not.toContainText('curl -I http://localhost/');
+    await expect(main).toContainText('curl -s -o /dev/null -D - https://<your-domain>/');
+    // The check asks the reader's own site: on nginx, localhost reaches the
+    // default server, which does not run the module.
+    await expect(main).not.toContainText('curl -s -o /dev/null -D - http://localhost/');
+    await expect(main).not.toContainText(/curl -I https?:/);
     await expect(main.locator('a[href="/docs/is-it-working/"]').first()).toBeAttached();
   });
 

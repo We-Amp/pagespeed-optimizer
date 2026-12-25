@@ -480,7 +480,7 @@ export const EXAMPLES: Example[] = [
     page: 'add_instrumentation.html',
     filters: 'add_instrumentation',
     blurb:
-      "Adds a script, about 4 KB, that reports each real visit's load time and Core Web Vitals (LCP, CLS, INP) back to your server.",
+      "Adds a 4 KB script that reports each real visit's load time and Core Web Vitals (LCP, CLS, INP) to your nginx or IIS server. Not recorded on Apache.",
     look: 'The page gains a one-line timing script at the end of the head and the reporting script before </body>.',
   },
 

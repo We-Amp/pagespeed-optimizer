@@ -4,7 +4,7 @@ seoTitle: 'Build mod_pagespeed for nginx (ngx_pagespeed) from source'
 description: 'Build the mod_pagespeed nginx module from the signed release source for your exact nginx version, then load it, configure it and check that it works.'
 order: 3.5
 group: 'Install'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 datePublished: 2026-12-23
 ---
 
@@ -277,6 +277,11 @@ expected, and so is the warning `could not confirm embedded nginx version`.
 The build leaves files owned by root in the source directory. To delete that
 directory later, use `sudo`.
 
+**Build a dynamic module.** Use `--add-dynamic-module`, not `--add-module`. We do
+not publish or test a build with `--add-module`. It puts the module's TLS library
+and nginx's own OpenSSL in one program, without the separation that the dynamic
+module has.
+
 ## Install the module file
 
 1. Copy the module to nginx's module directory on the server. Replace `noble`
@@ -360,8 +365,8 @@ the shared settings, and the restart.
 
 Four things differ for a module you built:
 
-- Create the restriction file for the admin pages by hand, as step 4 shows. The
-  ready-made `pagespeed_admin_localhost.conf` comes only with the package.
+- [Create the restriction file for the admin pages](/docs/installation-module/#admin-restriction-file)
+  by hand. Only the package brings it.
 - With nginx from nginx.org's packages, add the `include` line of step 4 inside
   the `server { }` block of `/etc/nginx/conf.d/default.conf`; with an nginx you
   compiled yourself, add it inside every `server { }` block of your `nginx.conf`
@@ -379,10 +384,11 @@ explains the worker settings.
 Run this on the server, with your own domain:
 
 ```bash
-curl -s -o /dev/null -D - -H 'Host: <your-domain>' http://127.0.0.1/ | grep -i '^x-page-speed'
+curl -s -o /dev/null -D - --resolve <your-domain>:80:127.0.0.1 http://<your-domain>/ | grep -iE '^(HTTP|x-page-speed)'
 ```
 
-It prints `X-Page-Speed: on`. [Is it working?](/docs/is-it-working/) has further
+It prints `X-Page-Speed: on`. If it prints `301`, your site redirects to HTTPS:
+write `443` for `80` and `https://` for `http://`. [Is it working?](/docs/is-it-working/) has further
 checks. If nginx stops with `unknown directive "pagespeed"`, the `load_module`
 line is missing: see
 [that error](/docs/nginx-unknown-directive-pagespeed/#other-causes).

@@ -46,8 +46,12 @@ The human-readable overview is https://modpagespeed.com/docs/agent-install/.
 
 ## Conventions
 
-- `<site-url>` is the scheme and host the site answers on, for example
-  `http://localhost` or `https://www.example.com`.
+- `<site-url>` is the scheme and host the site's visitors use, for example
+  `https://www.example.com`. Do not use `http://localhost` for the Apache, nginx
+  or IIS module: another site can answer there. The IIS
+  commands in the diagnose recipe are the exception: they must run on the server itself. If the site redirects to HTTPS,
+  use the `https://` address. Before DNS points at the server, add
+  `--resolve <host>:443:127.0.0.1` to the `curl` command and run it on the server.
 - Linux commands run as a user with `sudo`; the IIS recipe runs in an elevated
   PowerShell.
 - Stop at the first failed prerequisite and report it; do not work around it.

@@ -6,7 +6,7 @@ order: 3
 group: 'Install'
 menu: true
 navLabel: 'Install on Apache and nginx'
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-26
 faq:
   - q: 'Is there a native nginx module for mod_pagespeed?'
     a: 'Yes. The native Apache and nginx module ships from the signed packages.modpagespeed.com repository — the same channel mod_pagespeed 1.15 uses.'
@@ -54,9 +54,24 @@ RHEL) — edit that file to turn filters on. The admin console
 (`/pagespeed_admin/` and `/pagespeed_global_admin/`) is on after install and
 limited to localhost; see the [admin console](/docs/admin-console/). The Apache packages also install the
 configuration that points the module at the `pagespeed-optimizer` worker, so the
-module reaches the worker without further configuration.
+module reaches the worker without further configuration;
+[Use the optimizer worker with Apache](/docs/optimizer-worker-apache/) explains it.
 [The Apache page](/apache/) has the short version, with the config file
 locations and the move from mod-pagespeed-stable.
+
+**SELinux (Enterprise Linux).** The RPM installs the SELinux policy for the
+optimizer worker itself. On Enterprise Linux 10 this works from 2.14.0. One step
+is yours: allow Apache to open network
+connections, because the module fetches stylesheets, scripts and images over
+HTTP, also from the server itself. Without it, those files are served
+unoptimized:
+
+```bash
+sudo setsebool -P httpd_can_network_connect 1
+```
+
+Checks and other causes are under
+[SELinux blocks mod_pagespeed](/docs/troubleshooting/#selinux-blocks-mod_pagespeed).
 
 Running Apache under cPanel/WHM? Use the signed EasyApache 4 RPM instead —
 see the [cPanel / EasyApache 4 guide](/docs/cpanel/). See
@@ -114,7 +129,8 @@ The steps below install the module the way the Apache packages install the
 Apache module: with the `pagespeed-optimizer` worker beside it. With the worker
 paired, the module records each eligible CSS, JavaScript and image response
 into the worker's cache, the worker builds the optimized variants off the
-request path, and the module serves the variant that fits each client. The
+request path, and the module serves the variant that fits each client. This is
+[in-place optimization](/docs/getting-started/#terms). The
 module's own filters also work without the worker: leave out step 2 and the
 `DaemonSocketPath` and `DaemonVolumePath` lines in step 4 to run it alone. The
 module package only recommends the worker, so also skip the recommended
@@ -170,6 +186,25 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    package: [contact us](/contact/) for a matching build. For an nginx you built yourself,
    [build the module from source](/docs/build-from-source/) or contact us.
 
+   **With the distribution's own nginx**, the package is
+   `nginx-module-pagespeed`. On Debian and Ubuntu, if nginx is not installed yet,
+   install it first with `sudo apt-get install nginx`. Without nginx in place, the
+   installation of the module fails.
+
+   ```bash
+   # Debian/Ubuntu
+   sudo apt-get install nginx-module-pagespeed
+   ```
+
+   ```bash
+   # AlmaLinux/RHEL/Rocky
+   sudo dnf install nginx-module-pagespeed
+   ```
+
+   This package loads the module itself (through `/etc/nginx/modules-enabled/`
+   on Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so
+   add no `include` or `load_module` line.
+
    **With nginx.org's nginx**, the package is `nginx-module-pagespeed-nginxorg`.
    It is built for nginx.org's stable nginx, 1.30.9, on Debian 13, Ubuntu 24.04
    and Enterprise Linux 9, for amd64 (also called x86_64). There is no package
@@ -215,67 +250,28 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    sudo sed -i '1i include /usr/share/nginx/modules/*.conf;' /etc/nginx/nginx.conf
    ```
 
-   **With the distribution's own nginx**, the package is
-   `nginx-module-pagespeed`. On Debian and Ubuntu, if nginx is not installed yet,
-   install it first with `sudo apt-get install nginx`. Without nginx in place, the
-   installation of the module fails.
-
-   ```bash
-   # Debian/Ubuntu
-   sudo apt-get install nginx-module-pagespeed
-   ```
-
-   ```bash
-   # AlmaLinux/RHEL/Rocky
-   sudo dnf install nginx-module-pagespeed
-   ```
-
-   This package loads the module itself (through `/etc/nginx/modules-enabled/`
-   on Debian and Ubuntu, `/usr/share/nginx/modules/` on Enterprise Linux), so
-   add no `include` or `load_module` line.
-
    If `apt-get` or `dnf` offers to downgrade or remove nginx, answer no.
    `apt-get` may also stop with a message that the package depends on another
    nginx version. In each of these cases the package does not match your nginx:
    go back to the check at the start of this step.
 
-4. **Turn it on for your site.** Create the restriction for the admin pages,
-   `/etc/nginx/snippets/pagespeed_admin_restrict.conf` (localhost only; add,
+4. **Turn it on for your site.** The package brings the restriction for the admin
+   pages, `/etc/nginx/snippets/pagespeed_admin_localhost.conf` (localhost only; add,
    for example, `allow 10.0.0.0/8;` before `deny all;` for your operations
-   network). Create the directory if it is missing:
-
-   ```bash
-   sudo mkdir -p /etc/nginx/snippets
-   sudo tee /etc/nginx/snippets/pagespeed_admin_restrict.conf >/dev/null <<'EOF'
-   # PageSpeed admin pages, localhost only.
-   location =  /pagespeed_admin         { allow 127.0.0.1; allow ::1; deny all; }
-   location ^~ /pagespeed_admin/        { allow 127.0.0.1; allow ::1; deny all; }
-   location =  /pagespeed_global_admin  { allow 127.0.0.1; allow ::1; deny all; }
-   location ^~ /pagespeed_global_admin/ { allow 127.0.0.1; allow ::1; deny all; }
-   EOF
-   ```
-
-   From 2.5.2, the module package installs the same four
-   `location` lines as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`,
-   so you can include that file instead of creating the one above. The file
-   is not included anywhere on its own: add
-   `include /etc/nginx/snippets/pagespeed_admin_localhost.conf;` to each
-   `server {}` block where the module is on or in standby. It is a conffile on Debian
-   and Ubuntu and `%config(noreplace)` on Enterprise Linux, so your edits
-   survive upgrades. A copy you made earlier at
-   `/etc/nginx/snippets/pagespeed_admin_restrict.conf` is left alone. Include
-   one of the two files, not both: nginx rejects the duplicate `location`
-   blocks. Remove the `include` lines before purging (deb) or removing (rpm)
-   the package, or `nginx -t` fails.
+   network). Your edits survive upgrades. nginx does not read the file by itself:
+   each `server` block where the module is on or in standby needs one `include`
+   line for it. If the file is not there,
+   [create it first](#admin-restriction-file).
+   Before you remove or purge the package, take these lines out again: see
+   [Uninstall](/docs/uninstall/#nginx-package).
 
    Then add the `pagespeed` and `include` lines below to each existing
    `server` block that should be optimized (your site's own file or, with the
    distribution's own nginx on Debian and Ubuntu,
    `/etc/nginx/sites-available/default`), and keep
    that block's `root` and `location` lines. Skip the `include` line where a
-   block already has it, as `pagespeed_admin_restrict.conf` or as the package's
-   `pagespeed_admin_localhost.conf`: a block includes one of the two, never
-   both. A `server` block without a `root`
+   block already has it, also under the earlier name `pagespeed_admin_restrict.conf`:
+   a block includes one of the two, never both. A `server` block without a `root`
    does not serve your site: the distribution's own nginx answers with its welcome
    page, nginx.org's nginx with a 404:
 
@@ -291,7 +287,7 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
        pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
        pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
        # The admin console restriction.
-       include /etc/nginx/snippets/pagespeed_admin_restrict.conf;
+       include /etc/nginx/snippets/pagespeed_admin_localhost.conf;
    }
 
    # Another site on the same host, not optimized.
@@ -299,7 +295,7 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
        listen 80;
        server_name <your-other-domain>;
 
-       include /etc/nginx/snippets/pagespeed_admin_restrict.conf;
+       include /etc/nginx/snippets/pagespeed_admin_localhost.conf;
    }
    ```
 
@@ -308,13 +304,13 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
 
    This applies to the stock default server too. With the distribution's own
    nginx: on Debian and Ubuntu, add
-   `include /etc/nginx/snippets/pagespeed_admin_restrict.conf;` inside the
-   `server { }` block of `/etc/nginx/sites-enabled/default`; on Enterprise
+   `include /etc/nginx/snippets/pagespeed_admin_localhost.conf;` inside the
+   `server { }` block of `/etc/nginx/sites-available/default`; on Enterprise
    Linux, create
    `/etc/nginx/default.d/pagespeed.conf` containing that one line. With
    nginx.org's nginx, on any distribution: add the line inside the
    `server { }` block of `/etc/nginx/conf.d/default.conf`. Skip this for a
-   stock server that already has the line.
+   stock server that already has the line, under either name.
 
    Stylesheets, scripts and SVG images are compressed without further
    settings, unless your configuration has its own `gzip_types` or a similar
@@ -362,11 +358,15 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
 7. **Check it.**
 
    ```bash
-   curl -s -o /dev/null -D - -H 'Host: <your-domain>' http://127.0.0.1/ | grep -i '^x-page-speed'
-   curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: <your-domain>' http://127.0.0.1/pagespeed_global_admin/
+   curl -s -o /dev/null -D - --resolve <your-domain>:80:127.0.0.1 http://<your-domain>/ | grep -iE '^(HTTP|x-page-speed)'
+   curl -s -o /dev/null -w '%{http_code}\n' --resolve <your-domain>:80:127.0.0.1 http://<your-domain>/pagespeed_global_admin/
    ```
 
-   Run them on the server. The first prints `X-Page-Speed: on` (the generic
+   Run them on the server; they also work before DNS points at it. If they
+   print `301`, your site redirects to HTTPS: write `443` for `80` and
+   `https://` for `http://` in both.
+
+   The first prints `X-Page-Speed: on` (the generic
    default; the version appears only with the server-wide
    [`ExposeVersionInHeaders`](/docs/configuration/#expose-version-in-headers)
    option), the second `200`. The same admin URL requested from another machine answers
@@ -379,7 +379,30 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    (`ssh -L 8443:127.0.0.1:443 <you>@<server>`) and browse to
    `https://<your-domain>:8443/pagespeed_global_admin/`. Its
    Statistics page shows whether the worker is in use: see
-   [Check that it works](#check-that-it-works).
+   [Check that it works](#check-that-it-works). When your page itself changes is
+   under [See it in your page](/docs/is-it-working/#first-effect).
+
+<a id="admin-restriction-file"></a>
+
+:::note[If the restriction file is not there]
+Packages before 2.5.2 and a module you built
+yourself do not bring the file of step 4. Create it under the name below, and use
+that name in every `include` line of step 4:
+
+```bash
+sudo mkdir -p /etc/nginx/snippets
+sudo tee /etc/nginx/snippets/pagespeed_admin_restrict.conf >/dev/null <<'EOF'
+# PageSpeed admin pages, localhost only.
+location =  /pagespeed_admin         { allow 127.0.0.1; allow ::1; deny all; }
+location ^~ /pagespeed_admin/        { allow 127.0.0.1; allow ::1; deny all; }
+location =  /pagespeed_global_admin  { allow 127.0.0.1; allow ::1; deny all; }
+location ^~ /pagespeed_global_admin/ { allow 127.0.0.1; allow ::1; deny all; }
+EOF
+```
+
+If you have both files, include one of the two in a block, never both: nginx rejects
+the duplicate `location` blocks.
+:::
 
 The [admin console guide](/docs/admin-console/#setup) covers the other handler
 paths (`AdminPath`, `StatisticsPath`, …) and their restrictions, and
@@ -539,6 +562,49 @@ To check, ask for a stylesheet of your site; the answer must contain
 curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' 'http://<your-domain>/style.css?ver=1' | grep -i '^content-encoding'
 ```
 
+#### The optimizer's stored copies {#nginx-stored-encodings}
+
+The optimizer worker keeps a gzip and a brotli copy of each stylesheet, script
+and SVG image it optimized. To send those instead of letting nginx compress each
+response, add this to a `server` block that uses the worker:
+
+```nginx
+pagespeed DaemonServeStoredEncodings on;
+```
+
+A browser that lists `gzip` or `br` in `Accept-Encoding` then gets the stored
+copy. Some of your nginx settings work differently on these responses:
+
+- **Compression exclusions do not apply.** `gzip_disable` and `gzip_proxied` do
+  not stop a stored copy from being sent.
+- **Body filters do not see text.** `sub_filter` finds nothing to replace in a
+  compressed copy, while a browser that accepts no compression does get the
+  replaced text. Leave the directive off where you change stylesheets or scripts
+  with `sub_filter`.
+- **`gunzip on`** unpacks a stored gzip copy for a client that nginx's own gzip
+  rules exclude. The content is correct; the `ETag` stays that of the gzip copy.
+
+### Headers from `add_header` {#nginx-add-header}
+
+What happens to a header that you add with `add_header` to stylesheets, scripts
+and images depends on the optimizer worker.
+
+**Without the worker**, the module stores a file it optimizes in place together
+with its response headers, yours included. Later visitors get the stored values:
+
+- Do not add a value that belongs to one visitor or one request to these files,
+  such as `$remote_addr`, `$request_id`, `$cookie_...` or `$http_...`. Keep such
+  an `add_header` in a `location` that serves only pages.
+- After you change an `add_header` value,
+  [flush the cache](/docs/cache-configuration/#flush-and-purge). Until then
+  visitors can get the old value.
+
+**With the worker**, from 2.14.0, nginx adds the headers again to every answer
+from the cache, with the values of that request. Such an answer does not come
+from your upstream, so a header made from an upstream variable, such as
+`add_header X-Cache $upstream_cache_status;`, is missing on it. Which headers
+keep a file from being optimized in place is under [Limits](#limits).
+
 ### Module URLs, internal redirects and off {#nginx-internal-redirects}
 
 The module answers its own URLs (optimized resources with `.pagespeed.` in the
@@ -552,7 +618,8 @@ are still optimized. Two configurations need care:
   resources and an `error_page ... = @name` passes them on, they get the
   server's own response instead of the optimized resource. Exempt them from
   the rule, for example with a `location ~ "\.pagespeed\."` that does not
-  return.
+  return. Access rules on other locations then need
+  [the same care](/docs/troubleshooting/#pagespeed-location-access).
 - **An off location that falls back to the module.** If the location that
   URLs of optimized resources fall under has `pagespeed off;` and passes
   requests on (with `try_files`, or with `error_page` and a bare `=`) to a
@@ -734,7 +801,7 @@ off until you restart nginx, and after an update that changes the cache format a
 fresh start of nginx in that window can fail; starting the optimizer and then
 restarting nginx clears both. When you upgrade from 2.13.0 or earlier, also
 change `DaemonVolumePath` to `/var/cache/pagespeed-optimizer/v4/cache` and
-restart nginx: see [Upgrade](/docs/upgrade/).
+restart nginx, and after that the optimizer: see [Upgrade](/docs/upgrade/).
 
 ### When the optimizer is not available
 
@@ -769,10 +836,19 @@ on. For any other cause, fix it and restart nginx.
 2. Request a stylesheet or script of your site a few times.
 3. Open the module's statistics (the admin console's Statistics page, or your
    `StatisticsPath`). `ipro_daemon_served` counts in-place requests answered
-   from the optimizer's cache, and `ipro_daemon_fallthrough` counts the ones
+   with an optimized copy from the optimizer's cache, and `ipro_daemon_fallthrough` counts the ones
    passed to the ordinary path. Once the optimizer has built a variant,
    `ipro_daemon_served` rises. If only `ipro_daemon_fallthrough` rises, see
-   [Limits](#limits).
+   [Limits](#limits). `ipro_daemon_served_original` counts requests answered
+   with the stored original, because there is no optimized copy: not yet,
+   or because the file could not be made smaller. If it rises while
+   `ipro_daemon_served` stays the same, check that the optimizer is running:
+   `systemctl status pagespeed-optimizer`.
+4. If a response header keeps files from being optimized in place, the module
+   logs a warning from 2.14.0 that names the header and a URL: "is not optimized
+   in place: an answer from the cache cannot reproduce its response header". It
+   does so once per header name, for at most eight names per nginx worker
+   process. nginx shows warnings only with `error_log ... warn;`.
 
 The admin console's [optimizer worker panels](/docs/admin-console/#optimizer-daemon-panels)
 read the optimizer's management API through the separate
@@ -790,6 +866,13 @@ read the optimizer's management API through the separate
   to every answer from the cache. Do not give them the name of a header that the
   origin already sends, even if you hide that one with `proxy_hide_header`: the
   file then stays on the ordinary path.
+- Module scripts, web fonts and files with a `crossorigin` attribute, which
+  browsers can request with an `Origin` header, are optimized in place from
+  2.14.0 when the page and the file have the same scheme, host and port, and the
+  site uses HTTPS. Behind a proxy that ends TLS, turn on
+  [`RespectXForwardedProto`](/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn).
+  Requests from other origins are served by the ordinary path, and so were all
+  requests with an `Origin` header in 2.10.0 through 2.13.0.
 - A request that nginx redirects internally (`rewrite`, a `try_files`
   fallback, `index`, `error_page`) is not optimized in place.
 - By default the module serves the uncompressed optimized copy and nginx

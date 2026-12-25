@@ -4,7 +4,7 @@ description: 'Serve AI agents a Markdown variant of each page at the same URL (A
 order: 60
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-25
+lastUpdated: 2026-12-26
 faq:
   - q: 'Does this change what browsers and search engines see?'
     a: 'No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the Markdown variant. The response carries Vary: Accept so shared caches never mix the two.'
@@ -197,7 +197,7 @@ serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns 
    stored. A copy from before you added the header can still be answered until it
    expires, so [purge](/docs/html-cache/#purging) those pages. You can also add a rule at the same level as the two directives,
    `ModPagespeedDaemonHtmlCachePolicy /account* off` (from 2.13.0; on nginx
-   `pagespeed DaemonHtmlCachePolicy /account* off;`).
+   `pagespeed DaemonHtmlCachePolicy /account* off;`). See [HTML cache rules per path](/docs/html-cache-path-rules/#keep-paths-out).
    `AgentOptimize off` inside a location or directory keeps out only requests
    that also end there. It does **not** work for `/account/` when your site sends
    that to `index.php`, as WordPress, Drupal and Laravel do. In 2.12.0 and
@@ -321,7 +321,9 @@ By default only anonymous requests are stored and answered. A request with
 credentials, a TLS client certificate, or a cookie outside the built-in list of
 analytics cookies goes to the origin. `DaemonHtmlCacheCredentialed
 explicit-public` lets requests with other cookies use pages the origin marks
-`public` or gives an `s-maxage`; requests with credentials never do. A page
+`public` or gives an `s-maxage`; requests with credentials never do. Such a
+page is also stored from a request with other cookies, so use it only if your site
+never marks a personal page `public`. A page
 that repeats the value of an ignored cookie is not stored. A page sent with
 `Cache-Control: no-transform` is stored and can be answered as HTML, unrewritten,
 but it never gets a Markdown copy. On nginx, a page that includes a

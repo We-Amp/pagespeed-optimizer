@@ -4,7 +4,7 @@ description: 'Rule packs for Apache, nginx and IIS: JSON rules for the canonical
 order: 47
 group: 'Filters'
 menu: true
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-26
 ---
 
 A rule pack is a JSON file of rules for the head of your HTML pages. The `rule_packs` filter reads it and, where a rule says so, adds a missing canonical link, title, meta description, hreflang cluster or JSON-LD block, and removes duplicates of them. It runs in the same rewriting chain as the other filters, on Apache, nginx and IIS.
@@ -21,7 +21,7 @@ To see which JSON-LD types and metadata tags a page carries before and after a p
 
 - It handles five kinds of head element: `canonical`, `title`, `description`, `hreflang` and `jsonld`, and, when a rule asks for it, the `Link` response header for the canonical. It does not edit anything else in the page.
 - Applying a pack fetches nothing over the network. The pack is data, not code.
-- Up to eight pack files per server (virtual host or site): repeat `RulePackFile` for each, and a ninth is a configuration error. Packs run in configuration order, and every pack on a server needs its own id (1 to 64 lowercase letters, digits or `-`); a file whose id an earlier file already uses is refused.
+- Up to eight pack files per server (virtual host or site): repeat `RulePackFile` for each, and a ninth is a configuration error. Packs run in configuration order, and every pack on a server needs its own id (1 to 64 lowercase letters, digits or `-`); a file whose id an earlier file already uses is refused. See [Several packs on one server](#several-packs).
 - A host that is not listed in the pack is never touched.
 - It is designed not to fail a response. A pack that does not load, a page it cannot parse or edit safely, or an internal error means the page is served as the origin sent it.
 - It only sees responses the module rewrites: status 200, HTML, not already marked `X-Mod-Pagespeed`.
@@ -94,7 +94,7 @@ A minimal pack:
 
 `pack`, `sites` and `rules` are required; `defaults` and `tables` are optional. Unknown keys, repeated keys and unknown placeholders are load errors, so a typo cannot quietly become a different rule.
 
-- **`pack`**: `id` (1 to 64 lowercase letters, digits or `-`, unique among the server's packs) and `version` (`MAJOR.MINOR.PATCH`, optionally with a pre-release or build suffix such as `1.0.0-rc.1`; any other form fails to load) are required. Optional: `publisher` (default `local`; also the key id of a [signed pack](#signed-packs)), `description`, and `engine_min`, the module version the pack needs; an older module refuses to load it. The top-level key `signature` is reserved and is a load error.
+- **`pack`**: `id` (1 to 64 lowercase letters, digits or `-`, unique among the server's packs) and `version` (`MAJOR.MINOR.PATCH`, optionally with a pre-release or build suffix such as `1.0.0-rc.1`; any other form fails to load) are required. Optional: `publisher` (default `local`; also the key id of a [signed pack](#signed-packs)), `description`, and `engine_min`, the module version the pack needs; an older module refuses to load it. An optional `license` object can hold an `entitlement` name (lowercase letters, digits and `-`, at most 64 characters), an `expires` date (`YYYY-MM-DD`) and a `terms` URL (`https://`, at most 512 characters). The module checks their format, writes them to the server log and shows them on the [status page](#status-page); they do not change what the pack does. The top-level key `signature` is reserved and is a load error.
 - **`sites`**: a list of `{ "host", "mode" }`. `host` is a lowercase host name or `*.suffix`; `*.example.com` matches subdomains, not `example.com` itself. `mode` is `report` (default) or `enforce`.
 - **`defaults`**: `paths` and `exclude_paths` (glob lists), used by a rule that names none of its own. The fallback is per list: a rule's own `exclude_paths` replaces the defaults. Without `defaults`, paths are `/**`.
 - **`tables`**: named maps of per-URL values for rules to look up, and the `hreflang` table of language clusters.
@@ -176,7 +176,13 @@ A canonical rule can carry `"link_header": "match"` (default `"off"`). The filte
 
 A `keep` page that keeps its own canonical gets no header. A page whose head plan was dropped makes no header decision. Report mode never writes the header. A `Link` line the filter cannot parse completely is left as it is.
 
-The action sees only the headers the module sees when it runs. A `Link` header added later, for example by Apache `Header always set` or by another module that runs after the PageSpeed output filter, is invisible to it and is not de-duplicated. Check the `Link` headers on the wire before you enable the action. The action is skipped once the first part of the response has been sent (`headers_flushed`). On a host with a pack, response headers go out with the first body bytes or at the end of the response, not on an early flush, so an origin that flushes its headers early to start browser preloads loses that head start.
+The action sees only the headers the module sees when it runs. A `Link` header added later, for example by Apache `Header set` or `Header always set`, or by another module that runs after the PageSpeed output filter, is invisible to it and is not de-duplicated. Check the `Link` headers on the wire before you enable the action. The action is skipped once the first part of the response has been sent (`headers_flushed`). On an Apache host whose pack has a canonical rule with `link_header` set to `match`, response headers go out with the first body bytes or at the end of the response, not on an early flush, so an origin that flushes its headers early to start browser preloads loses that head start. A pack without such a rule does not change when headers go out, except that the first response of each server process can wait until the pack has been read.
+
+**`HEAD` requests on Apache.** The filter edits the `Link` header while it reads the page. When the origin answers a `HEAD` request without a body, as a proxied site or a PHP script does, there is no page to read: the `HEAD` answer has the origin's `Link` header and no `Content-Length`, and the `GET` answer has the edited `Link` header. A crawler that uses `HEAD` can then see a different canonical than a browser. To check what the pack serves, use `GET`:
+
+```bash
+curl -s -o /dev/null -D - https://www.example.com/page
+```
 
 ## Report first, then enforce {#report-then-enforce}
 
@@ -198,6 +204,21 @@ To see what the filter did to a page, request it with `?PageSpeedFilters=+debug`
 
 In report mode the comment reads `would=insert`. This is also how to find out why no rule acted on a path: there is no counter for "no rule matched this path".
 
+## Several packs on one server {#several-packs}
+
+Repeat `RulePackFile`, one line for each pack:
+
+```apache
+ModPagespeedRulePackFile /etc/pagespeed/packs/seo.json
+ModPagespeedRulePackFile /etc/pagespeed/packs/extras.json
+```
+
+- **Each pack decides alone.** It uses its own `sites`, `defaults` and modes, and it reads the page as the origin sent it. It does not see what an earlier pack inserted.
+- **The first pack owns the element.** When a rule of a pack is selected for a page (its site lists the host and its paths match), that pack owns that kind of element on that page. With `link_header` set to `match` it also owns the `Link` header. A later pack's rule of the same kind changes nothing, and logs action `none` with reason `claimed` and the id of the owner in `claimed_by`.
+- **A pack in report mode still owns.** It keeps a later pack that enforces off the same kind. When two packs have rules of one kind in different modes, the server log has one warning per process: `rule pack overlap: <kind> owned by <first id> (report) before <later id> (enforce); the later pack will not act on it`. Put the pack that should act first, or take that kind out of the other pack.
+
+**Counters.** The page counters move once for each pack that evaluated the page, so with two packs one page can add 2 to `rule_pack_pages_evaluated`. A pack whose selected rules for the page are all owned by earlier packs adds nothing to the page counters, only to `rule_pack_decisions_claimed`. For numbers per pack, count the lines in each pack's own decision log.
+
 ## Decision log {#decision-log}
 
 The log is written to `<LogDir>/packs/<pack-id>/decisions-YYYY-MM-DD.jsonl`, with a UTC date. `LogDir` must be writable by the server user. On Linux and macOS the files are created with mode 0640 (readers need the server's group); on Windows they inherit the directory's ACL. With an empty `LogDir` there is no log (the counters still work) and one warning is written per process.
@@ -213,7 +234,7 @@ One JSON object per line, one line per decision:
 | `path`    | The path with its query, cut at 300 bytes                                                  |
 | `rule`, `kind`, `mode` | The rule and its kind, and the effective mode                                 |
 | `action`  | `insert`, `fill`, `replace`, `remove`, `dedupe` or `none`                                  |
-| `reason`  | Such as `equal`, `present`, `late_conflict`, `not_rewritable`                              |
+| `reason`  | Such as `equal`, `present`, `late_conflict`, `not_rewritable`, `claimed`                            |
 | `defect`  | Always present, empty when none                                                            |
 | `before`  | A hash of the value before                                                                 |
 | `after`   | The value after, cut at 200 bytes                                                          |
@@ -246,6 +267,49 @@ The counters are on the statistics page, per virtual host with `UsePerVHostStati
 `rule_pack_pages_skipped_error` is reserved and always 0. There are no per-rule counters; per-rule numbers come from the decision log.
 
 The admin console also has a Rule packs page. From 2.14.0 its Signature row shows "verified with key" and the key id for a pack that passed the signature check, and "not verified" for any other loaded pack. The server log and the counters above report the same result.
+
+### Status page and JSON {#status-page}
+
+`/pagespeed_admin/rule_packs` is a plain, read-only page with the same information, and `/pagespeed_global_admin/rule_packs` is the one for the whole server, which also lists the virtual hosts that have packs. The [access rules of the admin pages](/docs/admin-console/#access-control) apply. It shows the configuration, each pack in load order, the overlap warnings, the counters and today's decisions (today in UTC), newest first.
+
+The state of a pack is that of the server process that answers. A process that has not needed the pack yet shows `none`, so another request can show something else. The decisions come from the log, which all processes share.
+
+These query parameters select what you get:
+
+| Parameter                         | Effect                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------- |
+| `rule=`, `action=`, `reason=`     | Only the decisions with that value                                        |
+| `pack=<id>`                       | The decision log of that pack. Without it, a virtual host's page shows the log of the first pack once that pack is loaded. A virtual host's page lists only decisions for its own host name |
+| `limit=`                          | How many decisions to show: 100 by default, at most 1,000                 |
+| `raw=1`                           | The selected log lines as plain text, one JSON object per line            |
+| `json=1`                          | The whole status as one JSON document, for scripts and monitoring         |
+
+The page reads at most the last 1 MiB of a day's log.
+
+```bash
+curl -s --resolve <your-domain>:443:127.0.0.1 'https://<your-domain>/pagespeed_admin/rule_packs?json=1'
+```
+
+| Key in the JSON                   | Content                                                                   |
+| --------------------------------- | ------------------------------------------------------------------------- |
+| `schema`                          | `1`                                                                       |
+| `scope`, `host`, `generated_at`   | `vhost` or `global`, the host, and the time in UTC                        |
+| `configuration`                   | `filter_enabled`, `rule_pack_files`, `rule_pack_mode`, `rule_pack_require_signed` |
+| `packs`                           | For each file in load order: `position`, `file`, `state`, `id`, `version`, `publisher`, `key_id`, `sha256`, `last_event_at`, `last_error`, `warnings`, `license`. `position` starts at 0; `license` has `label` (the entitlement name), `expires` and `terms` |
+| `vhosts`                          | Whole server only: the virtual hosts with packs, and their packs          |
+| `overlap_warnings`                | The overlap warnings, as text                                             |
+| `counters`                        | The `rule_pack_*` counters, or `null` when no statistics are kept         |
+| `decisions`                       | `date`, `pack`, `limit`, `status`, `error` and `rows`, the selected decisions |
+
+`state` says whether the file could be loaded:
+
+- `loaded`: the file is loaded.
+- `failed-keeping-earlier`: the newest version of the file did not load, and the one loaded before it is still held.
+- `refused`: the file could not be read or did not load, and there is no earlier version.
+- `duplicate-id`: an earlier file has a pack with the same id.
+- `none`: this process has not read the file yet.
+
+`state` does not show whether a pack was accepted. With `RulePackRequireSigned on`, check the server log or the `rule_pack_refused_*` counters.
 
 ## Limits {#limits}
 
@@ -301,6 +365,18 @@ The server runs these checks in order; the first one that fails names the reason
 
 A pack that passes all five is verified. With `RulePackRequireSigned off`, every pack that loads is used: a verified pack logs `rule pack loaded signed`, any other pack logs the `rule pack loaded unsigned` warning, and only when a `.sig` file exists but fails one of the checks 2 to 5 does a second warning give the reason. With `on`, a pack that fails any check is refused: an earlier accepted version of the same file stays in use, otherwise the filter is off for that server or virtual host.
 
+The server log has these lines. A server process logs each at most once for a version of the file:
+
+```text
+rule pack loaded signed: <id>@<version> key=<key id> sha256=<hash> path=<path>
+rule pack loaded unsigned: <id>@<version> sha256=<hash> path=<path>
+rule pack signature not verified (<reason>): <id>@<version> sha256=<hash> path=<path>
+rule pack refused (<reason>): <id>@<version> sha256=<hash> path=<path>; keeping the pack loaded earlier
+rule pack refused (<reason>): <id>@<version> sha256=<hash> path=<path>; the rule_packs filter is off for it
+```
+
+The first one is logged at info level, the others are warnings. nginx shows warnings only with `error_log ... warn;` and info lines only with `error_log ... info;`. Apache shows the info line only with `LogLevel info`.
+
 Both directives are server-scoped, like `RulePackFile`, so a per-directory configuration can neither add a key nor relax the requirement. On Apache they carry the `ModPagespeed` prefix; on IIS they go at the top level of `pagespeed.config`.
 
 ```nginx
@@ -308,7 +384,27 @@ pagespeed RulePackTrustKey example-publisher AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk
 pagespeed RulePackRequireSigned on;
 ```
 
-The key above is an example, not a real key. The signing tool is `tools/rule-packs/sign-pack.sh` in the mod_pagespeed repository, published with the release; it creates keys, prints the `RulePackTrustKey` line, signs a pack and verifies one. Keep the private key off the servers and out of any repository. Sign after the last edit: any change to the pack, even a line ending, needs a new signature.
+The key above is an example, not a real key.
+
+### Sign a pack {#sign-a-pack}
+
+The signing tool is [`tools/rule-packs/sign-pack.sh`](https://github.com/We-Amp/mod_pagespeed/blob/master/tools/rule-packs/sign-pack.sh) in the mod_pagespeed repository. It is not in the packages. It needs bash and OpenSSL 3.0 or newer; LibreSSL does not work. Set `OPENSSL=/path/to/openssl` to choose the binary.
+
+```bash
+# Create a key; prints the RulePackTrustKey line for the server configuration
+bash sign-pack.sh keygen example-publisher private-key.pem
+
+# Print that line again for an existing key
+bash sign-pack.sh pubkey example-publisher private-key.pem
+
+# Sign: writes example.com.json.sig
+bash sign-pack.sh sign example-publisher private-key.pem example.com.json
+
+# Check the signature against the public key
+bash sign-pack.sh verify example.com.json '<base64 public key>'
+```
+
+On Apache, put `ModPagespeed` in front of the printed line; on nginx and IIS, put `pagespeed` and a space in front of it, and on nginx end it with a `;`. `sign` warns when the pack's `publisher` is not the key id. Keep the private key off the servers and out of any repository. Sign after the last edit: any change to the pack, even a line ending, needs a new signature.
 
 ## Operating notes {#operating}
 
@@ -327,6 +423,8 @@ The key above is an example, not a real key. The signing tool is `tools/rule-pac
 4. A rule's paths match and are not excluded. There is no counter for this; use `?PageSpeedFilters=+debug`.
 5. The page has a well-formed head (`no_head`, `malformed_head`). This is only evaluated once a rule matched.
 6. The mode is not still report at one of the three levels.
+
+**A second pack does nothing.** Look in the decision log of that pack for lines with reason `claimed`: an earlier pack owns the element. Look in the server log for `rule pack refused (duplicate id)` and `rule pack overlap` (on nginx this needs `error_log ... warn;`). See [Several packs on one server](#several-packs).
 
 **The pack did not load.** `rule_pack_load_errors` goes up and the error log has a warning, `rule pack <path> (sha256=<64 hex>) failed to load: <path>: <json path>: <reason>`, followed by `keeping the pack loaded earlier` or, when there was no earlier pack, `the rule_packs filter is off for it`.
 
