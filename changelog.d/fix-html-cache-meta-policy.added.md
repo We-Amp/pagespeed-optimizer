@@ -1,1 +1,0 @@
-Added: `PAGESPEED_HTML_MAX_AGE` for the nginx and combined Docker images and `nginx.htmlMaxAge` for the Helm chart set `pagespeed_html_max_age`, the lifetime in seconds for HTML pages that the site sends without one. Both are empty by default.

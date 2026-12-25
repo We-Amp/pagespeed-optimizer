@@ -1,1 +1,0 @@
-Changed: with `--enable-speculation-rules` (off by default), the addresses that the worker offers for prefetching in a page are now only those of pages the site released for sharing, and never one with a query string.
