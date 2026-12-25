@@ -4,7 +4,7 @@ seoTitle: 'PageSpeed HTML filters: minify HTML, trim URLs, add hints'
 description: 'HTML optimization filters in mod_pagespeed: collapse whitespace, strip comments, elide attributes, DNS prefetch, and resource preload hints.'
 order: 46
 group: 'Filters'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-24
 ---
 
 ## Overview
@@ -345,7 +345,11 @@ Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on
 
 Since v1.15.0+r21, `<script type="module">` subresources are hinted with `rel=modulepreload` in the `Link` response header instead of `rel=preload`; modules carrying `integrity` or `crossorigin="use-credentials"` are left unhinted.
 
-By default the module also removes `<link rel="preload">` hints that your own pages carry for scripts, stylesheets and images it can rewrite, because a hint for the original URL would make the browser fetch the original file in addition to the optimized one. A hand-written preload for the LCP image therefore disappears from the served HTML. For a similar effect, enable [`prioritize_critical_images`](/docs/filters/prioritize_critical_images/), which marks up to two of the images visitors' browsers reported in the first view `fetchpriority="high"`; unlike a preload, that does not make the browser find the image earlier. Or keep your hints with [`PreserveSubresourceHints`](/docs/configuration/#preservesubresourcehints) `on` (the browser may then fetch both the original and the optimized file). Preload hints for fonts and other types are left alone.
+By default the module also removes `<link rel="preload">` hints that your own pages carry for stylesheets and scripts it can rewrite, because a hint for the original URL would make the browser fetch the original file in addition to the optimized one. From 2.14.0, a preload or module preload with an `onload` attribute, as loadCSS uses, stays as it is. Preload hints for fonts and other types are left alone.
+
+From 2.14.0, image preloads are kept and name the optimized image: they get the same new address as the image in the page, in `href` and in `imagesrcset`, so the preload and the image are one download. A preload is still removed when its image is not in the same part of the page (about 100 KB of HTML) or comes after the first 1024 image addresses, when a stylesheet may be its only user, when the image was put into the page itself, when it appears in several sizes, or when the preload has an `integrity` attribute and its address would change. A preload in a `Link` response header is not changed, so a browser can fetch both files. With `ImagePreserveURLs on`, preloads stay as they are, unless a filter that still changes image addresses, such as `extend_cache_images`, is enabled by name. Up to 2.13.0, preloads of images that the module can rewrite were removed. Pages that a framework such as React or Vue hydrates have their own rules: see [Hydrated pages](/docs/hydrated-pages/).
+
+To keep all hints as you wrote them, set [`PreserveSubresourceHints`](/docs/configuration/#preservesubresourcehints) `on`; the browser may then fetch both the original and the optimized file.
 
 ### insert_speculation_rules {#insert_speculation_rules}
 

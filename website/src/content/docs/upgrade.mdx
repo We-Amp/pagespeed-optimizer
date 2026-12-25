@@ -4,7 +4,7 @@ description: 'Upgrade mod_pagespeed per shape: apt or dnf, Docker tag, Helm, the
 order: 10
 group: 'Upgrade and migrate'
 menu: true
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-25
 datePublished: 2026-10-08
 faq:
   - q: 'Do I upgrade the module and the optimizer worker separately?'
@@ -489,11 +489,37 @@ several releases, read every section between yours and the current one.
   while. On nginx with the optimizer, change `v3` to `v4` in the
   `DaemonVolumePath` line after the upgrade. On Apache and nginx, restart the
   web server and then the optimizer.
-- **Behind a CDN or other shared cache, purge stylesheets, scripts and images.**
-  Files that your pages name with an `integrity` hash, and files whose origin
-  sends `Cache-Control: no-transform`, now keep their original bytes. A copy the
-  CDN stored earlier can still be the optimized one, and a browser refuses a
-  file that does not match its `integrity` hash. Without a purge that lasts
+- **IIS: check who owns the server-wide `pagespeed.config` and `iiswebspeed.config`
+  before you upgrade.** When the owner is not SYSTEM or an administrator, setup
+  stops before it changes anything. An application pool with an account of its own
+  that is not in IIS_IUSRS needs rights on the cache and log folders again. See
+  [Rights of the data folders](/docs/install-iis/#folder-rights).
+- **ASP.NET Core sidecar (`WeAmp.PageSpeed.Sidecar`) behind a proxy or TLS
+  terminator: list the proxy before you upgrade.** Your application now sees
+  optimized requests like all others, so it accepts `X-Forwarded-For` and
+  `X-Forwarded-Proto` only from a proxy in `KnownProxies` or `KnownNetworks`
+  (`KnownIPNetworks` from .NET 10). Without that you can get a redirect loop, links
+  that start with `http://`, or the address of the proxy for every visitor. If you
+  do not know the address in advance, clear both lists and make sure that the
+  application can only be reached through the proxy.
+- **Apache: move four directives out of `.htaccess`.** `ModPagespeedCacheFragment`,
+  `ModPagespeedDownstreamCachePurgeLocationPrefix`, `ModPagespeedProxySuffix` and
+  `ModPagespeedRemoteConfigurationUrl` are now ignored there, and the error log
+  names the directive and the file. Put them in the server or virtual host
+  configuration.
+- **`MapOriginDomain`: give each line its own host header.** Before, the last line
+  for a server set the header for every domain on that server. If several lines
+  name the same server and only the last one has a host header, add it to each line
+  that needs it.
+- **cPanel: the module's own pages are closed after the update.** If you changed
+  `pagespeed.conf`, your file stays as it is and you add the lines yourself: see
+  [cPanel / EasyApache 4](/docs/cpanel/).
+- **Behind a CDN or other shared cache, purge pages, stylesheets, scripts and
+  images.** It can still hold damaged PNG images and stylesheets, pages with a
+  broken address of a compressed file, and optimized copies of files that now
+  keep their original bytes: files that your pages name with an `integrity` hash,
+  and files whose origin sends `Cache-Control: no-transform`. A browser refuses a
+  file that does not match its `integrity` hash. Without a purge, that lasts
   until the stored copy expires. With `DisableRewriteOnNoTransform off`, files
   with `no-transform` are still optimized: remove that setting if they must keep
   their original bytes.
@@ -549,6 +575,9 @@ several releases, read every section between yours and the current one.
   delete by that rule: their keys do not start with `v10/` either. After a
   rollback, the earlier release finds its old entries again, including any you
   purged in the meantime: flush memcached or Redis when you roll back.
+- **A proxy filters option headers such as `PageSpeedFilters`:** make that rule
+  ignore case. The module now accepts them in lower case, as every HTTP/2 request
+  sends them. `RequestOptionOverride` limits them as before.
 - **With `EnableCachePurge on`, look for a `cache.flush` file in your
   `FileCachePath` before you upgrade.** From 2.14.0 it counts. If its modification
   time is in the future, the cache is emptied again at that time: remove the file
@@ -561,6 +590,11 @@ several releases, read every section between yours and the current one.
   `ModPagespeedFetcherTimeOutMs 60000` on Apache. It applies to everything the
   module fetches for that server. Files over 256 MB cannot be passed on this way,
   whatever the setting; use `proxy_pass` or `ProxyPass` for those.
+  - The error also comes for an `https` origin that sends neither `Content-Length`
+    nor chunks and closes the connection without ending TLS properly: the module
+    cannot tell whether the file is complete. Let that origin send a
+    `Content-Length`, or use `proxy_pass` or `ProxyPass` for it. Raising
+    `FetcherTimeOutMs` does not help in this case.
 - **Critical CSS and critical images are measured again after the upgrade.** Data
   reported by browsers before it is not used. Until a page has new reports,
   `prioritize_critical_css` leaves its stylesheets as they are.

@@ -1398,6 +1398,7 @@ const DENYLIST: DenyRule[] = [
       'src/content/docs/release-notes-2-11.mdx',
       'src/content/docs/release-notes-2-12.mdx',
       'src/content/docs/release-notes-2-13.mdx',
+      'src/content/docs/release-notes-2-14.mdx',
       'src/content/docs/release-notes-2-2.mdx',
       'src/content/docs/release-notes-2-3.mdx',
       'src/content/docs/release-notes-2-4.mdx',

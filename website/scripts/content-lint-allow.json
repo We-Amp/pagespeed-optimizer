@@ -27,6 +27,9 @@
   "/docs/release-notes-2-13/": {
     "term-drift-daemon": "the 2.13.0 release note uses the published wording \"memory backstop for the daemon\" for the packaged systemd unit's MemoryMax, as in the module's own notes"
   },
+  "/docs/release-notes-2-14/": {
+    "term-drift-daemon": "the 2.14.0 release notes contain the word only in a file name (pagespeed_daemon.conf) and in the nginx option `daemon off`, as in the module's own notes"
+  },
   "/docs/release-notes-2-6/": {
     "term-drift-daemon": "the release note quotes the module's old log wording (\"daemon\") that 2.6.0 renames to \"optimizer\", and names the compatibility names that keep the word (ipro_daemon_served statistics, /v1/daemon/* endpoints, daemon-unavailable)"
   },

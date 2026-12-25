@@ -6,7 +6,7 @@ order: 20
 group: 'Configure'
 menu: true
 navLabel: 'Apache and nginx directives'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-25
 faq:
   - q: 'Where is the mod_pagespeed configuration file?'
     a: 'Apache reads `pagespeed.conf` from `/etc/apache2/mods-available/` (Debian, Ubuntu) or `/etc/httpd/conf.d/` (RHEL, AlmaLinux, Rocky); nginx reads `pagespeed` directives from `nginx.conf`, in the `http`, `server` or `location` block; IIS reads `pagespeed.config` from the site root or `%ProgramData%\We-Amp\PageSpeed\`.'
@@ -506,9 +506,9 @@ values corrected when upgrading.
 
 <!-- generated:begin module-directives -->
 
-Generated from the mod_pagespeed source at tag [`v2.13.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.13.0): 354 directives.
+Generated from the mod_pagespeed source at tag [`v2.14.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.14.0): 359 directives.
 
-Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (16) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (19) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (47) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (49) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (3) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
+Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (16) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (20) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (48) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (50) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (5) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
 
 ### Enabling and filter selection {#area-enabling-and-filter-selection}
 
@@ -1283,7 +1283,7 @@ converted to absolute URLs.
 
 - **Syntax:** `ModPagespeedProxySuffix suffix` (Apache) · `pagespeed ProxySuffix suffix;` (nginx) · `pagespeed ProxySuffix suffix` (IIS)
 - **Default:** —
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Sets up a proxy suffix to be used when slurping.
 
@@ -1299,7 +1299,7 @@ Timeout for fetch of remote configuration file.
 
 - **Syntax:** `ModPagespeedRemoteConfigurationUrl value` (Apache) · `pagespeed RemoteConfigurationUrl value;` (nginx) · `pagespeed RemoteConfigurationUrl value` (IIS)
 - **Default:** `(empty)`
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 URL of site from which to pull remote configuration files
 
@@ -1446,7 +1446,7 @@ Largest HTML body DaemonHtmlCache (experimental) considers storable, in bytes. V
 - **Default:** `off`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-Let a client's reload headers (Cache-Control: no-cache or max-age=0, or Pragma: no-cache without a Cache-Control) bypass the optimizer worker's cached copy of a resource, so the origin's own bytes are sent. Default off: a reload is served from the cache.
+Let a client's reload headers (Cache-Control: no-cache or max-age=0, or Pragma: no-cache without a Cache-Control) bypass the optimizer worker's cached copy of a resource, so the origin's own bytes are sent. On takes reload-files out of IgnoreClientDirectives, off puts it in; IgnoreClientDirectives at the same level wins.
 
 #### DaemonServeStoredEncodings {#daemonservestoredencodings}
 
@@ -1528,7 +1528,7 @@ Trust rule packs signed with this key: &lt;key id&gt; &lt;base64 Ed25519 public 
 
 ### Bot authentication and licensing {#area-bot-authentication-and-licensing}
 
-[`RslCapDirectoryHost`](#rslcapdirectoryhost), [`RslCapEnforcement`](#rslcapenforcement), [`RslCapIssuer`](#rslcapissuer), [`RslCapKeyDirectoryAllowlist`](#rslcapkeydirectoryallowlist), [`RslCapKeyDirectoryFile`](#rslcapkeydirectoryfile), [`RslCapKeyDirectoryRefreshSec`](#rslcapkeydirectoryrefreshsec), [`RslCapKeyDirectoryUrl`](#rslcapkeydirectoryurl), [`RslCapRequestedLicense`](#rslcaprequestedlicense), [`RslCapRequestedScope`](#rslcaprequestedscope), [`WebBotAuth`](#webbotauth), [`WebBotAuthBotDetection`](#webbotauthbotdetection), [`WebBotAuthDirectoryHost`](#webbotauthdirectoryhost), [`WebBotAuthKeyDirectoryAllowlist`](#webbotauthkeydirectoryallowlist), [`WebBotAuthKeyDirectoryFile`](#webbotauthkeydirectoryfile), [`WebBotAuthKeyDirectoryRefreshSec`](#webbotauthkeydirectoryrefreshsec), [`WebBotAuthKeyDirectoryUrl`](#webbotauthkeydirectoryurl), [`WebBotAuthPublicCounter`](#webbotauthpubliccounter), [`WebBotAuthTelemetry`](#webbotauthtelemetry), [`WebBotAuthVerifiedBots`](#webbotauthverifiedbots)
+[`RslCapDirectoryHost`](#rslcapdirectoryhost), [`RslCapEnforcement`](#rslcapenforcement), [`RslCapIssuer`](#rslcapissuer), [`RslCapKeyDirectoryAllowlist`](#rslcapkeydirectoryallowlist), [`RslCapKeyDirectoryFile`](#rslcapkeydirectoryfile), [`RslCapKeyDirectoryRefreshSec`](#rslcapkeydirectoryrefreshsec), [`RslCapKeyDirectoryUrl`](#rslcapkeydirectoryurl), [`RslCapRequestedLicense`](#rslcaprequestedlicense), [`RslCapRequestedScope`](#rslcaprequestedscope), [`WebBotAuth`](#webbotauth), [`WebBotAuthAcceptUnknownSigners`](#webbotauthacceptunknownsigners), [`WebBotAuthBotDetection`](#webbotauthbotdetection), [`WebBotAuthDirectoryHost`](#webbotauthdirectoryhost), [`WebBotAuthKeyDirectoryAllowlist`](#webbotauthkeydirectoryallowlist), [`WebBotAuthKeyDirectoryFile`](#webbotauthkeydirectoryfile), [`WebBotAuthKeyDirectoryRefreshSec`](#webbotauthkeydirectoryrefreshsec), [`WebBotAuthKeyDirectoryUrl`](#webbotauthkeydirectoryurl), [`WebBotAuthPublicCounter`](#webbotauthpubliccounter), [`WebBotAuthTelemetry`](#webbotauthtelemetry), [`WebBotAuthVerifiedBots`](#webbotauthverifiedbots)
 
 #### RslCapDirectoryHost {#rslcapdirectoryhost}
 
@@ -1615,19 +1615,25 @@ Scope this route requires; a token must grant it (and the requested license) to 
 
 #### WebBotAuth {#webbotauth}
 
-- **Syntax:** `pagespeed WebBotAuth on|off;` (nginx)
+- **Syntax:** `ModPagespeedWebBotAuth on|off` (Apache) · `pagespeed WebBotAuth on|off;` (nginx) · `pagespeed WebBotAuth on|off` (IIS)
 - **Default:** `off`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Enable observe-only Web-Bot-Auth (RFC 9421) request classification, surfaced as $x_verified_bot. Never blocks. Default off.
 
+#### WebBotAuthAcceptUnknownSigners {#webbotauthacceptunknownsigners}
+
+- **Syntax:** `ModPagespeedWebBotAuthAcceptUnknownSigners on|off` (Apache) · `pagespeed WebBotAuthAcceptUnknownSigners on|off;` (nginx) · `pagespeed WebBotAuthAcceptUnknownSigners on|off` (IIS)
+- **Default:** `off`
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
+
+Treat a request with complete, current signature material whose key id names no key in any configured key source (the key is never fetched) as a known agent for serving, like a request whose User-Agent names a known agent: $x_verified_bot / X_VERIFIED_BOT reads "unverified". Anyone can attach signature headers, so this grants nothing that needs a proven identity: such a request never counts as verified, never gets a WebBotAuthVerifiedBots name and never feeds WebBotAuthBotDetection. With it on, a key id missing from a configured directory that the request's Signature-Agent names reads "key-not-ready" instead. A single key without a key id in WebBotAuthKeyDirectoryFile answers every key id, so with one no signer is unknown. Unknown signers are counted whether this is on or off; the counter document keeps up to 32 claimed hosts. A new host then takes the place of the one with the lowest count and counts on from it, so a count can include requests of hosts it replaced, and a host that sends more than 1 in 32 of these requests keeps its place. Requires WebBotAuth. Default off.
+
 #### WebBotAuthBotDetection {#webbotauthbotdetection}
 
-- **Syntax:** `pagespeed WebBotAuthBotDetection on|off;` (nginx)
+- **Syntax:** `ModPagespeedWebBotAuthBotDetection on|off` (Apache) · `pagespeed WebBotAuthBotDetection on|off;` (nginx) · `pagespeed WebBotAuthBotDetection on|off` (IIS)
 - **Default:** `off`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Let a verified Web-Bot-Auth signature classify the request as an automated client for PageSpeed's own bot detection, so a signed agent is recognised even when it presents a browser user-agent. Suppresses the measurement beacons and lazyload for that request; never blocks it. Requires WebBotAuth. Default off (verdict stays observe-only).
 
@@ -1638,75 +1644,67 @@ signed agent is recognized even when it presents a browser user agent. Requires
 
 #### WebBotAuthDirectoryHost {#webbotauthdirectoryhost}
 
-- **Syntax:** `pagespeed WebBotAuthDirectoryHost value;` (nginx)
+- **Syntax:** `ModPagespeedWebBotAuthDirectoryHost value` (Apache) · `pagespeed WebBotAuthDirectoryHost value;` (nginx) · `pagespeed WebBotAuthDirectoryHost value` (IIS)
 - **Default:** `(empty)`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-The signer directory's host identity: the warm-fetch cache key, paired with WebBotAuthKeyDirectoryUrl, and the name of that key source in WebBotAuthVerifiedBots (keyid@host=name). Ignored by the local-file static provider. Never request-derived. Default empty.
+Overrides the name of a single fetched key directory: the warm-fetch cache key and the name of that key source in WebBotAuthVerifiedBots (keyid@host=name). Without it each directory in WebBotAuthKeyDirectoryUrl is named by its URL's host. Valid only with a single directory. Never request-derived. Default empty.
 
 #### WebBotAuthKeyDirectoryAllowlist {#webbotauthkeydirectoryallowlist}
 
-- **Syntax:** `pagespeed WebBotAuthKeyDirectoryAllowlist value;` (nginx)
+- **Syntax:** `ModPagespeedWebBotAuthKeyDirectoryAllowlist value` (Apache) · `pagespeed WebBotAuthKeyDirectoryAllowlist value;` (nginx) · `pagespeed WebBotAuthKeyDirectoryAllowlist value` (IIS)
 - **Default:** `(empty)`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 SSRF allowlist: comma-separated https origins (scheme://host[:port]) the warm-fetch may contact. Empty =&gt; warm-fetch disabled (fail-closed). Default empty.
 
 #### WebBotAuthKeyDirectoryFile {#webbotauthkeydirectoryfile}
 
-- **Syntax:** `pagespeed WebBotAuthKeyDirectoryFile value;` (nginx)
+- **Syntax:** `ModPagespeedWebBotAuthKeyDirectoryFile value` (Apache) · `pagespeed WebBotAuthKeyDirectoryFile value;` (nginx) · `pagespeed WebBotAuthKeyDirectoryFile value` (IIS)
 - **Default:** `(empty)`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Path to a local JWKS file (the signer's published key directory, copied locally by the operator) used to verify signatures. No network fetch. A key id that names a key in this file is verified with that key, also when WebBotAuthKeyDirectoryUrl is configured. Default empty.
 
 #### WebBotAuthKeyDirectoryRefreshSec {#webbotauthkeydirectoryrefreshsec}
 
-- **Syntax:** `pagespeed WebBotAuthKeyDirectoryRefreshSec value;` (nginx)
+- **Syntax:** `ModPagespeedWebBotAuthKeyDirectoryRefreshSec value` (Apache) · `pagespeed WebBotAuthKeyDirectoryRefreshSec value;` (nginx) · `pagespeed WebBotAuthKeyDirectoryRefreshSec value` (IIS)
 - **Default:** `(empty)`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Warm-fetch refresh interval in seconds (clamped). Empty =&gt; default 3600. Default empty.
 
 #### WebBotAuthKeyDirectoryUrl {#webbotauthkeydirectoryurl}
 
-- **Syntax:** `pagespeed WebBotAuthKeyDirectoryUrl value;` (nginx)
+- **Syntax:** `ModPagespeedWebBotAuthKeyDirectoryUrl value` (Apache) · `pagespeed WebBotAuthKeyDirectoryUrl value;` (nginx) · `pagespeed WebBotAuthKeyDirectoryUrl value` (IIS)
 - **Default:** `(empty)`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-HTTPS URL of the signer's JWKS directory, fetched off-request by a background thread and cached; the request path reads cache-only and never fetches. Requires WebBotAuthKeyDirectoryAllowlist and WebBotAuthDirectoryHost. Default empty (no network fetch).
+HTTPS URLs of signer JWKS directories, comma-separated; repeating the directive adds to the list (at most 16, one per host). Each is fetched off-request by a background thread and cached under its host; the request path reads cache-only and never fetches. Requires WebBotAuthKeyDirectoryAllowlist, which must list each URL's origin as written (a host with a final dot needs it on the allowlist too). When two directories publish one key id with different keys, the first listed is used. Default empty (no network fetch).
 
 #### WebBotAuthPublicCounter {#webbotauthpubliccounter}
 
-- **Syntax:** `pagespeed WebBotAuthPublicCounter value;` (nginx)
+- **Syntax:** `ModPagespeedWebBotAuthPublicCounter value` (Apache) · `pagespeed WebBotAuthPublicCounter value;` (nginx) · `pagespeed WebBotAuthPublicCounter value` (IIS)
 - **Default:** `(empty)`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Opt-in verified-crawl counter mode (experimental): off (default) | private | public. Enabling a non-off mode publishes a discoverable marker at /.well-known/webbotauth-counter; the exact document is gated by the PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN env bearer token. Default off (endpoint invisible).
 
 #### WebBotAuthTelemetry {#webbotauthtelemetry}
 
-- **Syntax:** `pagespeed WebBotAuthTelemetry on|off;` (nginx)
+- **Syntax:** `ModPagespeedWebBotAuthTelemetry on|off` (Apache) · `pagespeed WebBotAuthTelemetry on|off;` (nginx) · `pagespeed WebBotAuthTelemetry on|off` (IIS)
 - **Default:** `off`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-Count verified/signed-agent requests in the opt-in web_bot_auth_verified_signed_requests statistic (and non-web-bot-auth signature material in web_bot_auth_other_signature_requests). Default off.
+Count verified/signed-agent requests in the opt-in web_bot_auth_verified_signed_requests statistic (and non-web-bot-auth signature material in web_bot_auth_other_signature_requests, and signers no configured key source knows in web_bot_auth_unknown_signer). Default off.
 
 #### WebBotAuthVerifiedBots {#webbotauthverifiedbots}
 
-- **Syntax:** `pagespeed WebBotAuthVerifiedBots value;` (nginx)
+- **Syntax:** `ModPagespeedWebBotAuthVerifiedBots value` (Apache) · `pagespeed WebBotAuthVerifiedBots value;` (nginx) · `pagespeed WebBotAuthVerifiedBots value` (IIS)
 - **Default:** `(empty)`
-- **Context:** nginx: http, server
-- **Platform:** nginx only
+- **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-Verified-bot registry: comma-separated keyid=name pairs. With both WebBotAuthKeyDirectoryFile and WebBotAuthKeyDirectoryUrl configured, a name is applied only when keyid is the key's JWK thumbprint or the entry names its key source: keyid@file=name or keyid@&lt;WebBotAuthDirectoryHost&gt;=name.
+Verified-bot registry: comma-separated keyid=name pairs. With more than one key source configured (the WebBotAuthKeyDirectoryFile and each directory of WebBotAuthKeyDirectoryUrl), a name is applied only when keyid is the key's JWK thumbprint or the entry names its key source: keyid@file=name or keyid@&lt;directory host&gt;=name.
 
 ### Statistics, console and logging {#area-statistics-console-and-logging}
 
@@ -1990,7 +1988,7 @@ If true, keep track of statistics per VHost and not just globally
 
 ### Images {#area-images}
 
-[`AvifAnimatedRecompressionQuality`](#avifanimatedrecompressionquality), [`AvifQualityForSaveData`](#avifqualityforsavedata), [`AvifRecompressionQuality`](#avifrecompressionquality), [`AvifRecompressionQualityForSmallScreens`](#avifrecompressionqualityforsmallscreens), [`AvifTimeoutMs`](#aviftimeoutms), [`CriticalImagesBeaconEnabled`](#criticalimagesbeaconenabled), [`CssImageInlineMaxBytes`](#cssimageinlinemaxbytes), [`DocumentImageInlineMaxBytes`](#documentimageinlinemaxbytes), [`EnableLazyLoadHighResImages`](#enablelazyloadhighresimages), [`ImageInlineMaxBytes`](#imageinlinemaxbytes), [`ImageJpegNumProgressiveScans`](#imagejpegnumprogressivescans), [`ImageJpegNumProgressiveScansForSmallScreens`](#imagejpegnumprogressivescansforsmallscreens), [`ImageLimitOptimizedPercent`](#imagelimitoptimizedpercent), [`ImageLimitRenderedAreaPercent`](#imagelimitrenderedareapercent), [`ImageLimitResizeAreaPercent`](#imagelimitresizeareapercent), [`ImageMaxAnimatedFrames`](#imagemaxanimatedframes), [`ImageMaxRewritesAtOnce`](#imagemaxrewritesatonce), [`ImageProvenanceCarry`](#imageprovenancecarry), [`ImageRecompressionQuality`](#imagerecompressionquality), [`ImageResizeTargetDensityPercent`](#imageresizetargetdensitypercent), [`ImageResolutionLimitBytes`](#imageresolutionlimitbytes), [`InlineOnlyCriticalImages`](#inlineonlycriticalimages), [`JpegQualityForSaveData`](#jpegqualityforsavedata), [`JpegRecompressionQuality`](#jpegrecompressionquality), [`JpegRecompressionQualityForSmallScreens`](#jpegrecompressionqualityforsmallscreens), [`LazyloadImagesAfterOnload`](#lazyloadimagesafteronload), [`LazyloadImagesBlankUrl`](#lazyloadimagesblankurl), [`LazyloadImagesMode`](#lazyloadimagesmode), [`LazyloadImagesSkipFirst`](#lazyloadimagesskipfirst), [`MaxImageSizeLowResolutionBytes`](#maximagesizelowresolutionbytes), [`MaxInlinedPreviewImagesIndex`](#maxinlinedpreviewimagesindex), [`MaxLowResImageSizeBytes`](#maxlowresimagesizebytes), [`MaxLowResToHighResImageSizePercentage`](#maxlowrestohighresimagesizepercentage), [`MinImageSizeLowResolutionBytes`](#minimagesizelowresolutionbytes), [`PngLossyFallbackMaxSizePercent`](#pnglossyfallbackmaxsizepercent), [`PngLossyFallbackMinBytesPerMegapixel`](#pnglossyfallbackminbytespermegapixel), [`PreserveImageProvenance`](#preserveimageprovenance), [`ProgressiveJpegMinBytes`](#progressivejpegminbytes), [`ResponsiveImageDensities`](#responsiveimagedensities), [`ServeRewrittenAvifUrlsToAnyAgent`](#serverewrittenavifurlstoanyagent), [`ServeRewrittenWebpUrlsToAnyAgent`](#serverewrittenwebpurlstoanyagent), [`UseBlankImageForInlinePreview`](#useblankimageforinlinepreview), [`WebpAnimatedRecompressionQuality`](#webpanimatedrecompressionquality), [`WebpQualityForSaveData`](#webpqualityforsavedata), [`WebpRecompressionQuality`](#webprecompressionquality), [`WebpRecompressionQualityForSmallScreens`](#webprecompressionqualityforsmallscreens), [`WebpTimeoutMs`](#webptimeoutms)
+[`AvifAnimatedRecompressionQuality`](#avifanimatedrecompressionquality), [`AvifQualityForSaveData`](#avifqualityforsavedata), [`AvifRecompressionQuality`](#avifrecompressionquality), [`AvifRecompressionQualityForSmallScreens`](#avifrecompressionqualityforsmallscreens), [`AvifTimeoutMs`](#aviftimeoutms), [`CriticalImagesBeaconEnabled`](#criticalimagesbeaconenabled), [`CssImageInlineMaxBytes`](#cssimageinlinemaxbytes), [`DocumentImageInlineMaxBytes`](#documentimageinlinemaxbytes), [`EnableLazyLoadHighResImages`](#enablelazyloadhighresimages), [`ImageInlineMaxBytes`](#imageinlinemaxbytes), [`ImageJpegNumProgressiveScans`](#imagejpegnumprogressivescans), [`ImageJpegNumProgressiveScansForSmallScreens`](#imagejpegnumprogressivescansforsmallscreens), [`ImageLimitOptimizedPercent`](#imagelimitoptimizedpercent), [`ImageLimitRenderedAreaPercent`](#imagelimitrenderedareapercent), [`ImageLimitResizeAreaPercent`](#imagelimitresizeareapercent), [`ImageMaxAnimatedFrames`](#imagemaxanimatedframes), [`ImageMaxRewritesAtOnce`](#imagemaxrewritesatonce), [`ImageProvenanceCarry`](#imageprovenancecarry), [`ImageRecompressionQuality`](#imagerecompressionquality), [`ImageResizeTargetDensityPercent`](#imageresizetargetdensitypercent), [`ImageResolutionLimitBytes`](#imageresolutionlimitbytes), [`InlineOnlyCriticalImages`](#inlineonlycriticalimages), [`JpegQualityForSaveData`](#jpegqualityforsavedata), [`JpegRecompressionQuality`](#jpegrecompressionquality), [`JpegRecompressionQualityForSmallScreens`](#jpegrecompressionqualityforsmallscreens), [`LazyloadImagesAfterOnload`](#lazyloadimagesafteronload), [`LazyloadImagesBlankUrl`](#lazyloadimagesblankurl), [`LazyloadImagesMode`](#lazyloadimagesmode), [`LazyloadImagesSkipFirst`](#lazyloadimagesskipfirst), [`MaxImageSizeLowResolutionBytes`](#maximagesizelowresolutionbytes), [`MaxInlinedPreviewImagesIndex`](#maxinlinedpreviewimagesindex), [`MaxLowResImageSizeBytes`](#maxlowresimagesizebytes), [`MaxLowResToHighResImageSizePercentage`](#maxlowrestohighresimagesizepercentage), [`MinImageSizeLowResolutionBytes`](#minimagesizelowresolutionbytes), [`PngLossyFallbackMaxSizePercent`](#pnglossyfallbackmaxsizepercent), [`PngLossyFallbackMinBytesPerMegapixel`](#pnglossyfallbackminbytespermegapixel), [`PreserveImageProvenance`](#preserveimageprovenance), [`ProgressiveJpegMinBytes`](#progressivejpegminbytes), [`ResponsiveImageDensities`](#responsiveimagedensities), [`RewriteDataSrcset`](#rewritedatasrcset), [`ServeRewrittenAvifUrlsToAnyAgent`](#serverewrittenavifurlstoanyagent), [`ServeRewrittenWebpUrlsToAnyAgent`](#serverewrittenwebpurlstoanyagent), [`UseBlankImageForInlinePreview`](#useblankimageforinlinepreview), [`WebpAnimatedRecompressionQuality`](#webpanimatedrecompressionquality), [`WebpQualityForSaveData`](#webpqualityforsavedata), [`WebpRecompressionQuality`](#webprecompressionquality), [`WebpRecompressionQualityForSmallScreens`](#webprecompressionqualityforsmallscreens), [`WebpTimeoutMs`](#webptimeoutms)
 
 #### AvifAnimatedRecompressionQuality {#avifanimatedrecompressionquality}
 
@@ -2304,6 +2302,14 @@ Minimum size in bytes for converting a jpeg to progressive
 
 Comma separated list of screen densities to target with ResponsiveImageFilter srcsets.
 
+#### RewriteDataSrcset {#rewritedatasrcset}
+
+- **Syntax:** `ModPagespeedRewriteDataSrcset on|off` (Apache) · `pagespeed RewriteDataSrcset on|off;` (nginx) · `pagespeed RewriteDataSrcset on|off` (IIS)
+- **Default:** `on`
+- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+Optimize the images listed in the data-srcset of an &lt;img&gt;, where lazy loading scripts keep its srcset.
+
 #### ServeRewrittenAvifUrlsToAnyAgent {#serverewrittenavifurlstoanyagent}
 
 - **Syntax:** `ModPagespeedServeRewrittenAvifUrlsToAnyAgent on|off` (Apache) · `pagespeed ServeRewrittenAvifUrlsToAnyAgent on|off;` (nginx) · `pagespeed ServeRewrittenAvifUrlsToAnyAgent on|off` (IIS)
@@ -2541,7 +2547,7 @@ Evaluate nginx script variables ($var) in pagespeed directive arguments at reque
 
 ### Caching {#area-caching}
 
-[`AsyncMetadataL2Writes`](#asyncmetadatal2writes), [`AutoCreateCachePath`](#autocreatecachepath), [`AwaitPcacheLookup`](#awaitpcachelookup), [`CacheFlushFilename`](#cacheflushfilename), [`CacheFlushPollIntervalSec`](#cacheflushpollintervalsec), [`CacheFragment`](#cachefragment), [`CompressMetadataCache`](#compressmetadatacache), [`CreateSharedMemoryMetadataCache`](#createsharedmemorymetadatacache), [`CycloneRamCacheKb`](#cycloneramcachekb), [`CycloneZeroCopy`](#cyclonezerocopy), [`CycloneZeroCopyServe`](#cyclonezerocopyserve), [`DefaultCacheHtml`](#defaultcachehtml), [`DefaultSharedMemoryCacheKB`](#defaultsharedmemorycachekb), [`DownstreamCachePurgeLocationPrefix`](#downstreamcachepurgelocationprefix), [`DownstreamCachePurgeMethod`](#downstreamcachepurgemethod), [`DownstreamCacheRebeaconingKey`](#downstreamcacherebeaconingkey), [`DownstreamCacheRewrittenPercentageThreshold`](#downstreamcacherewrittenpercentagethreshold), [`EnableCachePurge`](#enablecachepurge), [`FileCachePath`](#filecachepath), [`FileCacheSizeKb`](#filecachesizekb), [`FileCacheSmallTierPercent`](#filecachesmalltierpercent), [`FinderPropertiesCacheExpirationTimeMs`](#finderpropertiescacheexpirationtimems), [`FinderPropertiesCacheRefreshTimeMs`](#finderpropertiescacherefreshtimems), [`ForceCaching`](#forcecaching), [`HttpCacheCompressionLevel`](#httpcachecompressionlevel), [`ImplicitCacheTtlMs`](#implicitcachettlms), [`LRUCacheByteLimit`](#lrucachebytelimit), [`LRUCacheKbPerProcess`](#lrucachekbperprocess), [`MaxCacheableContentLength`](#maxcacheablecontentlength), [`MaxHtmlCacheTimeMs`](#maxhtmlcachetimems), [`MemcachedServers`](#memcachedservers), [`MemcachedThreads`](#memcachedthreads), [`MemcachedTimeoutUs`](#memcachedtimeoutus), [`MetadataCacheStalenessThresholdMs`](#metadatacachestalenessthresholdms), [`MinResourceCacheTimeToRewriteMs`](#minresourcecachetimetorewritems), [`NonCacheablesForCachePartialHtml`](#noncacheablesforcachepartialhtml), [`OverrideCachingTtlMs`](#overridecachingttlms), [`PubliclyCacheMismatchedHashesExperimental`](#publiclycachemismatchedhashesexperimental), [`PurgeMethod`](#purgemethod), [`RedisDatabaseIndex`](#redisdatabaseindex), [`RedisPassword`](#redispassword), [`RedisReconnectionDelayMs`](#redisreconnectiondelayms), [`RedisServer`](#redisserver), [`RedisTimeoutUs`](#redistimeoutus), [`RedisTTLSec`](#redisttlsec), [`RedisUser`](#redisuser), [`SharedMemoryLocks`](#sharedmemorylocks), [`ShmMetadataCacheCheckpointIntervalSec`](#shmmetadatacachecheckpointintervalsec), [`UseFallbackPropertyCacheValues`](#usefallbackpropertycachevalues)
+[`AsyncMetadataL2Writes`](#asyncmetadatal2writes), [`AutoCreateCachePath`](#autocreatecachepath), [`AwaitPcacheLookup`](#awaitpcachelookup), [`BlockPurges`](#blockpurges), [`CacheFlushFilename`](#cacheflushfilename), [`CacheFlushPollIntervalSec`](#cacheflushpollintervalsec), [`CacheFragment`](#cachefragment), [`CompressMetadataCache`](#compressmetadatacache), [`CreateSharedMemoryMetadataCache`](#createsharedmemorymetadatacache), [`CycloneRamCacheKb`](#cycloneramcachekb), [`CycloneZeroCopy`](#cyclonezerocopy), [`CycloneZeroCopyServe`](#cyclonezerocopyserve), [`DefaultCacheHtml`](#defaultcachehtml), [`DefaultSharedMemoryCacheKB`](#defaultsharedmemorycachekb), [`DownstreamCachePurgeLocationPrefix`](#downstreamcachepurgelocationprefix), [`DownstreamCachePurgeMethod`](#downstreamcachepurgemethod), [`DownstreamCacheRebeaconingKey`](#downstreamcacherebeaconingkey), [`DownstreamCacheRewrittenPercentageThreshold`](#downstreamcacherewrittenpercentagethreshold), [`EnableCachePurge`](#enablecachepurge), [`FileCachePath`](#filecachepath), [`FileCacheSizeKb`](#filecachesizekb), [`FileCacheSmallTierPercent`](#filecachesmalltierpercent), [`FinderPropertiesCacheExpirationTimeMs`](#finderpropertiescacheexpirationtimems), [`FinderPropertiesCacheRefreshTimeMs`](#finderpropertiescacherefreshtimems), [`ForceCaching`](#forcecaching), [`HttpCacheCompressionLevel`](#httpcachecompressionlevel), [`ImplicitCacheTtlMs`](#implicitcachettlms), [`LRUCacheByteLimit`](#lrucachebytelimit), [`LRUCacheKbPerProcess`](#lrucachekbperprocess), [`MaxCacheableContentLength`](#maxcacheablecontentlength), [`MaxHtmlCacheTimeMs`](#maxhtmlcachetimems), [`MemcachedServers`](#memcachedservers), [`MemcachedThreads`](#memcachedthreads), [`MemcachedTimeoutUs`](#memcachedtimeoutus), [`MetadataCacheStalenessThresholdMs`](#metadatacachestalenessthresholdms), [`MinResourceCacheTimeToRewriteMs`](#minresourcecachetimetorewritems), [`NonCacheablesForCachePartialHtml`](#noncacheablesforcachepartialhtml), [`OverrideCachingTtlMs`](#overridecachingttlms), [`PubliclyCacheMismatchedHashesExperimental`](#publiclycachemismatchedhashesexperimental), [`PurgeMethod`](#purgemethod), [`RedisDatabaseIndex`](#redisdatabaseindex), [`RedisPassword`](#redispassword), [`RedisReconnectionDelayMs`](#redisreconnectiondelayms), [`RedisServer`](#redisserver), [`RedisTimeoutUs`](#redistimeoutus), [`RedisTTLSec`](#redisttlsec), [`RedisUser`](#redisuser), [`SharedMemoryLocks`](#sharedmemorylocks), [`ShmMetadataCacheCheckpointIntervalSec`](#shmmetadatacachecheckpointintervalsec), [`UseFallbackPropertyCacheValues`](#usefallbackpropertycachevalues)
 
 #### AsyncMetadataL2Writes {#asyncmetadatal2writes}
 
@@ -2576,6 +2582,14 @@ optimizing. See
 
 _The module source carries no help text for this option._
 
+#### BlockPurges {#blockpurges}
+
+- **Syntax:** `ModPagespeedBlockPurges none|all|word[,word ...]` (Apache) · `pagespeed BlockPurges none|all|word[,word ...];` (nginx) · `pagespeed BlockPurges none|all|word[,word ...]` (IIS)
+- **Default:** —
+- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+Which cache purges over the network are refused: none, all, or a list of method, console, api and whole. Below server level only the purge method for single URLs is decided. The flush file always works.
+
 #### CacheFlushFilename {#cacheflushfilename}
 
 - **Syntax:** `ModPagespeedCacheFlushFilename value` (Apache) · `pagespeed CacheFlushFilename value;` (nginx) · `pagespeed CacheFlushFilename value` (IIS)
@@ -2596,7 +2610,7 @@ Number of seconds to wait between polling for cache-flush requests
 
 - **Syntax:** `ModPagespeedCacheFragment value` (Apache) · `pagespeed CacheFragment value;` (nginx) · `pagespeed CacheFragment value` (IIS)
 - **Default:** `(empty)`
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Set a cache fragment to allow servers with different hostnames to share a cache. Allowed: letters, numbers, underscores, and hyphens.
 
@@ -2660,7 +2674,7 @@ Size of the default shared memory cache used by all virtual hosts that don't use
 
 - **Syntax:** `ModPagespeedDownstreamCachePurgeLocationPrefix host:port/path` (Apache) · `pagespeed DownstreamCachePurgeLocationPrefix host:port/path;` (nginx) · `pagespeed DownstreamCachePurgeLocationPrefix host:port/path` (IIS)
 - **Default:** —
-- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+- **Context:** Apache: server config, virtual host, directory · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 The host:port/path prefix to be used for purging requests from the downstream cache.
 
@@ -3257,7 +3271,7 @@ resolves per server, and when to override it, is in
 - **Default:** `off`
 - **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
-OPT-IN, default off. Declares that the admin pages are reachable from the network on purpose. When on, the loopback warning for admin handlers is replaced by one informational line, and the console shows an informational finding instead of the exposure warning. Access control is unchanged.
+OPT-IN, default off. Declares that the admin pages are reachable from the network on purpose. When on, the loopback warning for admin handlers is replaced by one informational line, and the console shows an informational finding instead of the exposure warning. Purging from the console, deleting a cache entry and re-arming the HTML cache breaker then work only for requests from the server itself, and other readers do not see the query values of URLs. BlockPurges none allows purging and deleting from everywhere again. PURGE requests follow BlockPurges only.
 
 Turning it on does not change who can open the pages, but limits what readers
 from elsewhere can do and see. Purging from the console, deleting a cache entry
@@ -3331,7 +3345,7 @@ Run an experiment to test the effectiveness of rewriters.
 
 ### Other {#area-other}
 
-[`AgentClassCounters`](#agentclasscounters), [`DetectHydratedPages`](#detecthydratedpages), [`ExposeVersionInHeaders`](#exposeversioninheaders)
+[`AgentClassCounters`](#agentclasscounters), [`DetectHydratedPages`](#detecthydratedpages), [`ExposeVersionInHeaders`](#exposeversioninheaders), [`IgnoreClientDirectives`](#ignoreclientdirectives), [`RewritePictureSources`](#rewritepicturesources)
 
 #### AgentClassCounters {#agentclasscounters}
 
@@ -3356,6 +3370,22 @@ Keep stylesheet and script URLs and inline styles unchanged on pages a client-si
 - **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Report the product version in the X-Mod-Pagespeed / X-Page-Speed response header instead of the generic value "on". Server-wide only; an explicit XHeaderValue still wins.
+
+#### IgnoreClientDirectives {#ignoreclientdirectives}
+
+- **Syntax:** `ModPagespeedIgnoreClientDirectives none|all|word[,word ...]` (Apache) · `pagespeed IgnoreClientDirectives none|all|word[,word ...];` (nginx) · `pagespeed IgnoreClientDirectives none|all|word[,word ...]` (IIS)
+- **Default:** `reload-files`
+- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+Which wishes in a client's Cache-Control and Pragma are ignored: none, all, or a list of reload-html, reload-files and no-transform. Default reload-files.
+
+#### RewritePictureSources {#rewritepicturesources}
+
+- **Syntax:** `ModPagespeedRewritePictureSources on|off` (Apache) · `pagespeed RewritePictureSources on|off;` (nginx) · `pagespeed RewritePictureSources on|off` (IIS)
+- **Default:** `on`
+- **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
+
+Optimize the images listed in the &lt;source&gt; elements of a &lt;picture&gt;.
 
 ### Deprecated and ignored {#area-deprecated-and-ignored}
 

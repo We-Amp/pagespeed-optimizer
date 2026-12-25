@@ -3,15 +3,16 @@ title: 'Release notes: 2.13'
 description: 'mod_pagespeed 2.13 release notes: 2.13.0 has security fixes, a grace window and path rules for the HTML cache, and agent traffic counted on every install.'
 order: 70.8
 group: 'Release notes by line'
-lastUpdated: 2026-12-17
+lastUpdated: 2026-12-25
 ---
 
-mod_pagespeed 2.13.0 is the current release: the module and the optimizer worker, released together on 2026-12-16 and installed as a matching pair. The packages in the signed apt and yum repositories, the container images and the Helm chart's application version carry the product version; the NuGet packages are 2.13.0 as well, published on 2026-12-17. The [release notes index](/docs/release-notes/) lists every release of every line, and [Security updates](/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it.
+mod_pagespeed 2.13 was released as 2.13.0 on 2026-12-16: the module and the optimizer worker, released together and installed as a matching pair. The packages in the signed apt and yum repositories, the container images and the Helm chart's application version carry the product version; the NuGet packages are 2.13.0 as well, published on 2026-12-17. The [release notes index](/docs/release-notes/) lists every release of every line, and [Security updates](/docs/release-notes/#security-updates) lists every security fix we have published with the release that carried it.
 
-<span id="v2-13-0" class="rn-alias" aria-hidden="true"></span>
-<div class="rn-entry rn-entry-current">
+## Releases
 
-<p class="rn-summary-line"><span class="rn-ver">mod_pagespeed 2.13.0</span> <span class="rn-date">2026-12-16</span> <span class="rn-badge rn-badge-pair">module + optimizer worker</span></p>
+<div id="v2-13-0" class="rn-entry rn-entry-full">
+
+<p class="rn-summary-line"><span class="rn-ver">2.13.0</span> <span class="rn-date">2026-12-16</span> <span class="rn-badge rn-badge-pair">module + optimizer worker</span> <span class="rn-lede">Security update, released together with the optimizer worker: it bounds image decoding, fixes a caching issue for requests with very many headers and updates the bundled curl, libpng and zlib. The experimental HTML cache gains a grace window and path rules, and agent traffic is counted on every install. Update recommended.</span></p>
 
 **Release date:** 2026-12-16
 
