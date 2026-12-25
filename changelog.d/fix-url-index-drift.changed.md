@@ -1,1 +1,0 @@
-Changed: **`GET /v1/cache/alternates` without `site`** now also finds a URL stored for a site: when nothing is stored for it without a site, it is looked up in the site that holds the listed URLs of its host name, and the answer names that site. Other sites are never searched, and a host name with no such site still answers not found.

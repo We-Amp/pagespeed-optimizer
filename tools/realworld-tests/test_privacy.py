@@ -53,19 +53,27 @@ def test_combined_no_store_private_stays_miss(nginx):
         )
 
 
-def test_cached_html_served_with_no_cache(nginx):
-    """HTML with no origin Cache-Control is served with no-cache on HIT.
-
-    Per CLAUDE.md type defaults: "HTML=no-cache" when origin sends no CC.
-    This is distinct from no-store — the content IS cached but the
-    browser is told to revalidate.
-    """
+def test_cached_html_with_lifetime(nginx):
+    """A HIT on a page with an operator lifetime states that lifetime."""
     resp = nginx.poll_for_hit("/example/", timeout=20)
-    ps = resp.headers.get("X-PageSpeed")
-    if ps != "HIT":
-        pytest.skip("Cache not warm for no-cache test")
-    cc = resp.headers.get("Cache-Control", "")
-    assert "no-cache" in cc, f"HTML HIT should have Cache-Control: no-cache, got: {cc}"
+    assert resp.headers.get("X-PageSpeed") == "HIT"
+    assert resp.headers.get("Cache-Control") == "must-revalidate, max-age=60"
+
+
+def test_html_without_lifetime_is_never_used_unasked(nginx):
+    """Without a lifetime the origin confirms the stored page every time."""
+    seen = []
+    deadline = time.time() + 20
+    while time.time() < deadline and seen.count("REVALIDATED") < 3:
+        resp = nginx.get("/example-unstated/")
+        assert resp.status_code == 200
+        state = resp.headers.get("X-PageSpeed")
+        assert state != "HIT"
+        seen.append(state)
+        if state == "REVALIDATED":
+            assert "no-cache" in resp.headers.get("Cache-Control", "")
+        time.sleep(0.5)
+    assert seen.count("REVALIDATED") == 3, f"answers: {seen}"
 
 
 def test_no_store_absent_from_cache_urls(nginx, worker_api):

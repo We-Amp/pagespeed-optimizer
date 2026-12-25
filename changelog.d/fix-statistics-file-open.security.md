@@ -1,1 +1,0 @@
-Security: on Linux and macOS, the optimizer no longer waits at start, and no longer reads another file, when something that is not a regular file is in the place of its statistics file. Only local accounts in the web server's group could cause this. Affected: 2.13.0 and earlier. Update recommended.

@@ -1,1 +1,0 @@
-Security: certain GIF images could stop the optimizer process (denial of service). This concerns the optimizer worker, also in the Docker images, the Helm chart and the ASP.NET Core package `WeAmp.PageSpeed.AspNetCore`. Affected: 2.13.0 and earlier. Update recommended.

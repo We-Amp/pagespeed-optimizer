@@ -47,6 +47,8 @@ GENERATED = "pagespeed_browser_profiles_generated_total"
 ERRORS = "pagespeed_browser_analysis_errors_total"
 # The capability mask every serving module records an original under.
 DEFAULT_MASK = 0x08
+# PS_CC_ORIGIN_HEADER_PRESENT: the site sent a Cache-Control header.
+CC_HEADER_PRESENT = 0x0200
 
 
 class Listener:
@@ -99,7 +101,7 @@ class CacheConfig(ctypes.Structure):
 
 
 class WriteParams(ctypes.Structure):
-    # The fields up to origin_ct; struct_size tells the library so.
+    # The fields up to origin_cc_flags; struct_size tells the library so.
     _fields_ = [
         ("struct_size", ctypes.c_size_t),
         ("alternate_id", ctypes.c_uint8),
@@ -108,6 +110,12 @@ class WriteParams(ctypes.Structure):
         ("content_type", ctypes.c_int),
         ("flags", ctypes.c_uint8),
         ("origin_ct", ctypes.c_char_p),
+        ("origin_etag", ctypes.c_char_p),
+        ("cache_inserted_at", ctypes.c_uint32),
+        ("origin_max_age", ctypes.c_uint32),
+        ("origin_s_maxage", ctypes.c_uint32),
+        ("origin_last_modified", ctypes.c_uint32),
+        ("origin_cc_flags", ctypes.c_uint16),
     ]
 
 
@@ -209,6 +217,10 @@ def analyze(libpath, stem, notify_socket, api_socket, timeout):
     params.content_length = len(html)
     params.content_type = 0  # PS_CONTENT_HTML
     params.origin_ct = b"text/html"
+    # The site stated a lifetime: only such a page is analyzed.
+    params.cache_inserted_at = int(time.time())
+    params.origin_max_age = 3600
+    params.origin_cc_flags = CC_HEADER_PRESENT
     handle = ctypes.c_void_p()
     must("ps_cache_write_begin",
          lib.ps_cache_write_begin(cache, url, host, b"http",
