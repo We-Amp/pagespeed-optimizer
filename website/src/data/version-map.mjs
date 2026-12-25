@@ -38,6 +38,15 @@ import { PKG_ASPNETCORE, PKG_SIDECAR, SIDECAR_VERSION } from './product-facts.mj
 /** @type {VersionRow[]} */
 export const VERSION_MAP = [
   {
+    release: '2.14.0',
+    date: 'YYYY-MM-DD',
+    packages: '2.14.0',
+    images: '2.14.0',
+    helmChart: '0.3.22',
+    nuget: '2.14.0',
+    iisInstaller: true,
+  },
+  {
     release: '2.13.0',
     date: '2026-12-16',
     packages: '2.13.0',

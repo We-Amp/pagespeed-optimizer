@@ -75,7 +75,7 @@ the variables had to be added to the worker Deployment).
 ```yaml
 services:
   worker:
-    image: ghcr.io/we-amp/pagespeed-worker:2.13.0
+    image: ghcr.io/we-amp/pagespeed-worker:2.14.0
     environment:
       - PAGESPEED_WEB_BOT_AUTH=true
       # Comma-separated HTTPS JWKS key-directory URLs (no spaces).
