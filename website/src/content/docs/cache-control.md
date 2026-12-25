@@ -3,7 +3,7 @@ title: 'Set Cache-Control headers'
 description: 'no-cache vs no-store vs must-revalidate, quoted from RFC 9111, and which Cache-Control headers to set on your origin for mod_pagespeed.'
 order: 21
 group: 'Configure'
-lastUpdated: 2026-11-30
+lastUpdated: 2026-12-26
 ---
 
 :::note[Since 2.0]
@@ -175,6 +175,14 @@ module then asks the origin before every use and sends the stored page with
 `Cache-Control: no-cache`, so the client must revalidate on every request. A page
 without these headers is not stored, and it is passed on without HTML
 optimization.
+
+The lifetime counts from when the page was made, not from when nginx received
+it. When nginx fetches your pages through a CDN or another cache that sends an
+`Age` header, that age counts too. A page that is already older than the lifetime
+you set is then checked with the site on every request. Set a longer lifetime
+than the CDN keeps its copies. If you cannot, leave its `Age` header out with
+`proxy_hide_header Age;`. That has a price: nginx then counts the full lifetime again
+from the moment it receives the page, and visitors no longer see the real age.
 
 ### Conditional revalidation
 

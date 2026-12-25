@@ -23,6 +23,8 @@
     "Domain": "Authorizes the module to fetch and rewrite resources on this domain.",
     "UrlValuedAttribute": "Declares an extra element attribute that holds a URL, with the resource category (image, script, stylesheet, otherResource, hyperlink) it should be treated as.",
     "Library": "Recognizes a JavaScript library by size and hash so canonicalize_javascript_libraries can replace it with the given canonical URL.",
+    "ExperimentCookieDurationMs": "How long the PageSpeedExperiment cookie, which keeps a visitor in the same experiment group, stays valid after the assignment, in milliseconds. The default is one week.",
+    "ExperimentSpec": "Defines one group of an experiment, as parts separated by semicolons: id=N;percent=N, both required, and optionally default, level=, enabled=, disabled=, options=, matches_device_type= and alternate_origin_domain=. Repeat it for each group. The ga= and slot= parts are accepted for compatibility and have no effect.",
     "ExperimentalMeasurementProxy": "Experimental measurement proxy mode (Apache only).",
     "NumRewriteThreads": "Threads per process for short, latency-sensitive optimization work. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.",
     "NumExpensiveRewriteThreads": "Threads per process for heavy optimization work such as image transcoding. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.",

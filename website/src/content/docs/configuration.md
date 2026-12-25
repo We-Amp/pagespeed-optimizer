@@ -6,14 +6,14 @@ order: 20
 group: 'Configure'
 menu: true
 navLabel: 'Apache and nginx directives'
-lastUpdated: 2026-12-25
+lastUpdated: 2026-12-26
 faq:
   - q: 'Where is the mod_pagespeed configuration file?'
     a: 'Apache reads `pagespeed.conf` from `/etc/apache2/mods-available/` (Debian, Ubuntu) or `/etc/httpd/conf.d/` (RHEL, AlmaLinux, Rocky); nginx reads `pagespeed` directives from `nginx.conf`, in the `http`, `server` or `location` block; IIS reads `pagespeed.config` from the site root or `%ProgramData%\We-Amp\PageSpeed\`.'
   - q: 'What is the minimal working configuration?'
-    a: 'On Apache, `ModPagespeed on` and a writable `ModPagespeedFileCachePath`; the packaged `pagespeed.conf` already sets both. On nginx, the package already loads the module; add `pagespeed on;` and `pagespeed FileCachePath /var/cache/ngx_pagespeed;` in the server block, plus the three location blocks that let the module serve its own resources. On IIS, `pagespeed on` in `pagespeed.config`.'
+    a: 'On Apache, `ModPagespeed on` and a writable `ModPagespeedFileCachePath`; the packaged `pagespeed.conf` already sets both. On nginx, the package already loads the module; add `pagespeed on;` and `pagespeed FileCachePath /var/cache/ngx_pagespeed;` in the server block. On IIS, `pagespeed on` in `pagespeed.config`.'
   - q: 'How do I write the same directive for Apache, nginx and IIS?'
-    a: 'Prefix the directive name with `ModPagespeed` on Apache (`ModPagespeedEnableFilters rewrite_images`); on nginx write `pagespeed` followed by the name and a semicolon (`pagespeed EnableFilters rewrite_images;`); on IIS use the nginx form without the semicolon in `pagespeed.config`.'
+    a: 'Prefix the directive name with `ModPagespeed` on Apache (`ModPagespeedEnableFilters remove_comments`); on nginx write `pagespeed` followed by the name and a semicolon (`pagespeed EnableFilters remove_comments;`); on IIS use the nginx form without the semicolon in `pagespeed.config`.'
   - q: 'How do I turn mod_pagespeed off for one path?'
     a: 'Scope the switch: `ModPagespeed off` inside a `<Location>` or `<Directory>` block on Apache, `pagespeed off;` inside a `location` block on nginx, or a `Disallow` directive for a URL wildcard on any server.'
 ---
@@ -97,16 +97,12 @@ http {
     server {
         pagespeed on;
         pagespeed FileCachePath /var/cache/ngx_pagespeed;
-
-        # Let the module serve its own resources.
-        location ~ "\.pagespeed\.([a-z]\.)?[a-z]{2}\.[^.]{10}\.[^.]+" {
-            add_header "" "";
-        }
-        location ~ "^/pagespeed_static/" { }
-        location ~ "^/ngx_pagespeed_beacon$" { }
     }
 }
 ```
+
+An ordinary site needs no `location` blocks for the module. A few `location` rules
+[do need them](/docs/troubleshooting/#pagespeed-404-routing).
 
 </div>
 
@@ -345,6 +341,74 @@ receives when a cache sits in front of the server. Turn
 `AllowAllRequestOptions` on only on a test server, or where no shared cache
 stores the pages, and use a token to debug a production site.
 
+### Filter lists and order {#request-option-order}
+
+A filter list may contain group names: `core` for the CoreFilters set, and
+`rewrite_images`, `recompress_images`, `rewrite_javascript` and `extend_cache`.
+`PageSpeedFilters=core,-combine_css` runs the core filters without
+`combine_css`.
+
+When a request sets the same option in several ways, the last of these wins:
+cookies, query parameters, request headers, response headers from the origin.
+Filters are the exception: a filter that one of them disables stays off, even
+if a later one enables it.
+
+### Keep options for a test session {#sticky-options}
+
+To browse a site with other options without adding them to every URL, let the
+module store them in cookies. Set a token of your own:
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed StickyQueryParameters "choose-a-token";
+pagespeed OptionCookiesDurationMs 3600000;
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedStickyQueryParameters "choose-a-token"
+ModPagespeedOptionCookiesDurationMs 3600000
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed StickyQueryParameters "choose-a-token"
+pagespeed OptionCookiesDurationMs 3600000
+```
+
+</div>
+
+Then open one URL with the token and the options:
+
+```text
+https://www.example.com/?PageSpeedStickyQueryParameters=choose-a-token&PageSpeedFilters=-combine_css
+```
+
+The response sets a cookie for each option, and later requests from that
+browser use them. The cookies last for `OptionCookiesDurationMs`, ten minutes by
+default. To end the session earlier, delete the site's `PageSpeed…` cookies in the browser.
+
+- [`AllowOptionsToBeSetByCookies`](#allowoptionstobesetbycookies) must be on,
+  which is the default.
+- Cookies have the limits described above. By default they can disable filters
+  and enable core filters; anything else needs `AllowAllRequestOptions on`.
+- With a `RequestOptionOverride` token configured, the cookies count only on
+  requests that also carry that token.
+- `PageSpeed=off` is not kept.
+
 ## Scoping directives {#location-specific-configuration}
 
 Directives can be scoped to parts of a site; a value set at a higher level is
@@ -371,6 +435,15 @@ the server configuration.
 </Location>
 ```
 
+An `<If>` block works too. This turns `combine_css` off for visitors on HTTP/2,
+when Apache itself answers HTTP/2 with `mod_http2`:
+
+```apache
+<If "%{HTTP2} == 'on'">
+    ModPagespeedDisableFilters combine_css
+</If>
+```
+
 </div>
 
 <!-- platform: nginx -->
@@ -392,6 +465,64 @@ server {
 Directives set in a `server` block apply to all locations within that server
 unless overridden by a more specific `location` block. Directives whose context
 is `http` only are global and are rejected elsewhere.
+
+From 2.6.0, the settings of a `location` also apply in the locations nested
+inside it, and in its `if` and `limit_except` blocks. A nested `location`
+or `if` with `pagespeed` directives of its own keeps those and inherits the rest.
+A `limit_except` block cannot have `pagespeed` directives. To run a nested
+location with other settings, put the directives in it:
+
+```nginx
+location /shop/ {
+    pagespeed off;
+
+    location /shop/help/ {
+        # Without this line, PageSpeed is off here too.
+        pagespeed on;
+    }
+}
+```
+
+#### nginx variables in directives {#script-variables}
+
+nginx variables work in `pagespeed` directives after you turn them on, once, in
+the `http` block, above the lines that use them:
+
+- `pagespeed ProcessScriptVariables on;` allows them in `EnableFilters`,
+  `DisableFilters`, `ShardDomain`, the `LoadFromFile` directives and the
+  `DownstreamCache` directives.
+- `pagespeed ProcessScriptVariables all;` allows them in every directive that
+  can be set per `location`, and in `Domain`, `Allow`, `Disallow` and the
+  mapping directives.
+
+This example turns `combine_css` off for visitors on HTTP/2:
+
+```nginx
+http {
+    pagespeed ProcessScriptVariables on;
+
+    map $http2 $h2_disabled_filters {
+        default "combine_css";
+        ""      "";
+    }
+
+    server {
+        # listen, server_name, certificates and the rest of your site
+        pagespeed on;
+        pagespeed DisableFilters "$h2_disabled_filters";
+    }
+}
+```
+
+`$http2` is empty for HTTP/1. It describes the connection to this nginx: behind
+a proxy that ends HTTP/2, use a header that the proxy sets.
+
+In the directives that take variables, a plain `$` no longer works. Write
+`$ps_dollar`, for example at the end of a regular expression:
+`pagespeed LoadFromFileRuleMatch Disallow "\.tmp\.css$ps_dollar";`.
+
+A nested block inherits these lines. To start it without them, put
+`pagespeed ClearInheritedScripts;` in that block.
 
 </div>
 
@@ -522,6 +653,9 @@ Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13)
 
 Allows optimization of resources whose URL matches the wildcard. Later Allow and Disallow directives override earlier ones.
 
+See [Choosing which URLs are optimized](/docs/filter-selection/#allow-disallow)
+for the order of the rules and for examples.
+
 #### DisableFilters {#disablefilters}
 
 - **Syntax:** `ModPagespeedDisableFilters filter[,filter...]` (Apache) · `pagespeed DisableFilters filter[,filter...];` (nginx) · `pagespeed DisableFilters filter[,filter...]` (IIS)
@@ -541,6 +675,9 @@ See [Filter selection](/docs/filter-selection/#disablefilters).
 Excludes resources (and pages) whose URL matches the wildcard from optimization.
 
 <a id="pagespeed_disallow"></a>
+
+See [Choosing which URLs are optimized](/docs/filter-selection/#allow-disallow)
+for the order of the rules and for examples.
 
 The thin nginx module's `pagespeed_disallow` is the equivalent for the Docker and
 reverse-proxy shape; see
@@ -634,6 +771,11 @@ project's own testing. See [Filter selection](/docs/filter-selection/#rewritelev
 
 The percentage of time that pagespeed should randomly drop an opportunity to optimize an image. The value should be an integer between 0 and 100 inclusive.
 
+This applies to stylesheets as well as images. Use it to spread the work on a
+busy server: at 90, about one in ten chances is used. Files that are requested
+often are then optimized early, and files that are rarely requested may stay as
+they are.
+
 #### RewriteUncacheableResources {#rewriteuncacheableresources}
 
 - **Syntax:** `ModPagespeedRewriteUncacheableResources on|off` (Apache) · `pagespeed RewriteUncacheableResources on|off;` (nginx) · `pagespeed RewriteUncacheableResources on|off` (IIS)
@@ -669,6 +811,12 @@ Comma separated list of origins that are allowed to make cross-origin requests
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Add query-params with configuration adjustments to rewritten URLs.
+
+Use it when one server writes the HTML and another, with different settings,
+answers the `.pagespeed.` URLs. The filters and options of the first server then
+travel in the URL. Turn it on on both servers. If all servers have the same
+configuration, you do not need it. See
+[Multi-server deployments](/docs/cache-modes/#multi-server-deployments).
 
 #### AddResourceHeader {#addresourceheader}
 
@@ -735,6 +883,10 @@ Allow options to be set by cookies in addition to query parameters and request h
 
 Allow combining resources from different paths
 
+Set it to `off` if access rules or cookies differ per directory. Files from
+different directories then stay apart, and files from one directory are still
+combined.
+
 #### DisableBackgroundFetchesForBots {#disablebackgroundfetchesforbots}
 
 - **Syntax:** `ModPagespeedDisableBackgroundFetchesForBots on|off` (Apache) · `pagespeed DisableBackgroundFetchesForBots on|off;` (nginx) · `pagespeed DisableBackgroundFetchesForBots on|off` (IIS)
@@ -753,6 +905,10 @@ If false, resource is rewritten even if no-transform header is set
 
 When enabled, resources served with `Cache-Control: no-transform` are left
 alone.
+
+From 2.14.0, `off` also applies to the files that the optimizer handles: they are
+optimized like any other, and the answer then carries no `no-transform`. This
+counts for files stored from then on; purge a file to apply it at once.
 
 #### ExperimentalProxyAllRequests {#experimentalproxyallrequests}
 
@@ -834,6 +990,9 @@ The other filters that add or move inline scripts, `defer_javascript` and
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Specifies the resource types that can be inlined into HTML even if they do not belong to explicitly authorized domains.
+
+The value is a list of `script` and `stylesheet`, or `off`. See
+[Inline files from other domains](/docs/domain-configuration/#inline-unauthorized).
 
 #### ModifyCachingHeaders {#modifycachingheaders}
 
@@ -955,6 +1114,8 @@ Serve access control headers with response headers
 
 The token that must be set by the PageSpeedStickyQueryParameters query parameter/header in a request to enable the setting of cookies for all other PageSpeed query parameters/headers in the request. Blank means it is disabled.
 
+See [Keep options for a test session](#sticky-options).
+
 #### SupportNoScriptEnabled {#supportnoscriptenabled}
 
 - **Syntax:** `ModPagespeedSupportNoScriptEnabled on|off` (Apache) · `pagespeed SupportNoScriptEnabled on|off;` (nginx) · `pagespeed SupportNoScriptEnabled on|off` (IIS)
@@ -978,6 +1139,24 @@ Add X-Original-Content-Length headers to rewritten resources
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Key used for signing .pagespeed resource URLs.
+
+With a key, the module signs the `.pagespeed.` URLs it writes and answers `403`
+for one whose signature is missing or wrong. To start on a running site:
+
+1. Choose a long random key, for example with `openssl rand -hex 32`. Every
+   server that answers for the site needs the same key.
+2. Set the key together with
+   [`AcceptInvalidSignatures on`](#acceptinvalidsignatures), so that URLs in
+   pages that are already cached keep working.
+3. On nginx, if you use a
+   [`.pagespeed.` location block](/docs/troubleshooting/#pagespeed-404-routing),
+   allow for the longer URLs in it: replace `[^.]{10}`
+   with `[^.]{10}([^.]{10})?`, which matches signed and unsigned URLs.
+4. When cached pages with the old URLs have expired, remove
+   `AcceptInvalidSignatures`.
+
+If a proxy changes the scheme, host name or port of the request, the signature
+no longer fits the URL. The module must see the same address as the visitor.
 
 #### XHeaderValue {#xheadervalue}
 
@@ -1146,6 +1325,9 @@ Disable the rewriting of CSS URLs.
 
 Authorizes the module to fetch and rewrite resources on this domain.
 
+A name without a scheme means `http://`. See
+[Domain authorization](/docs/domain-configuration/#domain-authorization).
+
 #### DomainRewriteCookies {#domainrewritecookies}
 
 - **Syntax:** `ModPagespeedDomainRewriteCookies on|off` (Apache) · `pagespeed DomainRewriteCookies on|off;` (nginx) · `pagespeed DomainRewriteCookies on|off` (IIS)
@@ -1194,6 +1376,8 @@ Disable the rewriting of Javascript URLs.
 
 Serves resources under a URL prefix straight from the filesystem instead of fetching them over HTTP. Access control: files served through a mapping are read directly from disk, so the web server's own access rules for those paths (Apache `<Directory>`, `<Files>` and `Require`; nginx `location` allow/deny and authentication) are not applied to them. To control access per path, use `LoadFromFileRule Disallow` for a filename prefix or `LoadFromFileRuleMatch Disallow` for a filename pattern; a disallowed file is fetched over HTTP instead, where the web server's rules apply as usual. If a path should not be reachable at all, do not map it.
 
+See [LoadFromFile](/docs/domain-configuration/#loadfromfile).
+
 #### LoadFromFileCacheTtlMs {#loadfromfilecachettlms}
 
 - **Syntax:** `ModPagespeedLoadFromFileCacheTtlMs number` (Apache) · `pagespeed LoadFromFileCacheTtlMs number;` (nginx) · `pagespeed LoadFromFileCacheTtlMs number` (IIS)
@@ -1209,6 +1393,8 @@ Time in milliseconds to cache resources loaded from file that lack an Expires or
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 LoadFromFile with a regular expression on the URL and a replacement filename prefix.
+
+See [Map with a pattern](/docs/domain-configuration/#loadfromfilematch).
 
 #### LoadFromFileRule {#loadfromfilerule}
 
@@ -1234,6 +1420,8 @@ LoadFromFileRule with a regular expression on the filename.
 
 Fetches resources for the public domain(s) from the origin domain instead, optionally sending a different Host header.
 
+See [MapOriginDomain](/docs/domain-configuration/#maporigindomain).
+
 #### MapProxyDomain {#mapproxydomain}
 
 - **Syntax:** `ModPagespeedMapProxyDomain proxy_domain origin_domain [to_domain]` (Apache) · `pagespeed MapProxyDomain proxy_domain origin_domain [to_domain];` (nginx) · `pagespeed MapProxyDomain proxy_domain origin_domain [to_domain]` (IIS)
@@ -1242,6 +1430,8 @@ Fetches resources for the public domain(s) from the origin domain instead, optio
 
 Proxies and optimizes resources from a separate origin domain under a path of this site.
 
+See [MapProxyDomain](/docs/domain-configuration/#mapproxydomain).
+
 #### MapRewriteDomain {#maprewritedomain}
 
 - **Syntax:** `ModPagespeedMapRewriteDomain to_domain from_domain[,from_domain...]` (Apache) · `pagespeed MapRewriteDomain to_domain from_domain[,from_domain...];` (nginx) · `pagespeed MapRewriteDomain to_domain from_domain[,from_domain...]` (IIS)
@@ -1249,6 +1439,8 @@ Proxies and optimizes resources from a separate origin domain under a path of th
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Rewrites optimized resource URLs from the listed domains onto another domain (for example a CDN hostname).
+
+See [MapRewriteDomain](/docs/domain-configuration/#maprewritedomain).
 
 #### MaxSegmentLength {#maxsegmentlength}
 
@@ -1303,6 +1495,38 @@ Timeout for fetch of remote configuration file.
 
 URL of site from which to pull remote configuration files
 
+The file is plain text, saved as UTF-8, with one directive per line, written
+without `pagespeed` or `ModPagespeed` in front. A line that starts with `#` is a
+comment. The line `EndRemoteConfig` must follow the last directive: without it
+the module ignores the whole file and logs `Remote Configuration end token not
+received`.
+
+```text
+# remote.cfg
+EnableFilters collapse_whitespace
+DisableFilters combine_css
+EndRemoteConfig
+```
+
+Only directives that take one value and may be set for a directory or `location`
+work here. `MapRewriteDomain` and `LoadFromFile`, for example, do not. Serve
+the file with a lifetime, for example `Cache-Control: max-age=300`; without one
+the module fetches it again for every request. On nginx, serve it from another
+server than the one that uses it, because an nginx worker process waits for the
+answer.
+
+On IIS, set this for the whole site, outside match rules: inside a match rule it
+has no effect. The same goes for a `location` on nginx: use the `http` or `server`
+block.
+
+On nginx, a refresh of the remote configuration can hold up an nginx worker
+process for up to `RemoteConfigurationTimeoutMs`. With `UseNativeFetcher on` and
+no memcached or Redis cache the module does not wait: requests during a refresh
+use the local configuration, and later requests the refreshed one. With
+memcached or Redis it still waits. nginx logs a warning at startup (shown
+with `error_log ... warn;`) when `RemoteConfigurationUrl` and `UseNativeFetcher on`
+are combined.
+
 #### ShardDomain {#sharddomain}
 
 - **Syntax:** `ModPagespeedShardDomain from_domain shard_domain[,shard_domain...]` (Apache) · `pagespeed ShardDomain from_domain shard_domain[,shard_domain...];` (nginx) · `pagespeed ShardDomain from_domain shard_domain[,shard_domain...]` (IIS)
@@ -1337,6 +1561,8 @@ libraries and images some filters inject). The default is `/pagespeed_static/`.
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Declares an extra element attribute that holds a URL, with the resource category (image, script, stylesheet, otherResource, hyperlink) it should be treated as.
+
+See [URLs in other attributes](/docs/domain-configuration/#urlvaluedattribute).
 
 ### Optimizer worker {#area-optimizer-worker}
 
@@ -1739,6 +1965,11 @@ Set the admin path. Ex: /pagespeed_admin
 - **Platform:** IIS only
 
 Auto-create the LogDir if missing (on|off, default on).
+
+Creation applies only to a folder below `C:\ProgramData\We-Amp\PageSpeed\logs\`
+or `C:\ProgramData\We-Amp\IISWebSpeed\logs\`. The installer creates the first of
+these `logs` folders itself. Create a log directory anywhere else yourself,
+whatever this is set to.
 
 #### ConsoleDomains {#consoledomains}
 
@@ -2147,6 +2378,9 @@ Provenance carry-through: when true (and PreserveImageProvenance is on), PNG ima
 
 Set quality parameter for recompressing images [-1,100], 100 refers to best quality, -1 disables lossy compression. JpegRecompressionQuality and WebpRecompressionQuality override this.
 
+This value also counts for the WebP copy of a JPEG image that the module resizes.
+See [which quality value is used](/docs/image-filters/#quality-order).
+
 #### ImageResizeTargetDensityPercent {#imageresizetargetdensitypercent}
 
 - **Syntax:** `ModPagespeedImageResizeTargetDensityPercent number` (Apache) · `pagespeed ImageResizeTargetDensityPercent number;` (nginx) · `pagespeed ImageResizeTargetDensityPercent number` (IIS)
@@ -2464,6 +2698,8 @@ Maximum size allowed for the combined CSS resource.
 
 Allow combining CSS files with IDs matching wildcard
 
+See [combine_css](/docs/css-filters/#combine_css).
+
 #### TestOnlyPrioritizeCriticalCssDontApplyOriginalCss {#testonlyprioritizecriticalcssdontapplyoriginalcss}
 
 - **Syntax:** `ModPagespeedTestOnlyPrioritizeCriticalCssDontApplyOriginalCss on|off` (Apache) · `pagespeed TestOnlyPrioritizeCriticalCssDontApplyOriginalCss on|off;` (nginx) · `pagespeed TestOnlyPrioritizeCriticalCssDontApplyOriginalCss on|off` (IIS)
@@ -2484,6 +2720,14 @@ Stops the prioritize_critical_css filter from invoking its JavaScript that appli
 
 Don't combine, inline, cache extend, or otherwise modify javascript in ways that require changing the URL if we see introspection in the form of document.getElementsByTagName('script').
 
+Some scripts look for their own `<script>` tag to find their own URL, and break
+when that URL changes. The module looks for the literal text
+`document.getElementsByTagName('script')` or `$('script')`, with single or
+double quotes. It does not recognize other ways, such as
+`document.querySelector('script')` or `document.currentScript`: exclude such a
+script yourself with
+[`Disallow`](/docs/filter-selection/#allow-disallow).
+
 #### ClearInheritedScripts {#clearinheritedscripts}
 
 - **Syntax:** `pagespeed ClearInheritedScripts;` (nginx)
@@ -2492,6 +2736,8 @@ Don't combine, inline, cache extend, or otherwise modify javascript in ways that
 - **Platform:** nginx only
 
 Drops the script-variable directive lines inherited from the enclosing block, so this block starts from the non-scripted configuration.
+
+See [nginx variables in directives](#script-variables).
 
 #### EnableDeferJsExperimental {#enabledeferjsexperimental}
 
@@ -2533,6 +2779,11 @@ Number of bytes above which inline Javascript resources will be outlined.
 
 Recognizes a JavaScript library by size and hash so canonicalize_javascript_libraries can replace it with the given canonical URL.
 
+The hash is the first 21 characters of an MD5 in URL-safe base64, taken over the
+minified file. See
+[canonicalize_javascript_libraries](/docs/javascript-filters/#canonicalize_javascript_libraries)
+for the commands that produce it.
+
 #### MaxCombinedJsBytes {#maxcombinedjsbytes}
 
 - **Syntax:** `ModPagespeedMaxCombinedJsBytes number` (Apache) · `pagespeed MaxCombinedJsBytes number;` (nginx) · `pagespeed MaxCombinedJsBytes number` (IIS)
@@ -2549,6 +2800,8 @@ Maximum size allowed for the combined JavaScript resource.
 - **Platform:** nginx only
 
 Evaluate nginx script variables ($var) in pagespeed directive arguments at request time: off, on (the LoadFromFile\*, EnableFilters, DisableFilters, DownstreamCache\* and ShardDomain directives) or all (every query- and directory-scoped option too). Settable once, at the top level.
+
+See [nginx variables in directives](#script-variables).
 
 ### Caching {#area-caching}
 
@@ -2803,6 +3056,9 @@ Set the total size, in KB, of the per-process in-memory LRU cache
 
 Maximum length of a cacheable response content. To remove this limit, use -1.
 
+Files over the limit are served as they are, without optimization. Without a
+limit, one very large file can take a lot of memory.
+
 #### MaxHtmlCacheTimeMs {#maxhtmlcachetimems}
 
 - **Syntax:** `pagespeed MaxHtmlCacheTimeMs number;` (nginx) · `pagespeed MaxHtmlCacheTimeMs number` (IIS)
@@ -3000,6 +3256,13 @@ Adds a request header to every fetch the module makes to an origin.
 - **Context:** Apache: server config · nginx: http · IIS: pagespeed.config, outside match rules
 
 Disable security checks that prohibit fetching from hostnames mod_pagespeed does not know about
+
+By default, a file on a host that no directive names is fetched from this server
+itself. With `on`, the module looks the host name up in DNS and connects there.
+Leave it off, and name the hosts you need with
+[`Domain` or `MapOriginDomain`](/docs/domain-configuration/). Turn it on only if
+your web server, or a proxy in front of it, refuses requests for host names that
+are not yours.
 
 #### ExperimentalMeasurementProxy {#experimentalmeasurementproxy}
 
@@ -3308,13 +3571,21 @@ this option; `BlockPurges method` refuses them for everyone. See
 
 Assign users to a specific experiment setting.
 
+Meant for a request: `?PageSpeedEnrollExperiment=<id>` puts you in a group on nginx and
+Apache, if the request may set options. See
+[Join a group yourself](/docs/experiments/#join-a-group).
+
 #### ExperimentCookieDurationMs {#experimentcookiedurationms}
 
 - **Syntax:** `pagespeed ExperimentCookieDurationMs number;` (nginx) · `pagespeed ExperimentCookieDurationMs number` (IIS)
 - **Default:** `604800000`
 - **Context:** nginx: http, server, location · IIS: pagespeed.config, match rules
 
-_The module source carries no help text for this option._
+How long the PageSpeedExperiment cookie, which keeps a visitor in the same experiment group, stays valid after the assignment, in milliseconds. The default is one week.
+
+Apache does not have this directive: the cookie is valid for one week there, unless a
+group sets another time in `options=`. See
+[How visitors are assigned](/docs/experiments/#how-visitors-are-assigned).
 
 #### ExperimentSlot {#experimentslot}
 
@@ -3330,7 +3601,11 @@ _The module source carries no help text for this option._
 - **Default:** —
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-Configuration for one side of an experiment in the form: 'id= ;enabled= ;disabled= ;ga= ;percent= ...' The 'ga=' component is accepted for compatibility and ignored.
+Defines one group of an experiment, as parts separated by semicolons: id=N;percent=N, both required, and optionally default, level=, enabled=, disabled=, options=, matches_device_type= and alternate_origin_domain=. Repeat it for each group. The ga= and slot= parts are accepted for compatibility and have no effect.
+
+The percentages of all groups together may not exceed 100, every `id` may be used
+once, and there can be at most 26 groups. Without `default`, a group starts with no
+filters. See [What a group can contain](/docs/experiments/#what-a-group-can-contain).
 
 #### Noop {#noop}
 
@@ -3347,6 +3622,9 @@ Meaningless integer option for browser cache-busting in query-params
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
 Run an experiment to test the effectiveness of rewriters.
+
+Turns on the groups defined with [`ExperimentSpec`](#experimentspec). See
+[Run an A/B experiment](/docs/experiments/).
 
 ### Other {#area-other}
 

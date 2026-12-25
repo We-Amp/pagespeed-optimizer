@@ -3,7 +3,7 @@ title: 'IIS configuration'
 description: 'mod_pagespeed on IIS via pagespeed.config, the native IIS module and successor to IISpeed: directive syntax, path matching, server and site-level config.'
 order: 27
 group: 'Configure'
-lastUpdated: 2026-12-25
+lastUpdated: 2026-12-26
 ---
 
 mod_pagespeed runs on IIS as a native, in-process module — the successor to IISpeed. This page documents the `pagespeed.config` file format it reads. For the directives that apply across every platform (Apache, nginx, IIS), see [Configuration](/docs/configuration/); to install the module first, see [Install on IIS](/docs/install-iis/).
@@ -76,6 +76,8 @@ The server-level file is `%ProgramData%\We-Amp\PageSpeed\pagespeed.config`. If n
 
 Place a `pagespeed.config` file in the website's physical root directory (e.g., `C:\inetpub\wwwroot\pagespeed.config`). Site-level settings override server-level settings. The `FileCachePath` must be included in per-site configs if not set in the server-level config.
 
+An IIS application below a site that has its own physical folder needs its own `pagespeed.config` in that folder. Without one, the module does not optimize that application.
+
 ### Lookup order
 
 1. Check for `pagespeed.config` in the website root
@@ -112,6 +114,29 @@ pagespeed AutoCreateCachePath off
 ### "FileCachePath does not exist"
 
 A site that serves a local-only diagnostic page reporting that the configured `FileCachePath` does not exist is running a build from before automatic cache-directory creation, or has a `FileCachePath` outside the paths listed above. On an older build, upgrade to the current release. Otherwise create the directory and grant the worker identity — the app pool identity, or `IIS_IUSRS` — Modify access, then recycle the app pool.
+
+### When a site does not start {#init-status}
+
+If the module cannot start for a site, visitors get the site without optimization. A request from the server itself gets a page with the reason instead, with status `200` and the header `X-Pagespeed-Init-Status`, which a script can check:
+
+```powershell
+(Invoke-WebRequest http://localhost/ -UseBasicParsing).Headers
+```
+
+If another site answers on `localhost`, use your site's own address, on the server itself.
+
+| `X-Pagespeed-Init-Status`  | Meaning                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `cache-path-empty` | No `FileCachePath` is set, and optimization is off or on standby for the site |
+| `cache-path-missing`       | The `FileCachePath` directory does not exist, and the module did not create it                 |
+| `cache-path-not-writable`  | The worker identity cannot write to the `FileCachePath` directory                              |
+| `cache-path-create-failed` | The module tried to create the cache directory and failed, for example because security software blocked it |
+| `log-dir-create-failed` | The same for the `LogDir` directory |
+| `daemon-volume-split` | 2.13.0 only: the module could not attach to the cache of the optimizer service. Check that the service is running, then recycle the application pool |
+| `post-config-failed` | Another error in the settings or at start-up, such as no `FileCachePath` in any `pagespeed.config`, the server-wide one included, while optimization is on; the page gives the reason |
+| `startup-failed`           | The module did not start and has no details; look in the Windows event log                     |
+
+Correct the cause, then recycle the application pool. Two more values are about the optimizer service and appear on normal responses: see [Check that it works](/docs/install-iis/#optimizer-check).
 
 ## Environment variable expansion
 
@@ -287,7 +312,43 @@ The module checks the modification timestamp of `pagespeed.config` periodically 
 
 IIS has its own performance controls that sit alongside mod_pagespeed. Configure them through IIS Manager or `web.config` — not through the [`pagespeed.config` file](/docs/iis-configuration/) that controls mod_pagespeed itself. This guide covers the settings worth changing when mod_pagespeed is active: request filtering for combined resources, gzip compression, CDN integration, Application Request Routing, and TCP slow start.
 
-One setting that does belong in `pagespeed.config` is the size of the optimization thread pools. `NumRewriteThreads` and `NumExpensiveRewriteThreads` set the thread count for each pool, per site in each worker process. A positive value in a site's `pagespeed.config` wins over the server-level file. A site's `auto` or `0` does not override it: the site then uses the server-level count, and the built-in size applies only when neither file sets a positive count. See [Configuration](/docs/configuration/) for what the two pools do.
+One setting that does belong in `pagespeed.config` is the size of the optimization thread pools. `NumRewriteThreads` and `NumExpensiveRewriteThreads` set the thread count for each pool, per site in each worker process. A positive value in a site's `pagespeed.config` wins over the server-level file. A site's `auto` or `0` does not override it: the site then uses the server-level count, and the built-in size applies only when neither file sets a positive count. See [Configuration](/docs/configuration/) for what the two pools do. The built-in size is half the logical processors, and at least 4. A value above 1024 is lowered to 1024, with a warning. A new value takes effect when the module reloads the configuration. The message "PageSpeed optimization threads" in the [message history](/docs/admin-console/#message-history) shows the sizes in use.
+
+### Statistics and messages per worker process {#per-worker-process}
+
+On IIS the module does not share memory between processes. Each application has its own statistics, message history and in-memory metadata cache in each worker process, so:
+
+- With more than one worker process in an application pool (a web garden), the admin pages show the numbers and messages of the process that answers the request. Another request can reach another process, but many requests in a row can go to the same one. Use one worker process per pool for usable numbers.
+- The whole-server pages, such as `/pagespeed_global_admin`, show the statistics and messages of the application you open them on, not of every site.
+- Statistics and messages start empty after an application pool recycle, and after a change to the `pagespeed.config` of the site or the server.
+
+The cache on disk is not affected.
+
+### HTML is sent in one piece {#html-buffering}
+
+The module sends a rewritten page when it has rewritten all of it. If your application flushes the first part of a page early, the browser does not get that part earlier. Pages that the module does not rewrite are not affected.
+
+### IIS output caching {#output-caching}
+
+IIS can answer repeated requests from its own caches: the kernel cache of HTTP.sys, and the output cache you set under `system.webServer/caching`. Such an answer does not pass through the module. The module therefore keeps these responses out of both caches, also when an output cache profile covers them:
+
+- HTML pages that it rewrites
+- stylesheets, scripts and images that it can optimize in place
+- HTML pages that it leaves as they are for one request, such as an AJAX request
+
+Documents, fonts, video and other files keep the caching that IIS or your profile gives them. There is nothing to configure for this.
+
+A profile also changes the `Cache-Control` header. Without a `location`, IIS sends `no-cache`, and the module does not optimize a stylesheet, script or image with that header in place. Leave those extensions out of your profiles, or set `location="Any"`:
+
+```xml
+<system.webServer>
+  <caching>
+    <profiles>
+      <add extension=".css" policy="CacheUntilChange" kernelCachePolicy="CacheUntilChange" location="Any" />
+    </profiles>
+  </caching>
+</system.webServer>
+```
 
 ### Request filtering for combined resources
 
@@ -410,6 +471,20 @@ Download ARR from Microsoft. Key configuration:
 - Configure the backend server farm to point to your mod_pagespeed-enabled application servers
 
 ARR respects standard `Cache-Control` headers. mod_pagespeed sets appropriate caching headers on optimized resources automatically.
+
+#### Admin pages behind ARR {#arr-admin-pages}
+
+ARR adds headers such as `X-Forwarded-For` to the requests it passes on. The module does not count such a request as local, also when ARR runs on the same server, so the admin pages are not served through it by default. Open them on the server itself, without going through ARR.
+
+To open them through ARR, use a separate host name that visitors of the site do not use, and keep `InfoUrlsLocalOnly on`:
+
+```text
+pagespeed AdminDomains Allow admin.example.com
+```
+
+For `/pagespeed_global_admin`, set `GlobalAdminDomains` in the same way. The module then serves these pages to every request with that host name. The client chooses the host name, so this is not a login: on the ARR server, limit by network address who can reach `/pagespeed_admin` and `/pagespeed_global_admin`. An address restriction on the back-end server normally sees only the address of ARR.
+
+The module compares the name with the `Host` header it receives, so ARR must pass on the original one. Set `preserveHostHeader` to `true` on the ARR server: in the `system.webServer/proxy` section, or for a server farm in the `applicationRequestRouting/protocol` element of that farm. Never list the public name of the site or the back-end host name: every visitor's request can carry those.
 
 ### TCP slow start
 

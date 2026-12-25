@@ -5,10 +5,12 @@ date: 2026-09-17
 author: 'Otto van der Schaaf'
 tags: ['announcement', 'release']
 draft: false
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 ---
 
 > Editor's note (22 October 2026): this post is kept as written for the 2.1.0 launch. The product is now called mod_pagespeed, with no version in its name; "2.1" below refers to the 2.1.0 release. For the current release, start with [getting started](/docs/getting-started/). If you upgrade to it, most directives carry over, but not all: read the [settings to check](/docs/upgrade/#settings-to-check-after-upgrading) first; on Apache, also [check your `.htaccess` files](/docs/migrate-from-google-mod-pagespeed/#htaccess).
+>
+> The screenshot and waterfall captures, part of the browser-based analysis below, were removed in 2.14.0.
 
 For the past year we shipped two products: mod_pagespeed 1.15, the maintained
 continuation of the classic module, and ModPageSpeed 2.0, a ground-up rewrite

@@ -163,13 +163,17 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
 
       <SectionHeading id="check">Check that it works</SectionHeading>
       <p>
-        A response the module handled carries <code>X-Page-Speed: on</code>. From PowerShell on the
-        server:
+        A response the module handled carries <code>X-Page-Speed: on</code>. Ask your site at its
+        own address, from PowerShell:
       </p>
       <CodeBlock
         lang="powershell"
-        code={`(Invoke-WebRequest http://localhost/ -UseBasicParsing).Headers["X-Page-Speed"]`}
+        code={`(Invoke-WebRequest "https://<your-domain>/" -UseBasicParsing).Headers["X-Page-Speed"]`}
       />
+      <p>
+        If this fails on Windows Server 2016 because the site accepts only TLS 1.2, first run{' '}
+        <code>[Net.ServicePointManager]::SecurityProtocol = 'Tls12'</code> in the same window.
+      </p>
       <p>
         Then open <code>/pagespeed_global_admin</code> on the server itself for statistics and
         messages. <a href="/docs/is-it-working/">Is it working?</a> has the other checks.

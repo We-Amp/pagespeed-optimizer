@@ -4,7 +4,7 @@ description: 'Monitor mod_pagespeed: the admin console, the worker health checks
 order: 55
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-26
 datePublished: 2026-10-08
 faq:
   - q: 'What is the one probe to wire into a load balancer or Kubernetes?'
@@ -47,8 +47,8 @@ before warnings:
 Info-level findings follow the warnings. [Admin console](/docs/admin-console/#alerts) describes each alert.
 
 The Statistics page carries the counters behind them. For the worker pairing,
-watch `ipro_daemon_served` (in-place requests answered from the worker's
-cache) against `ipro_daemon_fallthrough` (answered by the ordinary path); for
+watch `ipro_daemon_served` (in-place requests answered with an optimized copy
+from the worker's cache) against `ipro_daemon_fallthrough` (answered by the ordinary path); for
 images that stay unoptimized, `resource_url_domain_rejections`. The console's
 panels for the worker show its status and health checks, per-type serve
 savings and back-pressure. [Admin console](/docs/admin-console/) documents
@@ -158,9 +158,8 @@ the cache; the rewrite-time counters only when something is optimized anew.
 To keep a history across restarts, turn on statistics logging. It needs two
 settings: `StatisticsLogging on`, and `LogDir` set to a directory the server
 can write to; without a `LogDir` nothing is logged
-([Admin console](/docs/admin-console/#console) shows the configuration per server). The log is off by default,
-takes a sample every few minutes, and drops the oldest records when its file
-reaches its size limit (`StatisticsLoggingMaxFileSizeKb`), so it holds a limited history.
+([Admin console](/docs/admin-console/#console) shows the configuration per server). The log is off by default
+and holds a limited history: see [Statistics history](#statistics-history).
 
 ### In the admin console
 
@@ -205,6 +204,59 @@ are evicted as the cache fills; to get the space back at once, clear the
 module's cache (for the file cache: empty its directory while the server is
 stopped). Servers of the old and the new version that share a cache do not read
 each other's entries.
+
+## Statistics history {#statistics-history}
+
+With `StatisticsLogging on` and a writable `LogDir`, the module adds a sample
+of its statistics to a log file every
+[`StatisticsLoggingIntervalMs`](/docs/configuration/#statisticsloggingintervalms)
+(ten minutes by default). There is one file for the whole server and, with
+statistics per virtual host, one for each host.
+
+Each file is limited to
+[`StatisticsLoggingMaxFileSizeKb`](/docs/configuration/#statisticsloggingmaxfilesizekb)
+(2048 by default). When a file passes that size, the module drops the oldest
+samples and keeps the newest half. On IIS this works for a site's own file from
+2.14.0; before that, the file started over when it was full. A sample takes about
+5 to 6 KB, so with the
+defaults a full file always holds more than the last day, and at most a few
+days.
+
+- **To keep more**, raise `StatisticsLoggingMaxFileSizeKb`. The history grows in
+  proportion, and so does the time the console needs to read it for its graphs.
+  A shorter interval gives finer graphs over a shorter period.
+- **A file ending in `.trim`** next to the log is the copy the module makes while
+  it drops old samples. One that was left behind by a crash does no harm; the
+  next time it is overwritten.
+
+For a longer history, scrape the [Prometheus metrics](#module-prometheus-metrics).
+
+## Reload, restart or a replaced process {#reload-or-restart}
+
+The module's counters start from zero at a reload as well as at a restart. From
+2.14.0 the statistics say which of the two it was. Run this on the server:
+
+```bash
+curl -s --resolve <your-domain>:443:127.0.0.1 https://<your-domain>/pagespeed_global_admin/stats_json
+```
+
+| Name | Meaning |
+|---|---|
+| `process_start_ms` | since when the counters count, in milliseconds since 1970 |
+| `server_start_ms` | when the main process of the web server started. A reload does not change it; `0` means not known |
+| `server_reload_generation` | `0` after a start, and 1 more after each reload |
+| `child_start_count` | server processes started since `process_start_ms` (whole server only) |
+| `child_shutdown_count` | server processes that shut down in an orderly way since then (whole server only) |
+
+- **nginx** has a fixed number of worker processes. When `child_start_count`
+  rises without a reload, a worker process ended and was replaced: look in the
+  error log for the reason. An upgrade of the nginx binary on the fly starts a
+  new main process, so it counts as a start.
+- **Apache** starts and stops processes with the load, so a rising
+  `child_start_count` means nothing by itself. `apachectl restart` and
+  `apachectl graceful` both count as a reload.
+- **IIS**: the worker process counts as the server, and a change to the site's
+  configuration as a reload.
 
 ## Agent traffic {#agent-traffic}
 
@@ -331,7 +383,7 @@ itself. The usual addresses:
 | All servers | `statistics` below the admin path                 | `statistics` below the global admin path                 |
 
 ```bash
-curl 'http://localhost/pagespeed_global_admin/statistics?format=prometheus'
+curl --resolve <your-domain>:443:127.0.0.1 'https://<your-domain>/pagespeed_global_admin/statistics?format=prometheus'
 ```
 
 **Access.** The rules of the page apply unchanged: whoever may open it may
@@ -396,7 +448,7 @@ statistic; the table says where.
 | `html_cache_served_total`             | `format`           | pages answered from the HTML cache, as `html` (nginx and Apache) or `markdown`. Not on Envoy |
 | `html_cache_breaker_trips_total`      | `class`            | times the HTML cache's circuit breaker tripped: `hit_path`, `content`. Each server process counts for itself, so one incident can add more than one. Not on Envoy |
 | `html_response_duration_seconds`      | `outcome`, `client` | histogram: response time of pages with the HTML cache and `AgentClassCounters` on, for `served` (as HTML; nginx and Apache), `miss`, `ineligible`, `uncached`, and for the clients `any_agent` and `other`. `any_agent` is `agent` plus `signed_agent` as `html_responses_total` tells them apart. Not on Envoy |
-| `beacon_page_load_seconds`, `beacon_lcp_seconds`, `beacon_ttfb_seconds`, `beacon_inp_seconds`, `beacon_cls` | | histograms of what browsers report with `add_instrumentation` on. Not on Envoy |
+| `beacon_page_load_seconds`, `beacon_lcp_seconds`, `beacon_ttfb_seconds`, `beacon_inp_seconds`, `beacon_cls` | | histograms of what browsers report with `add_instrumentation` on. Not on Envoy; on Apache they [stay empty](/docs/html-filters/#add_instrumentation) |
 
 **Queries to start with:**
 
@@ -448,7 +500,7 @@ sum(rate(pagespeed_module_optimizer_notifications_total{result="failed"}[5m])) >
 | Packages (systemd) | `journalctl -u pagespeed-optimizer -f` (JSON lines; `-o cat \| jq .` parses them) | the web server's error log, and the admin console's [message history](/docs/admin-console/#message-history) |
 | Docker Compose     | `docker compose logs -f worker`                                            | `docker compose logs -f nginx`                                                                       |
 | Kubernetes (Helm)  | `kubectl logs <pod> -c worker`                                             | `kubectl logs <pod> -c nginx`                                                                        |
-| IIS                | Windows Event Viewer, Windows Logs › Application                            | the admin console's message history, and Event Viewer with `UseEventLog on`                          |
+| IIS                | `C:\ProgramData\We-Amp\PageSpeed\logs\optimizer.log` (JSON lines)       | the admin console's message history, and Event Viewer with `UseEventLog on`                          |
 | ASP.NET Core       | the application's own log output                                           | the console at `/console/` on your app's port                                                        |
 
 The worker also keeps its last 2,000 log entries in memory, readable as
@@ -476,3 +528,22 @@ for steady state. Log rotation is covered under
 | Entrypoint exit status 78 (container images)                                             | container status                       | the worker image's entrypoint refused to start on a configuration or volume fault, never a transient one; the message names the path. The packaged unit has no exit 78: a refusal to start exits 1 and, after five tries in a minute, `systemctl status` shows the unit `failed` |
 | `systemctl status` showing `code=dumped, status=31/SYS`                                  | systemd                                | the system-call filter stopped the worker; the unit file's comments say how to read the kill                 |
 | `notifications.skipped_dedup` a large share of `notifications.received`                  | metrics                                | normal: the worker is avoiding redundant work. Not an alert                                                  |
+
+### Failure counts that are often harmless {#harmless-failures}
+
+Some of the module's statistics look like failures, but also count normal events.
+Take that into account before you set an alert on them.
+
+- **`curl_fetch_ultimate_failure`** counts every fetch by the module that failed
+  or was answered with an error status. It does not count on IIS, nor on nginx with
+  `UseNativeFetcher on`: those do not fetch with curl. The count includes visitors, mostly crawlers,
+  who ask for an old `.pagespeed.` address of a file you have removed. From 2.14.0,
+  `num_resource_fetches_original_gone` counts those 404 and 410 answers
+  separately. Alert on the difference between the two. The same answers also count
+  in `num_resource_fetch_successes`, because the fetch itself worked.
+- **`image_rewrites_dropped_unsupported_format`** (from 2.14.0) counts SVG and
+  ICO images, which the module does not optimize. Nothing is wrong with them.
+  `image_rewrites_dropped_mime_type_unknown` counts files whose image format was
+  not recognized. Before 2.14.0 it includes the SVG and ICO images. The others are
+  worth a look: a damaged file, or a page served under
+  an image's address.

@@ -143,8 +143,8 @@ const IIS_CONTEXT_BY_SCOPE = {
 // configuration of the site (ps_determine_remote_options, iis_misc.cpp).
 const IIS_SITE_CONFIG_ONLY = new Set(['RemoteConfigurationUrl']);
 
-// Directives that nginx accepts in a location but reads only from the
-// configuration of the server (ps_determine_remote_options, ngx_pagespeed.cc).
+// The same on nginx, which accepts them in a location (ps_determine_remote_options,
+// ngx_pagespeed.cc).
 const NGINX_SERVER_CONFIG_ONLY = new Set(['RemoteConfigurationUrl']);
 
 // Directives that Apache ignores in .htaccess, with a log line

@@ -3,7 +3,7 @@ title: 'ASP.NET Core settings'
 description: 'Configuration reference for the mod_pagespeed ASP.NET Core middleware: appsettings.json PageSpeed options, cache and worker settings, and hot reload.'
 order: 28
 group: 'Configure'
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-26
 ---
 
 The mod_pagespeed ASP.NET Core middleware (`WeAmp.PageSpeed.AspNetCore`) is
@@ -377,6 +377,99 @@ safe while old and new builds share the volume. In Kubernetes, put both
 containers in one pod with `shareProcessNamespace: true`; in compose, give
 both `pid: 'service:<anchor>'` for a small container that only holds the
 namespace.
+
+## What is cached {#what-is-cached}
+
+The middleware stores only what an anonymous visitor may see:
+
+- **Signed-in requests are not stored.** That is a request with an
+  `Authorization` or `Proxy-Authorization` header, a request with an
+  authenticated user, or one for an endpoint that requires authorization. The
+  page is still optimized for that visitor. A signed-in request without a `Cookie`
+  or `Authorization` header, for example with a client certificate or Windows
+  authentication, can still get the stored anonymous page. A request with a `Cookie` or `Authorization` header
+  gets a stored page only when that page is marked as shared, for example with
+  `Cache-Control: public`. If a page differs for such users, send
+  `Cache-Control: private` or add it to `ExcludePaths`.
+- **A response with `Set-Cookie`, `Cache-Control: private` or
+  `Cache-Control: no-store` is not stored**, and goes out as your application
+  wrote it, without optimization.
+- **A request with a `Cookie` header** gets a page from the cache, or has it
+  stored, only when your application marks that page as shared: with
+  `Cache-Control: public`, or with an `s-maxage` above zero. A stylesheet, script
+  or image is stored for such a request only when the response states a lifetime
+  (`max-age`, `s-maxage` or `Expires`).
+- **A page without a stated lifetime is not stored by default.** It is optimized for
+  each request. To store such pages, give them a lifetime in your application, or set
+  `HtmlMaxAgeSeconds`; see [the settings table](#top-level-pagespeed).
+
+If visitors carry a cookie on every request, for example from an analytics
+script, mark the pages that are the same for everyone:
+
+```csharp
+app.MapGet("/", (HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "public, max-age=60";
+    return Results.Content(html, "text/html");
+});
+```
+
+Do not do this for a page that shows anything about the visitor.
+
+### The second, anonymous request
+
+To store a response, the middleware requests the same URL once more, without the
+visitor's cookies, credentials or user, and stores that answer. The handler
+therefore runs twice each time a response is stored: on the first request, and
+again when the copy is renewed, for example after a forced reload. Set `RecordResponses` to `false` when a GET
+handler has side effects; nothing new is then stored.
+
+In your application this second request comes from the address `224.0.0.0`. Put
+middleware that decides by client address or identity after `UsePageSpeed()`, or
+add its paths to `ExcludePaths`, so that it sees the second request too. Call
+`UseRouting()` after `UsePageSpeed()` as well.
+
+The exception is the
+[console gate](#gate-the-console-with-your-own-authentication): keep it, and the
+`UseAuthentication()` it needs, before `UsePageSpeed()`.
+
+## Behind a proxy {#behind-a-proxy}
+
+When a proxy or load balancer passes the visitor's address and scheme in
+`X-Forwarded-*` headers, call `UseForwardedHeaders()` before `UsePageSpeed()`:
+
+```csharp
+using System.Net;
+using Microsoft.AspNetCore.HttpOverrides;
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownProxies.Add(IPAddress.Parse("10.0.0.100")); // your proxy
+});
+
+// after builder.Build():
+app.UseForwardedHeaders();
+app.UsePageSpeedAgentFetchLabel();
+// middleware that decides by client address and must run early goes here
+app.UsePageSpeed();
+```
+
+A proxy on the same server is trusted without `KnownProxies`.
+
+`UsePageSpeedAgentFetchLabel()` is needed only when middleware that decides by
+client address must run before `UsePageSpeed()`; put it ahead of that
+middleware. It gives the optimizer's own page fetches for
+[agent responses](#agent-responses) the address `224.0.0.0`, so that they do not
+pass as local clients. After `UsePageSpeed()` they have that address too,
+except when they reach your application through a proxy on another server or from
+another address of this server. Rules
+that run before your application, such as IIS `ipSecurity` or rules in the proxy,
+still see the real local address.
+
+The [sidecar package](/docs/aspnet-getting-started/#sidecar-behind-a-proxy) needs
+the opposite order.
 
 ## Hot reload
 

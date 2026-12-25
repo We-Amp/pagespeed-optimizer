@@ -348,6 +348,9 @@ const searchSection = sectionNames[pathSegments[0] ?? ''] ?? 'Site';
     </script>
 
     <script>
+      import { watchScrollableTables } from '../scripts/scrollable-tables';
+      watchScrollableTables();
+
       const btn = document.getElementById('mobile-menu-btn');
       const menu = document.getElementById('mobile-menu');
       const iconOpen = document.getElementById('menu-icon-open');

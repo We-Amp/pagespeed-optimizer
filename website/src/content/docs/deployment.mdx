@@ -4,7 +4,7 @@ description: 'Run mod_pagespeed in production: Docker Compose, Kubernetes with o
 order: 50
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-22
+lastUpdated: 2026-12-26
 ---
 
 import ImageTag from '../../components/release/ImageTag.astro';
@@ -451,6 +451,69 @@ worker; give it an ordering drop-in of its own with
   it.
 - **`LimitNOFILE=65536`**: enough descriptors for large caches and many
   connections.
+
+### System-call filter {#system-call-filter}
+
+To see whether the filter is on:
+
+```bash
+systemctl show -p SystemCallFilter pagespeed-optimizer
+```
+
+A long list of calls means that it is on. `SystemCallFilter=~` means that it is
+off. The `syscall_filter` field of `/v1/health` cannot tell you this: it reports
+[any filter on the process](/docs/worker-configuration/#syscall-filter-visibility),
+and other settings in the unit add one too.
+
+**When the filter stops something.** For the worker, `systemctl status
+pagespeed-optimizer` shows `status=31/SYS`. For the browser, the journal shows
+`Chrome exited (status=0, signal=31)`. The kernel logs the number of the call.
+Read it with the first command when `auditd` runs, and with the second when it
+does not:
+
+```bash
+sudo ausearch -m SECCOMP -ts recent -i
+sudo journalctl -k | grep 'type=1326'
+```
+
+Look for a line with `sig=31`; lines with `sig=0` are only logged, nothing was
+stopped. `ausyscall <number>`, from the audit package, turns the number in
+`syscall=` into a name. Report the name, and the Chrome version if the browser was
+stopped.
+
+**Turn the filter off** with the example file from the package. It stays in place
+when you upgrade:
+
+```bash
+sudo install -D -m 0644 \
+  /usr/share/doc/pagespeed-optimizer/90-syscall-filter-off.conf.example \
+  /etc/systemd/system/pagespeed-optimizer.service.d/90-syscall-filter-off.conf
+sudo systemctl daemon-reload && sudo systemctl restart pagespeed-optimizer
+```
+
+Some minimal container images leave out files under `/usr/share/doc`. In that
+case create the drop-in yourself, with this content:
+
+```ini
+[Service]
+SystemCallFilter=
+RestrictNamespaces=
+```
+
+Keep the `90-` at the start of the name, so that the file is read after the
+drop-in for browser analysis. To turn the filter on again, remove the file and
+run the last command again.
+
+**Without browser analysis** you can use a narrower filter. An empty file with
+the same name replaces the packaged drop-in that admits the browser's calls:
+
+```bash
+sudo install -D -m 0644 /dev/null \
+  /etc/systemd/system/pagespeed-optimizer.service.d/20-browser-analysis.conf
+sudo systemctl daemon-reload && sudo systemctl restart pagespeed-optimizer
+```
+
+Browser analysis cannot start while that file is there.
 
 ### Memory limits {#memory-limits}
 

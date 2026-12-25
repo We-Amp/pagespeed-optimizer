@@ -3,7 +3,7 @@ title: 'Downstream caching with nginx proxy_cache and Varnish'
 description: 'Cache mod_pagespeed HTML in nginx proxy_cache or Varnish: key it on PS-CapabilityList, let the module purge stale pages, and keep beacons flowing.'
 order: 24.5
 group: 'Configure'
-lastUpdated: 2026-12-25
+lastUpdated: 2026-12-26
 ---
 
 Put a cache such as nginx `proxy_cache` or Varnish in front of the server that runs mod_pagespeed and it can serve the optimized HTML without involving the module. Out of the box that does not work, for two reasons. The module marks rewritten HTML as uncacheable, and the HTML it produces depends on the client: the first request for a page is served before the images are optimized, and the markup differs for browsers that accept WebP or AVIF. This page sets up the cache so that it stores one correct copy per client class, and is told when a copy has been superseded.
@@ -258,6 +258,7 @@ Keep `.pagespeed.` files out of this cache: a cache that stores them duplicates 
 - **Look at what the module sends.** `curl -s -D - -o /dev/null -H 'PS-CapabilityList: jw:' http://127.0.0.1:8080/` against the module itself, not the cache, prints the response headers of the HTML, including its `Cache-Control`. If it says `no-cache` or `max-age=0`, `DownstreamCachePurgeLocationPrefix` is not set where the page is served (it can be set per server or per location) or the origin itself sends that.
 - **Check the key and `Vary`.** The cache key must include the capability class. If it varies on something unbounded, such as the whole `User-Agent` or `Accept` string, there is a copy per browser build and almost no hits. The module's `Vary` header on HTML has the same effect unless the cache ignores it, as [above](#vary).
 - **Check cookies.** Varnish passes on every request that carries a cookie, also an analytics cookie. nginx passes on the cookies you name in `$ps_session`. Neither stores a response that sets a cookie, unless you tell it to. See [Keep personal pages out of the cache](#personal-pages).
+- **Check for an experiment.** If you run an [A/B experiment](/docs/experiments/#shared-cache), the group must be in the cache key, or every visitor gets the page of one group.
 - **The first request is served before optimization is done.** That is expected: with a cache, the first visitor gets the unoptimized page, the module sees that it went out with most of its rewriting pending and asks the cache to purge it, and the next request fetches the optimized one.
 
 ## See also

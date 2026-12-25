@@ -5,7 +5,7 @@ order: 22
 group: 'Configure'
 menu: true
 navLabel: 'Worker configuration'
-lastUpdated: 2026-12-25
+lastUpdated: 2026-12-26
 faq:
   - q: 'What is the difference between safe and aggressive cache modes?'
     a: 'Safe mode adds `must-revalidate` to responses with a `max-age`, suppresses stale-while-revalidate synthesis, and strips `immutable`. Aggressive mode adds `public` and `stale-if-error=86400` and allows SWR synthesis. HTML gets `no-cache` in both modes, unless the origin or `pagespeed_html_max_age` gives it a lifetime.'
@@ -25,7 +25,8 @@ front of your origin plus the optimizer worker beside it, as the
 `pagespeed-nginx` and `pagespeed-worker` images and the Helm chart run them. If
 you installed the in-process module into Apache or nginx from the package
 repository, its directives (`ModPagespeed…` / `pagespeed …`) are on the
-[configuration reference](/docs/configuration/).
+[configuration reference](/docs/configuration/). For Apache with the worker beside it,
+see [Apache with the optimizer worker](/docs/optimizer-worker-apache/).
 :::
 
 This shape has a small configuration surface: two required nginx directives

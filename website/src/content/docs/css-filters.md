@@ -4,7 +4,7 @@ seoTitle: 'PageSpeed CSS filters: combine, minify, inline, critical CSS'
 description: 'CSS filters in mod_pagespeed: minify, combine, inline and flatten @import CSS, plus critical-CSS extraction. Apache, nginx and IIS syntax with tuning.'
 order: 44
 group: 'Filters'
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-26
 ---
 
 ## Overview
@@ -157,7 +157,7 @@ Combining was designed for HTTP/1.1 connection limits. CSS is render-blocking, s
 
 #### How it decides
 
-Only consecutive links with the same `media` value combine; a different `media` attribute starts a new group, as does an inline `<style>` block, an IE conditional comment, a `<link>` inside `<noscript>`, or a link carrying extra attributes such as `id` or `title`, which is left as authored. Every member must come from a domain the module is authorized to fetch. `MaxCombinedCssBytes` caps the combined size and defaults to -1, no limit.
+Only consecutive links with the same `media` value combine; a different `media` attribute starts a new group, as does an inline `<style>` block, an IE conditional comment, a `<link>` inside `<noscript>`, or a link carrying extra attributes such as `id` or `title`, which is left as authored. If no script or style on your pages uses the `id`, allow it with a pattern: `pagespeed PermitIdsForCssCombining "theme-*";` (Apache: `ModPagespeedPermitIdsForCssCombining "theme-*"`). The combined link keeps only the `id` of the first member. Every member must come from a domain the module is authorized to fetch. `MaxCombinedCssBytes` caps the combined size and defaults to -1, no limit.
 
 #### Risks
 

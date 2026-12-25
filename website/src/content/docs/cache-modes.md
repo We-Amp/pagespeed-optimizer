@@ -5,7 +5,7 @@ order: 23
 group: 'Configure'
 menu: true
 navLabel: 'Cache modes'
-lastUpdated: 2026-12-25
+lastUpdated: 2026-12-26
 ---
 
 mod_pagespeed transforms your origin's content — optimizing images, minifying
@@ -742,6 +742,8 @@ Cookies and `Authorization` are not affected: a signed-in visitor is treated as 
 #### Multi-server deployments
 
 Cache purge and flush operations apply only to the server that receives the request. In a multi-server deployment, run the purge on every server independently. mod_pagespeed does not propagate purge requests across servers.
+
+Give all servers behind one address the same mod_pagespeed configuration. A `.pagespeed.` URL written by one server is often requested from another, which builds the file with its own settings. If the settings have to differ, set [`AddOptionsToUrls on`](/docs/configuration/#addoptionstourls) on all of them. The URL then carries the filters and options that shape that file, such as the image quality. It carries only options that are set in the configuration, so write an option that differs on every server, also where it has the default value.
 
 ### Cache sizing
 

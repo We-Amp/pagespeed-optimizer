@@ -37,12 +37,13 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 ## Start here
 
 - [Getting started](https://modpagespeed.com/docs/getting-started/): Pick an integration and get mod_pagespeed serving optimized pages: Apache or nginx module, Docker, IIS or ASP.NET Core, then run the same check.
-- [Is it working?](https://modpagespeed.com/docs/is-it-working/): Confirm mod_pagespeed is active: the response header per server, MISS then HIT, ?PageSpeed=off, the admin console and the worker health endpoint.
+- [Is it working?](https://modpagespeed.com/docs/is-it-working/): Confirm mod_pagespeed is active: the response header per server, the new file names in your page, MISS then HIT, ?PageSpeed=off and the admin console.
 
 ## Install
 
 - [Install the module on Apache and nginx](https://modpagespeed.com/docs/installation-module/): Install the native mod_pagespeed module for Apache and nginx from the signed package repository: distributions, nginx compatibility, worker pairing.
 - [Build the nginx module from source](https://modpagespeed.com/docs/build-from-source/): Build the mod_pagespeed nginx module from the signed release source for your exact nginx version, then load it, configure it and check that it works.
+- [Use the optimizer worker with Apache](https://modpagespeed.com/docs/optimizer-worker-apache/): How mod_pagespeed for Apache works with the optimizer worker: the two directives, the cache, start order, what is optimized in place, and checks.
 - [Install with Docker](https://modpagespeed.com/docs/installation-docker/): Run mod_pagespeed with Docker Compose: the nginx module, the worker and a shared Cyclone Cache. A one-container quick try, then a production stack.
 - [Deploy with Helm](https://modpagespeed.com/docs/helm-deployment/): Install mod_pagespeed on Kubernetes with the official Helm chart: a two-container pod (module + optimizer worker), values, autoscaling and upgrades.
 - [cPanel / EasyApache 4](https://modpagespeed.com/docs/cpanel/): Install, uninstall and maintain mod_pagespeed on cPanel / EasyApache 4: the signed EA4 RPM, WHM setup, the cpanel/elevate runbook and ea-apache24 updates.
@@ -80,12 +81,14 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 ## Filters
 
 - [Filter selection](https://modpagespeed.com/docs/filter-selection/): Choose which mod_pagespeed filters run: RewriteLevel presets, the CoreFilters default, EnableFilters, DisableFilters, ForbidFilters and thresholds.
+- [Run an A/B experiment](https://modpagespeed.com/docs/experiments/): Give groups of visitors different mod_pagespeed settings: set up a control and a test group, join a group yourself, read the results, end the experiment.
 - [Image filters](https://modpagespeed.com/docs/image-filters/): Image filters in mod_pagespeed for Apache, nginx and IIS: recompression, WebP and opt-in AVIF conversion, resizing, lazy loading and responsive images.
 - [CSS filters](https://modpagespeed.com/docs/css-filters/): CSS filters in mod_pagespeed: minify, combine, inline and flatten @import CSS, plus critical-CSS extraction. Apache, nginx and IIS syntax with tuning.
 - [JavaScript filters](https://modpagespeed.com/docs/javascript-filters/): Minify, combine, inline, and defer JavaScript in mod_pagespeed. Directives, defaults, and the trade-offs for each JS filter on Apache, nginx, and IIS.
 - [HTML filters](https://modpagespeed.com/docs/html-filters/): HTML optimization filters in mod_pagespeed: collapse whitespace, strip comments, elide attributes, DNS prefetch, and resource preload hints.
 - [Rule packs](https://modpagespeed.com/docs/rule-packs/): Rule packs for Apache, nginx and IIS: JSON rules for the canonical, title, description, hreflang and JSON-LD of your pages, in report mode first.
 - [Hydrated pages](https://modpagespeed.com/docs/hydrated-pages/): How mod_pagespeed handles hydrated React, Next.js, Vue, Nuxt and Svelte pages, what to do when recognition misses one, and the DetectHydratedPages option.
+- [Add instrumentation (add_instrumentation)](https://modpagespeed.com/docs/filters/add_instrumentation/): Injects JavaScript to measure page load time.
 - [Collapse whitespace (collapse_whitespace)](https://modpagespeed.com/docs/filters/collapse_whitespace/): Removes excess whitespace from HTML.
 - [Combine CSS (combine_css)](https://modpagespeed.com/docs/filters/combine_css/): Combines multiple CSS files into one.
 - [Combine heads (combine_heads)](https://modpagespeed.com/docs/filters/combine_heads/): Merges multiple <head> elements.
@@ -144,12 +147,14 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [Monitoring](https://modpagespeed.com/docs/monitoring/): Monitor mod_pagespeed: the admin console, the worker health checks, Prometheus metrics of the module and the worker, logs, and what to alert on.
 - [Uninstall and rollback](https://modpagespeed.com/docs/uninstall/): Remove mod_pagespeed per shape (apt, dnf, cPanel, Docker, Helm, IIS, NuGet), what each leaves behind, cache cleanup, and rolling back a release.
 - [Security hardening guide](https://modpagespeed.com/docs/security/): Security guidance for mod_pagespeed: restricting admin pages, domain authorization, untrusted content, CSS/XSS, cache poisoning, HTTPS, CVE patching.
+- [Check a server with pagespeed-doctor](https://modpagespeed.com/docs/pagespeed-doctor/): Run pagespeed-doctor on an Apache or nginx server: what each check means, the options and exit codes, and the JSON output for scripts and monitoring.
 - [Troubleshoot common issues](https://modpagespeed.com/docs/troubleshooting/): Fix common mod_pagespeed issues: cache misses, images not converting to WebP or AVIF, the optimizer worker not processing, and socket diagnostics.
 
 ## Agents
 
 - [Serve Markdown to AI agents](https://modpagespeed.com/docs/agent-optimize/): Serve AI agents a Markdown variant of each page at the same URL (Accept: text/markdown) and an /llms.txt. Off by default; nothing leaves your server.
 - [HTML cache for AI agents](https://modpagespeed.com/docs/html-cache/): Operator guide to the experimental HTML cache: report-only first, then Markdown variants for agents, what is stored and served, purging and counters.
+- [HTML cache rules per path](https://modpagespeed.com/docs/html-cache-path-rules/): DaemonHtmlCachePolicy: keep paths out of the HTML cache, or set who is answered, the grace window and a default lifetime for each path.
 - [Verify AI crawlers with Web Bot Auth](https://modpagespeed.com/docs/web-bot-auth/): Check RFC 9421 signatures from AI crawlers at your origin and label each request with a verified bot identity — observe-only, off by default.
 - [Validate RSL license capability tokens](https://modpagespeed.com/docs/rsl-cap/): Validate Authorization: License capability tokens at your origin and return 401/402/pass — experimental operator access control, off by default.
 
@@ -298,6 +303,7 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [Collapse whitespace example](https://modpagespeed.com/examples/collapse_whitespace/): Removes redundant whitespace from the HTML.
 - [Remove comments example](https://modpagespeed.com/examples/remove_comments/): Strips HTML comments from the markup.
 - [Combine heads example](https://modpagespeed.com/examples/combine_heads/): Merges multiple <head> elements into one.
+- [Add instrumentation example](https://modpagespeed.com/examples/add_instrumentation/): Adds a 4 KB script that reports each real visit's load time and Core Web Vitals (LCP, CLS, INP) to your nginx or IIS server. Not recorded on Apache.
 - [Extend cache example](https://modpagespeed.com/examples/extend_cache/): Rewrites resource URLs to content-hashed names so they cache for a year.
 - [Optimize for bandwidth example](https://modpagespeed.com/examples/optimize_for_bandwidth/): Optimizes resources in place without changing their URLs, so the page stays safe behind any cache.
 - [Insert DNS prefetch example](https://modpagespeed.com/examples/insert_dns_prefetch/): Adds preconnect hints for the first two third-party hosts a page uses, and dns-prefetch hints for the rest.

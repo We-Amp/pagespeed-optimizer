@@ -294,6 +294,14 @@ jobs:
           done
           exit "$fail"
 
+      - name: The installation guide names the packaged nginx.org version
+        working-directory: website
+        run: |
+          set -euo pipefail
+          tag=$(node -p 'JSON.parse(require("fs").readFileSync("src/data/reference/source-pin.json","utf8")).mod_pagespeed')
+          git ls-remote --tags https://github.com/We-Amp/mod_pagespeed.git 'nginxorg-v*' | sed 's#.*refs/tags/##' > "$RUNNER_TEMP/nginxorg-tags"
+          node scripts/check-nginxorg-version.mjs --module-src "$RUNNER_TEMP/mod_pagespeed" --release "$tag" --tags "$RUNNER_TEMP/nginxorg-tags"
+
       - name: Rendered reference regions are current
         working-directory: website
         run: node scripts/render-references.mjs --check

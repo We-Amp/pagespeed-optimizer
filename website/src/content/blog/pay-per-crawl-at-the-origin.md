@@ -5,7 +5,7 @@ date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'ai-crawlers', 'licensing', 'nginx']
 draft: false
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 tool: crawler-cost
 ---
 
@@ -44,7 +44,7 @@ Enforcement is off until you turn it on. Every directive below ships empty or di
 - `RslCapRequestedLicense`: the license id a token must grant on this host. Default empty.
 - `RslCapRequestedScope`: the scope a token must grant on this host. Default empty.
 - `RslCapIssuer`: an optional issuer pin. An otherwise-valid token whose issuer does not match this value is rejected. With both `RslCapKeyDirectoryFile` and `RslCapKeyDirectoryUrl` configured (2.12.0 and later), write it as `issuer@file` or `issuer@<RslCapDirectoryHost>`; a pin without a source then accepts no token. Default empty.
-- `RslCapKeyDirectoryUrl`, `RslCapKeyDirectoryAllowlist`, `RslCapDirectoryHost`, `RslCapKeyDirectoryRefreshSec`: an optional network mode. The issuer's HTTPS JWKS directory is fetched off the request path and cached, from the https origins on the allowlist only. URL, allowlist and host are all needed; an empty allowlist disables the fetch. Refresh defaults to 3600 seconds.
+- `RslCapKeyDirectoryUrl`, `RslCapKeyDirectoryAllowlist`, `RslCapDirectoryHost`, `RslCapKeyDirectoryRefreshSec`: an optional network mode. The issuer's HTTPS JWKS directory is fetched off the request path and cached, from the https origins on the allowlist only. URL, allowlist and host are all needed; an empty allowlist disables the fetch. Refresh defaults to 3600 seconds; from 2.14.0 the maximum is 43050 seconds (about 12 hours), and a higher value is lowered to that.
 
 You decide, per `server` block, which license and scope a caller must hold. To gate only part of a site, put that part on its own virtual host. The gate is local config plus a key file. There is no call out to a licensing service in the hot path.
 

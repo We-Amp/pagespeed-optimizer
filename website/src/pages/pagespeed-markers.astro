@@ -114,9 +114,9 @@ const markers: Marker[] = [
     name: 'mod_pagespeed_beacon / ngx_pagespeed_beacon',
     kind: 'Endpoint',
     summary:
-      'The instrumentation beacon endpoint. JavaScript injected by certain filters reports measurements to it: page-load timing from add_instrumentation as a GET, and which images and CSS are above the fold from the critical-image and critical-CSS beacons as a POST.',
-    seen: 'You see requests to /mod_pagespeed_beacon (Apache) or /ngx_pagespeed_beacon (nginx) in your access log or network tab. The default path is set by the ModPagespeedBeaconUrl directive. The data feeds the optimizer: it learns the critical viewport and prioritizes those images and CSS on later requests.',
-    example: 'GET /ngx_pagespeed_beacon?ets=load:312  →  204',
+      'The instrumentation beacon endpoint. JavaScript injected by certain filters reports measurements to it: page-load timing from add_instrumentation, and which images and CSS are above the fold from the critical-image and critical-CSS beacons. Browsers send them as a POST.',
+    seen: 'You see requests to /mod_pagespeed_beacon (Apache) or /ngx_pagespeed_beacon (nginx) in your access log or network tab. The default path is set by the ModPagespeedBeaconUrl directive. The data feeds the optimizer: it learns the critical viewport and prioritizes those images and CSS on later requests. On Apache, the current version does not record the add_instrumentation reports: the server answers them with status 400. nginx and IIS do record them.',
+    example: 'POST /ngx_pagespeed_beacon?url=https%3A%2F%2Fwww.example.com%2F  →  204',
     exampleLang: 'http',
   },
   {

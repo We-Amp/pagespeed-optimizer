@@ -235,8 +235,12 @@ sudo dnf install nginx-module-pagespeed`,
       License
     </SectionHeading>
     <p class="mt-4 text-text-body">
-      The package is the same mod_pagespeed build as the direct download links. Install it and it
-      optimizes right away, including{' '}
+      The package is the same mod_pagespeed build as the direct download links. On Apache it
+      optimizes after a restart; on nginx after you{' '}
+      <a href="/docs/installation-module/#native-nginx-module" class="text-interactive underline">
+        add the settings
+      </a>
+      . That includes{' '}
       <a
         href="/blog/nginx-image-optimization-module/"
         class="text-interactive hover:text-interactive-hover underline"

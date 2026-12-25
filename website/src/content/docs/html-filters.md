@@ -4,7 +4,7 @@ seoTitle: 'PageSpeed HTML filters: minify HTML, trim URLs, add hints'
 description: 'HTML optimization filters in mod_pagespeed: collapse whitespace, strip comments, elide attributes, DNS prefetch, and resource preload hints.'
 order: 46
 group: 'Filters'
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-26
 ---
 
 ## Overview
@@ -61,7 +61,7 @@ Adds a `<head>` element if the HTML lacks one. Several other filters inject cont
 
 [Full guide →](/docs/filters/convert_meta_tags/)
 
-Reads `<meta http-equiv="Content-Type">` and similar tags and adds corresponding HTTP response headers. This helps browsers discover the content type and character encoding earlier in the response. Runs automatically as a CoreFilter.
+Reads the content type and character set from `<meta http-equiv="Content-Type">` or `<meta charset>` and adds them to the `Content-Type` response header. Other `http-equiv` tags, such as `refresh`, are not converted. This helps browsers discover the content type and character encoding earlier in the response. Runs automatically as a CoreFilter. Not available on IIS, where the module sends the response headers before it reads the page.
 
 ## HTML minification filters
 
@@ -168,7 +168,7 @@ Removes HTML attributes that are set to their default values. For example, `<for
 
 [Full guide →](/docs/filters/remove_quotes/)
 
-Removes unnecessary quotation marks around HTML attribute values when the value contains no special characters. Saves a few bytes per attribute.
+Removes unnecessary quotation marks around HTML attribute values when the value contains no special characters. Saves a few bytes per attribute. Pages with an XHTML doctype are left alone, because XHTML requires the quotes.
 
 ### trim_urls {#trim_urls}
 
@@ -294,7 +294,7 @@ pagespeed EnableFilters combine_heads;
 
 [Full guide →](/docs/filters/pedantic/)
 
-Adds `type="text/javascript"` and `type="text/css"` attributes to `<script>` and `<style>` elements. This satisfies HTML4 validators. Not needed for HTML5, where these types are the defaults.
+Adds `type="text/javascript"` and `type="text/css"` attributes to `<script>` and `<style>` elements. This satisfies HTML4 validators. On a page with the HTML5 doctype (`<!doctype html>`) the filter does nothing, because these types are the defaults there.
 
 ## Performance hint filters
 
@@ -341,7 +341,7 @@ pagespeed EnableFilters insert_dns_prefetch;
 
 [Full guide →](/docs/filters/hint_preload_subresources/)
 
-Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. The resource list comes from server-side dependency tracking kept in the property cache, not from a beacon, so it becomes effective after the first page view. It covers CSS, JavaScript and fonts, with at most 4 font preloads.
+Adds `Link: rel=preload` HTTP headers for CSS and JavaScript files discovered on previous visits to the same page. The resource list comes from server-side dependency tracking kept in the property cache, not from a beacon, so it becomes effective after the first page view. It covers CSS, JavaScript and fonts, with at most 4 font preloads. Only WOFF2 fonts are hinted, and a font whose `unicode-range` leaves out the basic Latin characters is skipped. Each header also carries `nopush`, so a server or CDN that supports HTTP/2 push does not push the file.
 
 Since v1.15.0+r21, `<script type="module">` subresources are hinted with `rel=modulepreload` in the `Link` response header instead of `rel=preload`; modules carrying `integrity` or `crossorigin="use-credentials"` are left unhinted.
 
@@ -518,6 +518,8 @@ Deprecated no-op.
 [Full guide →](/docs/filters/add_instrumentation/)
 
 Injects JavaScript that measures page load time and reports it back to the mod_pagespeed statistics system via [the beacon endpoint](/pagespeed-markers/#pagespeed-beacon) (`/mod_pagespeed_beacon` or `/ngx_pagespeed_beacon`). Enable this filter to get client-side performance data in the admin console histograms.
+
+On Apache, the current version does not record these reports: the server answers them with status 400, and the histograms stay empty. Use your own analytics there. nginx and IIS do record them.
 
 Test this filter before deploying to production. The injected JavaScript adds a small overhead and sends beacon requests on every page load.
 

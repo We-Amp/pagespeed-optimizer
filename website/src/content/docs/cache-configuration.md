@@ -4,7 +4,7 @@ seoTitle: 'Configure the PageSpeed cache: file, memcached and Redis'
 description: 'Set up the mod_pagespeed cache on Apache, nginx and IIS: cache path and size, shared memory, memcached, Redis, flushing, purging and sizing.'
 order: 23.5
 group: 'Configure'
-lastUpdated: 2026-12-19
+lastUpdated: 2026-12-26
 ---
 
 This guide is for the administrator who sets up the cache of the in-process
@@ -283,7 +283,7 @@ ModPagespeedMemcachedTimeoutUs 500000
 
 | Directive                                                           | Default  | Notes                                                                                                                |
 | ------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
-| [`MemcachedServers`](/docs/configuration/#memcachedservers)         | (empty)  | Comma-separated `host[:port]` list; the port defaults to `11211`.                                                    |
+| [`MemcachedServers`](/docs/configuration/#memcachedservers)         | (empty)  | Comma-separated list of `host[:port]` (the port defaults to `11211`) or Unix sockets, `unix:/path/to/memcached.sock`. A socket path cannot contain a comma.                                                    |
 | [`MemcachedTimeoutUs`](/docs/configuration/#memcachedtimeoutus)     | `500000` | Time limit for each memcached operation, in microseconds.                                                            |
 | [`MemcachedThreads`](/docs/configuration/#memcachedthreads)         | `1`      | `0` runs memcached operations without a background thread; a value above `1` is reduced to `1` with a warning. |
 
@@ -341,7 +341,7 @@ pagespeed RedisTimeoutUs 50000
 
 | Directive                                                                  | Default | Notes                                                                                                                                                   |
 | -------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`RedisServer`](/docs/configuration/#redisserver)                          | (empty) | One server, as `host[:port]` (the port defaults to `6379`) or as a Unix socket, `unix:/path/to/redis.sock`, without a port.                              |
+| [`RedisServer`](/docs/configuration/#redisserver)                          | (empty) | One server, as `host[:port]` (the port defaults to `6379`) or as a Unix socket, `unix:/path/to/redis.sock`, without a port. Unix sockets are not available on Windows.                              |
 | [`RedisTimeoutUs`](/docs/configuration/#redistimeoutus)                    | `50000` | Time limit for connecting and for each operation, in microseconds.                                                                                      |
 | [`RedisReconnectionDelayMs`](/docs/configuration/#redisreconnectiondelayms) | `1000`  | Wait after a failed reconnection before the next attempt.                                                                                               |
 | [`RedisDatabaseIndex`](/docs/configuration/#redisdatabaseindex)            | `0`     | When set, the module selects this database after connecting. Not for Redis Cluster, which uses database 0.                                              |
@@ -363,6 +363,69 @@ How the module uses it:
   Keep Redis on the same host or a private network, and set a password.
 - While Redis cannot be reached, the module reconnects every
   `RedisReconnectionDelayMs` and does not wait for it on each request.
+
+### Redis with a password or its own user {#redis-auth}
+
+Set `RedisPassword` to log in as the default Redis user. To give the module a
+Redis user of its own (Redis 6 or newer), create one that may run only the
+commands the module needs:
+
+```bash
+redis-cli ACL SETUSER pagespeed on '>your-password' '~*' -@all \
+  +get +set +setex +del +select +info +cluster +asking
+```
+
+`SELECT` is used only with `RedisDatabaseIndex`, `CLUSTER` and `ASKING` only with
+Redis Cluster, and `INFO` only to show the state of Redis. A user made this way is
+gone when Redis restarts, unless you also store it in the Redis configuration or
+ACL file. This does not close the default Redis user: give that one a password
+too, or turn it off.
+
+Then name the user and the password:
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed RedisServer "cache.example.com:6379";
+pagespeed RedisUser "pagespeed";
+pagespeed RedisPassword "your-password";
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedRedisServer "cache.example.com:6379"
+ModPagespeedRedisUser "pagespeed"
+ModPagespeedRedisPassword "your-password"
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed RedisServer "cache.example.com:6379"
+pagespeed RedisUser "pagespeed"
+pagespeed RedisPassword "your-password"
+```
+
+</div>
+
+- `RedisUser` without `RedisPassword` has no effect.
+- When Redis refuses the login, the module does not use that connection, logs
+  `Redis AUTH rejected by <server>` with the reason, and tries again after
+  `RedisReconnectionDelayMs`. This also happens when you set only
+  `RedisPassword` and the Redis server has no password.
+- The password is sent unencrypted, and it is in the configuration file: limit
+  who can read that file.
 
 ## Flush and purge {#flush-and-purge}
 

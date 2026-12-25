@@ -81,13 +81,6 @@ pagespeed FileCachePath /var/cache/ngx_pagespeed;
 # The optimizer worker: its notification socket and its cache volume.
 pagespeed DaemonSocketPath /run/pagespeed-optimizer/notify.sock;
 pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
-
-# Let the module serve its own resources.
-location ~ "\.pagespeed\.([a-z]\.)?[a-z]{2}\.[^.]{10}\.[^.]+" {
-    add_header "" "";
-}
-location ~ "^/pagespeed_static/" { }
-location ~ "^/ngx_pagespeed_beacon$" { }
 ```
 
 ```bash
@@ -114,10 +107,10 @@ https://modpagespeed.com/docs/troubleshooting/#no-x-mod-pagespeed-or-x-page-spee
 ## 5. Rollback
 
 ```bash
-# Off without removing: replace `pagespeed on;` with `pagespeed off;`, then
+# Off without removing: replace `pagespeed on;` with `pagespeed standby;`, then
 sudo nginx -t && sudo systemctl restart nginx
 
-# Remove: delete the pagespeed directives, the three location blocks and any
+# Remove: delete the pagespeed directives, any location blocks for pagespeed and any
 # load_module line added by hand (nginx does not start with directives of a
 # missing module), then
 sudo apt-get remove -y nginx-module-pagespeed   # Debian / Ubuntu; add pagespeed-optimizer if this run installed it

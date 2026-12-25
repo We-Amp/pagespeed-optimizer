@@ -205,10 +205,14 @@ sudo nginx -T 2>/dev/null | grep -i -E 'AdminPath|MessageBufferSize|AdminDomains
 apachectl -M 2>/dev/null | grep pagespeed_module                                     # Apache: module loaded
 ```
 
-Then read the pages:
+Then read the pages, at the site's own address: on nginx, `localhost` normally
+reaches the default server, which has no admin pages. After the nginx steps of the
+install guide only `/pagespeed_global_admin` exists; use that path for `A` then. If the
+answer is 403 on the server itself, add `--resolve <host>:443:127.0.0.1` to each
+command (port 80 for an `http://` site).
 
 ```bash
-A='http://localhost/pagespeed_admin'
+A='<site-url>/pagespeed_admin'
 curl -s -o /dev/null -w '%{http_code}\n' "$A/"   # 200: reachable
 curl -s "$A/statistics" | grep -E 'ipro_daemon_served|ipro_daemon_fallthrough|resource_url_domain_rejections|rule_pack_load'
 curl -s "$A/config"            # active filters and directive values
@@ -248,7 +252,7 @@ health check failing"; either means the module serves without the worker.
 Rule packs, only when the page exists (it ships with the `rule_packs` filter):
 
 ```bash
-A='http://localhost/pagespeed_admin'
+A='<site-url>/pagespeed_admin'
 curl -s -o /dev/null -w '%{http_code}\n' "$A/rule_packs"   # 200: present; 404: no Rule packs page, skip
 curl -s "$A/rule_packs?raw=1"                              # the newest decision-log lines as plain text
 ```

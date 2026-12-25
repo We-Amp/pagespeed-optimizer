@@ -6,7 +6,7 @@ description: 'Pick an integration and get mod_pagespeed serving optimized pages:
 order: 1
 group: 'Start here'
 menu: true
-lastUpdated: 2026-12-25
+lastUpdated: 2026-12-26
 faq:
   - q: 'Which mod_pagespeed integration should I pick?'
     a: 'The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. The defaults differ: the native module changes pages with its own filters, the Docker reverse proxy with the optimizer worker.'
@@ -51,15 +51,24 @@ Installing with a coding agent? [Install with a coding agent](/docs/agent-instal
 - **IIS:** Windows Server 2016 or later with IIS 10, 64-bit.
 - **ASP.NET Core:** .NET 8 or .NET 10.
 
-:::note[One worker, two names]
-The optimizer worker is one program under two names. The container images and
-the NuGet package ship the binary as `factory_worker`. The deb and rpm packages
-install it as `/usr/bin/pagespeed-optimizer`, with the
-`pagespeed-optimizer.service` unit, host overrides in
-`/etc/default/pagespeed-optimizer` and its cache under
-`/var/cache/pagespeed-optimizer/v4`. A page that says `factory_worker` and a log
-line that says `pagespeed-optimizer` describe the same process.
-:::
+## Words used in these pages {#terms}
+
+- **Worker**, or optimizer: one program beside the web server, under two names. The
+  deb and rpm packages install it as `/usr/bin/pagespeed-optimizer`, with
+  `pagespeed-optimizer.service`, settings in `/etc/default/pagespeed-optimizer` and
+  its cache under `/var/cache/pagespeed-optimizer/v4`. The container images and the
+  NuGet package call it `factory_worker`. `DaemonSocketPath` and `DaemonVolumePath`
+  connect the module to it.
+- **In-place optimization**: a file that is asked for by its own address, such as
+  `/photo.jpg`, keeps that address and gets smaller contents. With the Apache, nginx
+  and IIS modules, the worker does this when it is installed; without it, the module
+  can do it itself. The module always does the page and the files the page names.
+- **Variant**: one optimized version of a file, such as the WebP of a JPEG.
+- **Standby**: the module is loaded and still serves files it optimized before, but
+  it changes no pages.
+- **Origin**: your own site or server, where the original pages and files come from.
+- **Beacon**: a small request from a script in the page that tells the module what
+  the visitor's browser showed. Only some filters use it.
 
 ## Quickstart: Apache or nginx module
 
@@ -95,7 +104,6 @@ and Ubuntu, if nginx is not installed yet, run `sudo apt-get install nginx` firs
 ```bash
 sudo apt-get install pagespeed-optimizer
 sudo apt-get install nginx-module-pagespeed
-sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx
 ```
 
 This package loads the module itself (through `/etc/nginx/modules-enabled/` on
@@ -118,16 +126,18 @@ pagespeed DaemonVolumePath /var/cache/pagespeed-optimizer/v4/cache;
 
 Stylesheets, scripts and SVG images are compressed without further settings,
 unless your configuration has its own `gzip_types` or a similar directive
-([Compression](/docs/installation-module/#nginx-compression)). Restart nginx again
+([Compression](/docs/installation-module/#nginx-compression)). Restart nginx
 (`sudo nginx -t && sudo systemctl enable nginx && sudo systemctl restart nginx`),
 then
 [verify](#verify-it-works). The worker package adds the nginx user to its
 `pagespeed` group, so the install order does not matter. If nginx runs as
-another user, run `sudo usermod -a -G pagespeed <user>` and restart nginx. The
-[nginx install steps](/docs/installation-module/#native-nginx-module) are the
-full path: the shared settings for every server block, the admin console (nginx
-serves none until you set its path) and its access restriction, and the check
-that the worker is in use. Short summary: [the nginx page](/nginx/).
+another user, run `sudo usermod -a -G pagespeed <user>` and restart nginx.
+
+That is a complete setup for one site. What it leaves out is the admin console: nginx
+serves none until you set its path. The
+[nginx install steps](/docs/installation-module/#native-nginx-module) add it, with its
+access restriction, and put the shared settings in one file for several sites.
+Short summary: [the nginx page](/nginx/).
 
 ## Quickstart: Docker reverse proxy
 
@@ -192,12 +202,20 @@ Set `PageSpeed:Enabled` to `true` in `appsettings.json`, run the app and
 
 ## Verify it works
 
-<a id="quick-verification"></a>Request any HTML page twice with GET:
+<a id="quick-verification"></a>Request a page of your site twice with GET, at the
+address your visitors use:
 
 ```bash
-curl -s -o /dev/null -D - http://localhost/
-curl -s -o /dev/null -D - http://localhost/
+curl -s -o /dev/null -D - https://<your-domain>/
+curl -s -o /dev/null -D - https://<your-domain>/
 ```
+
+For Docker or ASP.NET Core on your own machine, use `http://localhost` with the
+port you chose. For the Apache, nginx and IIS modules, do not ask `localhost`:
+another site can answer there. An answer that starts with `301` or `302` is only
+a redirect: ask the address in its `Location` line. If DNS does not point at the
+server yet, use [this form](/docs/is-it-working/#before-dns). On Windows,
+[write the command like this](/docs/is-it-working/#on-windows).
 
 Use GET, not `curl -I`: the Docker reverse proxy does not cache HEAD requests,
 so a HEAD never turns into a HIT there.
@@ -207,7 +225,8 @@ so a HEAD never turns into a HIT there.
   is loaded and active for that site. The value is generic by default; set the
   server-wide [`ExposeVersionInHeaders`](/docs/configuration/#expose-version-in-headers)
   option to send the version instead.
-- **Docker reverse proxy and ASP.NET Core middleware:** `X-PageSpeed: MISS` on
+- **Docker reverse proxy and ASP.NET Core middleware** (mind the hyphen):
+  `X-PageSpeed: MISS` on
   the first response, `X-PageSpeed: HIT` on the second. Optimization is
   asynchronous: the first request serves the original bytes and
   notifies the worker. A `HIT` comes from the cache and can still be the original;
@@ -245,9 +264,8 @@ itself as a child process. [How it works](/how-it-works/) covers the mechanics.
 ### Request flow (Docker reverse proxy and Helm) {#request-flow-nginx-integrations}
 
 1. The module in the bundled nginx classifies the client's capabilities (image
-   format support, viewport, accepted content encoding, Save-Data) into a 32-bit
-   capability mask.
-2. The cache is checked for the copy that fits that mask best.
+   format support, viewport, accepted content encoding, Save-Data).
+2. The cache is checked for the copy that fits that client best.
 3. **On a hit**, that copy is served from the memory-mapped cache file with
    `X-PageSpeed: HIT`, without a request to your origin. It can still be the
    original.
@@ -269,6 +287,8 @@ rewritten file a new URL and a lifetime of one year. See
 ## Next steps
 
 - [Is it working?](/docs/is-it-working/): the header table and the first checks
+- [Your first change](/docs/filter-selection/#first-change): which filter to try
+  first, in which file, and how to see the effect
 - [Worker configuration](/docs/worker-configuration/): all worker flags and
   tuning options
 - [Configuration reference](/docs/configuration/): Apache and nginx directives
