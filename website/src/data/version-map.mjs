@@ -39,7 +39,7 @@ import { PKG_ASPNETCORE, PKG_SIDECAR, SIDECAR_VERSION } from './product-facts.mj
 export const VERSION_MAP = [
   {
     release: '2.14.0',
-    date: 'YYYY-MM-DD',
+    date: '2026-12-25',
     packages: '2.14.0',
     images: '2.14.0',
     helmChart: '0.3.22',
