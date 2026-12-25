@@ -74,7 +74,8 @@ requests are dropped. Plan a maintenance window.
 2. **Put the server-level file back** at
    `%ProgramData%\We-Amp\IISWebSpeed\iiswebspeed.config`; create the folder if
    it is gone. Copy the file as an administrator, for example from a Command
-   Prompt that you opened with "Run as administrator". On a first install, setup
+   Prompt that you opened with "Run as administrator"; don't move it, because a
+   moved file keeps its old owner. On a first install, setup
    renames a server-level file that neither SYSTEM nor an administrator owns and
    uses the default configuration, so your settings would not be read. Do this
    before you run the MSI: the installer (2.13.0 and later) then leaves out its own default
@@ -98,10 +99,13 @@ requests are dropped. Plan a maintenance window.
    path is anywhere else outside the module's own default cache directory and
    the directory is missing, create it by hand. [IIS configuration](/docs/iis-configuration/) has the lookup
    order.
-5. **Verify.** On IIS the module emits `X-Page-Speed`:
+5. **Verify.** On IIS the module emits `X-Page-Speed`. Use the address of an
+   optimized site, one that has its own configuration file. Often
+   `http://localhost/` is not one: the Default Web Site counts only when it has
+   such a file too.
 
    ```powershell
-   (Invoke-WebRequest http://localhost/ -UseBasicParsing).Headers["X-Page-Speed"]
+   (Invoke-WebRequest http://your-site/ -UseBasicParsing).Headers["X-Page-Speed"]
    ```
 
    Then open `/pagespeed_global_admin` on the server itself: the Configuration
