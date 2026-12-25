@@ -1254,6 +1254,13 @@ const DENYLIST: DenyRule[] = [
     exemptFile: (rel) =>
       rel === 'src/content/docs/release-notes-2-11.mdx' || rel === 'public/llms-full.txt',
     exemptFileExpectation: ['public/llms-full.txt', 'src/content/docs/release-notes-2-11.mdx'],
+    exemptLines: [
+      {
+        file: 'src/content/docs/release-notes.mdx',
+        line: '| 12 | [GHSA-w47r-ph52-62r9](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-w47r-ph52-62r9) | a remote client can no longer make the server send requests to other hosts, Envoy filter | the Envoy filter in releases up to and including 2.13.0 | [mod_pagespeed 2.14.0](/docs/release-notes-2-14/#v2-14-0) | Recommended |',
+        why: 'a row of the security updates: the product name is only in the address of the advisory',
+      },
+    ],
     bad: 'The native module is available as an HTTP filter for Envoy.',
     good: 'The module runs in-process in Apache, nginx and IIS.',
     variantsBad: [
