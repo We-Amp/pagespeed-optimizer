@@ -79,10 +79,12 @@ The class does not cover two more inputs, and both are on by default. Images get
 
 Exclude pages that differ per visitor, such as an account page, a cart, or any page for someone who is logged in. A cache that stores such a page gives it to the next visitor. Do both of these:
 
-- **Let your site mark them.** Send `Cache-Control: private` or `no-store` with every page made for one visitor. Neither cache below stores such a page.
+- **Let your site mark them.** Send `Cache-Control: private` or `no-store` with every page made for one visitor. Neither cache below stores such a page. Do not rely on leaving the header out: Varnish also stores a page without any caching header, for two minutes by default. nginx does not.
 - **Pass on requests from known visitors.** A request with a login cookie or an `Authorization` header must go to your site, and the answer must not be stored. nginx does not look at request cookies by itself, so the example below needs the names of your own cookies. Varnish passes on every request with a cookie or an `Authorization` header, as long as `vcl_recv` does not end earlier with `return (hash)` and does not remove the cookie.
 
 If your site recognizes visitors in another way, such as by IP address, or if a proxy in front handles the login, keep those pages out of the cache by their path.
+
+The examples ignore your site's own `Vary` on HTML. If your pages differ by language or by another request header, put that header in the cache key too, or keep those pages out of the cache.
 
 ## nginx proxy_cache
 
