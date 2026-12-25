@@ -64,7 +64,7 @@ mod_pagespeed ships as deb/rpm package pairs:
 Container images and a Helm chart cover the nginx deployment side; see
 [modpagespeed.com](https://modpagespeed.com/). Upgrading between releases —
 including from 1.x — is an in-place package upgrade; see
-[UPGRADING.md](UPGRADING.md).
+the [upgrade guide](https://modpagespeed.com/docs/upgrade/).
 
 ## Install with a coding agent
 

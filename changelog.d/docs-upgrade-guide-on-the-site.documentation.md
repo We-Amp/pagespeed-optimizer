@@ -1,0 +1,1 @@
+Documentation: the upgrade guide is on [modpagespeed.com](https://modpagespeed.com/docs/upgrade/), and `UPGRADING.md` points to it. The production checklist is replaced by the [production deployment](https://modpagespeed.com/docs/production-deployment/) guide.
