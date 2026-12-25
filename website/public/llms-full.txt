@@ -560,7 +560,7 @@ pagespeed FileCachePath %ProgramData%\We-Amp\PageSpeed\Cache
 Then [verify](https://modpagespeed.com/docs/getting-started/#verify-it-works).
 
 Running IISpeed on that host? Save its
-configuration files, then uninstall it first: the two register the same handler.
+configuration files, then uninstall it first: running both is not supported.
 The uninstall deletes IISpeed's server-level file, so put that one back before
 you run the MSI. The [IIS install guide](https://modpagespeed.com/docs/install-iis/)
 has the requirements, IIS Express and the optional optimizer service. The IIS
@@ -769,6 +769,10 @@ curl -s -o /dev/null -D - http://localhost/<your-image>.jpg -H 'Accept: image/jp
 curl -s -o /dev/null -D - http://localhost/<your-image>.jpg -H 'Accept: image/webp'
 # Content-Type: image/webp   — smaller, once the worker has processed it
 ```
+
+The IIS module keeps the format at the original address unless its optimizer
+service is on and connected. Look in the optimized page instead for an image
+address with `.pagespeed.` in it: that one gives the WebP.
 
 On the native module with the optimizer worker attached, the admin console's
 Statistics page shows the same thing as counters: `ipro_daemon_served` rises
@@ -3208,7 +3212,7 @@ lookup order and path matching.
 ### Coming from IISpeed
 
 If IISpeed is installed on this host, **uninstall it before running the MSI**.
-The two modules register the same handler in IIS and cannot coexist.
+Don't run the two modules on one server: that is not supported.
 
 **Save your IISpeed configuration files before you uninstall it.** The uninstall
 deletes the server-level file; the files in the sites' own folders stay. The
@@ -3427,7 +3431,7 @@ Then open `/pagespeed_global_admin` on the server itself.
 
 ### Can the IIS module and IISpeed run on the same host?
 
-No. Both register the same handler in IIS and one or both fail at site startup. Save your IISpeed configuration files first: uninstalling IISpeed deletes the server-level one. Then follow the steps in [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/), and test the module in an acceptance (staging) environment before production.
+Do not run them together: that is not supported. Save your IISpeed configuration files first: uninstalling IISpeed deletes the server-level one. Then uninstall it, follow the steps in [Migrate from IISpeed](https://modpagespeed.com/docs/migrate-from-iispeed/), and test the module in an acceptance (staging) environment before production.
 
 ### Does the IIS installer include the optimizer worker?
 
@@ -5868,8 +5872,7 @@ No running IISpeed subscription? For paid help with the move, write to
 
 1. **Uninstall IISpeed.** _Apps & features_ (or _Programs and Features_) →
    remove "IISpeed", then run `iisreset` so no worker process still holds the
-   old module. The two modules register the same handler in IIS and cannot
-   coexist; this step is not optional.
+   old module. Don't run the two modules on one server: that is not supported.
 2. **Put the server-level file back** at
    `%ProgramData%\We-Amp\IISWebSpeed\iiswebspeed.config`; create the folder if
    it is gone. Copy the file as an administrator, for example from a Command
@@ -5878,7 +5881,11 @@ No running IISpeed subscription? For paid help with the move, write to
    renames a server-level file that neither SYSTEM nor an administrator owns and
    uses the default configuration, so your settings would not be read. Do this
    before you run the MSI: the installer (2.13.0 and later) then leaves out its own default
-   files, which would hide your settings.
+   files, which would hide your settings. If a `FileCachePath` in your files names
+   a folder outside `%ProgramData%\We-Amp\IISWebSpeed\cache\` and
+   `%ProgramData%\We-Amp\PageSpeed\cache\`, check that the folder exists and
+   that the account IIS uses can write to it. If it is missing, create it now:
+   without it, the site shows an error text.
 3. **Install the module.** Download the signed MSI from the
    [download page](https://modpagespeed.com/download/) and run it, then `iisreset`. The installer
    registers the module as a native HTTP module and creates the default cache
@@ -5894,9 +5901,7 @@ No running IISpeed subscription? For paid help with the move, write to
    `FileCachePath` under `%ProgramData%\We-Amp\IISWebSpeed\cache\` keeps
    working: the module makes the directory again on the first request. Better is
    to change it to `C:\ProgramData\We-Amp\PageSpeed\cache`: setup sets the
-   rights of that folder, but not of a cache under `IISWebSpeed`. If the
-   path is anywhere else outside the module's own default cache directory and
-   the directory is missing, create it by hand. [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) has the lookup
+   rights of that folder, but not of a cache under `IISWebSpeed`. [IIS configuration](https://modpagespeed.com/docs/iis-configuration/) has the lookup
    order.
 5. **Verify.** On IIS the module emits `X-Page-Speed`. Use the address of an
    optimized site, one that has its own configuration file. Often

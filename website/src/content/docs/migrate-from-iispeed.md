@@ -69,8 +69,7 @@ requests are dropped. Plan a maintenance window.
 
 1. **Uninstall IISpeed.** _Apps & features_ (or _Programs and Features_) →
    remove "IISpeed", then run `iisreset` so no worker process still holds the
-   old module. The two modules register the same handler in IIS and cannot
-   coexist; this step is not optional.
+   old module. Don't run the two modules on one server: that is not supported.
 2. **Put the server-level file back** at
    `%ProgramData%\We-Amp\IISWebSpeed\iiswebspeed.config`; create the folder if
    it is gone. Copy the file as an administrator, for example from a Command
@@ -79,7 +78,11 @@ requests are dropped. Plan a maintenance window.
    renames a server-level file that neither SYSTEM nor an administrator owns and
    uses the default configuration, so your settings would not be read. Do this
    before you run the MSI: the installer (2.13.0 and later) then leaves out its own default
-   files, which would hide your settings.
+   files, which would hide your settings. If a `FileCachePath` in your files names
+   a folder outside `%ProgramData%\We-Amp\IISWebSpeed\cache\` and
+   `%ProgramData%\We-Amp\PageSpeed\cache\`, check that the folder exists and
+   that the account IIS uses can write to it. If it is missing, create it now:
+   without it, the site shows an error text.
 3. **Install the module.** Download the signed MSI from the
    [download page](/download/) and run it, then `iisreset`. The installer
    registers the module as a native HTTP module and creates the default cache
@@ -95,9 +98,7 @@ requests are dropped. Plan a maintenance window.
    `FileCachePath` under `%ProgramData%\We-Amp\IISWebSpeed\cache\` keeps
    working: the module makes the directory again on the first request. Better is
    to change it to `C:\ProgramData\We-Amp\PageSpeed\cache`: setup sets the
-   rights of that folder, but not of a cache under `IISWebSpeed`. If the
-   path is anywhere else outside the module's own default cache directory and
-   the directory is missing, create it by hand. [IIS configuration](/docs/iis-configuration/) has the lookup
+   rights of that folder, but not of a cache under `IISWebSpeed`. [IIS configuration](/docs/iis-configuration/) has the lookup
    order.
 5. **Verify.** On IIS the module emits `X-Page-Speed`. Use the address of an
    optimized site, one that has its own configuration file. Often

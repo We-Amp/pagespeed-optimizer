@@ -8,7 +8,7 @@ lastUpdated: 2026-12-25
 datePublished: 2026-10-08
 faq:
   - q: 'Can the IIS module and IISpeed run on the same host?'
-    a: 'No. Both register the same handler in IIS and one or both fail at site startup. Save your IISpeed configuration files first: uninstalling IISpeed deletes the server-level one. Then follow the steps in [Migrate from IISpeed](/docs/migrate-from-iispeed/), and test the module in an acceptance (staging) environment before production.'
+    a: 'Do not run them together: that is not supported. Save your IISpeed configuration files first: uninstalling IISpeed deletes the server-level one. Then uninstall it, follow the steps in [Migrate from IISpeed](/docs/migrate-from-iispeed/), and test the module in an acceptance (staging) environment before production.'
   - q: 'Does the IIS installer include the optimizer worker?'
     a: 'Yes, from the 2.5.0 installer on, as the Windows service `WeAmpPageSpeedOptimizer`, installed disabled. Until you turn it on and point the module at it with `DaemonSocketPath` and `DaemonVolumePath`, the module optimizes on its own exactly as before.'
 ---
@@ -85,7 +85,7 @@ lookup order and path matching.
 ### Coming from IISpeed {#migrating-from-iispeed}
 
 If IISpeed is installed on this host, **uninstall it before running the MSI**.
-The two modules register the same handler in IIS and cannot coexist.
+Don't run the two modules on one server: that is not supported.
 
 **Save your IISpeed configuration files before you uninstall it.** The uninstall
 deletes the server-level file; the files in the sites' own folders stay. The

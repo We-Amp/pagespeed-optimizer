@@ -4,7 +4,7 @@ description: 'Confirm mod_pagespeed is active: the response header per server, M
 order: 2
 group: 'Start here'
 menu: true
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-25
 datePublished: 2026-10-08
 faq:
   - q: 'Which response header tells me mod_pagespeed is active?'
@@ -79,6 +79,10 @@ curl -s -o /dev/null -D - http://localhost/<your-image>.jpg -H 'Accept: image/jp
 curl -s -o /dev/null -D - http://localhost/<your-image>.jpg -H 'Accept: image/webp'
 # Content-Type: image/webp   — smaller, once the worker has processed it
 ```
+
+The IIS module keeps the format at the original address unless its optimizer
+service is on and connected. Look in the optimized page instead for an image
+address with `.pagespeed.` in it: that one gives the WebP.
 
 On the native module with the optimizer worker attached, the admin console's
 Statistics page shows the same thing as counters: `ipro_daemon_served` rises

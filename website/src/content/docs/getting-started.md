@@ -167,7 +167,7 @@ pagespeed FileCachePath %ProgramData%\We-Amp\PageSpeed\Cache
 Then [verify](#verify-it-works).
 
 Running IISpeed on that host? Save its
-configuration files, then uninstall it first: the two register the same handler.
+configuration files, then uninstall it first: running both is not supported.
 The uninstall deletes IISpeed's server-level file, so put that one back before
 you run the MSI. The [IIS install guide](/docs/install-iis/)
 has the requirements, IIS Express and the optional optimizer service. The IIS

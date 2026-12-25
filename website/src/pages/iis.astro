@@ -30,7 +30,7 @@ const pageDescription = `mod_pagespeed for IIS ${iisVersions} on ${iisOs}: a nat
 const faq = [
   {
     q: 'Is the IIS module the successor to IISpeed?',
-    a: 'Yes. The mod_pagespeed IIS module takes the place of IISpeed on IIS. Uninstall IISpeed before you run the MSI: both register the same handler in IIS and cannot run on one host. Save your IISpeed configuration files before that, because the uninstall deletes the server-level one. The module has diverged a lot from IISpeed, so test it in an acceptance (staging) environment before production.',
+    a: 'Yes. The mod_pagespeed IIS module takes the place of IISpeed on IIS. Uninstall IISpeed before you run the MSI: running both on one server is not supported. Save your IISpeed configuration files before that, because the uninstall deletes the server-level one. The module has diverged a lot from IISpeed, so test it in an acceptance (staging) environment before production.',
   },
   {
     q: 'Does installing the module restart IIS?',
