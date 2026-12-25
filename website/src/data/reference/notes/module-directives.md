@@ -267,3 +267,10 @@ On IIS this has no effect: the module does not read the header there.
 
 The default above is the Apache and IIS value. nginx defaults to
 `/ngx_pagespeed_beacon` and Envoy to `/envoy_pagespeed_beacon`.
+
+## DaemonHtmlCacheIgnoreCookie
+
+Never list a cookie that your site uses to recognize a visitor, such as a login
+or "remember me" cookie: the page made for one visitor can then go to others.
+The server recognizes only well-known session names and does not let you turn
+those off. It cannot know the names your own site uses.
