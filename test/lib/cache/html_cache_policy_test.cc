@@ -431,6 +431,25 @@ TEST(HtmlCachePolicyTest, DetailIsSanitisedAndBounded) {
   EXPECT_EQ(big.Run().detail.size(), kMaxHtmlStoreDetailBytes);
 }
 
+TEST(HtmlCachePolicyTest, NoncePolicyInTheHeadIsRefused) {
+  StoreInput in;
+  in.body =
+      "<html><head><meta http-equiv=\"Content-Security-Policy\" "
+      "content=\"script-src 'nonce-abc'\"></head><body></body></html>";
+  HtmlStoreVerdict v = in.Run();
+  EXPECT_EQ(v.action, HtmlStoreAction::kRefuse);
+  EXPECT_EQ(v.reason_code(), "nonce_csp");
+  EXPECT_EQ(v.detail, "meta");
+
+  // The head did not end in the bytes handed in: nothing is known about it.
+  in.body = "<html><head><style>" + std::string(100000, 'a');
+  in.body_bytes = 200000;
+  v = in.Run();
+  EXPECT_EQ(v.action, HtmlStoreAction::kRefuse);
+  EXPECT_EQ(v.reason_code(), "incomplete");
+  EXPECT_EQ(v.detail, "head");
+}
+
 TEST(HtmlCachePolicyTest, NonceCspIsItsOwnReason) {
   StoreInput in;
   in.Add("Content-Security-Policy", "script-src 'nonce-abc123'");

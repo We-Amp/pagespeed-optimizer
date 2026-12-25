@@ -83,8 +83,9 @@ mode suppresses the synthesis regardless of this flag; see
 
 ## pagespeed_conditional_revalidation
 
-Answers `If-None-Match` and `If-Modified-Since` requests with `304 Not Modified`
-when the cached body still matches.
+When a cached entry is stale and has an `ETag` or `Last-Modified` value, asks the
+origin with `If-None-Match` or `If-Modified-Since` instead of fetching the whole
+file again. On a `304` the cached content is kept and refreshed.
 
 ## pagespeed_stale_if_error_max_age
 
@@ -92,12 +93,41 @@ Window in seconds during which a stale cached response may be served when the
 origin fails; `0` disables it. The default matches the `stale-if-error=86400`
 that aggressive mode advertises to downstream caches.
 
+## pagespeed_html_compare
+
+For HTML that the origin sends without a lifetime above zero and without an
+`ETag` or `Last-Modified` header. When on, the module waits for the end of the
+origin's response and compares it with the page it stored earlier. If the page
+and its headers are the same, the visitor gets the optimized copy, with
+`X-PageSpeed: REVALIDATED` and `X-PageSpeed-Revalidation: compare`. If anything
+differs, the visitor gets the origin's response unchanged.
+
+- This is not a page cache: every request still goes to the origin.
+- The first visits to a page are not optimized. A page is stored after two
+  responses in a row were the same, and pages that differ on every request (a
+  token or a timestamp in the HTML) are never optimized.
+- A response that needs more than 50 ms from its first to its last byte, or is
+  larger than 1 MB, is passed on as it arrives. Each nginx worker process holds
+  at most 16 MB of responses.
+- Measure your own pages before you leave it on. In our page load test with a
+  WordPress shop, the compressed HTML was 15 to 20% smaller, but the pages did
+  not appear sooner, also not with the origin on the same machine. On a slow
+  connection, the largest element of two pages appeared 20 to 30 ms later.
+- With an origin at a distance, leave it off: the visitor waits for the last
+  byte from the origin before the first byte is sent, up to 50 ms later than
+  without it.
+- Needs `proxy_buffering` (or its FastCGI counterpart), which is on by default.
+- Use one front end per cache volume.
+
 ## pagespeed_html_max_age
 
 Default `max-age` in seconds for HTML the origin serves without a
 `Cache-Control` header, for [HTML caching](#html-caching). A page from the cache
 is sent with this `max-age`, so browsers and shared caches can reuse it for that
-time without asking your server. With `0` it is sent with `no-cache`.
+time without asking your server. With `0`, a page without a lifetime is used from
+the cache only after the origin confirmed it by its `ETag` or `Last-Modified`, and
+it is then sent with `no-cache`. A page without these headers is not stored, and it
+is passed on without HTML optimization.
 
 ## pagespeed_css_max_age
 
@@ -133,21 +163,17 @@ whatever this is set to. An unknown word stops nginx from starting. See
 Revalidates HTML at the origin when the browser force-refreshes (Ctrl+F5 /
 `Cache-Control: no-cache` on the request).
 
-:::next-release{after="2.13.0"}
 This is an older name for one word of `pagespeed_ignore_client_directives`: `on`
 takes `reload-html` off the inherited list, `off` puts it on. Where both names
 are set at one level, the newer one wins and nginx logs a warning.
-:::
 
 ## pagespeed_force_refresh
 
 Revalidates every non-HTML type at the origin on a browser force-refresh.
 
-:::next-release{after="2.13.0"}
 This is an older name for one word of `pagespeed_ignore_client_directives`: `on`
 takes `reload-files` off the inherited list, `off` puts it on. Where both names
 are set at one level, the newer one wins and nginx logs a warning.
-:::
 
 ## pagespeed_trust_x_forwarded_proto
 

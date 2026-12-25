@@ -56,6 +56,48 @@ internal struct NativeCacheControl
     // Bytes 18-23 are reserved padding — no need to declare.
 }
 
+// Mirrors ps_freshness_config_t.
+[StructLayout(LayoutKind.Explicit, Size = 32)]
+internal struct NativeFreshnessConfig
+{
+    [FieldOffset(0)]  public nuint StructSize;
+    [FieldOffset(8)]  public uint MaxAgeCap;
+    [FieldOffset(12)] public uint ImmutableMaxAgeCap;
+    [FieldOffset(16)] public uint HtmlMaxAge;
+    [FieldOffset(20)] public uint CssMaxAge;
+    [FieldOffset(24)] public uint ImageMaxAge;
+    // Bytes 28-31 are reserved and stay zero.
+}
+
+// Mirrors ps_freshness_input_t.
+[StructLayout(LayoutKind.Explicit, Size = 40)]
+internal struct NativeFreshnessInput
+{
+    [FieldOffset(0)]  public nuint StructSize;
+    [FieldOffset(8)]  public uint NowSeconds;
+    [FieldOffset(12)] public uint CacheInsertedAt;
+    [FieldOffset(16)] public uint OriginMaxAge;
+    [FieldOffset(20)] public uint OriginSMaxage;
+    [FieldOffset(24)] public int ContentType;
+    [FieldOffset(28)] public int CacheScope;      // 0 = shared
+    [FieldOffset(32)] public int ForceRevalidate;
+    [FieldOffset(36)] public ushort OriginCcFlags;
+    // Bytes 38-39 are reserved and stay zero.
+}
+
+// Mirrors ps_freshness_result_t.
+[StructLayout(LayoutKind.Explicit, Size = 32)]
+internal struct NativeFreshnessResult
+{
+    [FieldOffset(0)]  public nuint StructSize;
+    [FieldOffset(8)]  public int Verdict;         // 0 = fresh
+    [FieldOffset(12)] public uint AgeSeconds;
+    [FieldOffset(16)] public uint EffectiveMaxAge;
+    [FieldOffset(20)] public uint RemainingTtl;
+    [FieldOffset(24)] public int IsStale;
+    [FieldOffset(28)] public int ExpiredByAge;
+}
+
 [StructLayout(LayoutKind.Explicit, Size = 32)]
 internal struct NativeAlternateInfo
 {

@@ -4,7 +4,7 @@ description: 'Monitor mod_pagespeed: the admin console, the worker health checks
 order: 55
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-22
+lastUpdated: 2026-12-24
 datePublished: 2026-10-08
 faq:
   - q: 'What is the one probe to wire into a load balancer or Kubernetes?'
@@ -28,19 +28,21 @@ before warnings:
 
 | Alert                                    | Severity | Fires when                                                                                           |
 | ---------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------- |
-| Optimizer health check                   | Error    | one of the worker's health checks reports failure                                                    |
+| Optimizer health check failing | Error | one of the worker's health checks reports failure |
 | Optimizer write failures                 | Error    | the worker's count of failed cache writes increases (disk pressure, or permissions on its volume)   |
-| Optimizer cache not in use               | Error    | the worker answers, but the web server is not using its cache                                        |
+| Optimizer's cache not in use | Error | the worker answers, but the web server is not using its cache |
 | Optimizer not answering                  | Warning  | the worker is configured but not answering                                                           |
-| Optimizer version                        | Warning  | the worker is too old for this console                                                               |
+| Optimizer outdated | Warning | the worker is too old for this console |
 | Admin console reachable from the network | Warning  | an admin page was requested from an address other than the server itself                             |
 | Optimizer errors                         | Warning  | the worker's error count increases                                                                   |
 | Origin sends compressed responses        | Warning  | the worker received a response it cannot optimize because the origin compressed it                   |
-| Resources not usable for optimization    | Warning  | the module's resource-fetch-failure count increases                                                  |
+| Resources the module could not use | Warning | the module's resource-fetch-failure count increases |
+| Many resource fetches fail | Warning | at least 10 of the module's resource fetches, and at least 20% of them, failed since the web server started or reloaded |
 | Browser analysis stopped                 | Warning  | browser analysis is enabled but the browser is not running                                           |
-| Optimizer threads busy                   | Warning  | every worker thread is busy; new work waits                                                          |
+| Optimizer threads busy | Warning | every worker thread was busy at each check for at least 3 minutes; new work waits |
 | Optimizer connections                    | Warning  | connections to the worker's management API are above 90% of its limit                               |
-| Image work dropped under load            | Warning  | the server was too busy to optimize images                                                           |
+| Image work dropped under load | Warning | more images were skipped since the last refresh because the server was busy, and the skipped images are at least 10 and at least 5% of the skipped and rewritten images together |
+| HTML cache breaker tripped | Warning | the HTML cache stopped serving stored pages for this host |
 
 Info-level findings follow the warnings. [Admin console](/docs/admin-console/#alerts) describes each alert.
 
@@ -59,7 +61,7 @@ Savings pages of the admin console) reports byte savings for images, CSS and
 JavaScript in two kinds of numbers. They answer different questions and are
 never added together.
 
-### Saved at rewrite time
+### Rewrite-time savings {#saved-at-rewrite-time}
 
 | Variable | Counts |
 |---|---|
@@ -162,38 +164,33 @@ reaches its size limit (`StatisticsLoggingMaxFileSizeKb`), so it holds a limited
 
 ### In the admin console
 
-The Savings page opens with **Delivered savings**: per type the original size,
-the size sent, the saving and how much smaller that was, with the two families
-side by side as "Optimized by this server" and "Answered from the optimizer
-cache". The console never adds the two.
+The Savings page opens with one table, the **Savings ledger**. It has a row for
+what the module's own rewriting saved (**Saved by the module**), one for responses
+sent from the optimizer's cache (**From the optimizer's cache**) and one for
+**The optimizer's own count**. Each row says what it counts and since when. The
+console never adds the rows.
 
-- Right after a restart the card says that nothing was sent yet. It does not
-  show 0%. For the first 15 minutes it shows sizes without percentages, marked
-  "warming up". One line under the two families states since when the card
-  counts (the last restart or reload of the web server).
-- On a server without an optimizer the second family says that it stays empty.
-- A type that was sent larger than its originals shows a negative saving and
-  reads "larger".
-- With statistics logging on, the card also shows the same figures over the
-  history the log holds, restarts included, and states the span that history
-  covers. With logging off it names the two settings that turn it on.
-- The rewrite-time numbers are in their own card, **Saved at rewrite time**.
-- The chart at the bottom of the page draws three lines, each in bytes per
-  second: "Saved at rewrite time", "Saved by the optimizer's cache" and "Saved
-  in delivery by this server". The last one goes below zero while responses go
-  out larger than their originals.
-- **Optimizer cache serves** shows the optimizer's own statistics for the
-  responses answered from its cache. They are measured in bytes sent and
-  include compression, so they differ from the `ipro_daemon_served_*_bytes`
-  variables above. They do not restart with the web server and, from 2.14, not
-  with the optimizer either: the page says since when they count.
+- Shortly after a restart, the table shows sizes and "too early for figures"
+  instead of a percentage.
+- With statistics logging on, you can switch the module's figures to the recorded
+  history, restarts included. With logging off, the page names the two settings
+  that turn it on.
+- Tables below the ledger split the figures by type: original size, size sent,
+  saving and how much smaller that was. A type that was sent larger than its
+  originals shows a negative saving.
+- **Rewrite-time savings** is listed separately, under "How these figures are
+  counted": it is work done, not what visitors received.
+- The chart draws "Rewrite-time savings", "From the optimizer's cache" and "Saved
+  by the module", each in bytes per second. A line goes below zero while responses
+  go out larger than their originals.
+- **The optimizer's own count** includes compression, so it differs from the
+  `ipro_daemon_served_*_bytes` variables above. It does not restart with the web
+  server and, from 2.14.0, not with the optimizer either.
 
-On the Overview page the first tile, **Saved in delivery by this server**, and
-the status sentence at the top state what the server's own rewriting saved in
-delivery, once an optimized response was sent; before that the tile says that
-none was sent yet. They cover the first family only: responses answered from
-the optimizer cache are not in that figure. The rewrite-time numbers per type
-are in the Module card on the same page.
+The Overview page shows **Saved by the module** and **From the optimizer's cache**
+as separate figures. In the first 30 minutes after a start or reload, or while
+there is little data, a figure can cover the last 24 hours from the statistics log
+instead.
 
 ### After upgrading
 
@@ -451,7 +448,7 @@ sum(rate(pagespeed_module_optimizer_notifications_total{result="failed"}[5m])) >
 | Packages (systemd) | `journalctl -u pagespeed-optimizer -f` (JSON lines; `-o cat \| jq .` parses them) | the web server's error log, and the admin console's [message history](/docs/admin-console/#message-history) |
 | Docker Compose     | `docker compose logs -f worker`                                            | `docker compose logs -f nginx`                                                                       |
 | Kubernetes (Helm)  | `kubectl logs <pod> -c worker`                                             | `kubectl logs <pod> -c nginx`                                                                        |
-| IIS                | Windows Event Viewer, Windows Logs › Application                            | Event Viewer, and the admin console's message history                                                |
+| IIS                | Windows Event Viewer, Windows Logs › Application                            | the admin console's message history, and Event Viewer with `UseEventLog on`                          |
 | ASP.NET Core       | the application's own log output                                           | the console at `/console/` on your app's port                                                        |
 
 The worker also keeps its last 2,000 log entries in memory, readable as
@@ -474,8 +471,8 @@ for steady state. Log rotation is covered under
 | `cache.size_bytes` approaching the configured cache size                                 | metrics                                | eviction is active; grow the cache (see [cache sizing](/docs/deployment/#cache-sizing-recommendations))     |
 | `connections.active` near `connections.max` in `/v1/health`, `/v1/stats` or `/v1/metrics` | metrics; console alert "Optimizer connections" | many management API clients (consoles, scrapers) are connected; the limit is fixed at 32 and `--max-connections` does not change it |
 | `5/128` in the health socket line, or `connections` in the management socket's `STATS` or `METRICS`, near the limit | health probes; management socket | the notification connections from the web server are near their limit; raise `--max-connections` |
-| Console alerts "Optimizer not answering" or "Optimizer health check"               | admin console                          | the pairing is broken; the module serves without the worker                                                  |
-| `X-PageSpeed: MISS` on every request, or `$pagespeed_cache_generation` reading `mismatch` | the reverse proxy's access log        | module and worker on different cache formats; upgrade or roll back both together                              |
+| Console alerts "Optimizer not answering" or "Optimizer health check failing"               | admin console                          | the pairing is broken; the module serves without the worker                                                  |
+| `X-PageSpeed: MISS` on every request, or `$pagespeed_cache_generation` reading `mismatch` | the reverse proxy's access log        | module and worker on different cache formats; upgrade or roll back both together. From 2.14.0 `MISS` is also normal for an HTML page without a lifetime, an `ETag` or a `Last-Modified`: it is not stored |
 | Entrypoint exit status 78 (container images)                                             | container status                       | the worker image's entrypoint refused to start on a configuration or volume fault, never a transient one; the message names the path. The packaged unit has no exit 78: a refusal to start exits 1 and, after five tries in a minute, `systemctl status` shows the unit `failed` |
 | `systemctl status` showing `code=dumped, status=31/SYS`                                  | systemd                                | the system-call filter stopped the worker; the unit file's comments say how to read the kill                 |
 | `notifications.skipped_dedup` a large share of `notifications.received`                  | metrics                                | normal: the worker is avoiding redundant work. Not an alert                                                  |

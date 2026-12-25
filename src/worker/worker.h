@@ -992,6 +992,10 @@ class Worker {
   // production; the cost there is one null std::function check per write.
   std::function<bool()> test_hook_fail_image_variant_write_;
 
+  // TEST-ONLY.  Lets an AVIF original into the variant loops, for tests that
+  // need an input no original-format optimizer exists for.
+  bool test_hook_process_avif_originals_ = false;
+
   // Get the socket path
   const std::string& socket_path() const { return config_.socket_path; }
 

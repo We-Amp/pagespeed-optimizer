@@ -224,6 +224,8 @@ class CacheHandlersReadOpenTest : public CacheHandlersTest {
     AlternateMetadata meta;
     meta.content_type = ContentType::kHtml;
     meta.origin_content_type = "text/html";
+    meta.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent;
+    meta.origin_max_age = 600;
     for (const char* url : {"/page?id=secret1", "/plain", "/q?next=/home"}) {
       WriteTestAlternate(url, "example.com", 0, meta, "stored page");
       url_registry_->Record(url, "example.com", "https");
@@ -676,6 +678,8 @@ TEST_F(CacheHandlersTest, ContentEndpoint) {
   AlternateMetadata meta;
   meta.full_mask = CapabilityMask().Encode();
   meta.content_type = ContentType::kHtml;
+  meta.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent;
+  meta.origin_max_age = 60;
   meta.origin_content_type = "text/html";
   std::string content = "<html>test</html>";
   AlternateId id = MaskToAlternateId(meta.full_mask & 0xFF);
@@ -689,6 +693,46 @@ TEST_F(CacheHandlersTest, ContentEndpoint) {
   EXPECT_NE(resp.find("200 OK"), std::string::npos);
   EXPECT_NE(resp.find("text/html"), std::string::npos);
   EXPECT_NE(resp.find(content), std::string::npos);
+}
+
+// A page that the origin did not release for sharing is stored only to be
+// confirmed on each request: its content is not shown, its entry is listed.
+TEST_F(CacheHandlersTest, ContentOfAPageThatIsNotReleasedIsNotShown) {
+  AlternateMetadata meta;
+  meta.full_mask = CapabilityMask().Encode();
+  meta.content_type = ContentType::kHtml;
+  meta.origin_content_type = "text/html";
+  AlternateId id = MaskToAlternateId(meta.full_mask & 0xFF);
+  WriteTestAlternate("http://example.com/mine", "example.com", id, meta,
+                     "<html>only-for-one</html>");
+
+  std::string resp = SendRequest(
+      "GET /v1/cache/content?url=http://example.com/mine&hostname="
+      "example.com&alternate_id=" +
+      std::to_string(id) + " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  EXPECT_NE(resp.find("403"), std::string::npos);
+  EXPECT_EQ(resp.find("only-for-one"), std::string::npos);
+
+  resp = SendRequest(
+      "GET /v1/cache/alternates?url=http://example.com/mine&hostname="
+      "example.com HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  EXPECT_NE(resp.find("200 OK"), std::string::npos);
+  EXPECT_EQ(resp.find("configured_lifetime"), std::string::npos);
+
+  // With a lifetime from the server's configuration it is released.
+  meta.SetOperatorLifetime(60);
+  WriteTestAlternate("http://example.com/mine", "example.com", id, meta,
+                     "<html>for-everyone</html>");
+  resp = SendRequest(
+      "GET /v1/cache/content?url=http://example.com/mine&hostname="
+      "example.com&alternate_id=" +
+      std::to_string(id) + " HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  EXPECT_NE(resp.find("for-everyone"), std::string::npos);
+  resp = SendRequest(
+      "GET /v1/cache/alternates?url=http://example.com/mine&hostname="
+      "example.com HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  EXPECT_NE(resp.find("\"configured_lifetime\":60"), std::string::npos);
+  EXPECT_NE(resp.find("\"origin_s_maxage\":0"), std::string::npos);
 }
 
 TEST_F(CacheHandlersTest, PurgeEndpoint) {
@@ -1069,6 +1113,8 @@ TEST_F(CacheHandlersTest, HtmlContentNoCSP) {
   AlternateMetadata meta;
   meta.full_mask = CapabilityMask().Encode();
   meta.content_type = ContentType::kHtml;
+  meta.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent;
+  meta.origin_max_age = 60;
   meta.origin_content_type = "text/html; charset=utf-8";
   std::string content = "<html>hello</html>";
   AlternateId id = MaskToAlternateId(meta.full_mask & 0xFF);

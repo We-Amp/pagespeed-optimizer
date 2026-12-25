@@ -42,6 +42,10 @@ settings it does not start: the container also needs a seccomp profile, see
 tuning is needed: the worker runs Chrome with `--disable-dev-shm-usage`, so it
 does not rely on the container's `/dev/shm`.
 
+Only pages with a lifetime above zero are analysed, stated by the site or set
+with [`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_age) or
+[`HtmlMaxAgeSeconds`](/docs/aspnet-configuration/).
+
 ### On a host install (deb/rpm)
 
 The `pagespeed-optimizer` package ships no browser and only *suggests* one.
@@ -124,8 +128,9 @@ Design decisions:
    structure, identifying the page template
 3. `LookupProfile()` checks the cache for an existing `OptimizationProfile`
    for this template hash
-4. **Profile found**: browser-validated critical CSS and the script deferral
-   list are used instead of heuristics. The measured LCP element is recorded in
+4. **Profile found**: browser-validated critical CSS is used instead of
+   heuristics, and so is the script deferral list when script deferral is switched
+   on. The measured LCP element is recorded in
    the profile, but the LCP preload and image hints still come from the HTML
    scanner
 5. **No profile**: `EnqueueAnalysis()` sends the request to the main event
@@ -175,18 +180,16 @@ The check is tied to the exact stylesheet it was made against, so publishing new
 CSS re-checks before deferring again, and a page whose analysis has not finished
 yet keeps its stylesheet render-blocking.
 
-:::next-release{after="2.13.0"}
 A stylesheet in another character encoding than the page also stays a normal,
 render-blocking link when it holds characters outside ASCII: inside the page a
 browser would read its text in the page's encoding. An encoding that only nginx's
 `charset` directive adds to a page or a stylesheet is not known to the optimizer.
 When the page's encoding is not known, a stylesheet that names its own stays a
 link too, so state it in the page with `<meta charset>`, and serve both as UTF-8.
-:::
 
-The other optimizations are **not** gated this way. Lazy-loading, image sizing,
-script deferral and the rest are applied on their own evidence — coverage data,
-measured dimensions, fold position — and are not pixel-compared before use.
+The other optimizations are **not** gated this way. Lazy-loading and, when
+you switch them on, image dimensions and script deferral are applied on their own evidence — coverage data,
+image file dimensions, fold position — and are not pixel-compared before use.
 
 ### Three things the check cannot see
 
@@ -228,13 +231,11 @@ scripts that are safe to defer, improving page load performance by reducing
 parser-blocking JavaScript. The same Coverage-API technique drives
 [removing unused JavaScript with Chrome coverage](/blog/remove-unused-javascript-chrome-coverage/).
 
-:::next-release{after="2.13.0"}
 The measurement still runs with browser analysis, but the result changes pages
 only when you switch script deferral on, because a deferred script can break
 code that counts on it having run. See
 [Script deferral](/docs/worker-configuration/#script-deferral) for the setting
 and for what the optimizer cannot check.
-:::
 
 ### How it works
 
@@ -266,16 +267,12 @@ make outbound connections even with JavaScript enabled.
 
 ### Configuration
 
-Script analysis has no flag of its own: it runs whenever browser analysis is
-enabled with `--enable-browser-analysis`.
+Script analysis runs whenever browser analysis is enabled with
+`--enable-browser-analysis`. Adding `defer` has its own setting,
+`--enable-script-deferral`, and is off by default.
 
-:::next-release{after="2.13.0"}
-Adding `defer` has its own setting, `--enable-script-deferral`, and is off by
-default.
-:::
-
-Script analysis results feed into the optimization policy engine, which decides
-whether to enable script deferral for each URL template.
+With `--enable-script-deferral` on, the optimizer uses the results for each page
+template, and checks each page again before it adds `defer`.
 
 ## Optimization policy
 
@@ -411,10 +408,11 @@ every redirect. See
 
 ### Stats counters
 
-Browser analysis stats appear in the management socket `STATS` and
-`BROWSER-STATUS` commands and as `pagespeed_browser_*` series in
-`GET /v1/metrics`. `GET /v1/stats` and the web console dashboard do not show
-them; `GET /v1/health` reports whether Chrome is running:
+With browser analysis on, these counters appear in the `browser` object of
+`GET /v1/stats`, on the Metrics page of the web console, as
+`pagespeed_browser_*` series in `GET /v1/metrics`, and in the management socket's
+`STATS` and `BROWSER-STATUS` commands. `GET /v1/health` reports whether Chrome is
+running:
 
 | Counter                                   | Description                            |
 | ----------------------------------------- | -------------------------------------- |
@@ -430,8 +428,9 @@ them; `GET /v1/health` reports whether Chrome is running:
 | `browser.css_inlining_stylesheets_cached` | Stylesheets found in cache             |
 | `browser.css_inlining_bytes_inlined`      | Total CSS bytes injected               |
 
-`browser.scripts_analyzed` and `browser.scripts_deferrable` appear only in the
-`BROWSER-STATUS` command, not in `STATS`.
+`browser.scripts_analyzed` and `browser.scripts_deferrable` are in `GET /v1/stats`
+and `BROWSER-STATUS`, not in `STATS`. `browser.chrome_sigkills` is not in
+`GET /v1/stats`.
 
 ### Management socket
 
@@ -462,27 +461,19 @@ them in the debug console (/logs) or via the management socket.
 
 ## Troubleshooting
 
-### Chrome not available (503 errors in waterfall/diff)
+### Browser analysis does not run
 
-The web console's waterfall viewer and visual diff features return 503 when
-Chrome is not running. Check:
+Check:
 
 1. Is `--enable-browser-analysis` set?
 2. Does the Chrome binary exist at the configured path?
 3. In Docker: is the worker image the full variant (not the minimal image)?
 
-### 504 from the capture endpoints
+### 410 from the capture endpoints
 
-`POST /v1/capture/waterfall` and `POST /v1/capture/screenshot` currently
-answer `504` for every page, with a message such as
-`navigation failed: net::ERR_NAME_NOT_RESOLVED`. The analysis browser's
-network is locked down, so it cannot load the requested page. This is expected, and no option turns the
-lockdown off. See [Browser capture](/docs/http-api/#browser-capture).
-
-:::next-release{after="2.13.0"}
-Page captures, the waterfall viewer and the visual diff are removed. Both
-endpoints answer `410`, and nothing about them needs fixing.
-:::
+Page captures, the waterfall viewer and the visual diff are removed.
+`POST /v1/capture/waterfall` and `POST /v1/capture/screenshot` answer `410`, and
+nothing about them needs fixing. Use your browser's developer tools instead.
 
 ### High chrome_crashes count
 

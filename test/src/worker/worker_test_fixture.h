@@ -317,6 +317,11 @@ class WorkerTest : public ::testing::Test {
     meta.origin_content_type = origin_content_type.empty()
                                    ? DefaultOriginContentType(content)
                                    : origin_content_type;
+    if (meta.origin_content_type.starts_with("text/html")) {
+      // An ordinary page: the site stated a lifetime for it.
+      meta.origin_cc_flags = AlternateMetadata::kCCOriginHeaderPresent;
+      meta.origin_max_age = 60;
+    }
     meta.flags = flags;
     if (source_binding != nullptr) {
       meta.origin_html_hash = *source_binding;

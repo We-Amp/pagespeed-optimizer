@@ -19,6 +19,9 @@
 #   NGINX_SSL_PORT - HTTPS port (default: 443)
 #   BACKEND_HOST - Origin server host (default: host.docker.internal)
 #   BACKEND_PORT - Origin server port (default: 8081)
+#   PAGESPEED_HTML_MAX_AGE - Lifetime in seconds for HTML the origin sends
+#                       without one (default: empty, such pages are not
+#                       stored). Only when they are the same for every visitor.
 #
 # Cache sharing (since 2.1.0): the worker and nginx images share the volume through
 # group `pagespeed` at the fixed GID 918, not through world-writable modes.
@@ -100,6 +103,7 @@ services:
     environment:
       - BACKEND_HOST=${BACKEND_HOST:-host.docker.internal}
       - BACKEND_PORT=${BACKEND_PORT:-8081}
+      - PAGESPEED_HTML_MAX_AGE=${PAGESPEED_HTML_MAX_AGE:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:

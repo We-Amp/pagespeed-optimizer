@@ -444,6 +444,7 @@ via `curl -v`:
 | `X-PageSpeed` | `MISS` | Fetched from origin (cache miss or content changed) |
 | `X-PageSpeed-Revalidation` | `304` | Origin confirmed content unchanged |
 | `X-PageSpeed-Revalidation` | `200` | Origin returned new content |
+| `X-PageSpeed-Revalidation` | `compare` | Origin returned the page the optimized copy was made from (`pagespeed_html_compare`) |
 
 `X-PageSpeed-Revalidation` is only present when conditional revalidation was
 attempted. Absent on normal HIT or MISS.

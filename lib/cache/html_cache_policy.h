@@ -139,6 +139,10 @@ namespace pagespeed {
 //      (`oversized_tag`).  A prefix shorter than the body or the 64 KiB
 //      window, whichever is less, could not be scanned and refuses as
 //      kIncomplete with the detail `body_prefix`.
+//      Before that scan the head of the page is read (html_head_policy.h): a
+//      policy with a nonce in a <meta> refuses as kNonceCsp with the detail
+//      `meta`, a head that does not end in the bytes handed over as
+//      kIncomplete with the detail `head`.
 //  14. no-transform (RFC 9111 §5.2.2.6).  A response that forbids
 //      transformation is stored but the caller is told not to notify the
 //      optimizer about it (`kStoreNoNotify`).

@@ -21,6 +21,10 @@ Headers inspected before recording to cache:
 | Request carries `Authorization` + response CC lacks `public`/`must-revalidate`/`s-maxage` | NOT cached, no worker notification (RFC 9111 §3.5) |
 | `Cache-Control: no-transform` | Cached but NO worker notification |
 | `Set-Cookie` | NOT cached (implicitly private) |
+| `text/html` that states no usable lifetime (nothing, `no-cache`, `max-age=0`, a past or unparseable `Expires`, `Pragma: no-cache`), while `pagespeed_html_max_age` gives none either and there is no way to confirm the copy later (today: no validator, or `pagespeed_conditional_revalidation off`) | NOT cached, no worker notification (`page_reuse_gate.h`); when no caching header was sent at all: one WARN per host, `html_without_lifetime` counted |
+| The same page, without a validator, with `pagespeed_html_compare on` | Recorded after two equal answers in a row, never served by itself: each answer is held (at most 1 MB, 50 ms, 16 MB per process) and the optimized copy is sent only when it was made from exactly these bytes and headers (`page_compare.h`). Otherwise the visitor's own answer. Counters `html_compare_*` |
+| `text/html` whose head carries a Content-Security-Policy nonce in a `<meta>`, or whose head could not be read to its end | NOT cached, stored entry removed (`lib/cache/html_head_policy.h`) |
+| `text/html` with a form token, login or checkout form, when the lifetime comes from `pagespeed_html_max_age` only | NOT cached, stored entry removed |
 | Request carries a session cookie (`wordpress_*`, `woocommerce_*`, `PHPSESSID`, ... per `HtmlCookiesCarrySessionOrMalformed`), a malformed cookie pair, or `Cookie2` | Page NOT cached and stored page NOT served (origin fetch); static assets keep the cookie rule (`cookie_cache_gate.h`) |
 | `Vary: *` or any Vary token other than `Accept-Encoding` (incl. `User-Agent`, `Accept`, `Save-Data`, `Origin`) | NOT cached: one original per URL, so it would reach clients that sent another value |
 | `Vary: Accept-Encoding` | Allowed (identity stored, coding chosen per request) |
@@ -163,11 +167,16 @@ fall back to a full 200 (correct per RFC 9110).
      immutable exception using `pagespeed_immutable_max_age`
    - **Stale + must-revalidate/proxy-revalidate/s-maxage** → falls through to
      MISS (origin re-fetch)
-   - **no-store/private** → defensively served as `no-cache`
-   - **no-cache** → passed through verbatim
-   - **Type defaults** (no CC header, safe cache mode): HTML=`no-cache`, CSS/JS=300s, Images=1800s
+   - **no-store/private** → never served: MISS, and the entry is dropped
+   - **no-cache** → origin asked on every request (conditionally with a validator)
+   - **Type defaults** (no CC header, safe cache mode): CSS/JS=300s, Images=1800s; HTML=`pagespeed_html_max_age`,
+     and with the default 0 as `no-cache` above
    - **SWR synthesis** (configurable): `stale-while-revalidate=min(eff_max_age, 86400)`
      suppressed when must-revalidate, proxy-revalidate, or s-maxage present
+   - **Stale copy during a refresh or an origin error** only while `StaleReuseAllowed`: the
+     entry had a lifetime, for HTML one that the origin stated
+   - **What is made from a page** (Markdown copy, 103 hints): Markdown only while the
+     recorded page is fresh; hints on a miss only when the origin released the page
    - **Age header** emitted on all HIT responses
 
 **Directives**:
@@ -175,7 +184,8 @@ fall back to a full 200 (correct per RFC 9110).
 - `pagespeed_immutable_max_age N;` — cap for immutable content (default: 604800)
 - `pagespeed_synthesize_swr on|off;` — SWR synthesis (default: on)
 - `pagespeed_conditional_revalidation on|off;` — conditional revalidation (default: on)
-- `pagespeed_html_max_age N;` — default max-age for HTML when origin sends no CC (default: 0)
+- `pagespeed_html_compare on|off;` — compare pages without a lifetime or a validator with the stored page and send the optimized copy when they are equal (default: off)
+- `pagespeed_html_max_age N;` — lifetime of HTML when origin sends no CC (default: 0 = the origin is asked every time); a limit, never a permission to serve longer
 - `pagespeed_css_max_age N;` — default max-age for CSS/JS when origin sends no CC (default: 300 in safe cache mode, 86400 in aggressive)
 - `pagespeed_image_max_age N;` — default max-age for images when origin sends no CC (default: 1800 in safe cache mode, 86400 in aggressive)
 - `pagespeed_ignore_client_directives none|all|LIST;` — which of a client's `reload-html`, `reload-files` and `no-transform` are ignored (default: `reload-files,no-transform`); verdicts in `lib/cache/operator_policy.h`. A request's `no-store` never leads to storing, whatever the list says

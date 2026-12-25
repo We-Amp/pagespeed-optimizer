@@ -48,7 +48,8 @@ BEGIN {
 }
 
 # The origin answers with no-store so that no miss below is recorded over a
-# seeded entry: every test reads the seeds as stored.
+# seeded entry: every test reads the seeds as stored.  An anonymous request
+# that reaches the origin removes the entry, so its test has a page of its own.
 our $config = <<'_EOC_';
 server_name localhost;
 pagespeed on;
@@ -60,7 +61,7 @@ location /origin {
     add_header Cache-Control "no-store";
     return 200 "from origin";
 }
-location ~ ^/(plain|public|smaxage|mustrev|md-plain|md-public|smaxage-zero|smaxage-dup|hints-nopage|hints-unmarked|hints-public|llms\.txt)$ {
+location ~ ^/(plain|public|smaxage|mustrev|md-plain|md-public|smaxage-zero|smaxage-dup|hints-nopage|hints-unmarked|hints-public|hints-reload|llms\.txt)$ {
     proxy_pass http://127.0.0.1:$server_port/origin;
     proxy_set_header Accept-Encoding "";
 }
@@ -193,11 +194,14 @@ GET /smaxage-zero
 from origin
 
 
-=== TEST 12: a miss without a cookie gets the stored Early Hints
+=== TEST 12: a miss without a cookie gets the Early Hints of a shared page
+A reload: the origin is asked although the stored page is fresh.  Its answer
+(no-store) removes that page, so no other test uses it.
 --- config eval: $::config
 --- raw_request eval
-"GET /hints-nopage HTTP/1.1\r
+"GET /hints-reload HTTP/1.1\r
 Host: localhost\r
+Cache-Control: no-cache\r
 Accept: text/html\r
 Connection: close\r
 \r

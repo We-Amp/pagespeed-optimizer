@@ -85,9 +85,13 @@ public sealed class PageSpeedOptions
     public int ImageMaxAgeSeconds { get; set; } = 1800;
 
     /// <summary>
-    /// Max-age (seconds) for HTML cache HIT responses.
-    /// Default: 0. HTML always receives no-cache regardless of this value.
-    /// Reserved for future use.
+    /// How long (seconds) a stored HTML page may be used when the application
+    /// states no lifetime for it (no Cache-Control and no Expires).
+    /// Default: 0: such a page is optimized for each request and not stored.
+    /// Set it only for a site whose pages are the same for every visitor
+    /// without cookies. Pages with a form token, a login form or a
+    /// Content-Security-Policy nonce are never stored because of it. The
+    /// browser always receives <c>no-cache</c> for HTML.
     /// </summary>
     public int HtmlMaxAgeSeconds { get; set; } = 0;
 

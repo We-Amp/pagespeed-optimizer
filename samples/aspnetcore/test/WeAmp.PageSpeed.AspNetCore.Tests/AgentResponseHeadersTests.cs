@@ -441,8 +441,10 @@ public class AgentResponseHeadersTests
         public bool NeedsRevalidation => false;
         public ushort OriginCcFlags => 0;
         public uint OriginSMaxage => 0;
+        public uint OriginMaxAge => 3600;
         public bool RevalidationRequired => false;
-        public uint CacheInsertedAt => 1_700_000_000;
+        public uint CacheInsertedAt { get; } =
+            (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         public uint OriginContentLength => 0;
         public bool IsWorkerProcessed => false;
         public bool RenewLease() => false;

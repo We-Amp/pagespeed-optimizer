@@ -139,17 +139,24 @@ internal static class CookieRequestCacheRule
 
     /// <summary>
     /// The record path's Expires fold, as the nginx port does it: only when
-    /// no Cache-Control line was sent, an <c>Expires</c> that parses as an
-    /// HTTP-date sets <see cref="CacheControlCcFlags.HeaderPresent"/> and
-    /// becomes the max-age (Expires minus Date, or minus
-    /// <paramref name="now"/> without a usable Date; never below zero).
+    /// no Cache-Control line was sent, an <c>Expires</c> sets
+    /// <see cref="CacheControlCcFlags.HeaderPresent"/> and becomes the max-age
+    /// (Expires minus Date, or minus <paramref name="now"/> without a usable
+    /// Date; never below zero). A value that is no HTTP-date, such as
+    /// <c>0</c>, states a time in the past (RFC 9111 section 5.3): max-age 0.
     /// </summary>
     public static void FoldExpires(
         ref ushort originCcFlags, ref uint originMaxAge,
         string? expires, string? date, DateTimeOffset now)
     {
         if ((originCcFlags & CacheControlCcFlags.HeaderPresent) != 0) return;
-        if (!TryParseHttpDate(expires, out var expiresAt)) return;
+        if (string.IsNullOrEmpty(expires)) return;
+        if (!TryParseHttpDate(expires, out var expiresAt))
+        {
+            originCcFlags |= CacheControlCcFlags.HeaderPresent;
+            originMaxAge = 0;
+            return;
+        }
         var from = TryParseHttpDate(date, out var dateAt) ? dateAt : now;
         var seconds = (expiresAt - from).TotalSeconds;
         originCcFlags |= CacheControlCcFlags.HeaderPresent;

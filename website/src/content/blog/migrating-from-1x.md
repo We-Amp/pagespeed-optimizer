@@ -100,31 +100,10 @@ cp /etc/nginx/nginx.conf ~/nginx-1x-backup.conf
 
 ### 2. Install mod_pagespeed
 
-Deploy the three components using Docker Compose or systemd. The Docker Compose approach is recommended for initial testing:
+Use the Compose file from [Run mod_pagespeed with Docker Compose](/blog/run-with-docker-compose/). It starts the worker and nginx with one shared volume, mounted at `/data` in both. To use your own nginx configuration from step 3, add this line under `volumes:` of the `nginx` service:
 
 ```yaml
-# docker-compose.yml (simplified)
-services:
-  worker:
-    image: ghcr.io/we-amp/pagespeed-worker:2.8.1
-    command: >
-      /usr/bin/factory_worker
-      --socket /shared/pagespeed.sock
-      --cache-path /shared/cache.vol
-      --cache-size 1073741824
-    volumes:
-      - shared:/shared
-
-  nginx:
-    image: ghcr.io/we-amp/pagespeed-nginx:2.8.1
-    volumes:
-      - shared:/shared
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
-    ports:
-      - '80:80'
-
-volumes:
-  shared:
+- ./nginx.conf:/etc/nginx/nginx.conf:ro
 ```
 
 ### 3. Configure nginx
@@ -144,7 +123,7 @@ http {
         server_name example.com;
 
         pagespeed on;
-        pagespeed_cache_path /shared/cache.vol;
+        pagespeed_cache_path /data/cache.vol;
         # Worker socket and HTML toggle are read
         # automatically from pagespeed-shared.conf (written by the worker)
 
@@ -153,9 +132,15 @@ http {
         pagespeed_disallow /admin/;
         pagespeed_disallow "*.woff2";
 
+        # The Compose file checks this address
+        location = /health {
+            return 200 "OK\n";
+        }
+
         location / {
             proxy_pass http://your-backend:8080;
             proxy_set_header Host $host;
+            proxy_set_header Accept-Encoding "";  # the module compresses itself
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         }
@@ -169,23 +154,23 @@ http {
 docker compose up -d
 
 # Check the worker health endpoint
-socat - UNIX-CONNECT:/shared/pagespeed.sock.health
-# Expected: OK 0/128 notifs=0 variants=0 proactive=0 errors=0 cache_entries=0
+docker compose exec worker socat -u UNIX-CONNECT:/data/pagespeed.sock.health -
+# Expected: a line that starts with OK
 
 # Make a test request
-curl -I http://localhost/
+curl -s -o /dev/null -D - http://localhost/ | grep -i x-pagespeed
 # Look for: X-PageSpeed: MISS (first request)
 
 # Wait a moment, then request again
-curl -I http://localhost/
-# Look for: X-PageSpeed: HIT (optimized variant served)
+curl -s -o /dev/null -D - http://localhost/ | grep -i x-pagespeed
+# Look for: X-PageSpeed: HIT
 ```
 
 ## Testing your migration
 
 Validate the migration before you route production traffic through it.
 
-**Check response headers.** Every response through mod_pagespeed includes an `X-PageSpeed` header with either `MISS` (original content) or `HIT` (optimized variant). After warming the cache, verify that repeated requests return `HIT`.
+**Check response headers.** Every response through mod_pagespeed includes an `X-PageSpeed` header with either `MISS` (original content) or `HIT` (optimized variant). After warming the cache, verify that repeated requests return `HIT`. From 2.14.0 this needs a page with a lifetime: `Cache-Control: max-age` above zero or `Expires` from your site, or [`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_age) for pages without `Cache-Control`. A page with only an `ETag` or `Last-Modified` shows `REVALIDATED`, and a page with none of these shows `MISS` every time.
 
 **Verify image format negotiation.** The worker picks [AVIF, WebP, or the original](/blog/avif-vs-webp-2026/) from each request's `Accept` header. Send requests with different Accept headers and confirm you receive the correct format:
 

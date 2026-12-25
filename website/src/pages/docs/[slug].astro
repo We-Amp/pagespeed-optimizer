@@ -213,7 +213,7 @@ if (doc.id === 'installation-docker') {
         '@type': 'HowToStep',
         position: 5,
         name: 'Verify it works',
-        text: 'Send a GET request twice with curl -s -o /dev/null -D - http://localhost:8080/ (not curl -I: HEAD requests are not cached). The first response should show X-PageSpeed: MISS, the second X-PageSpeed: HIT.',
+        text: 'Send a GET request twice with curl -s -o /dev/null -D - http://localhost:8080/ (not curl -I: HEAD requests are not cached). The first response should show X-PageSpeed: MISS, the second X-PageSpeed: HIT. From 2.14.0 the page needs a lifetime for that, for example Cache-Control: max-age.',
       },
     ],
   };

@@ -234,8 +234,6 @@ public class CookieRequestRecordTests : IDisposable
     }
 
     [NativeLibTheory]
-    [InlineData("s-maxage=0")]
-    [InlineData("s-maxage=abc")]
     [InlineData("s-maxage=60, s-maxage=120")]
     public async Task StoredPageWithInvalidSMaxage_IsNotServedToCookieRequest(string cacheControl)
     {
@@ -374,7 +372,7 @@ public class CookieRequestRecordTests : IDisposable
     [MemberData(nameof(Assets))]
     public async Task StoredAsset_IsServedToCookieRequest(string path, string type)
     {
-        var app = await StartAsync(a => Route(a, path, type, "public", AssetBody));
+        var app = await StartAsync(a => Route(a, path, type, "public, max-age=60", AssetBody));
         try
         {
             await SendAsync(app, path);

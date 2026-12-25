@@ -64,6 +64,7 @@ services:
     environment:
       - BACKEND_HOST=${BACKEND_HOST:-host.docker.internal}
       - BACKEND_PORT=${BACKEND_PORT:-8081}
+      - PAGESPEED_HTML_MAX_AGE=${PAGESPEED_HTML_MAX_AGE:-}
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     depends_on:

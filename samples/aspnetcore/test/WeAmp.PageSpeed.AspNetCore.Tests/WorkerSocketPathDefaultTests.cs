@@ -196,7 +196,12 @@ public class WorkerSocketPathDefaultTests
             // StopAsync) — otherwise workers leak on the CI runners.
             await using var app = builder.Build();
             app.UsePageSpeed();
-            app.MapGet("/", () => Results.Content(SampleHtml, "text/html"));
+            // Only a page with a lifetime is stored and sent to the worker.
+            app.MapGet("/", (HttpContext context) =>
+            {
+                context.Response.Headers.CacheControl = "public, max-age=60";
+                return Results.Content(SampleHtml, "text/html");
+            });
 
             await app.StartAsync();
             try

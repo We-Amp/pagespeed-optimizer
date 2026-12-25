@@ -139,6 +139,11 @@ server {
 
     location / {
         try_files $uri @app;
+    }
+
+    location @app {
+        proxy_pass http://127.0.0.1:8080;  # your application
+        proxy_set_header Host $host;
         add_header Cache-Control "public, s-maxage=60, stale-while-revalidate=30";
     }
 }

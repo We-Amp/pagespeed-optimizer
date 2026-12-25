@@ -56,7 +56,7 @@ struct CounterGroup {
 
 // Every counter that survives a worker restart, by group: the one list both
 // the reset and the check at start walk.  NOT here: the saturation group
-// (restarts with the worker), worker_pool_threads (configuration, stamped by
+// (restarts with the worker), html_compare_held_bytes (a gauge), worker_pool_threads (configuration, stamped by
 // the worker), boot_id and counting_since_unix_day (identity, minted when the
 // file is created).
 std::vector<CounterGroup> PersistentCounters(ServeStats* s) {
@@ -122,6 +122,14 @@ std::vector<CounterGroup> PersistentCounters(ServeStats* s) {
         &s->headers_sidecar_write_failed, &s->headers_sidecar_stored}});
   groups.push_back(
       {"busy reads", {&s->cache_busy_reads, &s->cache_busy_retry_hits}});
+  groups.push_back({"html without lifetime", {&s->html_without_lifetime}});
+  // Not html_compare_held_bytes: it is what the front ends hold now, and they
+  // subtract it later.
+  groups.push_back({"page comparison",
+                    {&s->html_compare_compared, &s->html_compare_equal,
+                     &s->html_compare_different, &s->html_compare_no_copy,
+                     &s->html_compare_over_limit, &s->html_compare_over_budget,
+                     &s->html_compare_exempt}});
   for (size_t i = 0; i < ServeStats::kHostSlots; ++i) {
     ServeStats::HostSlot& slot = s->serve_hosts[i];
     // The slot number, not the stored name: the name is untrusted too.
@@ -265,12 +273,24 @@ void CheckReusedCounters(ServeStats* s, const std::string& path,
 // unreadable file simply yields no version rather than an error.
 static bool PeekFileVersion(const std::string& path, uint32_t* magic_out,
                             uint32_t* version_out) {
+  uint32_t header[2] = {0, 0};
+#ifdef _WIN32
   FILE* f = fopen(path.c_str(), "rb");
   if (f == nullptr) return false;
-  uint32_t header[2] = {0, 0};
-  const size_t read = fread(header, sizeof(header[0]), 2, f);
+  const size_t got = fread(header, 1, sizeof(header), f);
   fclose(f);
-  if (read != 2) return false;
+  if (got != sizeof(header)) return false;
+#else
+  // Only a regular file is read, and opening the path never waits.
+  const int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  if (fd < 0) return false;
+  struct stat st;
+  const bool read_ok =
+      fstat(fd, &st) == 0 && S_ISREG(st.st_mode) &&
+      read(fd, header, sizeof(header)) == static_cast<ssize_t>(sizeof(header));
+  close(fd);
+  if (!read_ok) return false;
+#endif
   *magic_out = header[0];
   *version_out = header[1];
   return true;
@@ -437,7 +457,7 @@ ServeStats* OpenServeStats(const std::string& path) {
   CloseHandle(hMap);
   if (!mem) return nullptr;
 #else
-  int fd = open(path.c_str(), O_RDWR | O_NOFOLLOW);
+  const int fd = open(path.c_str(), O_RDWR | O_NOFOLLOW | O_NONBLOCK);
   if (fd < 0) return nullptr;
   struct stat st;
   if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
@@ -937,6 +957,47 @@ void RecordCacheBusyRead(ServeStats* stats, bool retry_hit) {
   if (stats == nullptr) return;
   RelaxedAdd(stats->cache_busy_reads, 1);
   if (retry_hit) RelaxedAdd(stats->cache_busy_retry_hits, 1);
+}
+
+void RecordHtmlWithoutLifetime(ServeStats* stats) {
+  if (stats == nullptr) return;
+  RelaxedAdd(stats->html_without_lifetime, 1);
+}
+
+void RecordHtmlCompare(ServeStats* stats, HtmlCompareEvent event) {
+  if (stats == nullptr) return;
+  switch (event) {
+    case HtmlCompareEvent::kEqual:
+      RelaxedAdd(stats->html_compare_compared, 1);
+      RelaxedAdd(stats->html_compare_equal, 1);
+      return;
+    case HtmlCompareEvent::kDifferent:
+      RelaxedAdd(stats->html_compare_compared, 1);
+      RelaxedAdd(stats->html_compare_different, 1);
+      return;
+    case HtmlCompareEvent::kNoCopy:
+      RelaxedAdd(stats->html_compare_compared, 1);
+      RelaxedAdd(stats->html_compare_no_copy, 1);
+      return;
+    case HtmlCompareEvent::kFirst:
+      RelaxedAdd(stats->html_compare_compared, 1);
+      return;
+    case HtmlCompareEvent::kOverLimit:
+      RelaxedAdd(stats->html_compare_over_limit, 1);
+      return;
+    case HtmlCompareEvent::kOverBudget:
+      RelaxedAdd(stats->html_compare_over_budget, 1);
+      return;
+    case HtmlCompareEvent::kExempt:
+      RelaxedAdd(stats->html_compare_exempt, 1);
+      return;
+  }
+}
+
+void AddHtmlCompareHeldBytes(ServeStats* stats, int64_t change) {
+  if (stats == nullptr) return;
+  // Unsigned wrap-around makes this an addition for a negative change too.
+  RelaxedAdd(stats->html_compare_held_bytes, static_cast<uint64_t>(change));
 }
 
 void RecordHeadersSidecarNeverOptimized(ServeStats* stats) {

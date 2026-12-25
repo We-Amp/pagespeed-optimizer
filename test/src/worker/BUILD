@@ -12,6 +12,20 @@ gtest_test(
 )
 
 gtest_test(
+    name = "released_page_test",
+    deps = [
+        "//lib/cache:freshness",
+        "//lib/cache:pagespeed_cache",
+        "//lib/classify:alternate_id",
+        "//lib/classify:alternate_metadata",
+        "//lib/classify:capability_mask",
+        "//lib/classify:content_type",
+        "//src/worker:released_page",
+        "//test/test_util:temp_dir",
+    ],
+)
+
+gtest_test(
     name = "subresource_gate_test",
     deps = [
         "//lib/classify:alternate_metadata",
@@ -234,6 +248,20 @@ gtest_test(
 )
 
 gtest_test(
+    name = "image_contradicting_size_test",
+    size = "medium",
+    srcs = ["image_contradicting_size_test.cc"],
+    data = ["//test/lib/image:testdata"],
+    tags = ["no_tsan"],
+    deps = [
+        "//lib/base:message_handler",
+        "//lib/classify:capability_mask",
+        "//src/worker:image_transcoder",
+        "//test/lib/image:oversized_image_stubs",
+    ],
+)
+
+gtest_test(
     name = "image_transcoder_test",
     size = "large",
     data = ["//test/lib/image:testdata"],
@@ -255,6 +283,7 @@ gtest_test(
         "//src/worker:image_transcoder",
         "//test/lib/image:jpeg_scan_script",
         "//test/lib/image:oversized_image_stubs",
+        "@libaom",
         "@libavif",
         "@libwebp//:webp_encode",
     ],
@@ -541,6 +570,17 @@ gtest_test(
 # Runs the real binary: which options it still accepts is decided in main().
 gtest_test(
     name = "worker_retired_options_test",
+    data = ["//src/worker:factory_worker"],
+    env = {"FACTORY_WORKER": "$(rootpath //src/worker:factory_worker)"},
+)
+
+# Links the functions into the test, and looks for them in the real binary.
+gtest_test(
+    name = "zeroed_memory_test",
+    srcs = [
+        "zeroed_memory_test.cc",
+        "//src/worker:zeroed_memory.cc",
+    ],
     data = ["//src/worker:factory_worker"],
     env = {"FACTORY_WORKER": "$(rootpath //src/worker:factory_worker)"},
 )

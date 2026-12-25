@@ -31,8 +31,8 @@ http://127.0.0.1:9880/v1/...
 The `:9880` examples throughout this page describe the **standalone worker**.
 With the in-process ASP.NET Core middleware
 ([`WeAmp.PageSpeed.AspNetCore`](/docs/aspnet-getting-started/)), the
-`/console/` surface and the `/v1/health`, `/v1/ws`, `/v1/cache`, `/v1/stats`,
-`/v1/capture` and `/v1/config` paths are served on **your app's own port** — the
+`/console/` surface and the `/v1/health`, `/v1/ws`, `/v1/cache`, `/v1/stats`
+and `/v1/config` paths are served on **your app's own port** — the
 port your ASP.NET Core app listens on (e.g. `http://localhost:5123/console/`)
 — not on `:9880`. `/v1/metrics` and `/v1/logs` are not forwarded. The worker's own HTTP API stays bound to `127.0.0.1` on an
 ephemeral loopback port unless you set `Worker.ApiPort` explicitly. Substitute
@@ -40,11 +40,6 @@ your app's origin for `localhost:9880` in the examples below. There is no
 authentication on these paths by default and the worker API token does not
 apply; see [Console](/docs/aspnet-configuration/#console-pagespeedconsole) to
 turn them off or gate them.
-:::
-
-:::next-release{after="2.13.0"}
-The in-process middleware no longer forwards `/v1/capture`: page captures were
-removed. Requests to that path reach your app.
 :::
 
 All endpoints are prefixed with `/v1/`. The server supports HTTP/1.1 only
@@ -97,7 +92,6 @@ worker log (see [Admin console](/docs/admin-console/)). The console
 panels require a 2.1.0 worker or later; against an older or unreachable worker
 the panel reports it as such instead of failing the console.
 
-:::next-release{after="2.13.0"}
 #### Requests for a public reader
 
 A peer on the socket sees everything. A proxy that serves a public, read-only
@@ -117,7 +111,6 @@ long as it lasts, and a log stream is closed.
 Any presence of the header counts, whatever its value, on the socket and on TCP,
 and also next to a valid token. The header only takes rights away. The proxy has
 to set it itself on every such request. An optimizer before 2.14.0 ignores it.
-:::
 
 `--api-port PORT` binds TCP, `127.0.0.1` by default.
 
@@ -181,7 +174,6 @@ optimizer serves, so `GET /v1/logs` still requires the token on TCP, and the
 handshake (see [WebSocket Endpoints](#websocket-endpoints)), since a browser
 cannot carry the token on the handshake itself.
 
-:::next-release{after="2.13.0"}
 Without the token, read-open hides the query values of URLs. The cached-URL
 list, the cooldown table and the `/v1/ws/events` stream show `/page?id=***` in
 place of `/page?id=42`. The name of a parameter stays only where a part of the
@@ -199,7 +191,6 @@ that has sent it as a message, get the full URLs. A wrong token counts as no
 token on these endpoints. The unix socket and `--api-no-auth` show everything,
 unless a request is marked as one
 [for a public reader](#requests-for-a-public-reader).
-:::
 
 `--api-read-open` is an explicit allow-list, not an opt-out. In earlier
 releases an *absent* token opened reads as a side effect; it no longer does,
@@ -506,7 +497,6 @@ Key fields:
 | `serve_classes.notify_suppressed` | Optimizer notifications suppressed by front-end dedup/cooldown |
 | `serve_classes.*_unrecognized`    | Serve-class writes dropped (`class`) or partially ignored (`flags`) |
 
-:::next-release{after="2.13.0"}
 Counters read from the serve statistics file are kept when the optimizer
 restarts. They start again from zero when that file is created anew (an empty
 or new cache directory, or an upgrade that moves the cache directory), after an
@@ -521,7 +511,6 @@ when yours is not the default. When the optimizer starts and finds a value in
 the file that cannot be right, it resets the counters that belong together with
 that value, keeps the others, and logs one warning naming what it reset; the
 sums below can then differ. An impossible start time resets them all.
-:::
 
 `serve_savings` and `serve_classes` are present when serve-time statistics are
 available (the shared `.pagespeed-serve-stats` file). The `serve_savings` byte
@@ -597,13 +586,11 @@ Serve savings per host are `pagespeed_host_hits_served_total`,
 names `serve_savings_by_host` reports (the same host-name rule); the rest is
 `host="(other)"`, a value no host name can take.
 
-:::next-release{after="2.13.0"}
 The series fed by the serve statistics file (bytes and HITs served, serve
 savings per host, Web Bot Auth, RSL-CAP, zero-copy and stale serves) keep their
 values when the optimizer restarts.
 `pagespeed_serve_counters_since_timestamp_seconds` is the Unix time since which
 they count.
-:::
 
 ---
 
@@ -631,7 +618,8 @@ curl http://localhost:9880/v1/config
   "gzip_level": 6,
   "brotli_level": 6,
   "disable_async_css": false,
-  "disable_script_deferral": false,
+  "disable_script_deferral": true,
+  "enable_script_deferral": false,
   "svg_mode": "detect",
   "svg_candidacy_threshold": 50,
   "svg_max_pixels": 65536,
@@ -689,16 +677,14 @@ curl -X PATCH http://localhost:9880/v1/config \
 Fields that fail validation are rejected individually. Valid fields in the same
 request are still applied. A startup-only field is rejected with
 `"Cannot change at runtime"`. All boolean toggle fields (`disable_async_css`,
-`disable_script_deferral`, etc.) are hot-reloadable via `PATCH /v1/config`.
+`enable_script_deferral`, etc.) are hot-reloadable via `PATCH /v1/config`.
 
-:::next-release{after="2.13.0"}
 `enable_image_dimensions` and `enable_script_deferral`, both `false` by default,
 replace `disable_image_dimensions` and `disable_script_deferral`. The former
 names are still accepted with their meaning, and the response carries both, each
 the opposite of the other. When one request has both names, the `enable_...`
 name wins. See
 [HTML transforms](/docs/worker-configuration/#html-optimization-flags).
-:::
 
 ```json
 {
@@ -1032,7 +1018,6 @@ curl -X POST http://localhost:9880/v1/cache/purge \
 
 Omitting the `confirm` field or providing the wrong value returns a 400 error.
 
-:::next-release{after="2.13.0"}
 When the worker runs with
 [`--block-purges`](/docs/worker-configuration/#--block-purges), a refused purge
 answers `403` with `Cache-Control: no-store`, also when the token is valid:
@@ -1048,7 +1033,6 @@ answers `403` with `Cache-Control: no-store`, also when the token is valid:
 
 `api` refuses every purge and `POST /v1/cache/reprocess`; `whole` refuses only a
 purge with `"scope": "all"` and answers with `"kind": "whole"`.
-:::
 
 ### POST /v1/cache/reprocess
 
@@ -1130,17 +1114,6 @@ Each entry also carries the `scheme` it was stored under.
 
 ## Browser capture
 
-These endpoints require `--enable-browser-analysis` and a running Chrome
-instance. If Chrome is unavailable, the API returns 503.
-
-:::caution[Captures currently answer 504]
-The capture endpoints currently answer `504` for every page. The analysis
-browser runs with its network locked down, so it cannot load the requested
-page. No option turns the lockdown off. `--allow-private-urls` allows private
-and loopback URLs past the request check; captures still answer `504`.
-:::
-
-:::next-release{after="2.13.0"}
 Page captures are removed. `POST /v1/capture/waterfall` and
 `POST /v1/capture/screenshot` answer `410 Gone` with the error code `GONE` and
 a short reason, whatever the request body says:
@@ -1157,80 +1130,6 @@ a short reason, whatever the request body says:
 Remove calls to them from your scripts; the paths will not come back. For a waterfall or a screenshot, use your browser's developer tools.
 Browser analysis itself (critical CSS, page measurements, font and script
 coverage, rendered Markdown) is unchanged.
-:::
-
-### POST /v1/capture/waterfall
-
-Capture a network waterfall (HAR-like timing data) for a URL using headless
-Chrome.
-
-```bash
-curl -X POST http://localhost:9880/v1/capture/waterfall \
-  -H "Content-Type: application/json" \
-  -H "X-Requested-With: XMLHttpRequest" \
-  -d '{"url": "https://example.com", "viewport_width": 1280}'
-```
-
-**Request body:**
-
-| Field            | Type   | Default    | Description                       |
-| ---------------- | ------ | ---------- | --------------------------------- |
-| `url`            | string | (required) | Target URL (http or https)        |
-| `viewport_width` | int    | 1280       | Browser viewport width (320-3840) |
-
-**Response:** every request currently answers `504`:
-
-```json
-{
-  "error": {
-    "code": "GATEWAY_TIMEOUT",
-    "message": "navigation failed: net::ERR_NAME_NOT_RESOLVED"
-  }
-}
-```
-
-When the browser can load the page, the response carries
-`page_load_time_ms`, `resource_count` and a `resources` array with one entry per request: URL, method, resource type, MIME
-type, status, `encoded_data_length` (bytes transferred), `data_length`
-(decoded size) and per-phase `timing` in milliseconds.
-
-### POST /v1/capture/screenshot
-
-Capture a PNG screenshot of a URL using headless Chrome.
-
-```bash
-curl -X POST http://localhost:9880/v1/capture/screenshot \
-  -H "Content-Type: application/json" \
-  -H "X-Requested-With: XMLHttpRequest" \
-  -d '{"url": "https://example.com", "viewport_width": 1440, "full_page": true}'
-```
-
-**Request body:**
-
-| Field             | Type   | Default    | Description                             |
-| ----------------- | ------ | ---------- | --------------------------------------- |
-| `url`             | string | (required) | Target URL (http or https)              |
-| `viewport_width`  | int    | 1280       | Browser viewport width (320-3840)       |
-| `viewport_height` | int    | 800        | Browser viewport height (200-10000)     |
-| `full_page`       | bool   | false      | Capture entire page (not just viewport) |
-
-**Response:** every request currently answers `504`, with the same error body
-as the waterfall capture above.
-
-When the browser can load the page, the response carries `data` (the
-screenshot as a base64-encoded PNG image), `format`, `viewport_width` and `viewport_height`.
-
-### Browser capture errors
-
-| Status | Condition                                               |
-| ------ | ------------------------------------------------------- |
-| 400    | Invalid URL, missing `url` field, viewport out of range |
-| 400    | URL targets private/loopback address (unless allowed)   |
-| 502    | Browser renderer crashed during the capture             |
-| 503    | `--enable-browser-analysis` not set                     |
-| 503    | Chrome not running (crashed or still starting)          |
-| 503    | Another capture is running (one at a time); retry shortly |
-| 504    | The browser could not load the page (currently every page, see above), a navigation timeout, or any other capture failure |
 
 ---
 
@@ -1533,21 +1432,12 @@ Some errors include a `details` field with additional context:
 | 403         | `FORBIDDEN`           | Invalid token                                        |
 | 404         | `NOT_FOUND`           | Endpoint or resource not found                       |
 | 405         | `METHOD_NOT_ALLOWED`  | Wrong HTTP method for endpoint                       |
+| 410         | `GONE`                | The endpoint was removed: the two `/v1/capture` paths |
 | 413         | `PAYLOAD_TOO_LARGE`   | Request body exceeds 64 KB                           |
 | 415         | `UNSUPPORTED_MEDIA_TYPE` | `POST` or `PATCH` body is not `application/json`  |
 | 500         | `INTERNAL_ERROR`      | Server-side failure                                  |
-| 502         | `BAD_GATEWAY`         | Upstream (browser) failed while handling the request |
 | 503         | `SERVICE_UNAVAILABLE` | Feature not enabled or dependency unavailable        |
-| 504         | `GATEWAY_TIMEOUT`     | Request timed out, or the browser could not load the page for a capture |
-
-:::next-release{after="2.13.0"}
-| HTTP Status | Code   | Description                                                   |
-| ----------- | ------ | ------------------------------------------------------------- |
-| 410         | `GONE` | The endpoint was removed: the two `/v1/capture` paths          |
-
-`BAD_GATEWAY` (502) is no longer used: only the captures answered it.
-`GATEWAY_TIMEOUT` (504) now only means that the request timed out.
-:::
+| 504         | `GATEWAY_TIMEOUT`     | Request timed out                                    |
 
 When the connection limit (32) is reached, new connections are closed without
 a response, so there is no status code for it.
@@ -1570,19 +1460,12 @@ a response, so there is no status code for it.
 | POST   | `/v1/cache/purge`        | Yes  | Purge URL or full cache        |
 | POST   | `/v1/cache/reprocess`    | Yes  | Re-optimize a URL              |
 | GET    | `/v1/cache/cooldowns`    | Yes  | List active cooldowns          |
-| POST   | `/v1/capture/waterfall`  | Yes  | Network waterfall capture      |
-| POST   | `/v1/capture/screenshot` | Yes  | Page screenshot capture        |
+| POST   | `/v1/capture/waterfall`  | Yes  | Removed; answers `410`         |
+| POST   | `/v1/capture/screenshot` | Yes  | Removed; answers `410`         |
 | WS     | `/v1/ws/stats`           | Yes  | Live stats streaming           |
 | WS     | `/v1/ws/events`          | Yes  | Real-time optimization events  |
 | WS     | `/v1/ws/logs`            | Yes  | Real-time log streaming        |
 | GET    | `/console/*`             | No   | Web console static files       |
-
-:::next-release{after="2.13.0"}
-| Method | Path                     | Auth | Description                    |
-| ------ | ------------------------ | ---- | ------------------------------ |
-| POST   | `/v1/capture/waterfall`  | Yes  | Removed; answers `410`         |
-| POST   | `/v1/capture/screenshot` | Yes  | Removed; answers `410`         |
-:::
 
 ## Next steps
 
@@ -1593,7 +1476,7 @@ a response, so there is no status code for it.
 - [Configuration reference](/docs/configuration/) -- Apache and nginx directives
 - [API reference](/docs/api-reference/) -- IPC wire format, management socket,
   capability mask encoding, and C API
-- [Browser Analysis](/docs/browser-analysis/) -- How the capture endpoints
-  use headless Chrome
+- [Browser Analysis](/docs/browser-analysis/) -- How the optimizer uses
+  headless Chrome
 - [Troubleshooting](/docs/troubleshooting/) -- Common issues and diagnostic
   techniques

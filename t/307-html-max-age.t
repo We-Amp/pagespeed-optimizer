@@ -2,8 +2,9 @@
 # Copyright (c) 2026 We-Amp B.V.
 
 # The Cache-Control header of a page from the cache: a max-age when
-# pagespeed_html_max_age or the origin gives the page a lifetime, and no-cache
-# when neither does.
+# pagespeed_html_max_age or the origin gives the page a lifetime.  When
+# neither does, a page is used only after the origin confirmed it, so one
+# without an ETag or Last-Modified comes from the origin.
 #
 # t/seed-307.sh stores the pages.  "stored" is the copy from the cache,
 # "origin" the answer of the origin.
@@ -68,10 +69,10 @@ __DATA__
 --- request eval
 ["GET /max-age", "GET /plain"]
 --- response_body chomp eval
-["stored", "stored"]
+["stored", "origin"]
 --- response_headers eval
 ["Cache-Control: must-revalidate, max-age=600",
- "Cache-Control: no-cache"]
+ "!Cache-Control"]
 
 
 === TEST 4: a no-cache of the origin goes before the directive

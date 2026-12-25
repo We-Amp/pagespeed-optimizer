@@ -80,10 +80,19 @@ cc_library(
     deps = [
         ":cache_control_header",
         ":headers_sidecar",
+        ":html_head_policy",
         ":markdown_coding",
         ":origin_cache_control",
         "//lib/classify:alternate_metadata",
     ],
+)
+
+cc_library(
+    name = "html_head_policy",
+    srcs = ["html_head_policy.cc"],
+    hdrs = ["html_head_policy.h"],
+    visibility = ["//:internal"],
+    deps = [":headers_sidecar"],
 )
 
 cc_library(

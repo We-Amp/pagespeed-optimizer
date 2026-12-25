@@ -294,6 +294,7 @@ from origin
 --- raw_request eval
 "GET /hints HTTP/1.1\r
 Host: localhost\r
+Cache-Control: no-cache\r
 Accept: text/html\r
 Connection: close\r
 \r

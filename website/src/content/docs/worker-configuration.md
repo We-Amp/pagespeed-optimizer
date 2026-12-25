@@ -32,7 +32,7 @@ This shape has a small configuration surface: two required nginx directives
 (`pagespeed on;` and `pagespeed_cache_path`), a shared configuration file the
 worker writes, and the worker's command-line flags. The reference below is
 generated from the product's source, so it lists exactly what the shipped
-binaries accept: the 18 directives of the thin module from its command table,
+binaries accept: the directives of the thin module from its command table,
 and every flag of the worker from its own `--help` text, each as a fixed
 Syntax / Default block (the directives also list their context). Everything
 past the two required directives is optional tuning.
@@ -192,8 +192,9 @@ mode suppresses the synthesis regardless of this flag; see
 - **Default:** `on`
 - **Context:** http, server, location
 
-Answers `If-None-Match` and `If-Modified-Since` requests with `304 Not Modified`
-when the cached body still matches.
+When a cached entry is stale and has an `ETag` or `Last-Modified` value, asks the
+origin with `If-None-Match` or `If-Modified-Since` instead of fetching the whole
+file again. On a `304` the cached content is kept and refreshed.
 
 #### pagespeed_stale_if_error_max_age {#pagespeed_stale_if_error_max_age}
 
@@ -205,6 +206,38 @@ Window in seconds during which a stale cached response may be served when the
 origin fails; `0` disables it. The default matches the `stale-if-error=86400`
 that aggressive mode advertises to downstream caches.
 
+:::next-release{after="2.13.0"}
+#### pagespeed_html_compare {#pagespeed_html_compare}
+
+- **Syntax:** `pagespeed_html_compare on | off;`
+- **Default:** `off`
+- **Context:** http, server, location
+
+For HTML that the origin sends without a lifetime above zero and without an
+`ETag` or `Last-Modified` header. When on, the module waits for the end of the
+origin's response and compares it with the page it stored earlier. If the page
+and its headers are the same, the visitor gets the optimized copy, with
+`X-PageSpeed: REVALIDATED` and `X-PageSpeed-Revalidation: compare`. If anything
+differs, the visitor gets the origin's response unchanged.
+
+- This is not a page cache: every request still goes to the origin.
+- The first visits to a page are not optimized. A page is stored after two
+  responses in a row were the same, and pages that differ on every request (a
+  token or a timestamp in the HTML) are never optimized.
+- A response that needs more than 50 ms from its first to its last byte, or is
+  larger than 1 MB, is passed on as it arrives. Each nginx worker process holds
+  at most 16 MB of responses.
+- Measure your own pages before you leave it on. In our page load test with a
+  WordPress shop, the compressed HTML was 15 to 20% smaller, but the pages did
+  not appear sooner, also not with the origin on the same machine. On a slow
+  connection, the largest element of two pages appeared 20 to 30 ms later.
+- With an origin at a distance, leave it off: the visitor waits for the last
+  byte from the origin before the first byte is sent, up to 50 ms later than
+  without it.
+- Needs `proxy_buffering` (or its FastCGI counterpart), which is on by default.
+- Use one front end per cache volume.
+:::
+
 #### pagespeed_html_max_age {#pagespeed_html_max_age}
 
 - **Syntax:** `pagespeed_html_max_age seconds;`
@@ -214,7 +247,10 @@ that aggressive mode advertises to downstream caches.
 Default `max-age` in seconds for HTML the origin serves without a
 `Cache-Control` header, for [HTML caching](#html-caching). A page from the cache
 is sent with this `max-age`, so browsers and shared caches can reuse it for that
-time without asking your server. With `0` it is sent with `no-cache`.
+time without asking your server. With `0`, a page without a lifetime is used from
+the cache only after the origin confirmed it by its `ETag` or `Last-Modified`, and
+it is then sent with `no-cache`. A page without these headers is not stored, and it
+is passed on without HTML optimization.
 
 #### pagespeed_css_max_age {#pagespeed_css_max_age}
 
@@ -268,11 +304,9 @@ whatever this is set to. An unknown word stops nginx from starting. See
 Revalidates HTML at the origin when the browser force-refreshes (Ctrl+F5 /
 `Cache-Control: no-cache` on the request).
 
-:::next-release{after="2.13.0"}
 This is an older name for one word of `pagespeed_ignore_client_directives`: `on`
 takes `reload-html` off the inherited list, `off` puts it on. Where both names
 are set at one level, the newer one wins and nginx logs a warning.
-:::
 
 #### pagespeed_force_refresh {#pagespeed_force_refresh}
 
@@ -282,11 +316,9 @@ are set at one level, the newer one wins and nginx logs a warning.
 
 Revalidates every non-HTML type at the origin on a browser force-refresh.
 
-:::next-release{after="2.13.0"}
 This is an older name for one word of `pagespeed_ignore_client_directives`: `on`
 takes `reload-files` off the inherited list, `off` puts it on. Where both names
 are set at one level, the newer one wins and nginx logs a warning.
-:::
 
 #### pagespeed_trust_x_forwarded_proto {#pagespeed_trust_x_forwarded_proto}
 
@@ -403,10 +435,8 @@ cache-served responses. The [cache-control guide](/docs/cache-control/) walks
 through the resulting headers per content type, and
 [Cache modes](/docs/cache-modes/) through `pagespeed_cache_mode`.
 
-:::next-release{after="2.13.0"}
 `pagespeed_ignore_client_directives` replaces the two `pagespeed_force_refresh*`
 directives, which keep working.
-:::
 
 ### Cache-directory generation check
 
@@ -484,7 +514,6 @@ The shared config file is written on worker startup and whenever settings change
 via `PATCH /v1/config`. This eliminates the need to duplicate configuration
 between the nginx config and worker flags.
 
-:::next-release{after="2.13.0"}
 When nginx cannot read the file after a change, or finds it incomplete, it keeps
 the settings it read before, reads the file again every second, and logs each
 reason once: `cannot use the shared config at ...; keeping the settings read
@@ -501,7 +530,6 @@ master process has the change too.
 
 To turn a rule off, restart the optimizer without its flag. To make nginx forget
 the settings of an optimizer you removed, restart nginx: a reload keeps them.
-:::
 
 On a cache miss, nginx reads the `socket_path` from the shared config and sends
 a fire-and-forget notification to the worker. If the socket is not available
@@ -510,7 +538,7 @@ dropped. The original content continues to be served from the cache.
 
 ## Configuration file keys {#config-file-keys}
 
-Settings that can change while the worker runs are stored in `pagespeed.json`, in the directory that holds the cache directory (the parent of `--cache-path`). The same keys are read and written by `GET /v1/config` and `PATCH /v1/config` (see the [HTTP API](/docs/http-api/)). Most keys have a matching [worker flag](#worker-flags). A few keys, such as `avif_speed`, have no flag and are set in the file or through the API only.
+Settings that can change while the worker runs are stored in `pagespeed.json`, in the same directory as the cache file: `/var/cache/pagespeed-optimizer/v4/pagespeed.json` with the packages, `/data/pagespeed.json` in the container images, unless you set `DATA_DIR`. The same keys are read and written by `GET /v1/config` and `PATCH /v1/config` (see the [HTTP API](/docs/http-api/)). Most keys have a matching [worker flag](#worker-flags). A few keys, such as `avif_speed`, have no flag and are set in the file or through the API only.
 
 Startup-only settings (socket path, cache path and size, thread count, connection limits, query-string stripping, host aliases and the Web Bot Auth and RSL-CAP settings) are not keys: a `PATCH` that names one is answered with "Cannot change at runtime" and the setting is left as it was. A value outside its accepted range is rejected or clamped, as the table says, and `PATCH` reports each outcome in `applied`, `rejected` and `warnings`. Where a flag starts with `--no-` or `--disable-`, the key is its positive or `disable_` counterpart, so `--no-lazy-load-images` is `"disable_lazy_load": true` and `--no-content-analysis` is `"content_analysis": false`.
 
@@ -592,7 +620,8 @@ Startup-only settings (socket path, cache path and size, thread count, connectio
 The `factory_worker` binary accepts the flags below. The blocks are generated
 from the worker's own usage text, so a flag listed here is a flag the shipped
 binary accepts, and `--help` on your installed version shows the same list.
-Boolean `--no-…` flags switch off a transform that is on by default; the
+Boolean `--no-…` flags switch a transform off, and
+`--enable-…` flags switch on one that is off by default; the
 `(default: …)` in a description is the worker's own wording.
 
 <!-- generated:begin worker-flags -->
@@ -675,8 +704,7 @@ is full, the oldest entries are overwritten first. See [Sizing the cache](#sizin
 After you change the size, restart the optimizer and then reload nginx: a
 running nginx keeps using the volume of the old size until it is reloaded.
 
-:::next-release{after="2.13.0"}
-**Sizes with a unit.** Every flag that takes `BYTES` also accepts a whole number
+**Sizes with a unit.** From 2.14.0, every flag that takes `BYTES` also accepts a whole number
 followed by K, M or G, counted in steps of 1024: `--cache-size 2G` is
 2147483648 bytes. `KB`, `KiB` and `Ki` mean the same as `K`, and so on for M and G;
 upper and lower case are the same, and there is no space before the unit. The
@@ -691,7 +719,6 @@ size just below the smallest possible one, from 512 KiB, becomes 1 MiB. All are
 logged as a warning at startup that names the setting and
 the value in use. A value that does not start with a number stops the worker
 with an error that names the setting.
-:::
 
 #### --ram-cache-size {#--ram-cache-size}
 
@@ -746,10 +773,8 @@ Thread pool size for notification processing (default: auto)
 `auto` sizes the pool from the CPUs the worker may use, following the CPU limit of its container or cgroup. See
 [Threading and memory](#threading).
 
-:::next-release{after="2.13.0"}
 The limit is also followed when it is set on a systemd service, with
 `CPUQuota=`, or on a slice above it. The worker starts at least two threads.
-:::
 
 #### --max-connections {#--max-connections}
 
@@ -1612,16 +1637,9 @@ Optimization profiles expire after this many seconds and are re-analyzed.
 
 Deprecated and ignored
 
-Off by default for security. Enable only in development, or when the worker
-has to analyze sites on private networks. `--allow-private-urls` allows private
-and loopback URLs past the request check; captures still answer `504` (see
-[Browser capture](/docs/http-api/#browser-capture)).
-
-:::next-release{after="2.13.0"}
 This option is deprecated and ignored: page captures are removed, and nothing
 else read it. The optimizer still starts with it and prints one warning; remove
 it, or `PAGESPEED_ALLOW_PRIVATE_URLS`, from your configuration.
-:::
 
 :::next-release{after="2.13.0"}
 #### --reset-serve-counters {#--reset-serve-counters}
@@ -1841,11 +1859,9 @@ Reserved for a later release; accepted but not yet applied.
 
 `0` picks a value from the number of colors in the image.
 
-:::next-release{after="2.13.0"}
 A fixed value applies to every image: higher values keep similar colors apart,
 lower values merge them. `1` acts as `2`, because a real `1` would merge every
 color into one. Up to 2.13.0, a fixed value was ignored for most images.
-:::
 
 #### --svg-filter-speckle {#--svg-filter-speckle}
 
@@ -2151,21 +2167,16 @@ falls back to the `Unknown` content class for all images.
 
 ## HTML transforms {#html-optimization-flags}
 
-The HTML transforms are on by default and switched off individually with
+Most HTML transforms are on by default and switched off individually with
 [`--no-lazy-load-images`](#--no-lazy-load-images),
-[`--no-image-dimensions`](#--no-image-dimensions),
 [`--no-lcp-preload`](#--no-lcp-preload),
 [`--no-preconnect-injection`](#--no-preconnect-injection),
 [`--no-async-css`](#--no-async-css) and
-[`--no-css-import-flattening`](#--no-css-import-flattening);
-[`--enable-speculation-rules`](#--enable-speculation-rules) switches on the one
-transform that is off by default. Script deferral has no flag of its own: it
-runs as part of HTML optimization and is governed by browser script analysis.
-To turn it off, set `"disable_script_deferral": true` in `pagespeed.json` or
-through `PATCH /v1/config`.
+[`--no-css-import-flattening`](#--no-css-import-flattening).
+[`--enable-speculation-rules`](#--enable-speculation-rules) switches on
+speculation rules, which are off by default.
 
-:::next-release{after="2.13.0"}
-Two transforms that can break pages are off by default and need a setting to
+Two transforms that can break pages are off by default since 2.14.0 and need a setting to
 switch them on: [image dimensions](#image-dimensions) and
 [script deferral](#script-deferral). Both have a flag, an environment variable
 for the container images, and a key in `pagespeed.json`:
@@ -2192,7 +2203,6 @@ the `enable_...` name to switch the transform on.
 
 **After you switch one of them off**, purge the cache. Pages stored while it was
 on keep the added attributes until they are optimized again.
-:::
 
 Lazy loading skips the LCP candidate image (which gets `fetchpriority="high"`
 instead), the first 3 body images when an LCP candidate is identified, and the
@@ -2244,7 +2254,7 @@ path (`https://www.example.com/js/`) does not count as allowing the loader. A
 policy that a proxy adds after the optimizer's front end is not visible to it:
 turn async CSS off (`--no-async-css`) if such a policy blocks the loader.
 
-Script deferral adds the `defer` attribute to `<script src="...">` tags that
+When you switch it on, script deferral adds the `defer` attribute to `<script src="...">` tags that
 browser script analysis has identified as safe to defer. Scripts already marked
 with `async`, `defer`, or `type="module"` are left unchanged. The worker uses
 path-boundary suffix matching to map analysis results to script URLs across
@@ -2305,8 +2315,9 @@ surface and the matching module filter(s), so operators coming from a
 filter-based configuration can find the new knob and `/analyze` filter chips
 can deep-link to a specific transform.
 
-Toggleable transforms expose a `factory_worker --no-<name>` flag and are
-enabled by default. Always-on transforms run from the master switch
+Toggleable transforms are on by default and expose a `factory_worker
+--no-<name>` flag, except those marked "Off by default", which have an
+`--enable-<name>` flag. Always-on transforms run from the master switch
 (`pagespeed on;`) and cannot be turned off individually; the only way to
 suppress them is the coarse `--disable-html` / `--disable-css` /
 `--disable-js` / `--disable-image` family or per-location `pagespeed off;`.
@@ -2330,13 +2341,10 @@ specific URL patterns. The proactive variant family is tuned via the
 
 Adds `width` and `height` attributes to `<img>` tags that are missing
 them, reserving layout space before the image loads and improving CLS.
-Dimensions are read from the worker's cached image headers. Toggleable
-via [`--no-image-dimensions`](#--no-image-dimensions). When
-[browser analysis](#browser-analysis) is enabled, rendered dimensions
-from headless Chrome take precedence over decoded pixel dimensions.
+Dimensions are read from the headers of the cached image file, for JPEG, PNG, GIF
+and WebP images.
 (module equivalent: `insert_image_dimensions`.)
 
-:::next-release{after="2.13.0"}
 Off by default. Switch it on with
 [`--enable-image-dimensions`](#--enable-image-dimensions) or one of the
 [other ways](#html-optimization-flags). In the ASP.NET Core package it is
@@ -2365,7 +2373,6 @@ The size always comes from the image file. These images are left alone:
 
 It cannot see that a script puts another file in the `src` later, as in some
 image galleries: the image then keeps the proportions of the first file.
-:::
 
 ### Lazy load images {#lazy-load-images}
 
@@ -2417,6 +2424,10 @@ middleware works differently: it adds the heuristic block
 [by default](/docs/aspnet-configuration/#html-processing-pagespeedhtml), and the stylesheets stay
 render-blocking unless you turn on `EnableAsyncCss`. (module
 equivalent: `prioritize_critical_css`.)
+
+Browser analysis looks only at pages with a lifetime above zero, stated by
+the site or set with [`pagespeed_html_max_age`](#pagespeed_html_max_age) or
+[`HtmlMaxAgeSeconds`](/docs/aspnet-configuration/).
 
 :::caution[Critical-CSS inlining can break dark mode]
 Critical-CSS extraction analyses the page in its rendered state at extraction
@@ -2477,11 +2488,8 @@ coverage analysis has identified as safe to defer, so they execute
 after HTML parsing instead of blocking it. Scripts already marked
 `async`, `defer`, or `type="module"` are left unchanged. Runs as part of
 HTML optimization when [browser analysis](#browser-analysis) has produced a
-script profile; it has no flag of its own. The config key
-`disable_script_deferral` turns it off. (module equivalent:
-`defer_javascript`.)
+script profile. (module equivalent: `defer_javascript`.)
 
-:::next-release{after="2.13.0"}
 Off by default. Switch it on with
 [`--enable-script-deferral`](#--enable-script-deferral) or one of the
 [other ways](#html-optimization-flags). It needs
@@ -2503,7 +2511,6 @@ under any name. In practice this means that few pages get a `defer`.
 
 It cannot see a script that another script adds to the page, so test your pages
 before you switch it on.
-:::
 
 ### CSS minification {#css-minification}
 
@@ -2562,12 +2569,12 @@ only those is still served a page marked `public` or `s-maxage`.
 A page from the cache is sent with the `max-age` of its lifetime: the one the
 origin sent, or `pagespeed_html_max_age`. Browsers and CDNs can reuse it for that
 time without asking your server, so choose a value you can accept for a page that
-has changed. A page without a lifetime is sent with `no-cache`, so they
-revalidate it on every navigation. Conditional revalidation
-([`pagespeed_conditional_revalidation on`](#pagespeed_conditional_revalidation),
-the default) keeps that cheap by answering with `304 Not Modified` when
-the cached body still matches. HTML caching runs in the optimizer worker; the
-module always passes HTML through to the origin and rewrites in flight.
+has changed. A page without a lifetime is stored only when it has an `ETag` or
+`Last-Modified`. The module then asks the origin at every visit and sends the
+page with `no-cache`, so browsers and CDNs revalidate it on every navigation.
+When the client's copy still matches, nginx answers with `304 Not Modified`. The
+nginx module serves the cached page; the optimizer worker writes the optimized
+version into the cache.
 
 ## Browser analysis
 
@@ -2869,7 +2876,7 @@ the Docker image uses `/data/pagespeed.sock.mgmt`. The commands below use the
 package path; substitute yours. This socket accepts newline-terminated
 text commands and returns a response before closing the connection; the one
 exception is a successful `AUTH`, which keeps the connection open for the
-`PURGE` that follows.
+`PURGE` or `PURGE-ALL` that follows.
 
 ### Connecting to the management socket
 
@@ -2945,7 +2952,6 @@ After a PURGE, the next request for that URL will be a cache miss. Nginx will
 proxy to the origin, re-cache the response, and send a new notification to the
 worker.
 
-:::next-release{after="2.13.0"}
 ### `PURGE-ALL` command
 
 Empties the whole cache: the same reset as
@@ -2966,7 +2972,6 @@ working when the HTTP API refuses purges.
 
 Keep the purge token in the worker's environment only. nginx, Apache and the
 application do not need it, and a process that can read it can purge.
-:::
 
 ### Cache invalidation
 
@@ -3101,7 +3106,7 @@ http {
         server_name <your-domain>;
 
         pagespeed on;
-        pagespeed_cache_path /var/lib/pagespeed/cache.vol;
+        pagespeed_cache_path /var/cache/pagespeed-optimizer/v4/cache;
         # Worker socket and HTML toggle are read
         # automatically from pagespeed-shared.conf
 
@@ -3141,6 +3146,9 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 ```
+
+The cache directory must exist and be writable by the `pagespeed` user, and the
+user nginx runs as must be in the group `pagespeed`.
 
 (The packaged unit — `deploy/pagespeed-optimizer.service` — adds the full
 hardening set: empty `CapabilityBoundingSet`, `ProtectSystem=strict`,

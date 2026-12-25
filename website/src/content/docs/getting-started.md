@@ -6,7 +6,7 @@ description: 'Pick an integration and get mod_pagespeed serving optimized pages:
 order: 1
 group: 'Start here'
 menu: true
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-24
 faq:
   - q: 'Which mod_pagespeed integration should I pick?'
     a: 'The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. The defaults differ: the native module changes pages with its own filters, the Docker reverse proxy with the optimizer worker.'
@@ -89,7 +89,8 @@ details, and [the Apache page](/apache/) is a short summary.
 
 First [see which nginx you have](/docs/installation-module/#which-nginx). The
 commands below are for the distribution's own nginx. With nginx.org's nginx, use
-the package name and the extra `include` line from that step instead.
+the package name and the extra `include` line from that step instead. On Debian
+and Ubuntu, if nginx is not installed yet, run `sudo apt-get install nginx` first.
 
 ```bash
 sudo apt-get install pagespeed-optimizer
@@ -212,6 +213,12 @@ so a HEAD never turns into a HIT there.
   asynchronous: the first request serves the original bytes and
   notifies the worker. A `HIT` comes from the cache and can still be the original;
   the worker's version follows once it is ready.
+  With the Docker reverse proxy, from 2.14.0 this needs a page with a lifetime:
+  `Cache-Control: max-age` above zero or `Expires` from your site, or
+  [`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_age)
+  for pages without `Cache-Control`. A page with only an `ETag` or
+  `Last-Modified` shows `REVALIDATED`, and a page with none of these shows
+  `MISS` every time.
 
 No header, or `MISS` on every request? [Is it working?](/docs/is-it-working/)
 lists every marker and the first checks to run;

@@ -36,7 +36,9 @@ info() { echo "  ..    $*"; }
 head_() { echo; echo "== $* =="; }
 
 cleanup() {
-  docker rm -f "${RUN_ID}-worker" "${RUN_ID}-nginx" "${RUN_ID}-mig" >/dev/null 2>&1 || true
+  docker rm -f "${RUN_ID}-worker" "${RUN_ID}-nginx" "${RUN_ID}-mig" "${RUN_ID}-origin" >/dev/null 2>&1 || true
+  docker volume rm "${RUN_ID}-maxage" >/dev/null 2>&1 || true
+  docker network rm "${RUN_ID}-net" >/dev/null 2>&1 || true
   docker rmi -f "${RUN_ID}-harness" >/dev/null 2>&1 || true
   for v in fresh migrate sandbox chrome chromeneg hostile peervol peerjson peersib peergen emptygen genmode modes asuser harness comb; do
     docker volume rm "${RUN_ID}-${v}" >/dev/null 2>&1 || true
@@ -1154,6 +1156,107 @@ if [ -n "$COMBINED_IMAGE" ]; then
 else
   info "no combined image supplied (3rd argument); skipping its leg"
 fi
+
+# --------------------------------------------------------------------------
+head_ "12. PAGESPEED_HTML_MAX_AGE (HTML the origin gives no lifetime)"
+
+# An origin whose pages state no lifetime and have no validator. /cookie sets a
+# cookie and /private says so: those two must never come from the cache.
+origin_conf='events {}
+http { server { listen 80; default_type text/html;
+  location = /plain { return 200 "<html><head><title>t</title></head><body><p>page</p></body></html>"; }
+  location = /cookie { add_header Set-Cookie "session=1"; return 200 "<html><head><title>t</title></head><body><p>page</p></body></html>"; }
+  location = /private { add_header Cache-Control "private"; return 200 "<html><head><title>t</title></head><body><p>page</p></body></html>"; }
+} }'
+docker network create "${RUN_ID}-net" >/dev/null
+docker run -d --name "${RUN_ID}-origin" --network "${RUN_ID}-net" -e ORIGIN_CONF="$origin_conf" \
+  --entrypoint sh "$NGINX_IMAGE" \
+  -c 'printf "%s" "$ORIGIN_CONF" > /tmp/origin.conf && exec nginx -c /tmp/origin.conf -g "daemon off;"' >/dev/null
+
+# states PATH [CURL_ARG...]: the X-PageSpeed values of eight requests.
+states() {
+  local path="$1" _
+  shift
+  for _ in $(seq 1 8); do
+    docker exec "${RUN_ID}-nginx" curl -s -m 5 -o /dev/null -D - "$@" "http://127.0.0.1${path}" 2>/dev/null \
+      | tr -d '\r' | sed -n 's/^X-PageSpeed: //p'
+    sleep 1
+  done | sort -u | tr '\n' ' '
+}
+
+# max_age_leg VALUE WANT [COMBINED]: with PAGESPEED_HTML_MAX_AGE=VALUE, /plain
+# comes from the cache (WANT=stored) or never does (WANT=passed). With a third
+# argument, one container of that image runs both processes.
+max_age_leg() {
+  local got path image="${3:-$NGINX_IMAGE}"
+  docker volume create "${RUN_ID}-maxage" >/dev/null
+  if [ -z "${3:-}" ]; then
+    docker run -d --name "${RUN_ID}-worker" --network "${RUN_ID}-net" --shm-size=256m \
+      -v "${RUN_ID}-maxage:/data" -e CACHE_SIZE=67108864 "$WORKER_IMAGE" >/dev/null
+    if ! wait_for_worker "${RUN_ID}-worker"; then
+      fail "PAGESPEED_HTML_MAX_AGE='$1': the worker did not start"
+    fi
+  fi
+  docker run -d --name "${RUN_ID}-nginx" --network "${RUN_ID}-net" --shm-size=256m \
+    -v "${RUN_ID}-maxage:/data" -e CACHE_SIZE=67108864 \
+    -e BACKEND_HOST="${RUN_ID}-origin" -e BACKEND_PORT=80 -e PAGESPEED_HTML_MAX_AGE="$1" \
+    "$image" >/dev/null
+  for _ in $(seq 1 30); do
+    docker exec "${RUN_ID}-nginx" curl -s -m 5 -o /dev/null http://127.0.0.1/health 2>/dev/null && break
+    sleep 1
+  done
+  got="$(states /plain)"
+  if [ "$2" = stored ] && [[ "$got" == *HIT* ]]; then
+    pass "PAGESPEED_HTML_MAX_AGE='$1': a page without a lifetime comes from the cache ($got)"
+  elif [ "$2" = passed ] && [ "$got" = "MISS " ]; then
+    pass "PAGESPEED_HTML_MAX_AGE='$1': a page without a lifetime is passed on ($got)"
+  else
+    fail "PAGESPEED_HTML_MAX_AGE='$1': expected $2, X-PageSpeed was: $got"
+    docker logs "${RUN_ID}-nginx" 2>&1 | tail -10
+  fi
+  for path in /cookie /private; do
+    got="$(states "$path")"
+    if [ "$got" = "MISS " ]; then
+      pass "PAGESPEED_HTML_MAX_AGE='$1': $path is never stored"
+    else
+      fail "PAGESPEED_HTML_MAX_AGE='$1': $path must never be stored, X-PageSpeed was: $got"
+    fi
+  done
+  docker rm -f "${RUN_ID}-nginx" "${RUN_ID}-worker" >/dev/null 2>&1 || true
+  docker volume rm "${RUN_ID}-maxage" >/dev/null 2>&1 || true
+}
+max_age_leg "" passed
+max_age_leg 300 stored
+
+# refused IMAGE VALUE: the container stops and says why.
+refused() {
+  local out
+  if out="$(docker run --rm -e PAGESPEED_HTML_MAX_AGE="$2" "$1" nginx -t 2>&1)"; then
+    fail "PAGESPEED_HTML_MAX_AGE='$2' was accepted"
+  elif [[ "$out" == *"PAGESPEED_HTML_MAX_AGE must be a whole number of seconds"* ]]; then
+    pass "PAGESPEED_HTML_MAX_AGE='$2' is refused with the reason"
+  else
+    fail "PAGESPEED_HTML_MAX_AGE='$2' failed without the reason: $out"
+  fi
+}
+for v in -1 5m 1.5 4294967296 "300; pagespeed off"; do refused "$NGINX_IMAGE" "$v"; done
+if [ -n "$COMBINED_IMAGE" ]; then
+  info "the combined image, which has an entrypoint of its own:"
+  max_age_leg 300 stored "$COMBINED_IMAGE"
+  refused "$COMBINED_IMAGE" 5m
+else
+  info "no combined image supplied (3rd argument); skipping its leg"
+fi
+# The published example must stay a valid config when only its upstream is
+# edited (deploy/README.md), so it carries no placeholder for this setting.
+if docker run --rm --entrypoint sh "$NGINX_IMAGE" -c \
+  'sed "s/\${BACKEND_HOST}:\${BACKEND_PORT}/127.0.0.1:1/" /etc/nginx/nginx.conf.template > /tmp/own.conf && nginx -t -c /tmp/own.conf' >/dev/null 2>&1; then
+  pass "nginx.conf.example is a valid config once its upstream is edited"
+else
+  fail "nginx.conf.example is not a valid config once its upstream is edited"
+fi
+docker rm -f "${RUN_ID}-origin" >/dev/null 2>&1 || true
+docker network rm "${RUN_ID}-net" >/dev/null 2>&1 || true
 
 # --------------------------------------------------------------------------
 echo

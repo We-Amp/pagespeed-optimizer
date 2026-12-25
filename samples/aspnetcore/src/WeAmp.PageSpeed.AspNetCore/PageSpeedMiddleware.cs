@@ -2,6 +2,7 @@
 // Copyright (c) 2026 We-Amp B.V.
 
 using System.Buffers;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
@@ -199,6 +200,11 @@ public sealed class PageSpeedMiddleware
 
         // Read on the HIT, early-hints and record paths below.
         bool requestHasCookie = CookieRequestCacheRule.RequestHasCookie(context.Request);
+        // For what is stored, credentials in a header count as a cookie does:
+        // the application may answer this client differently.
+        bool requestIsPersonal = requestHasCookie ||
+            context.Request.Headers.ContainsKey("Authorization") ||
+            context.Request.Headers.ContainsKey("Proxy-Authorization");
 
         // ── CACHE HIT fast path ──────────────────────────────────
         // Skip cache on force-refresh (Ctrl+F5: Cache-Control: no-cache
@@ -209,6 +215,8 @@ public sealed class PageSpeedMiddleware
             opts.IgnoreClientDirectives, OperatorPolicy.ReloadHtml);
         bool ignoreReloadOfFiles = OperatorPolicy.Lists(
             opts.IgnoreClientDirectives, OperatorPolicy.ReloadFiles);
+        // Set when the URL has an entry that is not fresh any more.
+        bool refreshing = false;
         if (!reload || ignoreReloadOfPages || ignoreReloadOfFiles)
         {
             try
@@ -242,10 +250,30 @@ public sealed class PageSpeedMiddleware
                     }
                 }
 
-                using var cached = agentEntitled == 1
+                using var best = agentEntitled == 1
                     ? _cache.ReadBestAgent(url, hostname, scheme, mask, agentEntitled)
                     : _cache.ReadBest(url, hostname, scheme, mask);
-                if (cached != null)
+                bool bestIsMarkdown = best != null && agentEntitled == 1 &&
+                    (best.Mask & 0xFF) == SentinelId.AgentMarkdown;
+                // Only a fresh entry is used without asking the application.
+                // The Markdown copy says nothing about its own lifetime: the
+                // recorded page decides for it.
+                var freshness = default(EntryFreshness);
+                if (best != null)
+                    freshness = bestIsMarkdown
+                        ? RecordedPageFreshness(url, hostname, scheme, opts)
+                        : Freshness(best, opts);
+                // An optimized variant keeps the lifetime of the response it
+                // was made from until the worker renews it. The recorded
+                // response itself may have been stored again since.
+                using var recorded = best != null && !freshness.Fresh && !bestIsMarkdown
+                    ? _cache.ReadAlternate(url, hostname, scheme, (byte)DefaultMask)
+                    : null;
+                refreshing = best != null && !freshness.Fresh;
+                if (recorded != null) freshness = Freshness(recorded, opts);
+
+                var cached = recorded ?? best;
+                if (cached != null && freshness.Fresh)
                 {
                     // Did the gate hand us the markdown variant? (Only an entitled
                     // markdown request can reach here, and the binding gate already
@@ -261,11 +289,11 @@ public sealed class PageSpeedMiddleware
                     // The response headers the application set when the entry was
                     // stored ride along with it. An entry that cannot be served
                     // with them is treated as a miss and refetched.
-                    // A request carrying a cookie is served only an entry the
+                    // A request carrying a cookie or credentials is served only an entry the
                     // origin marked public or gave one s-maxage above zero
                     // (CookieRequestCacheRule); otherwise it goes to the
                     // application.
-                    var stored = requestHasCookie &&
+                    var stored = requestIsPersonal &&
                                  !StoredEntrySharedWithCookieRequest(
                                      cached, url, hostname, scheme, servedAgentMarkdown)
                         ? new StoredHeaders(false, null)
@@ -274,7 +302,8 @@ public sealed class PageSpeedMiddleware
                     if (stored.Usable && !honourReload)
                     {
                         if (ServeCacheHit(context, cached, url, hostname, scheme, mask,
-                                          opts, servedAgentMarkdown, stored.Fields))
+                                          opts, servedAgentMarkdown, stored.Fields,
+                                          freshness.EffectiveMaxAge))
                         {
                             await WriteBorrowedContentAsync(context, cached);
                         }
@@ -300,7 +329,7 @@ public sealed class PageSpeedMiddleware
         // are not stored with the entry.
         var capture = new MissCapture(context.Response);
         var hintLinksBefore = context.Response.Headers.Link.ToArray();
-        AddEarlyHintLinkHeaders(context, url, hostname, scheme, requestHasCookie);
+        AddEarlyHintLinkHeaders(context, url, hostname, scheme, requestIsPersonal, opts);
         capture.OwnLinks.AddRange(SubtractLines(
             context.Response.Headers.Link.ToArray(), hintLinksBefore));
 
@@ -370,21 +399,25 @@ public sealed class PageSpeedMiddleware
         // Classify response content type (managed, no P/Invoke needed).
         var responseContentType = context.Response.ContentType;
         var psContentType = ClassifyResponseContentType(responseContentType);
-        var cacheControl = context.Response.Headers.CacheControl.ToString();
 
         // A response to a request carrying a cookie is stored only when the
         // origin opted in (CookieRequestCacheRule): a page needs public or
         // one s-maxage above zero; a stylesheet, script or image needs a
         // freshness lifetime the origin stated.
         if (record && requestHasCookie)
-            record = CookieRequestMayStore(context.Response, cacheControl);
+            record = CookieRequestMayStore(context.Response);
+
+        // A response that would never be fresh could never be used. Decided
+        // before the anonymous request, so that the application does not
+        // answer twice for nothing.
+        record = record && MayBeFresh(context.Response, psContentType, opts);
 
         switch (psContentType)
         {
             case PageSpeedContentType.Html:
                 await HandleHtmlMiss(
                     context, originalBody, buffer, opts,
-                    url, hostname, scheme, mask, capture, record, seed);
+                    url, hostname, scheme, mask, capture, record, seed, refreshing);
                 break;
 
             case PageSpeedContentType.Image:
@@ -401,7 +434,7 @@ public sealed class PageSpeedMiddleware
                 await HandleAssetMiss(
                     context, originalBody, buffer, opts,
                     url, hostname, scheme, mask,
-                    psContentType, capture, seed);
+                    psContentType, capture, seed, refreshing);
                 break;
 
             default:
@@ -488,7 +521,8 @@ public sealed class PageSpeedMiddleware
         HttpContext context, IReadResult cached,
         string url, string hostname, string scheme, uint mask,
         PageSpeedOptions opts, bool servedAgentMarkdown = false,
-        IReadOnlyList<KeyValuePair<string, string>>? storedHeaders = null)
+        IReadOnlyList<KeyValuePair<string, string>>? storedHeaders = null,
+        uint effectiveMaxAge = uint.MaxValue)
     {
         var cachedMask = cached.Mask;
         var cachedType = cached.ContentType;
@@ -558,7 +592,9 @@ public sealed class PageSpeedMiddleware
         }
         else
         {
-            var maxAge = GetMaxAgeForType(cachedType, opts);
+            // Never longer than the application's own lifetime.
+            var maxAge = (int)Math.Min(
+                (uint)GetMaxAgeForType(cachedType, opts), effectiveMaxAge);
             context.Response.Headers.CacheControl =
                 BuildAssetCacheControl(
                     opts.CacheMode, maxAge,
@@ -1150,7 +1186,8 @@ public sealed class PageSpeedMiddleware
         string url, string hostname, string scheme, uint mask,
         MissCapture capture,
         bool record,
-        AnonymousFetchCheck.Seed seed)
+        AnonymousFetchCheck.Seed seed,
+        bool refreshing)
     {
         // Size gate for HTML processing.
         if (buffer.Length > opts.MaxResponseBufferBytes ||
@@ -1192,7 +1229,9 @@ public sealed class PageSpeedMiddleware
                 // still gets the token; a no-op once it was added.
                 capture.ApplyAgentVaryAccept();
 
-                if (!record) return;
+                if (!record || !PageMayBeStored(
+                        new(underlying, 0, (int)buffer.Length), context.Response))
+                    return;
 
                 // Stores the anonymous request's page, optimized, instead.
                 using var answer = await FetchAnonymousAnswerAsync(
@@ -1200,6 +1239,12 @@ public sealed class PageSpeedMiddleware
                 if (answer == null) return;
                 if (answer.Body.Length > opts.MaxResponseBufferBytes ||
                     !RequestClassifier.IsHtmlResponse(answer.Response))
+                {
+                    RememberRefusal(context, scheme, hostname, url);
+                    return;
+                }
+                if (!MayBeFresh(answer.Response, PageSpeedContentType.Html, opts) ||
+                    !PageMayBeStored(answer.Memory, answer.Response))
                 {
                     RememberRefusal(context, scheme, hostname, url);
                     return;
@@ -1214,7 +1259,7 @@ public sealed class PageSpeedMiddleware
                     answer.Response.ContentType,
                     stored.NeedsRevalidation,
                     answer.Capture,
-                    answer.CacheControl);
+                    answer.Response);
 
                 if (cacheable)
                     TryWriteEarlyHints(
@@ -1225,8 +1270,9 @@ public sealed class PageSpeedMiddleware
                     !WithholdHtmlNotify(PageSpeedContentType.Html, hostname))
                 {
                     if (!_notifier.TryNotify(
-                        url, hostname, scheme, PageSpeedContentType.Html, mask,
-                        ShouldRequestAgentRender(context, opts),
+                        url, hostname, scheme, PageSpeedContentType.Html,
+                        refreshing ? WorkerNotificationService.OriginRefreshedMask : mask,
+                        !refreshing && ShouldRequestAgentRender(context, opts),
                         hostVouched: HostVouched(hostname)))
                         _logger.LogDebug("TryNotify failed for HTML: {Url}", url);
                 }
@@ -1324,7 +1370,8 @@ public sealed class PageSpeedMiddleware
         string url, string hostname, string scheme, uint mask,
         PageSpeedContentType psContentType,
         MissCapture capture,
-        AnonymousFetchCheck.Seed seed)
+        AnonymousFetchCheck.Seed seed,
+        bool refreshing)
     {
         // Pass through the original response to the client.
         buffer.Seek(0, SeekOrigin.Begin);
@@ -1346,7 +1393,8 @@ public sealed class PageSpeedMiddleware
         using var answer = await FetchAnonymousAnswerAsync(
             context, seed, url, hostname, scheme, capture);
         if (answer == null) return;
-        if (answer.Body.Length == 0 || answer.Body.Length > opts.MaxAssetCacheBytes)
+        if (answer.Body.Length == 0 || answer.Body.Length > opts.MaxAssetCacheBytes ||
+            !MayBeFresh(answer.Response, psContentType, opts))
         {
             RememberRefusal(context, scheme, hostname, url);
             return;
@@ -1357,12 +1405,13 @@ public sealed class PageSpeedMiddleware
             psContentType, answer.Response.ContentType,
             needsRevalidation: false,
             capture: answer.Capture,
-            cacheControl: answer.CacheControl);
+            response: answer.Response);
 
         // [Critical #2] Skip worker notification if no-transform.
         if (cacheable && answer.Cacheability != ResponseCacheability.NoTransform)
         {
-            if (!_notifier.TryNotify(url, hostname, scheme, psContentType, mask,
+            if (!_notifier.TryNotify(url, hostname, scheme, psContentType,
+                                     refreshing ? WorkerNotificationService.OriginRefreshedMask : mask,
                                      hostVouched: HostVouched(hostname)))
                 _logger.LogDebug("TryNotify failed for {Type}: {Url}", psContentType, url);
         }
@@ -1385,7 +1434,6 @@ public sealed class PageSpeedMiddleware
         public HttpResponse Response => Check.Response;
         public RecyclableMemoryStream Body { get; }
         public MissCapture Capture { get; }
-        public string CacheControl => Response.Headers.CacheControl.ToString();
         public ResponseCacheability Cacheability => ClassifyCacheability(Response);
         public ReadOnlyMemory<byte> Memory => new(Body.GetBuffer(), 0, (int)Body.Length);
         public ReadOnlySpan<byte> Span => Memory.Span;
@@ -1501,7 +1549,7 @@ public sealed class PageSpeedMiddleware
         string? responseContentType,
         bool needsRevalidation,
         MissCapture capture,
-        string? cacheControl = null)
+        HttpResponse response)
     {
         // The request-independent headers the application set are stored first
         // and replayed on every hit; the native gate decides which headers
@@ -1548,8 +1596,8 @@ public sealed class PageSpeedMiddleware
         {
             if (needsRevalidation) flags |= CacheFlags.NeedsRevalidation;
 
-            // Parse origin Cache-Control to derive origin_cc_flags.
-            var origin = ParseOriginCacheControl(cacheControl);
+            // The lifetime the application stated, for the later hits.
+            var origin = StatedCacheControl(response);
 
             var writeParams = new CacheWriteParams
             {
@@ -1560,7 +1608,9 @@ public sealed class PageSpeedMiddleware
                 Flags = flags,
                 OriginContentType = responseContentType,
                 OriginCcFlags = origin.Flags,
-                OriginSMaxage = origin.SMaxage,
+                OriginMaxAge = origin.MaxAge,
+                OriginSMaxage = NotedSharedLifetime(contentType, origin),
+                CacheInsertedAt = MadeAt(response),
             };
             using var writer = _cache.BeginWrite(
                 url, hostname, scheme, writeParams);
@@ -1646,7 +1696,7 @@ public sealed class PageSpeedMiddleware
     /// </summary>
     private void AddEarlyHintLinkHeaders(
         HttpContext context, string url, string hostname, string scheme,
-        bool requestHasCookie)
+        bool requestHasCookie, PageSpeedOptions opts)
     {
         try
         {
@@ -1657,6 +1707,11 @@ public sealed class PageSpeedMiddleware
             // served to it.
             if (requestHasCookie && !StoredPageSharedWithCookieRequest(
                     url, hostname, scheme))
+                return;
+            // For every request: only the hints of a page the application
+            // released for sharing.
+            var page = RecordedPageFreshness(url, hostname, scheme, opts);
+            if (!page.Fresh && !(page.ExpiredByAge && page.EffectiveMaxAge > 0))
                 return;
             AddLinkHeadersFromHints(context, hints.ContentMemory);
         }
@@ -1717,17 +1772,138 @@ public sealed class PageSpeedMiddleware
     }
 
     /// <summary>
-    /// The cookie rule's record-side answer for this response
-    /// (CookieRequestCacheRule.CookieRequestMayStore), from its Content-Type,
-    /// Cache-Control and, without a Cache-Control line, Expires.
+    /// What the application states about reuse of this response: its
+    /// Cache-Control, and only without one <c>Pragma: no-cache</c> (read as
+    /// no-cache) or <c>Expires</c> (read as max-age).
     /// </summary>
-    private bool CookieRequestMayStore(HttpResponse response, string? cacheControl)
+    private (ushort Flags, uint MaxAge, uint SMaxage) StatedCacheControl(HttpResponse response)
     {
-        var (flags, maxAge, sMaxage) = ParseOriginCacheControl(cacheControl);
+        var (flags, maxAge, sMaxage) =
+            ParseOriginCacheControl(response.Headers.CacheControl.ToString());
+        if ((flags & CacheControlCcFlags.HeaderPresent) == 0 &&
+            response.Headers.Pragma.ToString().Contains(
+                "no-cache", StringComparison.OrdinalIgnoreCase))
+            flags |= CacheControlCcFlags.HeaderPresent | CacheControlCcFlags.NoCache;
         CookieRequestCacheRule.FoldExpires(
             ref flags, ref maxAge,
             response.Headers.Expires.ToString(), response.Headers.Date.ToString(),
             DateTimeOffset.UtcNow);
+        return (flags, maxAge, sMaxage);
+    }
+
+    /// <summary>
+    /// The s-maxage to store. Without any statement of the application the
+    /// field holds the operator's lifetime for the page instead: the worker
+    /// has no other way to know it, and no reader takes it for an s-maxage.
+    /// </summary>
+    private uint NotedSharedLifetime(
+        PageSpeedContentType type, (ushort Flags, uint MaxAge, uint SMaxage) origin)
+        => type == PageSpeedContentType.Html &&
+           (origin.Flags & CacheControlCcFlags.HeaderPresent) == 0
+            ? (uint)Math.Max(0, _options.CurrentValue.HtmlMaxAgeSeconds)
+            : origin.SMaxage;
+
+    private static uint NowSeconds() => (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+    /// <summary>The time the response was made: now, minus its <c>Age</c>.</summary>
+    private static uint MadeAt(HttpResponse response)
+    {
+        var now = NowSeconds();
+        return uint.TryParse(response.Headers.Age.ToString(), NumberStyles.None,
+                             CultureInfo.InvariantCulture, out var age) && age <= now
+            ? now - age
+            : now;
+    }
+
+    private EntryFreshness Freshness(IReadResult entry, PageSpeedOptions opts) =>
+        EvaluateFreshness(entry.ContentType, entry.OriginCcFlags, entry.OriginMaxAge,
+                          entry.OriginSMaxage, entry.CacheInsertedAt, opts);
+
+    private EntryFreshness EvaluateFreshness(
+        PageSpeedContentType type, ushort flags, uint maxAge, uint sMaxage,
+        uint madeAt, PageSpeedOptions opts)
+    {
+        try
+        {
+            return _cache.EvaluateFreshness(new FreshnessQuery(
+                type, flags, maxAge, sMaxage, madeAt, NowSeconds(),
+                (uint)Math.Max(0, opts.HtmlMaxAgeSeconds),
+                (uint)Math.Max(0, opts.CssMaxAgeSeconds),
+                (uint)Math.Max(0, opts.ImageMaxAgeSeconds)));
+        }
+        catch (DllNotFoundException)
+        {
+            // No library, no cache: only a substitute cache gets here.
+            return new EntryFreshness(true, false, uint.MaxValue);
+        }
+    }
+
+    /// <summary>Would this response be fresh at the moment it is stored?</summary>
+    private bool MayBeFresh(
+        HttpResponse response, PageSpeedContentType type, PageSpeedOptions opts)
+    {
+        try
+        {
+            var (flags, maxAge, sMaxage) = StatedCacheControl(response);
+            return EvaluateFreshness(
+                type, flags, maxAge, sMaxage, MadeAt(response), opts).Fresh;
+        }
+        catch (DllNotFoundException)
+        {
+            return true;  // as in EvaluateFreshness
+        }
+    }
+
+    /// <summary>
+    /// How the page recorded for this URL stands; what is made from it (the
+    /// Markdown copy, the hints) goes no further than the page itself.
+    /// </summary>
+    private EntryFreshness RecordedPageFreshness(
+        string url, string hostname, string scheme, PageSpeedOptions opts)
+    {
+        using var page = _cache.ReadAlternate(url, hostname, scheme, (byte)DefaultMask);
+        if (page == null) return default;
+        var freshness = Freshness(page, opts);
+        // Past a lifetime that the application did not state itself: the
+        // operator's default is a limit.
+        return freshness.ExpiredByAge &&
+               (page.OriginCcFlags & CacheControlCcFlags.HeaderPresent) == 0
+            ? default
+            : freshness;
+    }
+
+    /// <summary>
+    /// Does the page itself allow that other visitors get it? A page with a
+    /// form token only when the application stated a lifetime.
+    /// </summary>
+    private bool PageMayBeStored(ReadOnlyMemory<byte> html, HttpResponse response)
+    {
+        HtmlPageVerdict verdict;
+        try
+        {
+            verdict = _cache.ClassifyHtmlPage(html.Span);
+        }
+        catch (DllNotFoundException)
+        {
+            return true;  // as in EvaluateFreshness
+        }
+        return verdict switch
+        {
+            HtmlPageVerdict.Shareable => true,
+            HtmlPageVerdict.Personalised =>
+                (StatedCacheControl(response).Flags & CacheControlCcFlags.HeaderPresent) != 0,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// The cookie rule's record-side answer for this response
+    /// (CookieRequestCacheRule.CookieRequestMayStore), from its Content-Type,
+    /// Cache-Control and, without a Cache-Control line, Expires.
+    /// </summary>
+    private bool CookieRequestMayStore(HttpResponse response)
+    {
+        var (flags, maxAge, sMaxage) = StatedCacheControl(response);
         return CookieRequestCacheRule.CookieRequestMayStore(
             requestHasCookie: true,
             CookieRequestCacheRule.IsStaticAsset(response.ContentType),

@@ -439,7 +439,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     explanation:
       'Document latency is origin TTFB plus DNS, TLS, and routing. In the Docker and Helm reverse proxy, HTML is stored in the Cyclone shared-memory cache when the origin allows it (set `Cache-Control: public, max-age=60, must-revalidate` on HTML, or use `pagespeed_html_max_age`). Cache hits come from the memory-mapped file, which masks origin TTFB for repeat visits.',
     caveats:
-      'Only repeat requests benefit; the first request for a URL still hits the origin. Cached HTML with a lifetime is sent with a `max-age`. Without one it is sent with `no-cache`, so downstream browsers and CDNs revalidate, but conditional revalidation makes that cheap (304 from origin, no body transfer).',
+      'Only repeat requests benefit; the first request for a URL still hits the origin. Cached HTML with a lifetime is sent with a `max-age`. Without one it is stored only when it has an `ETag` or `Last-Modified`, and it is sent with `no-cache`, so downstream browsers and CDNs revalidate, but conditional revalidation makes that cheap (304 from origin, no body transfer).',
     // HTML caching at the module layer is unique to 2.0. 1.1 always passes
     // HTML through to the origin.
     availableIn: ['2.0'],
@@ -709,12 +709,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     auditId: 'modern-image-formats',
     auditTitle: 'Serve images in next-gen formats (legacy)',
     coverage: 'full',
-    filters: [
-      'convert_jpeg_to_webp',
-      'convert_jpeg_to_avif',
-      'convert_to_webp_lossless',
-      'convert_to_webp_animated',
-    ],
+    filters: ['convert_jpeg_to_webp', 'convert_jpeg_to_avif', 'convert_to_webp_lossless'],
     confidence: 'high',
     explanation:
       'JPEG/PNG/GIF transcoded to WebP and AVIF when the client advertises support via `Accept`. In the module, the AVIF filters are off until you turn them on.',
@@ -791,9 +786,9 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     explanation:
       'Animated GIFs transcoded to WebP. The Lighthouse-preferred fix is to convert to `<video>`; MPS cannot rewrite GIF tags into video elements.',
     caveats:
-      'WebP is smaller than GIF but larger than equivalent MP4/WebM video; this partially closes the gap.',
+      'WebP is smaller than GIF but larger than equivalent MP4/WebM video; this partially closes the gap. Do not use the filter for a GIF that plays for ever: it stops after one play once it is converted.',
     availableIn: ['1.1'],
-    snippet11: 'pagespeed EnableFilters convert_to_webp_animated;',
+    // No snippet11: a GIF that plays for ever stops after one play once it is converted.
   },
   {
     auditId: 'duplicated-javascript',

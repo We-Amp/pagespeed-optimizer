@@ -25,6 +25,7 @@
 #include "src/proto/worker_ipc.h"
 #include "src/worker/json_dump.h"
 #include "src/worker/query_mask.h"
+#include "src/worker/released_page.h"
 
 namespace pagespeed {
 
@@ -371,7 +372,13 @@ static HttpResponse HandleListAlternates(CacheApiContext& ctx,
             (meta->flags & AlternateMetadata::kFlagNeedsRevalidation) != 0;
         j["cache_inserted_at"] = meta->cache_inserted_at;
         j["origin_max_age"] = meta->origin_max_age;
-        j["origin_s_maxage"] = meta->origin_s_maxage;
+        // Without a statement of the origin the field holds the lifetime the
+        // server's configuration gives the page.
+        j["origin_s_maxage"] =
+            meta->OriginStatedNothing() ? 0 : meta->origin_s_maxage;
+        if (meta->OperatorLifetime() > 0) {
+          j["configured_lifetime"] = meta->OperatorLifetime();
+        }
         j["origin_cc_flags"] = meta->origin_cc_flags;
         j["version"] = meta->version;
         if (const auto score = meta->QualityScoreX100(); score.has_value()) {
@@ -666,6 +673,15 @@ static HttpResponse HandleContent(CacheApiContext& ctx,
   auto result = ctx.cache->ReadAlternate(url, hostname, scheme, alt_id, site);
   if (!result) {
     return HttpResponse::Error(ApiErrorCode::kNotFound, "Alternate not found");
+  }
+  // For every caller: this route can be open without a credential, and a
+  // console behind a proxy carries none.
+  if (!StoredContentReleased(*ctx.cache, url, hostname, scheme, site, alt_id,
+                             result->metadata)) {
+    return HttpResponse::Error(
+        ApiErrorCode::kForbidden,
+        "The origin did not release this page for sharing; its content is not "
+        "shown");
   }
 
   auto content = result->content();

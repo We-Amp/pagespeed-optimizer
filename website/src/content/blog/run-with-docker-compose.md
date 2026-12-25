@@ -160,6 +160,11 @@ $ curl -s -o /dev/null -D - http://localhost/ | grep -i pagespeed
 X-PageSpeed: HIT
 ```
 
+From 2.14.0 this needs a page with a lifetime: `Cache-Control: max-age` above
+zero or `Expires` from your site, or `PAGESPEED_HTML_MAX_AGE` for pages without
+`Cache-Control`. A page with only an `ETag` or `Last-Modified` shows
+`REVALIDATED`, and a page with none of these shows `MISS` every time.
+
 For more diagnostic depth, hit the nginx health endpoint and read the
 worker socket:
 

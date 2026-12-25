@@ -4373,5 +4373,87 @@ TEST_F(WorkerTest, OnlyAMediaChangingOnloadMakesAPrintSheetAScreenSheet) {
   }
 }
 
+// A profile is kept per template and used for every page with the same tag
+// tree. It may choose among what the page and its own stylesheets hold; no
+// text and no address taken from the analysed page may appear in another
+// page's copy, whether or not the page's stylesheet is in the cache.
+TEST_F(WorkerTest, ProfileAddsNothingOfTheAnalysedPage) {
+  const std::string host = "example.com";
+  const std::string html =
+      "<html><head><link rel=\"stylesheet\" href=\"/own.css\">"
+      "<script src=\"/js/own.js\"></script></head>"
+      "<body><div class=\"hero\">Hello</div><img src=\"/a.png\">"
+      "<img src=\"/b.png\"></body></html>";
+  // Without the stylesheet first: both passes use the same cache.
+  for (const bool sheet_cached : {false, true}) {
+    SCOPED_TRACE(sheet_cached ? "stylesheet cached" : "stylesheet not cached");
+    const std::string url = sheet_cached ? "/with.html" : "/without.html";
+    WorkerConfig config = BrowserProfileConfig();
+    config.enable_font_preload = true;
+    config.enable_script_deferral = true;
+    Worker worker(config, nullptr);
+    ASSERT_TRUE(worker.Initialize());
+    ASSERT_NE(worker.TestBrowserManager(), nullptr);
+    CacheOriginal(worker.cache(), url, html, host);
+    ASSERT_FALSE(
+        worker.cache()
+            ->ReadBestAlternate("/own.css", host, "https", CapabilityMask())
+            .has_value());
+    if (sheet_cached) {
+      CacheOriginal(worker.cache(), "/own.css", ".hero{color:red}p{margin:0}",
+                    host);
+    }
+    const HeaderField headers[] = {{"X-Content-Type-Options", "nosniff"}};
+    ASSERT_TRUE(worker.cache()
+                    ->WriteHeadersSidecar(url, host, "https", headers)
+                    .has_value());
+
+    HtmlScanner scanner;
+    const HtmlScanResult scan = scanner.Scan(url, html, "https", host);
+    ASSERT_TRUE(scan.success);
+    OptimizationProfile profile;
+    profile.template_hash_hex = "seeded";
+    profile.analyzed_url = "/marker-page.html";
+    profile.preload_hints.push_back({"/marker-hint.css", "style", ""});
+    profile.defer_safe_scripts = {"/js/marker.js", "/js/own.js"};
+    for (ViewportProfile* vp :
+         {&profile.mobile, &profile.tablet, &profile.desktop}) {
+      vp->critical_css =
+          ".hero{color:red}.marker-rule{background:url(/marker-image.png)}";
+      vp->css_coverage_ratio = 0.2f;
+      vp->lcp_selector = "img#marker-lcp";
+      vp->lcp_url = "/marker-lcp.png";
+      vp->above_fold_selectors = {".hero", ".marker-rule", "#marker-id"};
+      vp->font_preload_candidates.push_back(
+          {"https://example.com/marker-font.woff2", ""});
+    }
+    worker.TestBrowserManager()->TestStoreProfile(
+        TemplateDetector::HashStructure(scan), profile);
+
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    WorkerStopper stopper(worker, worker_thread);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CacheNotification notification;
+    notification.url = url;
+    notification.hostname = host;
+    notification.scheme = "https";
+    notification.content_type = ContentType::kHtml;
+    notification.capability_mask = 0;
+    // Only then is a stylesheet that is not in the cache one that will come.
+    notification.host_vouched = true;
+    SendNotification(notification);
+
+    std::string copy;
+    for (int i = 0; i < 60 * kSanitizerBudgetScale && copy.empty(); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      copy = ReadVariant(worker.cache(), url, CapabilityMask::Decode(0), host);
+    }
+    ASSERT_FALSE(copy.empty()) << "HTML variant not written";
+    // The profile was used: the page's own script is deferred on its word.
+    EXPECT_NE(copy.find("data-pagespeed-defer"), std::string::npos) << copy;
+    EXPECT_EQ(copy.find("marker"), std::string::npos) << copy;
+  }
+}
+
 }  // namespace
 }  // namespace pagespeed

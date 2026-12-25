@@ -113,6 +113,10 @@ spec:
               value: {{ .Values.backend.host | quote }}
             - name: BACKEND_PORT
               value: {{ .Values.backend.port | quote }}
+            {{- with include "pagespeed.htmlMaxAge" . }}
+            - name: PAGESPEED_HTML_MAX_AGE
+              value: {{ . | quote }}
+            {{- end }}
           volumeMounts:
             - name: shared
               mountPath: /data

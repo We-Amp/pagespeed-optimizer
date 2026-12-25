@@ -6,7 +6,7 @@ order: 3
 group: 'Install'
 menu: true
 navLabel: 'Install on Apache and nginx'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-24
 faq:
   - q: 'Is there a native nginx module for mod_pagespeed?'
     a: 'Yes. The native Apache and nginx module ships from the signed packages.modpagespeed.com repository — the same channel mod_pagespeed 1.15 uses.'
@@ -164,7 +164,7 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    | --- | --- |
    | `NGINX Packaging` | nginx.org's nginx |
    | `Debian Nginx Maintainers`, `Ubuntu Developers`, `AlmaLinux`, `Red Hat, Inc.` or `Rocky Enterprise Software Foundation` | the distribution's own nginx |
-   | nothing, or `package nginx is not installed` | no nginx package. Run `nginx -v`, `sudo nginx -v` and `pgrep -x nginx`. If either of the first two prints a version or the third prints any number, install neither package: see below the table. Otherwise follow the steps for the distribution's own nginx, which install it too |
+   | nothing, or `package nginx is not installed` | no nginx package. Run `nginx -v`, `sudo nginx -v` and `pgrep -x nginx`. If either of the first two prints a version or the third prints any number, install neither package: see below the table. Otherwise follow the steps for the distribution's own nginx |
 
    With any other name, or an nginx from another vendor, install neither
    package: [contact us](/contact/) for a matching build. For an nginx you built yourself,
@@ -216,7 +216,9 @@ package: in step 3, add `--no-install-recommends` after `apt-get install`, or
    ```
 
    **With the distribution's own nginx**, the package is
-   `nginx-module-pagespeed`:
+   `nginx-module-pagespeed`. On Debian and Ubuntu, if nginx is not installed yet,
+   install it first with `sudo apt-get install nginx`. Without nginx in place, the
+   installation of the module fails.
 
    ```bash
    # Debian/Ubuntu
@@ -567,6 +569,58 @@ module on, and a request's `PageSpeed=unplugged` acts as `off`. See
 `real_ip_header` at `http` or `server` level: the module takes the client
 address from the server-level realip configuration.
 
+### Rights of the cache and log folders {#nginx-folder-rights}
+
+The module makes its files and folders writable for the server's own user only. A
+cache or log folder that every account can write to is closed at a start or
+reload, and the cache starts empty. To give another account access, use the
+group: `chgrp` and `chmod 0775`.
+
+**If you stay on 2.13.0 or earlier,** and people or programs have an account of
+their own on the server, close and clean the folders once, as root. nginx in the
+foreground, as is usual in containers, with the usual umask of 022 does not need
+this.
+
+The paths below are examples: use your own `FileCachePath` and `LogDir`. Check
+them first, because step 2 deletes everything in the cache folder. Do not skip
+that step, also not when you update later: a file that another account left there
+would stay in use.
+
+1. Stop nginx, and wait until `pgrep -x nginx` prints nothing:
+
+   ```bash
+   systemctl stop nginx
+   ```
+
+2. Empty the cache folder and delete the statistics logs:
+
+   ```bash
+   find /var/cache/ngx_pagespeed -mindepth 1 -delete
+   rm -f /var/log/pagespeed/stats_log_*
+   ```
+
+3. Close the folders. If nginx also made the folder above one of them, use
+   `chmod o-w` on that one too.
+
+   ```bash
+   chmod o-rwx /var/cache/ngx_pagespeed /var/log/pagespeed
+   ```
+
+4. Start nginx:
+
+   ```bash
+   systemctl start nginx
+   ```
+
+Then check with `ls -ld /var/cache/ngx_pagespeed /var/log/pagespeed` that both
+folders belong to the user that nginx's workers run as, or to its group. That is
+`www-data` on Debian and Ubuntu, `nginx` on most other systems. An nginx that
+starts as root sees to this itself. If they do not, nginx cannot use them: give
+them to that user with `chown`, and restart nginx.
+
+Other files in the log folder stay, but other accounts can no longer reach them.
+This includes a log collector that is not in the folder's group.
+
 ## nginx compatibility
 
 Two shapes, two nginx stories. The native module runs inside the nginx your
@@ -672,10 +726,15 @@ ordering drop-in (`After=pagespeed-optimizer.service`).
 
 When you upgrade, upgrade and start the optimizer first, let it create its
 cache volume, then restart nginx. If nginx starts in between, in-place
-optimization is off until you restart nginx, with the reason in the error log.
-After an update that changes the cache format, a fresh start of nginx in that
-window can fail instead, again with the reason in the error log. Starting the
-optimizer and then restarting nginx clears both.
+optimization stays off, and nginx reports the reason when it starts: in the
+error log, or in the journal (`sudo journalctl -u nginx`) with the nginx of
+Debian and Ubuntu. From 2.14.0 in-place optimization turns on by itself once the
+upgraded optimizer runs. In 2.13.0 and earlier it can stay
+off until you restart nginx, and after an update that changes the cache format a
+fresh start of nginx in that window can fail; starting the optimizer and then
+restarting nginx clears both. When you upgrade from 2.13.0 or earlier, also
+change `DaemonVolumePath` to `/var/cache/pagespeed-optimizer/v4/cache` and
+restart nginx: see [Upgrade](/docs/upgrade/).
 
 ### When the optimizer is not available
 
@@ -696,8 +755,10 @@ to reach its files — then for that server:
 - when nginx refuses the optimizer at startup, the same reason appears once in
   the admin console's [message history](/docs/admin-console/#message-history).
 
-The module's own in-place path does not take over in that case. Fix the cause
-and restart nginx.
+The module's own in-place path does not take over in that case. If the optimizer
+was only not running, start it: while requests come in, each nginx worker process
+looks for it again about every 30 seconds and turns in-place optimization back
+on. For any other cause, fix it and restart nginx.
 
 ### Check that it works
 
@@ -719,14 +780,16 @@ read the optimizer's management API through the separate
 
 ### Limits
 
-- A response that carries headers this path cannot reproduce from the cache —
-  a `Set-Cookie`, a CORS or security header, a `Vary` on another axis — is
-  served by the ordinary path: complete, but not optimized in place. This
-  includes headers your own nginx configuration adds to every response with
-  `add_header` (an HSTS header, for example): the module cannot tell them
-  apart from headers the origin sent. On a server that sets such a header
-  site-wide, little or nothing is optimized in place and `ipro_daemon_served`
-  does not rise.
+- A response with a header that the origin sent and that the module cannot repeat
+  from the cache, such as a CORS header, a security header or a custom header, is
+  served by the ordinary path: complete, but not optimized in place. The same
+  goes for a `Set-Cookie`, and for a `Vary` on anything other than
+  `Accept-Encoding`, also when your nginx configuration adds them.
+- Other headers that your nginx configuration adds, for example an HSTS header
+  with `add_header`, do not have this effect from 2.14.0. nginx adds them again
+  to every answer from the cache. Do not give them the name of a header that the
+  origin already sends, even if you hide that one with `proxy_hide_header`: the
+  file then stays on the ordinary path.
 - A request that nginx redirects internally (`rewrite`, a `try_files`
   fallback, `index`, `error_page`) is not optimized in place.
 - By default the module serves the uncompressed optimized copy and nginx

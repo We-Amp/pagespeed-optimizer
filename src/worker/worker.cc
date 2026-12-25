@@ -94,6 +94,7 @@
 #include "src/worker/old_cache_dirs.h"
 #include "src/worker/pipe_dacl.h"
 #include "src/worker/posix_compat.h"
+#include "src/worker/released_page.h"
 #include "src/worker/serve_stats.h"
 #include "src/worker/shared_config.h"
 #include "src/worker/sheet_charset.h"
@@ -939,6 +940,11 @@ ImageType ToSvgImageType(std::string_view image_data) {
     default:
       return ImageType::kUnknown;
   }
+}
+
+// Whether the bytes are an AVIF.
+bool IsAvifOriginal(std::string_view image_data) {
+  return net_instaweb::ComputeImageType(image_data) == net_instaweb::IMAGE_AVIF;
 }
 
 // Check if an image URL is the LCP candidate for any cached page
@@ -7063,8 +7069,10 @@ void Worker::HandleNotification(const CacheNotification& notification,
         // In that case we MUST NOT re-hash; instead we reuse the DURABLE
         // raw-origin hash: persisted onto the identity's
         // metadata.origin_html_hash when raw was last read (see the
-        // optimized-identity write below), with a fallback to the live
-        // kContentHash sentinel for legacy/unplumbed blobs.
+        // optimized-identity write below).  An entry without one stays without
+        // one: the kContentHash sentinel is written apart from the entry and
+        // may describe another version of the page, and a copy is bound only
+        // to the bytes it was made from.
 
         // The live sentinel as written over RAW on a prior raw-read run.
         auto stored = cache_->ReadAlternate(
@@ -7087,11 +7095,6 @@ void Worker::HandleNotification(const CacheNotification& notification,
           static constexpr std::array<std::byte, 32> kZeroHash{};
           if (html_read_result->metadata.origin_html_hash != kZeroHash) {
             origin_html_hash = html_read_result->metadata.origin_html_hash;
-            have_raw_hash = true;
-          } else if (stored.has_value() && stored->content().size() == 32) {
-            // Legacy identity (no persisted hash): fall back to the live
-            // sentinel, itself written over raw on the prior raw-read run.
-            std::memcpy(origin_html_hash.data(), stored->content().data(), 32);
             have_raw_hash = true;
           }
         }
@@ -7231,6 +7234,7 @@ void Worker::HandleNotification(const CacheNotification& notification,
       // A page is queued for analysis (and the agent render that follows it)
       // only for a sender that may ask for fetches; see
       // MayRequestHostFetches.
+      const bool page_released = PageReleased(html_read_result->metadata);
       uint64_t template_hash = 0;
       std::optional<OptimizationProfile> browser_profile;
       if (browser_manager_) {
@@ -7246,7 +7250,10 @@ void Worker::HandleNotification(const CacheNotification& notification,
         // only for a vouched notification (BrowserAnalysisManager::
         // FinishAnalysis checks the item's bit).  The analysis itself, and
         // HTML optimization, proceed for an unvouched one.
-        const bool may_analyse = MayRequestHostFetches(notification);
+        // And the page itself must be released for sharing: the profile is
+        // used for every page of the template.
+        const bool may_analyse =
+            MayRequestHostFetches(notification) && page_released;
         const bool render_withheld =
             cfg->browser_analysis.agent_optimize && !notification.host_vouched;
         if (!browser_profile) {
@@ -7394,18 +7401,10 @@ void Worker::HandleNotification(const CacheNotification& notification,
             critical_css = std::move(css_result.critical_css);
             critical_rules = css_result.critical_rules;
             total_rules = css_result.total_rules;
-          } else {
-            // No combined sheet to match against (inline-only / nothing
-            // gathered): fall back to the browser-extracted block verbatim.
-            // The record is not about this raw blob either — the validator
-            // never rendered it — and the binding below still passes it
-            // through; harmless only because an empty sheet hashes to nothing
-            // matchable, so deferral is refused by that mechanism instead (see
-            // the #1216 review, finding 2).
-            // Not when a sheet was left out for its encoding: the browser read
-            // it, so its text may be in the block.
-            if (!combined.other_charset) critical_css = vp->critical_css;
           }
+          // No combined sheet to match against: no block. The profile's own
+          // block holds rules of the page that was analysed, which may be
+          // another page of the template, so it is never written out.
           // Issue #1216: bind the validation record to the block it was
           // produced about, BEFORE anything else can take that block's place.
           // An empty derivation means the fold of THIS page matched nothing the
@@ -7566,7 +7565,7 @@ void Worker::HandleNotification(const CacheNotification& notification,
       // mismatches, and letting it ask would move the record from page to
       // page, burning the template's budget and taking deferral away from
       // the page that had it.
-      if (browser_manager_ && browser_profile.has_value() &&
+      if (browser_manager_ && page_released && browser_profile.has_value() &&
           IsAnalyzedPage(notification.url, browser_profile->analyzed_url) &&
           validated_source_vp != nullptr &&
           validated_source_vp->critical_css_validated &&
@@ -8636,6 +8635,14 @@ void Worker::HandleNotification(const CacheNotification& notification,
         origin_meta = pristine.meta;
         image_data = origin_bytes;
       }
+      // An AVIF original is served as it is, whatever content type it was
+      // stored with.
+      if (IsAvifOriginal(image_data) && !test_hook_process_avif_originals_) {
+        LogInfo("Serving the AVIF original as it is: %s",
+                notification.url.c_str());
+        mark_image_slot_decided(target_mask);
+        return;
+      }
       // From here the job decodes: count its estimated decode memory as in
       // flight until the end of the branch, and time it as a decoded job.
       job_timer.MarkDecoded();
@@ -9436,12 +9443,9 @@ void Worker::HandleLlmsTxtBuild(const CacheNotification& notification,
                              /*entry=*/nullptr, /*shared_copy=*/true)) {
       return std::nullopt;
     }
-    auto md = cache_->ReadAlternate(
-        path, host, scheme,
-        static_cast<AlternateId>(SentinelId::kAgentMarkdown), site);
-    if (!md.has_value()) return std::nullopt;
-    auto c = md->content();
-    return std::string(reinterpret_cast<const char*>(c.data()), c.size());
+    // And only when the page was released for sharing; otherwise the builder
+    // asks the origin for the page itself.
+    return ReadReleasedMarkdown(*cache_, path, host, scheme, site);
   };
 
   LlmsTxtBuilder builder(std::move(fetch), std::move(variant_reader));
@@ -10279,9 +10283,17 @@ void Worker::HandleWarmupRequest(const CacheNotification& notification,
     // front end's key never reaches a browser.  Only on a hostname that is
     // exactly an authority (HostnameIsAuthority): the URL is parsed for its
     // host.
-    if (pagespeed::HostnameIsAuthority(notification.hostname)) {
+    // The address goes into the pages of other visitors, so only that of a page
+    // released for sharing, and none with a query, which can hold what one
+    // visitor entered or was given.
+    const std::string client_url = StripRewrittenKeyParam(notification.url);
+    if (pagespeed::HostnameIsAuthority(notification.hostname) &&
+        notification.content_type == ContentType::kHtml &&
+        client_url.find('?') == std::string::npos && cache_ != nullptr &&
+        RecordedPageReleased(*cache_, notification.url, notification.hostname,
+                             notification.scheme, notification.site)) {
       RecordHotUrl(notification.scheme + "://" + notification.hostname +
-                   StripRewrittenKeyParam(notification.url));
+                   client_url);
     }
   }
 
@@ -10362,6 +10374,10 @@ void Worker::HandleWarmupRequest(const CacheNotification& notification,
       }
       img_read->release();
       image_data = origin_bytes;
+      // As in the notification pass.
+      if (IsAvifOriginal(image_data) && !test_hook_process_avif_originals_) {
+        return;
+      }
       job_timer.MarkDecoded();
       const InflightDecodeEstimate decode_estimate(
           stats_, ImageTranscoder::EstimateDeclaredDecodeBytes(image_data));

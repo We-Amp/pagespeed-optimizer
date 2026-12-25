@@ -702,7 +702,9 @@ PS_EXPORT uint32_t ps_read_origin_max_age(const ps_read_result_t* result);
 
 /* Origin `s-maxage` in seconds. Meaningful only when the flags carry
  * PS_CC_ORIGIN_S_MAXAGE_PRESENT — a shared cache prefers it over max-age,
- * a private cache must ignore it (RFC 9111 §5.2.2.9). */
+ * a private cache must ignore it (RFC 9111 §5.2.2.9). On a page whose origin
+ * sent no Cache-Control (no PS_CC_ORIGIN_HEADER_PRESENT) the front end notes
+ * its own configured lifetime for the page here, for the worker. */
 PS_EXPORT uint32_t ps_read_origin_s_maxage(const ps_read_result_t* result);
 
 /* Origin Cache-Control directives as a PS_CC_ORIGIN_* bitfield. */
@@ -1503,6 +1505,11 @@ typedef enum ps_html_cache_mode_t {
  * must hold the whole body or its first 65536 bytes, whichever is less, or the
  * response is refused with the reason `incomplete` and the detail
  * `body_prefix`.
+ * The head of the page is also read, up to its end or 1 MiB: a page with a
+ * Content-Security-Policy nonce in a <meta> element is refused with the reason
+ * `nonce_csp` and the detail `meta`. When the bytes passed end before the head
+ * does, the response is refused with `incomplete` and the detail `head`, so
+ * pass the whole body, or its first 1 MiB, when you have it.
  * `max_body_bytes` is the operator's size cap, clamped to a 16 MiB ceiling.
  *
  * Returns a PS_HTML_STORE_ACTION_* value. In report-only that is refuse,
@@ -2654,7 +2661,10 @@ PS_EXPORT PS_NODISCARD ps_error_t ps_cache_stats(ps_cache_t* cache,
 
 /* Freshness verdict. Maps directly to front-end control flow:
  *   PS_FRESHNESS_FRESH          -> serve, with max-age = remaining_ttl
- *   PS_FRESHNESS_SERVE_NO_CACHE -> serve, but emit `Cache-Control: no-cache`
+ *   PS_FRESHNESS_SERVE_NO_CACHE -> no-store or private. Do not serve the entry
+ *                                  from a shared cache: treat it as a miss.
+ *                                  HTML without any lifetime used to get this
+ *                                  verdict; it is REVALIDATE now
  *   PS_FRESHNESS_REVALIDATE     -> do not serve; revalidate against the origin
  *                                  (conditionally when the entry has an ETag
  *                                  or Last-Modified, otherwise a full fetch)

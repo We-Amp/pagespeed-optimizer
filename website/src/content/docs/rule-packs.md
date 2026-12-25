@@ -245,8 +245,7 @@ The counters are on the statistics page, per virtual host with `UsePerVHostStati
 
 `rule_pack_pages_skipped_error` is reserved and always 0. There are no per-rule counters; per-rule numbers come from the decision log.
 
-The admin console also has a Rule packs page. Its "verified" row does not report the signature result: it shows "not verified" for every pack, including a pack that passed the check
-([issue 1185](https://github.com/We-Amp/mod_pagespeed/issues/1185)). A pack refused by the signature check also still shows as loaded there. For the signature result, use the server log and the counters above.
+The admin console also has a Rule packs page. From 2.14.0 its Signature row shows "verified with key" and the key id for a pack that passed the signature check, and "not verified" for any other loaded pack. The server log and the counters above report the same result.
 
 ## Limits {#limits}
 

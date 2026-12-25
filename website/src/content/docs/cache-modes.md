@@ -46,8 +46,11 @@ A page from the cache of the nginx module is sent with a `max-age` instead of
 [`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_age)
 when the origin sent no `Cache-Control`. With `pagespeed_html_max_age 300;` that
 is `must-revalidate, max-age=300` in safe mode. Browsers and shared caches can
-then reuse the page for that time without asking your server. The ASP.NET Core
-middleware always sends `no-cache` with a page from its cache.
+then reuse the page for that time without asking your server. A page without a
+lifetime is used from the cache only after the origin confirmed it by its `ETag`
+or `Last-Modified`, and it is then sent with `no-cache`; without these headers
+the page is not stored. The ASP.NET Core middleware always sends `no-cache` with
+a page from its cache.
 
 Aggressive mode lets downstream caches serve optimized content without
 revalidation for the full TTL. This matches typical production CDN-backed
@@ -144,7 +147,7 @@ max-age value. The safety mechanism is `must-revalidate`, not the TTL.
 | `CacheMode`          | string | `Safe`                           | `Safe` or `Aggressive`.                          |
 | `CssMaxAgeSeconds`   | int    | 300 (safe) / 86400 (aggressive)  | Max-age for CSS and JS cache hits.               |
 | `ImageMaxAgeSeconds` | int    | 1800 (safe) / 86400 (aggressive) | Max-age for image cache hits.                    |
-| `HtmlMaxAgeSeconds`  | int    | 0                                | Not used. HTML always gets `no-cache`.           |
+| `HtmlMaxAgeSeconds`  | int    | 0                                | How long a page without a stated lifetime may be used from the cache. 0: such a page is not stored. Browsers always get `no-cache` for HTML. |
 
 ## What about `immutable`?
 
@@ -468,7 +471,6 @@ ModPagespeedMemcachedTimeoutUs 500000
 
 </div>
 
-
 | Directive            | Default |
 | -------------------- | ------: |
 | `MemcachedServers`   |  (none) |
@@ -552,19 +554,15 @@ sudo touch /var/cache/mod_pagespeed/cache.flush
 
 </div>
 
-mod_pagespeed checks the file's modification time every `CacheFlushPollIntervalSec` seconds (default 5). All entries cached before that time are treated as expired.
+mod_pagespeed checks the file's modification time every `CacheFlushPollIntervalSec` seconds (default 5), or every 5 seconds with `EnableCachePurge on`. All entries cached before that time are treated as expired.
 
-This works only while `EnableCachePurge` is off (the default). The `pagespeed.config` that the IIS installer writes sets `EnableCachePurge on`, so on a default IIS install touching `cache.flush` does nothing; purge through the admin page instead. With `EnableCachePurge on` the module keeps its purge records in `cache.purge` instead (or in the file `CacheFlushFilename` names) and reads no timestamp from `cache.flush`, so touching a file does nothing: purge the entire cache through the [global admin page](#purge-via-admin-page) (`purge=*`).
+In 2.13.0 and earlier this works only while `EnableCachePurge` is off (the default; the `pagespeed.config` that the IIS installer writes turns it on). There, with `EnableCachePurge on`, purge the entire cache through the [global admin page](#purge-via-admin-page) (`purge=*`) instead.
 
-:::next-release{after="2.13.0"}
-
-Touching `cache.flush` in the `FileCachePath` directory also works with `EnableCachePurge on`, so on a default IIS install too. The file is then checked every 5 seconds, whatever `CacheFlushPollIntervalSec` says. A URL purged afterwards does not undo the flush. If the file's time is in the future, the flush happens when that time comes. Leave the file in place after touching it: if you delete it, entries from before the flush can be used again after a restart.
+From 2.14.0, touching `cache.flush` in the `FileCachePath` directory also works with `EnableCachePurge on`, so on a default IIS install too. The file is then checked every 5 seconds, whatever `CacheFlushPollIntervalSec` says. A URL purged afterwards does not undo the flush. If the file's time is in the future, the flush happens when that time comes. Leave the file in place after touching it: if you delete it, entries from before the flush can be used again after a restart.
 
 With `EnableCachePurge on` the file is always called `cache.flush`, because `CacheFlushFilename` then names the purge record. If your configuration has `CacheFlushFilename cache.flush` as well, touching the file still does nothing, and a warning in the log says so: remove that line and reload the configuration. From then on the old `cache.flush`, until then the purge record, is the flush file. The time it was last written counts as a flush at that reload or the next start, so the cache may be emptied once more.
 
 With `EnableCachePurge on`, an old `cache.flush` that is still in the cache directory counts from 2.14.0 on. The cache starts empty after that upgrade, so the file has nothing to flush, unless its modification time is in the future. Then the cache is emptied again when that time comes, and until then the log has a warning. Remove such a file before you upgrade.
-
-:::
 
 #### Purge via admin page
 
@@ -646,8 +644,6 @@ Then purge by URL:
 ```bash
 curl -X PURGE http://example.com/style.css
 ```
-
-:::next-release{after="2.13.0"}
 
 #### Refuse purges over the network {#block-purges}
 
@@ -742,8 +738,6 @@ You can set `IgnoreClientDirectives` for the server, a site, a directory, an ngi
 Cookies and `Authorization` are not affected: a signed-in visitor is treated as before. The response to a request with `Cache-Control: no-store` is never stored, whatever the setting says, but such a request can be answered from what is already stored.
 
 `DaemonServeHonorRequestFreshness` is the older name for one part of this setting: `on` takes `reload-files` off the list and `off` puts it on. If both are set at the same level, `IgnoreClientDirectives` is used. Existing configurations keep working.
-
-:::
 
 #### Multi-server deployments
 

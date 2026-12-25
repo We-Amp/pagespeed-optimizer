@@ -53,8 +53,10 @@ public class ResponseHeaderReplayTests
         public byte Flags { get; init; }
         public bool NeedsRevalidation => (Flags & CacheFlags.NeedsRevalidation) != 0;
         public ushort OriginCcFlags => 0;
+        public uint OriginMaxAge => 3600;
         public bool RevalidationRequired => false;
-        public uint CacheInsertedAt { get; init; } = 1_700_000_000;
+        public uint CacheInsertedAt { get; init; } =
+            (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         public uint OriginContentLength => 0;
         public bool IsWorkerProcessed => false;
         public bool RenewLease() => false;
@@ -214,7 +216,7 @@ public class ResponseHeaderReplayTests
     {
         var ctx = NewContext();
         ctx.Request.Headers.IfModifiedSince =
-            DateTimeOffset.FromUnixTimeSeconds(1_700_000_100).ToString("R");
+            DateTimeOffset.UtcNow.AddSeconds(5).ToString("R");
         await Run(HitCache(), ctx);
         Assert.Equal(304, ctx.Response.StatusCode);
         AssertAppHeaders(ctx.Response.Headers);

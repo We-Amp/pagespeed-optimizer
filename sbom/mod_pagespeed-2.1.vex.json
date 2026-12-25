@@ -3,8 +3,8 @@
   "@id": "https://we-amp.com/vex/mod_pagespeed-2.1",
   "author": "We-Amp B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-13T10:00:00Z",
-  "version": 5,
+  "timestamp": "2026-12-23T13:16:00Z",
+  "version": 6,
   "statements": [
     {
       "vulnerability": {
@@ -76,6 +76,20 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_present",
       "impact_statement": "Fixed upstream in 2021, before the pinned release."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-56208"
+      },
+      "timestamp": "2026-12-23T13:16:00Z",
+      "products": [
+        {
+          "@id": "pkg:generic/libaom@3.13.3"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The defect is in libaom's one-pass look-ahead encoding of a sequence of frames (fixed in libaom 3.14.0). The optimizer encodes only single still images to AVIF, which libaom encodes without look-ahead; it never encodes a sequence. The pinned libaom is 3.13.3. Re-evaluate if animated AVIF encoding is added; the statement ends when the pin moves to 3.14.0 or later."
     }
   ]
 }

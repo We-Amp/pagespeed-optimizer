@@ -40,6 +40,11 @@ nginx:
   image:
     repository: ghcr.io/we-amp/pagespeed-nginx
     pullPolicy: IfNotPresent
+  # Lifetime in seconds for HTML pages the site sends without Cache-Control or
+  # Expires, for example 300 (pagespeed_html_max_age). Empty: such a page is not
+  # stored. Do not set it when pages differ per visitor (logged in, basket)
+  # and do not say so with their own Cache-Control.
+  htmlMaxAge: ""
   resources:
     requests:
       cpu: 100m

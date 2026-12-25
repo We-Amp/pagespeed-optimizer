@@ -116,6 +116,46 @@ DOTNET_MIRRORS = {
             "TotalMisses": "total_misses",
         },
     },
+    "NativeFreshnessConfig": {
+        "native": "ps_freshness_config_t",
+        "expect_size": "native",
+        "fields": {
+            "StructSize": "struct_size",
+            "MaxAgeCap": "max_age_cap",
+            "ImmutableMaxAgeCap": "immutable_max_age_cap",
+            "HtmlMaxAge": "html_max_age",
+            "CssMaxAge": "css_max_age",
+            "ImageMaxAge": "image_max_age",
+        },
+    },
+    "NativeFreshnessInput": {
+        "native": "ps_freshness_input_t",
+        "expect_size": "native",
+        "fields": {
+            "StructSize": "struct_size",
+            "NowSeconds": "now_seconds",
+            "CacheInsertedAt": "cache_inserted_at",
+            "OriginMaxAge": "origin_max_age",
+            "OriginSMaxage": "origin_s_maxage",
+            "ContentType": "content_type",
+            "CacheScope": "cache_scope",
+            "ForceRevalidate": "force_revalidate",
+            "OriginCcFlags": "origin_cc_flags",
+        },
+    },
+    "NativeFreshnessResult": {
+        "native": "ps_freshness_result_t",
+        "expect_size": "native",
+        "fields": {
+            "StructSize": "struct_size",
+            "Verdict": "verdict",
+            "AgeSeconds": "age_seconds",
+            "EffectiveMaxAge": "effective_max_age",
+            "RemainingTtl": "remaining_ttl",
+            "IsStale": "is_stale",
+            "ExpiredByAge": "expired_by_age",
+        },
+    },
 }
 
 

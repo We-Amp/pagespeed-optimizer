@@ -10,6 +10,8 @@ RFC 9110 Section 12: Content negotiation semantics.
 RFC 9110 Section 12.5.3: Vary header.
 """
 
+import time
+
 import pytest
 
 
@@ -665,51 +667,21 @@ class TestStaleImageStillRecords:
         assert ct.startswith("image/"), "Content-Type is not an image: %s" % ct
 
 
-class TestServeNoCacheArmStillDeclaresVary:
-    """The serve-with-no-cache arm is a cache HIT and must declare its Vary.
+class TestPageWithoutLifetimeIsNotShared:
+    """HTML from an origin that sends no caching header at all.
 
-    The freshness logic has more than one arm that SERVES from cache. Besides
-    the ordinary fresh hit there is the "serve with no-cache" arm, taken by
-    no-store/private-flagged entries and -- the case that matters -- by HTML
-    from an origin that sends no `Cache-Control` at all, which is the default
-    configuration for an ordinary site.
-
-    Both are HIT serves (the module emits an `Age` header on both), so both
-    have to declare what the response varies on. Losing it on this arm drops
-    `User-Agent`, which is the viewport-variant key: a shared cache
-    downstream would hand a phone's copy to a desktop. `Cache-Control:
-    no-cache` on these responses limits the blast radius but does not close
-    it -- a validator-based revalidation can still reuse the entry, and not
-    every intermediary honours no-cache.
-
-    `/no-cc.html` sends no `Cache-Control`, so it lands there by default.
+    Nothing says that the page may go to a second visitor, so with the default
+    configuration every request is answered by the origin.
     """
 
     PATH = "/no-cc.html"
 
-    @staticmethod
-    def _vary_tokens(response) -> list[str]:
-        vary = response.headers.get("Vary", "")
-        return [t.strip().lower() for t in vary.split(",") if t.strip()]
-
-    def test_hit_on_no_cache_arm_declares_user_agent(self, client):
-        client.get(self.PATH)
-        r = client.poll_for_hit(self.PATH, timeout=15.0)
-        if r.status_code == 103:
-            return  # requests library limitation with Early Hints
-        client.assert_hit(r)
-
-        # Confirm this really is the arm under test, not an ordinary fresh
-        # hit -- otherwise the assertion below proves nothing about it.
-        cc = r.headers.get("Cache-Control", "")
-        assert "no-cache" in cc, (
-            "precondition: %s did not take the serve-with-no-cache arm "
-            "(Cache-Control %r)" % (self.PATH, cc)
-        )
-
-        tokens = self._vary_tokens(r)
-        assert "user-agent" in tokens, (
-            "a cache HIT on the serve-with-no-cache arm declared no "
-            "User-Agent in Vary, so a shared cache downstream keys it without "
-            "the viewport dimension. Vary=%r" % r.headers.get("Vary", "<absent>")
-        )
+    def test_never_served_from_cache(self, client):
+        for _ in range(4):
+            r = client.get(self.PATH)
+            if r.status_code == 103:
+                return  # requests library limitation with Early Hints
+            assert r.status_code == 200
+            assert r.headers.get("X-PageSpeed", "") != "HIT"
+            assert "no cache-control" in r.text
+            time.sleep(0.3)

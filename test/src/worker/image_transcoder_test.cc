@@ -9,8 +9,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdarg>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -21,6 +23,8 @@
 #include <utility>
 #include <vector>
 
+#include "aom/aom_decoder.h"
+#include "aom/aomdx.h"
 #include "avif/avif.h"
 #include "gtest/gtest.h"
 #include "lib/base/message_handler.h"
@@ -41,6 +45,8 @@ using pagespeed::CapabilityMask;
 using pagespeed::DecodedImage;
 using pagespeed::ImageTranscoder;
 using pagespeed::ImageTranscoderConfig;
+using pagespeed::MessageHandler;
+using pagespeed::MessageType;
 using pagespeed::MultiTranscodeResult;
 using pagespeed::NullMessageHandler;
 using pagespeed::TranscodeResult;
@@ -11048,6 +11054,246 @@ TEST_F(ImageTranscoderTest, AvifBeyondBudgetRefusedBeforeFrameDecode) {
   const std::string small = MakeAlphaAvifDeclaring(16, 16);
   ASSERT_FALSE(small.empty());
   EXPECT_FALSE(transcoder_.DecodeToPixels(small).pixel_buffer.empty());
+}
+
+// Keeps the warnings, to tell a refusal before the decode from a failure in it.
+class WarningRecorder : public MessageHandler {
+ public:
+  std::string warnings;
+
+  void Message(MessageType type, const char* format, ...) override {
+    va_list args;
+    va_start(args, format);
+    MessageV(type, format, args);
+    va_end(args);
+  }
+
+ protected:
+  void MessageV(MessageType type, const char* format, va_list args) override {
+    if (type == MessageType::kWarning) {
+      warnings += FormatMessage(format, args) + "\n";
+    }
+  }
+};
+
+// An ordinary AVIF is refused before it is decoded when it needs more than
+// the limit, and decodes when the limit is exactly what it needs.
+TEST(ImageTranscoderAvifLimitTest, SizeCheckedBeforeDecode) {
+  const std::string avif = MakeSyntheticAvif(
+      96, 64, /*grayscale=*/false, SyntheticPattern::kFlat, 0x60, 60, 0);
+  ASSERT_FALSE(avif.empty());
+  constexpr size_t kNeeded = size_t{96} * 64 * 3;
+
+  for (const size_t limit : {kNeeded - 3, kNeeded / 2, size_t{3}}) {
+    SCOPED_TRACE(limit);
+    WarningRecorder handler;
+    ImageTranscoder transcoder(ImageTranscoderConfig{}, &handler);
+    transcoder.set_max_decoded_avif_bytes_for_testing(limit);
+    EXPECT_TRUE(transcoder.DecodeToPixels(avif).pixel_buffer.empty());
+    EXPECT_NE(std::string::npos, handler.warnings.find("AVIF not decoded"))
+        << handler.warnings;
+    EXPECT_EQ(std::string::npos, handler.warnings.find("AVIF decode failed"))
+        << handler.warnings;
+  }
+
+  WarningRecorder handler;
+  ImageTranscoder transcoder(ImageTranscoderConfig{}, &handler);
+  transcoder.set_max_decoded_avif_bytes_for_testing(kNeeded);
+  const DecodedImage decoded = transcoder.DecodeToPixels(avif);
+  EXPECT_EQ(96u, decoded.width);
+  EXPECT_EQ(64u, decoded.height);
+  EXPECT_EQ(kNeeded, decoded.pixel_buffer.size());
+  EXPECT_EQ("", handler.warnings);
+}
+
+// The alpha channel counts: an image that fits at 3 bytes per pixel but not
+// at 4 is refused as too large, also before the decode.
+TEST(ImageTranscoderAvifLimitTest, AlphaCountsTowardsTheLimit) {
+  const std::string avif = MakeAlphaAvifDeclaring(16, 16);
+  ASSERT_FALSE(avif.empty());
+  WarningRecorder handler;
+  ImageTranscoder transcoder(ImageTranscoderConfig{}, &handler);
+  transcoder.set_max_decoded_avif_bytes_for_testing(size_t{16} * 16 * 3);
+  const DecodedImage refused = transcoder.DecodeToPixels(avif);
+  EXPECT_TRUE(refused.pixel_buffer.empty());
+  EXPECT_TRUE(refused.too_large);
+  EXPECT_NE(std::string::npos, handler.warnings.find("AVIF not decoded"));
+
+  transcoder.set_max_decoded_avif_bytes_for_testing(size_t{16} * 16 * 4);
+  EXPECT_EQ(size_t{16} * 16 * 4,
+            transcoder.DecodeToPixels(avif).pixel_buffer.size());
+}
+
+// A refused image is left alone: no slot gets any output.
+TEST(ImageTranscoderAvifLimitTest, RefusedImageIsLeftAlone) {
+  const std::string avif = MakeSyntheticAvif(
+      96, 64, /*grayscale=*/false, SyntheticPattern::kNoise, 0, 90, 7);
+  ASSERT_FALSE(avif.empty());
+  NullMessageHandler handler;
+  ImageTranscoder transcoder(ImageTranscoderConfig{}, &handler);
+  transcoder.set_max_decoded_avif_bytes_for_testing(size_t{96} * 64);
+  const MultiTranscodeResult result = transcoder.TranscodeMultiResized(
+      avif, kAllSlots, CapabilityMask::Viewport::kDesktop);
+  for (const TranscodeResult* slot :
+       {&result.webp, &result.avif, &result.optimized_original}) {
+    EXPECT_FALSE(slot->success);
+    EXPECT_TRUE(slot->output_data.empty());
+  }
+}
+
+// The coded image of an AVIF with one item, which libavif writes as the
+// whole payload of the last box ('mdat').
+std::string AvifPayload(const std::string& avif) {
+  const size_t mdat = avif.rfind("mdat");
+  return mdat == std::string::npos ? std::string() : avif.substr(mdat + 4);
+}
+
+// A grid as an encoder writes it decodes up to the limit and not beyond.
+TEST_F(ImageTranscoderTest, AvifGridFromAnEncoderDecodes) {
+  constexpr uint32_t kColumns = 4;
+  constexpr uint32_t kRows = 3;
+  constexpr uint32_t kSide = 128;
+  avifImage* cell = avifImageCreate(kSide, kSide, 8, AVIF_PIXEL_FORMAT_YUV420);
+  ASSERT_NE(nullptr, cell);
+  ASSERT_EQ(AVIF_RESULT_OK, avifImageAllocatePlanes(cell, AVIF_PLANES_YUV));
+  for (int plane = 0; plane < 3; ++plane) {
+    std::memset(cell->yuvPlanes[plane], 0x60,
+                static_cast<size_t>(cell->yuvRowBytes[plane]) *
+                    (plane == 0 ? kSide : kSide / 2));
+  }
+  const std::vector<const avifImage*> cells(size_t{kColumns} * kRows, cell);
+  avifEncoder* encoder = avifEncoderCreate();
+  ASSERT_NE(nullptr, encoder);
+  encoder->speed = 8;
+  avifRWData out = AVIF_DATA_EMPTY;
+  EXPECT_EQ(AVIF_RESULT_OK,
+            avifEncoderAddImageGrid(encoder, kColumns, kRows, cells.data(),
+                                    AVIF_ADD_IMAGE_FLAG_SINGLE));
+  EXPECT_EQ(AVIF_RESULT_OK, avifEncoderFinish(encoder, &out));
+  const std::string avif(reinterpret_cast<const char*>(out.data), out.size);
+  avifRWDataFree(&out);
+  avifEncoderDestroy(encoder);
+  avifImageDestroy(cell);
+
+  const size_t bytes = size_t{kColumns} * kRows * kSide * kSide * 3;
+  transcoder_.set_max_decoded_avif_bytes_for_testing(bytes);
+  const DecodedImage decoded = transcoder_.DecodeToPixels(avif);
+  EXPECT_EQ(kColumns * kSide, decoded.width);
+  EXPECT_EQ(kRows * kSide, decoded.height);
+  transcoder_.set_max_decoded_avif_bytes_for_testing(bytes - 3);
+  EXPECT_TRUE(transcoder_.DecodeToPixels(avif).pixel_buffer.empty());
+}
+
+aom_codec_err_t DecodeAv1Payload(const std::string& payload,
+                                 unsigned int frame_size_limit) {
+  aom_codec_ctx_t codec;
+  if (aom_codec_dec_init(&codec, aom_codec_av1_dx(), nullptr, 0) !=
+      AOM_CODEC_OK) {
+    return AOM_CODEC_ERROR;
+  }
+  aom_codec_err_t result = AOM_CODEC_CONTROL_TYPECHECKED(
+      &codec, AOMD_SET_FRAME_SIZE_LIMIT, frame_size_limit);
+  if (result == AOM_CODEC_OK) {
+    result = aom_codec_decode(&codec,
+                              reinterpret_cast<const uint8_t*>(payload.data()),
+                              payload.size(), nullptr);
+  }
+  aom_codec_destroy(&codec);
+  return result;
+}
+
+TEST(AvifLibraryLimitTest, FrameSizeLimitIsEnforcedByTheCodec) {
+  const std::string payload = AvifPayload(MakeSyntheticAvif(
+      96, 64, /*grayscale=*/false, SyntheticPattern::kFlat, 0x60, 60, 0));
+  ASSERT_FALSE(payload.empty());
+  EXPECT_EQ(AOM_CODEC_OK, DecodeAv1Payload(payload, 0));
+  EXPECT_EQ(AOM_CODEC_OK, DecodeAv1Payload(payload, 96 * 64));
+  EXPECT_EQ(AOM_CODEC_CORRUPT_FRAME, DecodeAv1Payload(payload, 96 * 64 - 1));
+}
+
+TEST(AvifLibraryLimitTest, FrameSideLimitIsEnforcedByTheCodec) {
+  const std::string at_limit = AvifPayload(MakeSyntheticAvif(
+      16384, 16, /*grayscale=*/false, SyntheticPattern::kFlat, 0x60, 60, 0));
+  const std::string over_limit = AvifPayload(MakeSyntheticAvif(
+      16385, 16, /*grayscale=*/false, SyntheticPattern::kFlat, 0x60, 60, 0));
+  ASSERT_FALSE(at_limit.empty());
+  ASSERT_FALSE(over_limit.empty());
+  EXPECT_EQ(AOM_CODEC_OK, DecodeAv1Payload(at_limit, 0));
+  EXPECT_EQ(AOM_CODEC_CORRUPT_FRAME, DecodeAv1Payload(over_limit, 0));
+}
+
+// A stream of |frames| images of 128 x 96 as libavif writes it: one image
+// with |layers| layers, or a sequence.
+std::string MakeAvifFromFrames(int frames, int layers) {
+  avifEncoder* encoder = avifEncoderCreate();
+  if (encoder == nullptr) return {};
+  encoder->speed = 8;
+  encoder->extraLayerCount = static_cast<uint32_t>(layers - 1);
+  avifResult result = AVIF_RESULT_OK;
+  for (int i = 0; i < frames * layers && result == AVIF_RESULT_OK; ++i) {
+    avifImage* image = avifImageCreate(128, 96, 8, AVIF_PIXEL_FORMAT_YUV420);
+    result = avifImageAllocatePlanes(image, AVIF_PLANES_YUV);
+    if (result == AVIF_RESULT_OK) {
+      // Layers show the same image, frames a changing one.
+      const int step = layers > 1 ? 0 : 8 * i;
+      for (int plane = 0; plane < 3; ++plane) {
+        const uint32_t rows = plane == 0 ? 96 : 48;
+        for (uint32_t y = 0; y < rows; ++y) {
+          uint8_t* row =
+              image->yuvPlanes[plane] + size_t{y} * image->yuvRowBytes[plane];
+          std::memset(row, static_cast<int>(60 + y) + step,
+                      image->yuvRowBytes[plane]);
+        }
+      }
+      encoder->quality = layers > 1 ? 20 + 50 * i : 60;
+      result = avifEncoderAddImage(encoder, image, 1,
+                                   frames == 1 && layers == 1
+                                       ? AVIF_ADD_IMAGE_FLAG_SINGLE
+                                       : AVIF_ADD_IMAGE_FLAG_NONE);
+    }
+    avifImageDestroy(image);
+  }
+  avifRWData out = AVIF_DATA_EMPTY;
+  if (result == AVIF_RESULT_OK) result = avifEncoderFinish(encoder, &out);
+  std::string avif;
+  if (result == AVIF_RESULT_OK) {
+    avif.assign(reinterpret_cast<const char*>(out.data), out.size);
+  }
+  avifRWDataFree(&out);
+  avifEncoderDestroy(encoder);
+  return avif;
+}
+
+// Still images, images with layers and sequences decode as an encoder
+// writes them: in the worker, and every layer or frame in the library.
+TEST_F(ImageTranscoderTest, AvifKindsFromAnEncoderDecode) {
+  const struct {
+    int frames;
+    int layers;
+  } kinds[] = {{1, 1}, {1, 2}, {5, 1}};
+  for (const auto& kind : kinds) {
+    SCOPED_TRACE(testing::Message()
+                 << kind.frames << " frames, " << kind.layers << " layers");
+    const std::string avif = MakeAvifFromFrames(kind.frames, kind.layers);
+    ASSERT_FALSE(avif.empty());
+    const DecodedImage decoded = transcoder_.DecodeToPixels(avif);
+    EXPECT_EQ(128u, decoded.width);
+    EXPECT_EQ(96u, decoded.height);
+
+    avifDecoder* decoder = avifDecoderCreate();
+    ASSERT_NE(nullptr, decoder);
+    decoder->allowProgressive = AVIF_TRUE;
+    EXPECT_EQ(AVIF_RESULT_OK,
+              avifDecoderSetIOMemory(
+                  decoder, reinterpret_cast<const uint8_t*>(avif.data()),
+                  avif.size()));
+    EXPECT_EQ(AVIF_RESULT_OK, avifDecoderParse(decoder));
+    EXPECT_EQ(kind.frames * kind.layers, decoder->imageCount);
+    for (int i = 0; i < decoder->imageCount; ++i) {
+      EXPECT_EQ(AVIF_RESULT_OK, avifDecoderNextImage(decoder)) << i;
+    }
+    avifDecoderDestroy(decoder);
+  }
 }
 
 // The decode-memory estimate reads only the header: 4 bytes per declared

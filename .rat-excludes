@@ -135,6 +135,9 @@ ada-.*\.patch
 # (BSD-3-Clause), applied by Bazel to the pinned archive; a header line would
 # not apply as part of the patch.
 jpegli-hardening\.patch
+# third_party/libaom-*.patch: a diff against the upstream source
+# (BSD-2-Clause), applied by Bazel to the pinned archive.
+libaom-.*\.patch
 
 # --- Third-party test inputs ---------------------------------------------------
 # tools/async-css-probe/fixtures/bootstrap-5.3.3 and .../tailwind-v3: stock

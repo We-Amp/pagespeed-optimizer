@@ -216,4 +216,44 @@ check_cache_size 4294967296 1536Mi refused
 check_cache_size '"2147483648"' 2147483648 refused
 
 echo ""
+echo "=== Helm: nginx.htmlMaxAge reaches nginx, and nothing is set without it ==="
+# check_html_max_age HTML_MAX_AGE WANT, the value as in a values file; WANT is
+# the rendered PAGESPEED_HTML_MAX_AGE, "unset" or "refused".
+check_html_max_age() {
+  local got
+  printf 'nginx:\n  htmlMaxAge: %s\n' "$1" > "$values_file"
+  if got=$(helm template pagespeed-test "$CHART_DIR" -f "$values_file" 2>&1); then
+    if [[ "$got" == *PAGESPEED_HTML_MAX_AGE* ]]; then
+      got=$(echo "$got" | sed -n '/name: PAGESPEED_HTML_MAX_AGE/{n;s/.*value: "\(.*\)"$/\1/p;}')
+    else
+      got="unset"
+    fi
+  elif [[ "$got" == *"nginx.htmlMaxAge"*"must be a whole number of seconds"* ]]; then
+    got=refused
+  fi
+  if [ "$got" != "$2" ]; then
+    echo "ERROR: nginx.htmlMaxAge $1: expected $2, got: $got"
+    exit 1
+  fi
+  echo "OK: nginx.htmlMaxAge $1: $2"
+}
+if [[ "$rendered" == *PAGESPEED_HTML_MAX_AGE* ]]; then
+  echo "ERROR: the default values set PAGESPEED_HTML_MAX_AGE"
+  exit 1
+fi
+check_html_max_age '""' unset
+# A values file of an older chart (helm upgrade --reuse-values) has no such key.
+check_html_max_age null unset
+check_html_max_age 300 300
+check_html_max_age '"300"' 300
+check_html_max_age 0 0
+check_html_max_age 2592000 2592000
+check_html_max_age -1 refused
+check_html_max_age 1.5 refused
+check_html_max_age 5m refused
+check_html_max_age true refused
+check_html_max_age 4294967296 refused
+check_html_max_age '"300; pagespeed off"' refused
+
+echo ""
 echo "All Helm checks passed."

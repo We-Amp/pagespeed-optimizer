@@ -13,7 +13,9 @@ namespace pagespeed {
 
 // Verdict from the freshness evaluation. Maps to nginx control flow:
 //   kFresh        -> serve with Cache-Control: max-age=<remaining>
-//   kServeNoCache -> serve but emit Cache-Control: no-cache (defensive)
+//   kServeNoCache -> no-store or private: never give this copy to anyone.
+//                    Such responses are not stored; an entry that has the
+//                    flags anyway is a miss, and is dropped
 //   kRevalidate   -> do not serve; conditional or full re-fetch from origin
 //   kStaleServe   -> RETIRED (issue #652): EvaluateFreshness no longer
 //                    returns it.  Stale content previously took this path
@@ -26,7 +28,7 @@ namespace pagespeed {
 enum class FreshnessVerdict : std::uint8_t {
   kFresh,         // Content is within TTL -- serve directly
   kStaleServe,    // RETIRED -- unreachable from EvaluateFreshness (#652)
-  kServeNoCache,  // no-store/private/HTML-no-CC -- serve but emit no-cache
+  kServeNoCache,  // no-store/private -- never serve from a shared cache
   kRevalidate,    // Stale -- revalidate (conditional or full re-fetch)
 };
 
@@ -34,9 +36,11 @@ enum class FreshnessVerdict : std::uint8_t {
 struct FreshnessConfig {
   uint32_t max_age_cap = 86400;             // Cap on effective max-age
   uint32_t immutable_max_age_cap = 604800;  // Cap for immutable content
-  uint32_t html_max_age = 0;                // Default for HTML without CC
-  uint32_t css_max_age = 300;               // Default for CSS/JS without CC
-  uint32_t image_max_age = 3600;            // Default for images without CC
+  // Default for HTML without CC.  0: such a page has no lifetime at all, so
+  // every use needs the origin's confirmation (kRevalidate).
+  uint32_t html_max_age = 0;
+  uint32_t css_max_age = 300;     // Default for CSS/JS without CC
+  uint32_t image_max_age = 3600;  // Default for images without CC
 };
 
 // Per-request input -- scalar fields only (no string copies from metadata).
@@ -62,7 +66,8 @@ struct FreshnessResult {
   // True ONLY when the entry is stale because its age exceeded the
   // effective freshness lifetime — i.e. genuine age-based expiry.  False
   // for client force-refresh (Ctrl+F5 / request Cache-Control: no-cache /
-  // max-age=0) and for origin `no-cache` content, both of which also yield
+  // max-age=0), for origin `no-cache` content, and for HTML without any
+  // lifetime (html_max_age 0), all of which also yield
   // kRevalidate but do NOT mean the cached variants are outdated.  The
   // nginx module uses this to decide whether a re-fetch may trigger the
   // origin-refreshed variant-set purge and the bounded SWR refresh
@@ -76,6 +81,17 @@ struct FreshnessResult {
 // Single source of truth -- nginx and tests both call this.
 FreshnessResult EvaluateFreshness(const FreshnessInput& input,
                                   const FreshnessConfig& config);
+
+// May an entry that is past its lifetime still be given out for a short while:
+// to requests that arrive while another one refreshes it, or in place of an
+// upstream error?  Only when it had a lifetime to be past.  A page needs one
+// the origin stated: "ask me first" (max-age=0, an Expires in the past) and
+// no statement at all are no release for sharing, and an operator's
+// html_max_age is a limit, not a minimum.  CSS, JavaScript and images may use
+// their class default.  The must-revalidate family and no-cache are the
+// caller's to check (StaleServePermitted).
+bool StaleReuseAllowed(const FreshnessInput& input,
+                       const FreshnessResult& result);
 
 // Build the freshness inputs of an entry from the origin state stamped in the
 // entry's OWN metadata.

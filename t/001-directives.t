@@ -72,6 +72,22 @@ GET /t
 [error]
 
 
+=== TEST 4b: pagespeed_html_compare accepts on
+--- config
+pagespeed on;
+pagespeed_cache_path /tmp/test-ps-001-4b.vol;
+pagespeed_html_compare on;
+
+location /t {
+    return 200 "ok";
+}
+--- request
+GET /t
+--- error_code: 200
+--- no_error_log
+[error]
+
+
 === TEST 5: pagespeed_html_max_age accepts integer
 --- config
 pagespeed on;

@@ -686,7 +686,8 @@ public class MiddlewareTests
         {
             ctx.Response.StatusCode = 200;
             ctx.Response.ContentType = "image/jpeg";
-            ctx.Response.Headers.CacheControl = "public, no-transform";
+            ctx.Response.Headers.CacheControl =
+                "public, max-age=60, no-transform";
             return ctx.Response.Body.WriteAsync(imageBytes, 0, imageBytes.Length);
         });
 
@@ -1763,6 +1764,7 @@ public class MiddlewareTests
         _options.ImageMaxAgeSeconds = 7200;
         var cache = new HitPageSpeedCache(new FakeReadResult
         {
+            OriginMaxAge = 86400,
             ContentMemory = new byte[] { 0xFF, 0xD8 },
             Mask = 0x08,
             ContentType = PageSpeedContentType.Image,
@@ -2420,7 +2422,8 @@ public class MiddlewareTests
     {
         var hintsData = Encoding.UTF8.GetBytes(
             "/css/style.css\nimage:/img/hero.jpg");
-        var cache = new EarlyHintsPageSpeedCache(hintsData);
+        var cache = new EarlyHintsPageSpeedCache(
+            hintsData, CacheControlCcFlags.HeaderPresent);
 
         var middleware = new PageSpeedMiddleware(
             ctx =>
@@ -2563,6 +2566,7 @@ public class MiddlewareTests
         }
         public ushort OriginCcFlags { get; init; }
         public uint OriginSMaxage { get; init; }
+        public uint OriginMaxAge { get; init; } = 3600;
 
         // Mirrors ReadResult.NeedsRevalidation: derive from Flags so
         // tests can set either the init-prop or the Flags bit.
@@ -2596,7 +2600,8 @@ public class MiddlewareTests
             init => _isWorkerProcessedOverride = value;
         }
 
-        public uint CacheInsertedAt { get; init; }
+        public uint CacheInsertedAt { get; init; } =
+            (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         public void Dispose() { }
     }
 

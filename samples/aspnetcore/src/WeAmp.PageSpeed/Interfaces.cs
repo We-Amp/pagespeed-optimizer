@@ -30,6 +30,12 @@ public interface IReadResult : IDisposable
     uint OriginSMaxage => 0;
 
     /// <summary>
+    /// The origin's <c>max-age</c> in seconds as recorded with the entry
+    /// (ps_read_origin_max_age); 0 when absent or not recorded.
+    /// </summary>
+    uint OriginMaxAge => 0;
+
+    /// <summary>
     /// Whether the origin response requires revalidation before serving.
     /// Derived from OriginCcFlags (PS_CC_ORIGIN_* bitfield) via
     /// ps_read_origin_cc_flags. For a private cache (ASP.NET in-process),
@@ -100,6 +106,12 @@ public interface IPageSpeedCache : IDisposable
     CacheWriter BeginWriteSentinel(
         string url, string hostname, string scheme, byte sentinelId, ulong contentLength);
     CacheStats GetStats();
+
+    /// <summary>May an entry be used without asking the application?</summary>
+    EntryFreshness EvaluateFreshness(in FreshnessQuery query) => EntryFreshness.Evaluate(query);
+
+    /// <summary>What an HTML page itself says about being shared.</summary>
+    HtmlPageVerdict ClassifyHtmlPage(ReadOnlySpan<byte> html) => HtmlPageCheck.Classify(html);
 
     /// <summary>
     /// Offers an origin response's complete header set (one entry per received

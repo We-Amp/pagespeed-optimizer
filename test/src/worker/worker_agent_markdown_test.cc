@@ -175,6 +175,50 @@ TEST_F(WorkerTest, ContentHashIdempotency_OptimizedIdentityDoesNotSelfPurge) {
       << "Variant set must survive a no-change reprocess";
 }
 
+// A worker-written page that carries no hash of the origin page it was made
+// from does not take one over from the URL's content-hash record: the record
+// may belong to another version of the page.
+TEST_F(WorkerTest, PageWithoutItsOwnOriginHashTakesNoneFromTheUrlRecord) {
+  WorkerConfig config = MakeAgentOptimizeConfig(socket_path_, cache_path_);
+  config.unsafe_force_async_css = true;
+  NullMessageHandler handler;
+  Worker worker(config, &handler);
+  ASSERT_TRUE(worker.Initialize());
+
+  const std::string cache_url = "/test.html";
+  const std::string notification_url = "http://example.com/test.html";
+  CacheOriginal(worker.cache(), cache_url, kAgentHtml, /*hostname=*/"",
+                AlternateMetadata::kFlagWorkerProcessed);
+  const auto other_version = Sha256Of("<html>another version</html>");
+  auto record = worker.cache()->WriteSentinel(cache_url, "", "https",
+                                              SentinelId::kContentHash, 32);
+  ASSERT_TRUE(record.has_value());
+  ASSERT_TRUE(record->write_sync(std::span<const std::byte>(other_version))
+                  .has_value());
+  ASSERT_TRUE(record->close_sync().has_value());
+
+  std::thread worker_thread([&worker]() { worker.Run(); });
+  WorkerStopper stopper(worker, worker_thread);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+  CacheNotification notification;
+  notification.url = notification_url;
+  notification.scheme = "https";
+  notification.content_type = ContentType::kHtml;
+  notification.capability_mask = CapabilityMask().Encode();
+  static constexpr std::array<std::byte, 32> kNoHash{};
+  for (uint64_t pass = 1; pass <= 2; ++pass) {
+    worker.ClearDedupAndCooldown(notification_url, "", "https");
+    SendNotification(notification);
+    ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+        worker, pass, kWorkerStallBudget));
+    ASSERT_EQ(worker.stats().html_processed.load(), pass);
+    auto page = ReadVariantWithMeta(worker.cache(), cache_url, {});
+    ASSERT_TRUE(page.has_value());
+    EXPECT_EQ(page->metadata.origin_html_hash, kNoHash) << "pass " << pass;
+  }
+}
+
 // A markdown-* html_mode writes no optimized HTML variant for the front
 // sender, while the page is still read and the content hash the Markdown copy
 // binds to is still written.  `mode` full is the positive control: the same

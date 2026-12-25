@@ -4,7 +4,7 @@ description: 'Install the mod_pagespeed ASP.NET Core middleware via NuGet — th
 order: 9
 group: 'Install'
 menu: true
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-24
 ---
 
 import NugetCmd from '../../components/release/NugetCmd.astro';
@@ -77,17 +77,12 @@ socket, so HTML and image optimization are on out of the box. You only add a
 
 :::warning[The console is public until you lock it down]
 The setup above also serves the web console at `/console/` and proxies its
-worker API (`/v1/health`, `/v1/ws`, `/v1/cache`, `/v1/stats`, `/v1/capture`
+worker API (`/v1/health`, `/v1/ws`, `/v1/cache`, `/v1/stats`
 and `/v1/config`) from your site's root, in every environment, with no
 authentication. Anyone who can reach your site can read the stats and the
 optimizer configuration, change the live configuration with
 `PATCH /v1/config`, and purge the cache. Before you go to production, turn the
 console off or put your own authentication in front of it.
-:::
-
-:::next-release{after="2.13.0"}
-The middleware no longer forwards `/v1/capture`, because page captures were
-removed.
 :::
 
 Recommended for production: `Enabled: false`, for example in
@@ -428,10 +423,10 @@ survive shutdown and keep holding its loopback port.
 ### Verify the sidecar is working
 
 ```bash
-curl -sI http://localhost:8080/ | grep -i x-pagespeed
+curl -sI http://localhost:8080/ | grep -i x-page-speed
 ```
 
-A present `X-PageSpeed` header confirms the optimizer is in the path. For per-filter rewrite counts, check `/pagespeed_statistics` (loopback-only by
+A present `X-Page-Speed` header confirms the optimizer is in the path. For per-filter rewrite counts, check `/pagespeed_statistics` (loopback-only by
 default; the middleware returns 404 for the `/pagespeed_*` admin paths from the public front door
 unless `Sidecar.AllowPublicAdmin` is enabled).
 

@@ -16,6 +16,7 @@
 
 #include "lib/cache/cache_control_header.h"
 #include "lib/cache/headers_sidecar.h"
+#include "lib/cache/html_head_policy.h"
 #include "lib/cache/origin_cache_control.h"
 #include "lib/classify/alternate_metadata.h"
 
@@ -947,17 +948,28 @@ HtmlStoreVerdict ApplyStoreRules(const HtmlStoreRequest& request,
     return Refuse(std::move(v), HtmlStoreReason::kSize);
   }
 
-  // 13. Personalisation signals.  A prefix shorter than the scan window would
+  // 13. What the page itself says.  A prefix shorter than the scan window would
   // pass the scan unread, so it refuses rather than stores.
   if (response.body_prefix.size() <
       std::min<uint64_t>(response.body_bytes, kPersonalisationScanBytes)) {
     return Refuse(std::move(v), HtmlStoreReason::kIncomplete, "body_prefix");
+  }
+  // A nonce policy in the page itself: the same reason as for the header form
+  // (rule 10), told apart by the detail.
+  const HeadPolicyVerdict head =
+      ClassifyHeadPolicy(response.body_prefix, response.body_bytes);
+  if (head == HeadPolicyVerdict::kNonceInMeta) {
+    return Refuse(std::move(v), HtmlStoreReason::kNonceCsp, "meta");
   }
   if (auto signal =
           ScanForSignal(response.body_prefix,
                         response.body_bytes > kPersonalisationScanBytes)) {
     return Refuse(std::move(v), HtmlStoreReason::kPersonalisationSignal,
                   std::string(*signal));
+  }
+  // After the signals, which name the reason more precisely.
+  if (head == HeadPolicyVerdict::kHeadUnread) {
+    return Refuse(std::move(v), HtmlStoreReason::kIncomplete, "head");
   }
 
   // 14. no-transform.

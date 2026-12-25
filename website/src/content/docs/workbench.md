@@ -77,10 +77,10 @@ WebSocket streams. The optimizer log is the one exception: `GET /v1/logs`
 and the `/v1/ws/logs` stream still ask for the token — sent as the stream's
 first message — because log lines can carry the URLs, origin hosts and
 error text of every site the optimizer serves. Mutating operations (config
-changes, cache purge, browser captures) always require the token. The
-console shows a login prompt only when a write operation is attempted.
+changes, cache purge) always require the token. The
+console asks for the token when you attempt a write operation or choose **Enter
+the API token**.
 
-:::next-release{after="2.13.0"}
 A console without the token shows `***` in place of the query values of URLs,
 and opens the variants and content only of URLs without a query. Paths are shown
 as they are. To see and open the others, choose **Enter the API token** on the
@@ -89,7 +89,6 @@ action on that page was refused for lack of the token.
 A console that a proxy serves to
 [public readers](/docs/http-api/#requests-for-a-public-reader) has no such
 button: the token does not change what it shows.
-:::
 
 Because this is still real operational data about your sites, **only turn
 on `--api-read-open` behind a reverse proxy that does its own
@@ -98,7 +97,8 @@ than exposing it directly to the internet.
 
 ## Console pages
 
-The console has nine pages, accessible from the sidebar navigation.
+The console has seven pages. Six are in the sidebar; open the debug console at
+`/console/logs`.
 
 ### Dashboard (/) {#dashboard}
 
@@ -158,70 +158,10 @@ Click a URL to open the inspector detail view:
 - **URL Groups** -- organize URLs into named groups for batch monitoring
 - **Clear Cache** -- reset the entire cache volume (with confirmation)
 
-:::next-release{after="2.13.0"}
-The Waterfall and Visual diff pages described below are removed, together with
+The Waterfall and Visual diff pages of earlier releases are removed, together with
 the **Compare Before/After** button on the dashboard and the waterfall and
 visual diff commands of the VS Code extension. For a waterfall or a screenshot,
 use your browser's developer tools.
-:::
-
-### Waterfall viewer (/waterfall)
-
-Network waterfall visualization powered by headless Chrome (requires
-`--enable-browser-analysis`).
-
-:::caution
-In this release the Waterfall page does not work against the worker: it reads
-capture fields that the worker does not send, and the worker has no
-direct-versus-optimized capture mode. See
-[#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
-[`POST /v1/capture/waterfall`](/docs/http-api/#post-v1capturewaterfall) does
-not produce a waterfall either: the analysis browser's network is
-locked down, so it cannot load the page and every capture currently answers
-`504`.
-:::
-
-- Enter a URL and choose a viewport width (Mobile 480px, Tablet 768px,
-  Desktop 1024px, Wide 1280px)
-- **Single capture** -- loads the page and renders a waterfall chart showing
-  every network request with timing bars
-- **Capture Both** -- runs two sequential captures: one directly to the origin
-  (baseline) and one through mod_pagespeed (optimized). Displays
-  them side by side.
-- **Comparison summary bar** -- transfer size savings, resource count diff,
-  and finish time diff with percentage changes
-- **Per-resource size delta table** -- sorted by savings, showing original
-  vs. optimized size for each matched URL
-- **Export JSON** -- download the full waterfall data for external analysis
-- **Link to Visual Diff** -- jump to the diff page with context
-
-### Visual diff (/diff)
-
-Screenshot comparison between original and optimized pages (requires
-`--enable-browser-analysis`).
-
-:::caution
-In this release the Visual diff page does not work against the worker: it reads
-a screenshot field that the worker does not send, the worker cannot capture the
-original and the optimized page separately, and it runs one capture at a time,
-so "Capture Both" fails. See
-[#1189](https://github.com/We-Amp/pagespeed-optimizer/issues/1189).
-[`POST /v1/capture/screenshot`](/docs/http-api/#post-v1capturescreenshot) does
-not produce a screenshot either: the analysis browser's network is
-locked down, so it cannot load the page and every capture currently answers
-`504`.
-:::
-
-- **Capture Original** -- screenshot from origin server
-- **Capture Optimized** -- screenshot through PageSpeed
-- **Capture Both** -- parallel capture for instant comparison
-- Three comparison modes:
-  - **Slider** -- drag a divider to reveal original vs. optimized
-  - **Blink** -- alternates between the two images on a timer
-  - **Pixel Diff** -- highlights pixel-level differences
-- **Zoom controls** -- Fit, 100%, 200%
-- **Export** -- download original and optimized screenshots as PNG
-- **Capture metadata** -- URL, viewport dimensions, image sizes
 
 ### Configuration (/config)
 
@@ -230,19 +170,18 @@ Read and modify the worker's runtime configuration.
 - **Export/Import toolbar** -- export current config as `.pagespeed.json`,
   import from file, or copy non-default settings as CLI flags to clipboard
 - **Config panel** -- every hot-reloadable setting (image quality, compression
-  levels, viewport widths, SVG parameters, content type toggles, browser
-  analysis flags, security limits) with live editing and Apply/Reset buttons
+  levels, viewport widths, SVG parameters, content type toggles, size limits)
+  with live editing and Apply/Reset buttons. The browser analysis settings are
+  shown read-only; they are set with flags when the worker starts
 - **Config snapshots** -- save and restore named configuration snapshots for
   A/B testing different settings
 
-:::next-release{after="2.13.0"}
 **Copy CLI Flags** writes the flags in the form the worker accepts, for example
 `--jpeg-quality 80`, quoted to paste into a shell after the worker command. In
 a Compose `command:` list or Helm `worker.extraArgs`, make the flag and its
 value two items, without the shell quotes and the backslashes at the line ends.
 Settings that have no flag, such as `cache_mode`, are named next to the button;
 set those in `pagespeed.json`.
-:::
 
 Changes take effect immediately via `PATCH /v1/config`. No worker restart
 required.
@@ -270,8 +209,10 @@ Dedicated view for optimization impact measurement.
 - **Image format distribution** -- WebP, AVIF, JPEG, PNG with count and share
 - **Measured savings** (when event stream is active) -- real byte-level
   comparison of original vs. optimized sizes across all observed variant writes
-- **Reset button** -- zero the counters to measure savings over a specific
-  time window
+- **Counting period** -- the page shows since when the savings are counted. From
+  2.14.0 a restart keeps them; to start again from zero, run
+  `factory_worker --reset-serve-counters` with the same `--cache-dir` or
+  `--cache-path` as the running worker
 - **Export** -- JSON and CSV
 
 ### Debug console (/logs)

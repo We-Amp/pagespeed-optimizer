@@ -4,7 +4,7 @@ description: 'Operator guide to the experimental HTML cache: report-only first, 
 order: 60.5
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-19
+lastUpdated: 2026-12-24
 ---
 
 This page is the operator guide to the module's HTML cache in `serve-variants`
@@ -105,34 +105,26 @@ module and the worker have to agree:
   URL Rewrite) and carries the record of the policy it was stored under, which
   needs it. With an older library the module logs one warning and stays in
   `report-only`: nothing is stored or served, Markdown copies included.
-- The optimizer worker must run with `--html-mode markdown-static` (or
-  `markdown-rendered`) and `--agent-optimize`. `html_mode` is a setting of the
-  whole worker, not of one site. The worker derives the copy from the stored
-  page alone: no browser runs and no request leaves the worker.
-  The Docker images set the two with `PAGESPEED_HTML_MODE=markdown-static` and
-  `PAGESPEED_AGENT_OPTIMIZE=true`, or take them as container arguments
-  (`docker run IMAGE --html-mode markdown-static --agent-optimize`, or
-  `worker.extraArgs` in the Helm chart). In 2.12.0 and earlier the images have
-  no HTML-mode variable and do not pass arguments through; there, set the mode
-  with the `html_mode` key in `pagespeed.json`, which the worker reads at start
-  from the directory that holds its cache volume (the data directory, `/data`
-  by default, in the images), or with `PATCH /v1/config` on the worker's
-  management API (enabled with `PAGESPEED_API_PORT` or `PAGESPEED_API_SOCKET`
-  in the images).
+- The optimizer worker must run with `--agent-optimize`, and its `--html-mode`
+  must not be `off`; the default, `full`, works. A module or optimizer from
+  before 2.12.0 needs `--html-mode markdown-static` (or `markdown-rendered`).
+  `html_mode` is a setting of the whole worker, not of one site. The worker
+  derives the copy from the stored page alone: no browser runs and no request
+  leaves the worker. In the Docker images, set `PAGESPEED_AGENT_OPTIMIZE=true`
+  and leave `PAGESPEED_HTML_MODE` unset; in the Helm chart, pass
+  `--agent-optimize` in `worker.extraArgs`. Use images from 2.13.0 or later:
+  earlier images do not pass arguments through, and the earlier quick-start
+  image ignores the variable. If the module is from before 2.12.0, also set
+  `PAGESPEED_HTML_MODE=markdown-static`, or in the Helm chart add `--html-mode`
+  and `markdown-static` to `worker.extraArgs`.
 - The module needs `AgentOptimize on` and `DaemonHtmlCache serve-variants`.
 - A `LogDir` is needed for the decision log (below).
 - nginx must be 1.13.10 or later.
 
-From 2.12.0 (module and optimizer) the worker no longer needs a Markdown
-mode: with `--agent-optimize` on it derives the copies of pages the module stores
-in every `--html-mode` but `off`, `full` included, and publishes that in its
-shared config (`derives_module_markdown`). The module reads it instead of the
-worker's `html_mode`, which then governs only the optimizer's own nginx front, so
-a worker that also serves that front keeps optimizing its HTML. When serving is
-unavailable the module's log line then says that the worker does not derive the
-copies (its `html_mode` is `off`) rather than that the mode is not a Markdown
-mode. A new module next to an older worker, or an older optimizer library, still
-asks for a Markdown mode.
+With the module and the optimizer both on 2.12.0 or later, `html_mode` governs only
+the optimizer's own nginx front, so a worker that also serves that front keeps
+optimizing its HTML in `full`. A new module next to an older worker, or an older
+optimizer library, still asks for a Markdown mode.
 
 ## Turn it on
 
@@ -140,15 +132,28 @@ Do the steps in this order.
 
 1. Install the optimizer and restart it before you reload the web server. A
    worker from before 2.11.0 refuses the module's notifications.
-2. Start the worker with `--html-mode markdown-static` and `--agent-optimize`
-   (or set `html_mode` as described above).
+2. Start the worker with `--agent-optimize`. Before 2.12.0, set the HTML mode as
+   well, as described above.
 3. Set `report-only` first, with `AgentOptimize on`, and let traffic run:
 
-   Apache. Set both directives in the `VirtualHost` (or at server level, which
-   virtual hosts inherit). Inside `<Location>`, `<Directory>` or `.htaccess`,
-   `AgentOptimize` does not turn serving on, and `AgentOptimize off` there does
-   not stop it. To keep a path out, turn PageSpeed off there
-   (`ModPagespeed off`) or use `ModPagespeedDisallow`:
+   Apache. Set both directives in the `VirtualHost`. At server level they work
+   only for virtual hosts that have a PageSpeed directive of their own, such as
+   `ModPagespeed on`. Inside `<Location>`, `<Directory>` or `.htaccess`,
+   `AgentOptimize on` does not turn serving on. To keep
+   private pages such as `/account/` out, the safest way is that your application
+   sends `Cache-Control: private` or `no-store` with them: such a page is never
+   stored. A copy from before you added the header can still be answered until it
+   expires, so [purge](#purging) those pages. You can also add a rule at the same level as the two directives,
+   `ModPagespeedDaemonHtmlCachePolicy /account* off` (from 2.13.0; on nginx
+   `pagespeed DaemonHtmlCachePolicy /account* off;`).
+   `AgentOptimize off` inside a location or directory keeps out only requests
+   that also end there. It does **not** work for `/account/` when your site sends
+   that to `index.php`, as WordPress, Drupal and Laravel do. In 2.12.0 and
+   earlier, use `ModPagespeedDisallow "*/account*"` in the virtual host, not
+   inside `<Location>`. It matches the full URL, so start the pattern with `*`. It
+   also turns off all other optimization for these pages.
+
+   The two directives for this step:
 
    ```apache
    ModPagespeedAgentOptimize on
@@ -171,8 +176,8 @@ Do the steps in this order.
    would gain nothing from `serve-variants`.
 4. Change the value to `serve-variants` and reload. The log then says that the
    optimizer library and worker allow serving. If they do not, the module logs
-   why (for example, that the worker's `html_mode` is not a Markdown mode, or
-   that the optimizer library is older than C API minor version 15) each time that state
+   why (for example, that the optimizer does not derive Markdown copies of
+   stored pages, or that the optimizer library is older than C API minor version 15) each time that state
    changes, and keeps running as `report-only`;
    `daemon_html_serve_unavailable` counts the HTML responses seen in that
    state.
@@ -247,11 +252,9 @@ than the analytics cookies listed above; a cross-origin one carries `Origin`
 and gets HTML. The first Markdown request for a page, and the first
 after the stored page expires, also gets HTML.
 
-:::next-release{after="2.13.0"}
 With `reload-html` in
 [`IgnoreClientDirectives`](/docs/cache-modes/#ignore-client-directives), these
 requests get the stored Markdown copy as well.
-:::
 
 ### The Markdown response
 
@@ -460,23 +463,19 @@ A URL purge (the purge method or `?purge=`) removes the stored page and its
 copy; one that cannot remove it reports a failure. The URL is matched with its
 host in lowercase and a default port removed, but a purge for a different
 scheme does not match. A global purge, from the admin page or a touch of
-`cache.flush` (read while `EnableCachePurge` is off), fences everything stored
-before it.
+`cache.flush`, fences everything stored before it. In 2.13.0 and earlier,
+`cache.flush` is read only while `EnableCachePurge` is off.
 
-:::next-release{after="2.13.0"}
-A touch of `cache.flush` is a global purge with `EnableCachePurge on` as well,
-unless `CacheFlushFilename` names that same file. Before you wipe the file cache
-after such a touch, wait at least 5 seconds, or `CacheFlushPollIntervalSec` if
-that is longer. See
+From 2.14.0, a touch of `cache.flush` is a global purge with `EnableCachePurge on` as well,
+unless `CacheFlushFilename` names that same file. See
 [Flush the entire cache](/docs/cache-modes/#flush-the-entire-cache).
-:::
 
 - A purge takes effect in other server processes within one poll interval
   (`CacheFlushPollIntervalSec`, default 5 seconds).
 - A global purge is kept in a per-site file beside the cache volume. If that
   file cannot be read, the whole site is fenced until it can.
-- After touching `cache.flush`, wait one poll interval
-  (`CacheFlushPollIntervalSec`) before wiping the file cache. A wipe before any
+- After touching `cache.flush`, wait at least 5 seconds, or
+  `CacheFlushPollIntervalSec` if that is longer, before wiping the file cache. A wipe before any
   server process has seen the touch loses that purge.
 
 What a purge from the admin console clears, for this cache and the module's:
@@ -491,11 +490,9 @@ What a purge from the admin console clears, for this cache and the module's:
   and made new copies. After a few hundred URL purges, older optimized files
   are refreshed once.
 
-:::next-release{after="2.13.0"}
 Where a purge may not make room in a full record, such as from the admin page of
 a single site, it fails instead. See
 [Refuse purges over the network](/docs/cache-modes/#block-purges).
-:::
 
 The console's purge result says what each part did. The full rules, including
 cache paths and servers without the optimizer, are under
@@ -517,7 +514,6 @@ the check that failed:
 The console's HTML cache report shows the breaker's state and the reason it
 tripped, and on a private console it has the Re-arm control.
 
-:::next-release{after="2.13.0"}
 On a server whose admin pages are public by configuration
 ([`PublicAdminAccess`](/docs/configuration/#publicadminaccess) on), HTML cache
 breaker re-arm requests are refused unless they come from the server itself.
@@ -553,7 +549,6 @@ A proxy on the same server that forwards requests without marking them as
 forwarded, or a tunnel that ends on the server, makes every client look local.
 This is the default of many reverse-proxy configurations. Do not rely on this
 rule behind such a set-up; restrict the admin path there.
-:::
 
 ## Limits
 

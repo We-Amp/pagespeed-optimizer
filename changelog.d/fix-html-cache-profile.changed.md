@@ -1,0 +1,1 @@
+Changed: with browser analysis enabled (it is off by default), only pages with a lifetime above zero, stated by the site or given by `pagespeed_html_max_age` or `HtmlMaxAgeSeconds`, are analysed, and a page whose stylesheets are not known yet gets no critical CSS block until they are.

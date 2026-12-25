@@ -713,11 +713,9 @@ class ComplianceHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(content)
             return True
 
-        # HTML with NO Cache-Control at all. With the default html_max_age of
-        # 0 this lands in the serve-with-no-cache freshness arm, which is a
-        # cache-HIT serve path distinct from the ordinary fresh-hit one -- and
-        # is the DEFAULT arm for HTML from an origin that sets no
-        # Cache-Control, i.e. a very ordinary site.
+        # HTML with NO Cache-Control at all, as a very ordinary site sends it.
+        # Nothing says that it may be shared, so it is never served from the
+        # cache.
         if path == "/no-cc.html":
             content = (
                 b"<!DOCTYPE html><html><head><title>no cc</title></head>"

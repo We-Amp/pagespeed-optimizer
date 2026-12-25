@@ -64,7 +64,7 @@ The new architecture separates the system into three components:
 
 **Cyclone cache.** The same variant-aware disk cache the native module uses, shared between the interceptor and worker via memory-mapped I/O. Stores multiple variants of the same resource under a single URL key, each identified by its capability mask. Lookups use best-fit fallback: if no exact match exists, the cache degrades gracefully to the closest available variant.
 
-The practical effect: the first request gets the original content (`X-PageSpeed: MISS`). The worker optimizes it in the background. Subsequent requests get the optimized version (`X-PageSpeed: HIT`). Nginx never blocks on optimization work.
+The practical effect: the first request gets the original content (`X-PageSpeed: MISS`). The worker optimizes it in the background. Later requests get the optimized version from the cache (`X-PageSpeed: HIT`; from 2.14.0 an HTML page needs a lifetime for that). Nginx never blocks on optimization work.
 
 **Best for:** New deployments. Teams that want a reverse proxy architecture (Docker Compose in front of any HTTP origin, or the Helm chart on Kubernetes). Sites that benefit from the 32-bit capability mask, which generates up to 37 image variants per source image, automatically matched to each visitor's browser, viewport, density, and data-saving preference. For .NET applications there is a separately available [ASP.NET Core middleware](/blog/aspnet-core-middleware/) package, and a `WeAmp.PageSpeed.Sidecar` package that runs a bundled nginx optimizer on loopback behind your Kestrel app.
 
@@ -115,6 +115,8 @@ curl -I http://localhost:8080/
 # X-PageSpeed: MISS → first request, original content
 # X-PageSpeed: HIT  → subsequent requests, optimized
 ```
+
+From 2.14.0 a `HIT` needs a page with a lifetime: `Cache-Control: max-age` above zero or `Expires` from your site, or `PAGESPEED_HTML_MAX_AGE` for pages without `Cache-Control`. A page with only an `ETag` or `Last-Modified` shows `REVALIDATED`, and a page with none of these shows `MISS` every time.
 
 See the [getting started guide](/docs/getting-started/) for full setup instructions, or the [migration guide](/blog/migrating-from-1x/) if you are moving from the archived mod_pagespeed.
 

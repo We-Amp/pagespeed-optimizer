@@ -227,13 +227,48 @@ TEST_F(CacheFreshnessTest, CacheInsertedAtZeroProducesLargeAge) {
 
 // --- Content-type defaults ---
 
-TEST_F(CacheFreshnessTest, DefaultTtlHtmlServesAsNoCache) {
+TEST_F(CacheFreshnessTest, HtmlWithoutLifetimeRevalidates) {
   auto input = MakeInput();
   input.cache_inserted_at = kTestNow - 1;
   input.content_type = ContentType::kHtml;
-  // No CC header, html_max_age defaults to 0 -> serve as no-cache
+  // No CC header, html_max_age defaults to 0 -> ask the origin each time
   auto result = EvaluateFreshness(input, config_);
-  EXPECT_EQ(result.verdict, FreshnessVerdict::kServeNoCache);
+  EXPECT_EQ(result.verdict, FreshnessVerdict::kRevalidate);
+  EXPECT_EQ(result.effective_max_age, 0u);
+  // Nothing expired: the variants are not known to be outdated.
+  EXPECT_FALSE(result.expired_by_age);
+  EXPECT_FALSE(StaleReuseAllowed(input, result));
+}
+
+TEST_F(CacheFreshnessTest, HtmlOperatorLifetime) {
+  auto input = MakeInput();
+  input.content_type = ContentType::kHtml;
+  config_.html_max_age = 60;
+  input.cache_inserted_at = kTestNow - 59;
+  EXPECT_EQ(EvaluateFreshness(input, config_).verdict,
+            FreshnessVerdict::kFresh);
+  input.cache_inserted_at = kTestNow - 60;
+  auto result = EvaluateFreshness(input, config_);
+  EXPECT_EQ(result.verdict, FreshnessVerdict::kRevalidate);
+  EXPECT_TRUE(result.expired_by_age);
+  // The operator's lifetime is a limit: no extra seconds after it.
+  EXPECT_FALSE(StaleReuseAllowed(input, result));
+}
+
+TEST_F(CacheFreshnessTest, StaleReuseNeedsALifetime) {
+  auto input = MakeInput();
+  input.content_type = ContentType::kHtml;
+  input.cache_inserted_at = kTestNow - 7200;
+  input.origin_cc_flags = AM::kCCOriginHeaderPresent;
+  input.origin_max_age = 60;
+  EXPECT_TRUE(StaleReuseAllowed(input, EvaluateFreshness(input, config_)));
+  // max-age=0, and an Expires in the past, which is stored the same way.
+  input.origin_max_age = 0;
+  EXPECT_FALSE(StaleReuseAllowed(input, EvaluateFreshness(input, config_)));
+  // A stylesheet keeps its class default.
+  input.content_type = ContentType::kCss;
+  input.origin_cc_flags = 0;
+  EXPECT_TRUE(StaleReuseAllowed(input, EvaluateFreshness(input, config_)));
 }
 
 TEST_F(CacheFreshnessTest, DefaultTtlCssExpiredRevalidates) {

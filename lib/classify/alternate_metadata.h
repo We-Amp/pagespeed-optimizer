@@ -379,6 +379,25 @@ struct AlternateMetadata {
   uint32_t origin_s_maxage = 0;    // Raw s-maxage (0 if absent)
   uint16_t origin_cc_flags = 0;    // Bitfield of origin CC directives
 
+  // The lifetime in seconds that the server's configuration gives a page
+  // whose origin stated none (pagespeed_html_max_age), as it was when the page
+  // was recorded.  Only the front end knows the setting, which can differ per
+  // location; the worker reads it here.  Kept in origin_s_maxage, which
+  // means nothing while the origin sent no Cache-Control: every reader of
+  // the origin's lifetime looks at kCCOriginSMaxagePresent first, and the
+  // front end itself keeps using its current setting.
+  [[nodiscard]] uint32_t OperatorLifetime() const {
+    return OriginStatedNothing() ? origin_s_maxage : 0;
+  }
+  // No effect on an entry whose origin stated something.
+  void SetOperatorLifetime(uint32_t seconds) {
+    if (OriginStatedNothing()) origin_s_maxage = seconds;
+  }
+  [[nodiscard]] bool OriginStatedNothing() const {
+    return (origin_cc_flags &
+            (kCCOriginHeaderPresent | kCCOriginSMaxagePresent)) == 0;
+  }
+
   // Quality + classification fields (v4).
   // score_x100: 0-10000 = score*100, kScoreNA = not available.
   // content_class: 0=Photo, 1=Screenshot, 2=Illustration, 3=Noisy,

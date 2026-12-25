@@ -103,6 +103,45 @@ bool WebpIsLossless(std::string_view data) {
   return false;
 }
 
+// Parses `data` without decoding it, and refuses an image larger than the
+// limits. The RGB conversion needs at least 3 bytes per pixel, so more pixels
+// than a third of `max_decoded_bytes` cannot fit; no side may exceed the
+// scanline readers' cap. Every AVIF decoder here goes through this function.
+avifResult ParseAvifWithinLimits(avifDecoder* decoder, std::string_view data,
+                                 size_t max_decoded_bytes) {
+  const auto max_pixels = static_cast<uint32_t>(max_decoded_bytes / 3);
+  constexpr uint32_t kMaxSide = image_compression::kScanlineMaxDimension;
+  // Ten minutes at 60 frames per second, far beyond any animation on a page.
+  constexpr uint32_t kMaxFrames = 10 * 60 * 60;
+  decoder->imageSizeLimit = max_pixels;
+  decoder->imageDimensionLimit = kMaxSide;
+  decoder->imageCountLimit = kMaxFrames;
+  avifResult result = avifDecoderSetIOMemory(
+      decoder, reinterpret_cast<const uint8_t*>(data.data()), data.size());
+  if (result == AVIF_RESULT_OK) {
+    result = avifDecoderParse(decoder);
+  }
+  if (result != AVIF_RESULT_OK) {
+    return result;
+  }
+  const uint32_t width = decoder->image->width;
+  const uint32_t height = decoder->image->height;
+  if (width == 0 || height == 0) {
+    return AVIF_RESULT_BMFF_PARSE_FAILED;
+  }
+  return AVIF_RESULT_OK;
+}
+
+// Applies the quality settings. The tuning is named because libavif's default
+// changed in 1.4.0, and the quality models are fitted to this one.
+avifResult ConfigureAvifEncoder(avifEncoder* encoder,
+                                const ImageTranscoderConfig& cfg) {
+  encoder->quality = cfg.avif_quality;
+  encoder->qualityAlpha = cfg.avif_quality;
+  encoder->speed = cfg.avif_speed;
+  return avifEncoderSetCodecSpecificOption(encoder, "tune", "ssim");
+}
+
 }  // namespace
 
 TranscodeResult ImageTranscoder::Transcode(std::string_view input_data,
@@ -544,14 +583,12 @@ TranscodeResult ImageTranscoder::ConvertToAvif(std::string_view input_data) {
     return {false, {}, {}, "Failed to create avifEncoder"};
   }
 
-  auto cfg = config();
-  encoder->quality = cfg.avif_quality;
-  encoder->qualityAlpha = cfg.avif_quality;
-  encoder->speed = cfg.avif_speed;
-
   // Encode.
   avifRWData output = AVIF_DATA_EMPTY;
-  avifResult encode_result = avifEncoderWrite(encoder, image, &output);
+  avifResult encode_result = ConfigureAvifEncoder(encoder, config());
+  if (encode_result == AVIF_RESULT_OK) {
+    encode_result = avifEncoderWrite(encoder, image, &output);
+  }
 
   avifEncoderDestroy(encoder);
   avifImageDestroy(image);
@@ -690,41 +727,38 @@ DecodedImage ImageTranscoder::DecodeAvifToPixels(std::string_view input_data) {
   if (decoder == nullptr) {
     return {};
   }
-  // Let libavif refuse, while parsing, an image the decode budget below
-  // would refuse anyway: the RGB conversion needs at least 3 bytes per
-  // pixel, and no side may exceed the scanline readers' cap.
-  decoder->imageSizeLimit = static_cast<uint32_t>(kMaxDecodedPixels / 3);
-  decoder->imageDimensionLimit = image_compression::kScanlineMaxDimension;
-  avifResult result = avifDecoderSetIOMemory(
-      decoder, reinterpret_cast<const uint8_t*>(input_data.data()),
-      input_data.size());
-  if (result == AVIF_RESULT_OK) {
-    result = avifDecoderParse(decoder);
-  }
-  if (result == AVIF_RESULT_OK) {
-    // Parse has read the dimensions; check the budget before the frame is
-    // decoded, not after.
-    const uint64_t parsed_rgb_size64 =
-        static_cast<uint64_t>(decoder->image->width) * decoder->image->height *
-        (decoder->alphaPresent != AVIF_FALSE ? 4 : 3);
-    if (parsed_rgb_size64 > kMaxDecodedPixels) {
-      if (handler_ != nullptr) {
-        handler_->Warning("Decoded AVIF too large (%" PRIu64 " > %zu bytes)",
-                          parsed_rgb_size64, kMaxDecodedPixels);
-      }
-      avifDecoderDestroy(decoder);
-      DecodedImage refused;
-      refused.too_large = true;
-      return refused;
+  // There is one AVIF decoder, so an image it refuses has no other path.
+  DecodedImage refused;
+  refused.too_large = true;
+  const size_t max_bytes = max_decoded_avif_bytes_;
+  avifResult result = ParseAvifWithinLimits(decoder, input_data, max_bytes);
+  if (result != AVIF_RESULT_OK) {
+    if (handler_ != nullptr) {
+      handler_->Warning("AVIF not decoded: %s", avifResultToString(result));
     }
-    result = avifDecoderNextImage(decoder);
+    avifDecoderDestroy(decoder);
+    return refused;
   }
+  // Parse has read the dimensions; check the budget before the frame is
+  // decoded, not after.
+  const uint64_t parsed_rgb_size64 =
+      static_cast<uint64_t>(decoder->image->width) * decoder->image->height *
+      (decoder->alphaPresent != AVIF_FALSE ? 4 : 3);
+  if (parsed_rgb_size64 > max_bytes) {
+    if (handler_ != nullptr) {
+      handler_->Warning("AVIF not decoded: too large (%" PRIu64 " > %zu bytes)",
+                        parsed_rgb_size64, max_bytes);
+    }
+    avifDecoderDestroy(decoder);
+    return refused;
+  }
+  result = avifDecoderNextImage(decoder);
   if (result != AVIF_RESULT_OK) {
     if (handler_ != nullptr) {
       handler_->Warning("AVIF decode failed: %s", avifResultToString(result));
     }
     avifDecoderDestroy(decoder);
-    return {};
+    return refused;
   }
 
   avifImage* image = decoder->image;
@@ -751,14 +785,12 @@ DecodedImage ImageTranscoder::DecodeAvifToPixels(std::string_view input_data) {
   // this bound covers both.
   const uint64_t rgb_buffer_size64 =
       static_cast<uint64_t>(image->width) * image->height * rgb_bytes_per_pixel;
-  if (rgb_buffer_size64 > kMaxDecodedPixels || rgb_buffer_size64 > SIZE_MAX) {
+  if (rgb_buffer_size64 > max_bytes || rgb_buffer_size64 > SIZE_MAX) {
     if (handler_ != nullptr) {
       handler_->Warning("Decoded AVIF too large (%" PRIu64 " > %zu bytes)",
-                        rgb_buffer_size64, kMaxDecodedPixels);
+                        rgb_buffer_size64, max_bytes);
     }
     avifDecoderDestroy(decoder);
-    DecodedImage refused;
-    refused.too_large = true;
     return refused;
   }
   auto buffer_size = static_cast<size_t>(static_cast<uint64_t>(image->width) *
@@ -953,12 +985,11 @@ TranscodeResult ImageTranscoder::EncodeAvifFromPixels(
     return {false, {}, {}, "Failed to create avifEncoder"};
   }
 
-  encoder->quality = cfg.avif_quality;
-  encoder->qualityAlpha = cfg.avif_quality;
-  encoder->speed = cfg.avif_speed;
-
   avifRWData avif_output = AVIF_DATA_EMPTY;
-  avifResult encode_result = avifEncoderWrite(encoder, image, &avif_output);
+  avifResult encode_result = ConfigureAvifEncoder(encoder, cfg);
+  if (encode_result == AVIF_RESULT_OK) {
+    encode_result = avifEncoderWrite(encoder, image, &avif_output);
+  }
 
   avifEncoderDestroy(encoder);
   avifImageDestroy(image);
@@ -1388,7 +1419,10 @@ MultiTranscodeResult ImageTranscoder::TranscodeMulti(
         if (too_large && (fmt == CapabilityMask::ImageFormat::kWebP ||
                           fmt == CapabilityMask::ImageFormat::kAvif)) {
           TranscodeResult refused = {
-              false, {}, {}, "decoded image exceeds the decode budget"};
+              false,
+              {},
+              {},
+              "image over the decode budget, or refused by the decoder"};
           if (fmt == CapabilityMask::ImageFormat::kWebP) {
             result.webp = std::move(refused);
           } else {
@@ -1872,15 +1906,8 @@ ImageTranscoder::DeclaredShape ImageTranscoder::ReadDeclaredShape(
     if (decoder == nullptr) {
       return shape;
     }
-    decoder->imageSizeLimit = static_cast<uint32_t>(kMaxDecodedPixels / 3);
-    decoder->imageDimensionLimit = image_compression::kScanlineMaxDimension;
-    avifResult result = avifDecoderSetIOMemory(
-        decoder, reinterpret_cast<const uint8_t*>(data.data()), data.size());
-    if (result == AVIF_RESULT_OK) {
-      result = avifDecoderParse(decoder);
-    }
-    if (result == AVIF_RESULT_OK && decoder->image != nullptr &&
-        decoder->image->width > 0 && decoder->image->height > 0) {
+    if (ParseAvifWithinLimits(decoder, data, kMaxDecodedPixels) ==
+        AVIF_RESULT_OK) {
       shape.valid = true;
       shape.width = decoder->image->width;
       shape.height = decoder->image->height;

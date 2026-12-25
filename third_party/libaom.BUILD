@@ -29,6 +29,11 @@ _CMAKE_FLAGS = [
     "-DENABLE_TESTS=0",
     "-DENABLE_TOOLS=0",
     "-DBUILD_SHARED_LIBS=0",
+    # The decoder refuses a frame with a side over the scanline readers' cap
+    # (kScanlineMaxDimension), whoever calls it.
+    "-DCONFIG_SIZE_LIMIT=1",
+    "-DDECODE_WIDTH_LIMIT=16384",
+    "-DDECODE_HEIGHT_LIMIT=16384",
     # The static C/C++ runtime, as everything else in the Windows build
     # (.bazelrc: static_link_msvcrt). Without it CMake defaults to /MD and
     # this archive alone makes factory_worker.exe import vcruntime140.dll,

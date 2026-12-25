@@ -3,7 +3,7 @@ title: 'Domain configuration'
 description: 'Domain mapping in mod_pagespeed on nginx, Apache and IIS: Domain, MapOriginDomain, MapRewriteDomain, MapProxyDomain, ShardDomain and LoadFromFile.'
 order: 25
 group: 'Configure'
-lastUpdated: 2026-12-14
+lastUpdated: 2026-12-24
 ---
 
 mod_pagespeed rewrites and optimizes resources referenced by HTML pages. To do this safely, it must know which domains it is allowed to fetch from and how domain names map between the public-facing URL and the actual origin.
@@ -82,6 +82,8 @@ pagespeed MapOriginDomain localhost www.example.com
 </div>
 
 This directive tells mod_pagespeed to fetch resources for `www.example.com` from `localhost` instead. The rewritten URLs in the HTML still reference `www.example.com` — only the fetch target changes. This also authorizes the public domain (`www.example.com`) for rewriting. The origin (`localhost`) is only a fetch target and is not authorized: resources referenced on it are left alone unless you add a `Domain` line for it.
+
+The front server's access rules do not apply to these fetches: see [Access rules and mapped servers](#access-rules-and-mapped-servers).
 
 ## MapRewriteDomain
 
@@ -225,6 +227,56 @@ The requests the module sends to the mapped origin do not carry the visitor's co
 
 If a front proxy on the same host passes the client address to this server, use one of the header names above (for example `X-Forwarded-For` or `X-Real-IP`) for `RemoteIPHeader` (Apache) or `real_ip_header` (nginx), so that the module removes it from the requests it proxies. A client-address header you add to the module's own fetches with `CustomFetchHeader` is honoured by mod_remoteip (Apache) and realip (nginx) for those fetches, so access rules judge them by that address.
 
+The front server's access rules do not apply to these fetches: see [Access rules and mapped servers](#access-rules-and-mapped-servers).
+
+## Access rules and mapped servers
+
+With `MapOriginDomain` and `MapProxyDomain`, mod_pagespeed fetches files directly from the server you map to. That fetch does not pass through the front server's own request handling, so access rules of the front server (`deny`, `Require`, a login, an address list) do not apply to it. mod_pagespeed can then use such a file in a page or in an optimized file.
+
+So for everything that the mapped server can deliver:
+
+- Let the mapped server check access itself, or do not keep restricted files on it.
+- Or exclude the path from optimization with `Disallow`. Use the address as visitors see it, not the address of the mapped server:
+
+<!-- platform: nginx -->
+
+<div data-platform="nginx" data-platform-label="nginx">
+
+```nginx
+pagespeed MapOriginDomain "http://127.0.0.1:8080" "https://www.example.com";
+pagespeed Disallow "*/private/*";
+```
+
+</div>
+
+<!-- platform: apache -->
+
+<div data-platform="apache" data-platform-label="Apache">
+
+```apache
+ModPagespeedMapOriginDomain "http://127.0.0.1:8080" "https://www.example.com"
+ModPagespeedDisallow "*/private/*"
+```
+
+</div>
+
+<!-- platform: iis -->
+
+<div data-platform="iis" data-platform-label="IIS">
+
+```text
+pagespeed MapOriginDomain "http://127.0.0.1:8080" "https://www.example.com"
+pagespeed Disallow "*/private/*"
+```
+
+</div>
+
+With `MapProxyDomain`, use the path on your own site, for example `Disallow "https://www.example.com/static/private/*"`. A rule with the address of the mapped server has no effect.
+
+`Disallow` stops new optimization. Files that were optimized before you added the rule stay in the cache and are still served, so purge the mod_pagespeed cache after adding it.
+
+`Disallow` only controls what mod_pagespeed optimizes. It is not an access rule: requests for the original address are still handled by the web server and its own rules.
+
 ## LoadFromFile
 
 Loads resources directly from the local filesystem instead of fetching them over HTTP. This eliminates fetch latency and HTTP overhead for resources that are stored on the same machine.
@@ -261,7 +313,7 @@ Windows-style backslash paths are converted to forward slashes internally.
 
 </div>
 
-The first argument is the URL prefix. The second is the filesystem path that corresponds to it. Resources loaded from files bypass the HTTP cache entirely. mod_pagespeed watches the filesystem for changes and re-optimizes when files are modified.
+The first argument is the URL prefix. The second is the filesystem path that corresponds to it. Resources loaded from files bypass the HTTP cache entirely. When mod_pagespeed looks up its own stored result, it compares the file's modification time and optimizes the file again when that time has changed. If the module uses the optimizer worker (`DaemonSocketPath`), a request for the file's original URL can be answered from the optimizer's cache, without this check, until the lifetime of the stored response ends.
 
 **Access control.** Files served through a `LoadFromFile` mapping are read by mod_pagespeed directly from disk, so the web server's own access rules for those paths (Apache `<Directory>`, `<Files>` and `Require`; nginx `location` allow/deny and authentication) are not applied to them. To control access per path, use the mapping's own rules: `LoadFromFileRule Disallow` for a filename prefix, or `LoadFromFileRuleMatch Disallow` for a filename pattern. A disallowed file is fetched over HTTP instead, where the web server's rules apply as usual. If a path should not be reachable at all, do not map it.
 

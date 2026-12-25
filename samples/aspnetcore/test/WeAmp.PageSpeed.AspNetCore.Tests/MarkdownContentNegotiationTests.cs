@@ -282,13 +282,15 @@ public sealed class MarkdownContentNegotiationTests
         }
     }
 
-    // Control for the theory above: without a cookie the same request is
-    // served the markdown copy whatever the recorded page says.
+    // Without a cookie the markdown copy is served as long as the recorded
+    // page itself may be: it has no lifetime of its own.
     [NativeLibTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EntitledMarkdownRequestWithoutCookie_ServedWhateverTheRecordedPageSays(
-        bool recordedPage)
+    [InlineData(false, 0u, 0, false)]     // no recorded page
+    [InlineData(true, 3600u, 0, true)]    // fresh
+    [InlineData(true, 0u, 0, false)]      // no lifetime
+    [InlineData(true, 3600u, 3601, false)]  // lifetime over
+    public async Task EntitledMarkdownRequestWithoutCookie_ServedWhileTheRecordedPageIsFresh(
+        bool recordedPage, uint maxAge, int age, bool expectMarkdown)
     {
         var cache = new MarkdownNegotiationCache(agentEntitled: 1)
         {
@@ -300,14 +302,17 @@ public sealed class MarkdownContentNegotiationTests
                     ContentType = PageSpeedContentType.Html,
                     OriginContentType = "text/html; charset=utf-8",
                     OriginCcFlags = CacheControlCcFlags.HeaderPresent,
+                    OriginMaxAge = maxAge,
+                    CacheInsertedAt =
+                        (uint)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - age),
                 }
                 : null,
         };
         var (_, ct, body, _) = await Serve(
             cache, enableAgentOptimize: true, accept: "text/markdown");
 
-        Assert.Equal("text/markdown; charset=utf-8", ct);
-        Assert.Equal(MarkdownBody, body);
+        Assert.Equal(expectMarkdown, ct == "text/markdown; charset=utf-8");
+        Assert.Equal(expectMarkdown, body.AsSpan().SequenceEqual(MarkdownBody));
     }
 
     // ── harness ──────────────────────────────────────────────────────
@@ -395,8 +400,14 @@ public sealed class MarkdownContentNegotiationTests
         public int ReadSharedConfigAgentEntitled() => _agentEntitled;
 
         // The page recorded for the URL (the default alternate, 0x08), or
-        // null for none.
-        public IReadResult? RecordedPage { get; init; }
+        // null for none. By default one with a lifetime.
+        public IReadResult? RecordedPage { get; init; } = new NegotiationReadResult
+        {
+            ContentMemory = HtmlBody,
+            Mask = 0x08,
+            ContentType = PageSpeedContentType.Html,
+            OriginContentType = "text/html; charset=utf-8",
+        };
 
         public IReadResult? ReadAlternate(
             string url, string hostname, string scheme, byte alternateId) =>
@@ -425,10 +436,12 @@ public sealed class MarkdownContentNegotiationTests
         public bool NeedsRevalidation => false;
         public ushort OriginCcFlags { get; init; }
         public uint OriginSMaxage { get; init; }
+        public uint OriginMaxAge { get; init; } = 3600;
         public bool RevalidationRequired => false;
         public uint OriginContentLength { get; init; }
         public bool IsWorkerProcessed { get; init; }
-        public uint CacheInsertedAt { get; init; }
+        public uint CacheInsertedAt { get; init; } =
+            (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         // No native borrow behind the fake — nothing to renew.
         public bool RenewLease() => false;
         public void Dispose() { }

@@ -123,7 +123,7 @@ deps:
     osv_git: "https://github.com/AOMediaCodec/libavif"
     osv_ref: "v{version}"
     cpe: "cpe:2.3:a:aomedia:libavif"
-    release_date: "2025-05-08"                  # v1.3.0 - tag commit 1aadfad, author date 2025-05-08 (committed 2025-05-09)
+    release_date: "2026-05-26"                  # v1.4.2 - tag commit c5240fc, 2026-05-26
 
   ed25519:
     osv_git: "https://github.com/orlp/ed25519"
