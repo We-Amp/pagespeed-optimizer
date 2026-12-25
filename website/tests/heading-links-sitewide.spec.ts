@@ -24,11 +24,18 @@
 // (`npm run check:content`, rule heading-link).
 
 import { test, expect, devices, type Page } from '@playwright/test';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { axQuery } from './helpers/ax-tree';
 
 const SRC = fileURLToPath(new URL('../src', import.meta.url));
+
+/**
+ * A page that forwards by itself can leave while a check still reads it, so it
+ * is skipped. Only a tag at the start of a line counts: a page may show the
+ * same tag inside a code example.
+ */
+const FORWARDS = /^\s*<meta\s[^>]*http-equiv=["']refresh["']/im;
 
 /** Static routes under src/pages, with the same exclusions as links.spec. */
 function staticRoutes(): string[] {
@@ -38,6 +45,7 @@ function staticRoutes(): string[] {
     if (!rel.endsWith('.astro') || rel.includes('[')) continue;
     if (rel === '404.astro' || rel === '500.astro') continue;
     if (rel.startsWith('1.0/') || rel.startsWith('1.1/') || rel.startsWith('api/')) continue;
+    if (FORWARDS.test(readFileSync(`${SRC}/pages/${rel}`, 'utf8'))) continue;
     if (rel === 'index.astro') out.push('/');
     else if (rel.endsWith('/index.astro')) out.push(`/${rel.slice(0, -'/index.astro'.length)}/`);
     else out.push(`/${rel.slice(0, -'.astro'.length)}/`);
