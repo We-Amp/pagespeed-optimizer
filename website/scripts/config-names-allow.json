@@ -30,6 +30,18 @@
       "kind": "module",
       "name": "UseEventLog",
       "reason": "A real IIS directive (on or off). The module parses it outside its option table, so the generated reference does not list it."
+    },
+    {
+      "file": "src/content/docs/release-notes-2-14.mdx",
+      "kind": "aspnet",
+      "name": "Cache.FileCachePath",
+      "reason": "An option of the package WeAmp.PageSpeed.Sidecar, in the published release notes. The known names are those of the middleware."
+    },
+    {
+      "file": "src/content/docs/release-notes-2-14.mdx",
+      "kind": "aspnet",
+      "name": "Cache.LogDirectory",
+      "reason": "An option of the package WeAmp.PageSpeed.Sidecar, in the published release notes. The known names are those of the middleware."
     }
   ]
 }
