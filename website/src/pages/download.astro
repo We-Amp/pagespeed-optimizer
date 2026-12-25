@@ -151,7 +151,7 @@ const integrations = [
     badge: 'Native module',
     description:
       'A native IIS module from a signed installer. Run the installer, run iisreset, and put a pagespeed.config in the root of each site you want optimized. The installer puts one in the Default Web Site root, unless it finds IISpeed configuration.',
-    note: 'The installer takes every IIS site on the server down while it runs; see the maintenance-window note in the install guide. If the server runs IISpeed: save its configuration files, then uninstall it first, because the two modules cannot run on the same host. The uninstall deletes the server-level file, so put it back before you run the installer.',
+    note: 'The installer takes every IIS site on the server down while it runs; see the maintenance-window note in the install guide. If the server runs IISpeed: save its configuration files, then uninstall it first, because running both on one server is not supported. The uninstall deletes the server-level file, so put it back before you run the installer.',
     requirements: `${rel21.compat.iis.os.join(', ')}, IIS ${rel21.compat.iis.iis_versions.join('/')}, x64`,
     href: '/docs/install-iis/',
     cta: 'Install on IIS',

@@ -6,7 +6,7 @@ description: 'Pick an integration and get mod_pagespeed serving optimized pages:
 order: 1
 group: 'Start here'
 menu: true
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-25
 faq:
   - q: 'Which mod_pagespeed integration should I pick?'
     a: 'The native module when you run Apache or nginx on Debian, Ubuntu or Enterprise Linux; the Docker reverse proxy when you are container-native or your origin is something else; the IIS module on Windows Server; the NuGet middleware inside an ASP.NET Core app. The defaults differ: the native module changes pages with its own filters, the Docker reverse proxy with the optimizer worker.'
@@ -164,11 +164,10 @@ pagespeed on
 pagespeed FileCachePath %ProgramData%\We-Amp\PageSpeed\Cache
 ```
 
-After a fresh install of 2.13.0: open a page on each optimized site and run
-`iisreset` once more, so that the disk cache is used. Then [verify](#verify-it-works).
+Then [verify](#verify-it-works).
 
 Running IISpeed on that host? Save its
-configuration files, then uninstall it first: the two register the same handler.
+configuration files, then uninstall it first: running both is not supported.
 The uninstall deletes IISpeed's server-level file, so put that one back before
 you run the MSI. The [IIS install guide](/docs/install-iis/)
 has the requirements, IIS Express and the optional optimizer service. The IIS
