@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2024-2026 We-Amp B.V.
+
+# The documented Docker setup with browser analysis on, and one ordinary page.
+# run.sh sets WORKER_IMAGE and NGINX_IMAGE.
+services:
+  origin:
+    image: nginx:1.26-alpine
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+      - ./origin.conf:/etc/nginx/conf.d/default.conf:ro
+
+  pidns:
+    image: registry.k8s.io/pause:3.10.1@sha256:278fb9dbcca9518083ad1e11276933a2e96f23de604a3a08cc3c80002767d24c
+    user: "65535:65535"
+    network_mode: none
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+
+  worker:
+    image: ${WORKER_IMAGE:?set WORKER_IMAGE}
+    pid: "service:pidns"
+    environment:
+      DATA_DIR: /shared
+      PAGESPEED_ENABLE_BROWSER_ANALYSIS: "true"
+    security_opt: ["seccomp=../../deploy/chrome-seccomp.json"]
+    volumes: ["shared:/shared"]
+    depends_on: [pidns, origin]
+
+  nginx:
+    image: ${NGINX_IMAGE:?set NGINX_IMAGE}
+    pid: "service:pidns"
+    volumes:
+      - shared:/shared
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      default:
+        aliases: [shop.test]
+    depends_on: [pidns, worker]
+
+volumes:
+  shared:
