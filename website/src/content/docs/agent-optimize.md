@@ -4,7 +4,7 @@ description: 'Serve AI agents a Markdown variant of each page at the same URL (A
 order: 60
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-25
 faq:
   - q: 'Does this change what browsers and search engines see?'
     a: 'No. Browsers and crawlers receive your normal HTML at the same URL. Only a request that explicitly negotiates the agent representation (Accept: text/markdown), on a deployment where you have enabled agent optimization, receives the Markdown variant. The response carries Vary: Accept so shared caches never mix the two.'
@@ -278,7 +278,7 @@ same place. nginx spells each one `pagespeed <setting> <value>;` (for example
 | `DaemonHtmlCacheCredentialed` | `anonymous-only` or `explicit-public` | `anonymous-only` |
 | `DaemonHtmlCacheIgnoreCookies` | `on` or `off`: whether the built-in list of analytics cookies is ignored | `on` |
 | `DaemonHtmlCacheAgentDefaultMaxAge` | Seconds, 0 to 86400. The lifetime given to a page that arrives with no caching header; such a page is answered to agents (`DaemonHtmlCacheServeScope agents`), and to any client that asks for Markdown. 0 means off. See [the reference](/docs/configuration/#daemonhtmlcacheagentdefaultmaxage). | `0` |
-| `DaemonHtmlCacheIgnoreCookie` | One cookie name, or a prefix ending in `*`, per line; repeat it for more. Session cookies are never ignored. | none |
+| `DaemonHtmlCacheIgnoreCookie` | One cookie name, or a prefix ending in `*`, per line; repeat it for more. Never list a cookie that your site uses to recognise a visitor, such as a login or "remember me" cookie: the page made for one visitor then goes to others. The server refuses or ignores only well-known session names; it cannot know the names of your own site. | none |
 
 A stored page is served only while it is fresh: only pages the origin marks
 cacheable, never past the origin's own lifetime, and never longer than

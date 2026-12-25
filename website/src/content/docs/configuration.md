@@ -1392,6 +1392,11 @@ How long, in seconds, 0 to 86400, a page stored by DaemonHtmlCache serve-cached-
 
 A cookie name, or a prefix ending in \*, that DaemonHtmlCache (experimental) also ignores; one per line, repeatable. An addition that is \* alone, too short a prefix, or a session cookie name is refused when the configuration is read (on IIS: logged as an error, and the site's HTML cache runs report-only). Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.
 
+Never list a cookie that your site uses to recognise a visitor, such as a login
+or "remember me" cookie: the page made for one visitor then goes to others. The
+server refuses or ignores only well-known session names; it cannot know the
+names of your own site.
+
 #### DaemonHtmlCacheIgnoreCookies {#daemonhtmlcacheignorecookies}
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheIgnoreCookies on|off` (Apache) · `pagespeed DaemonHtmlCacheIgnoreCookies on|off;` (nginx) · `pagespeed DaemonHtmlCacheIgnoreCookies on|off` (IIS)
