@@ -19,7 +19,7 @@
 #   fleet-light   async-css-probe-rendered, dotnet-tests-x64
 #   hosted arm64  periodic-build-arm64 and the arm64 legs: stress,
 #                 production-tests, realworld-tests, e2e-tests,
-#                 workbench-playwright, url-fuzz-arm64
+#                 workbench-playwright, critical-css-check, url-fuzz-arm64
 #   hosted        dep-scan-images (pulls and scans images from the x64 bundle,
 #                 no C++ compile), and the report jobs (dep-scan-report,
 #                 async-css-probe-report, css-fuzz-report,
@@ -1415,6 +1415,56 @@ jobs:
           docker compose -f tools/workbench-demo/docker-compose.yml \
             -f tools/workbench-demo/docker-compose.prebuilt.yml \
             down --remove-orphans -v 2>/dev/null || true
+
+  # Is critical CSS inlined on an ordinary page, in the documented Docker
+  # setup with the images as they are published?
+  critical-css-check:
+    permissions:
+      contents: read
+    name: Critical CSS on an ordinary page
+    needs: periodic-build-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the build bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-ci-artifacts-linux-arm64
+          path: ${{ runner.temp }}/bundle/.ci-artifacts
+
+      # Also builds pagespeed2-base-runtime, which both images are FROM.
+      - name: Stage CI artifacts
+        env:
+          CI_ARTIFACTS_PLATFORM: linux-arm64-periodic
+        run: tools/ci/stage-artifacts.sh "${RUNNER_TEMP}/bundle"
+
+      - name: Build the published worker and nginx images
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          install -m 755 .ci-artifacts/factory_worker artifacts/factory_worker
+          install -m 644 .ci-artifacts/ngx_pagespeed_module.so artifacts/ngx_pagespeed_module.so
+          install -m 644 .ci-artifacts/nginx-version artifacts/nginx-version
+          docker build -f docker/Dockerfile.worker.prebuilt -t critical-css/worker:ci .
+          docker build -f docker/Dockerfile.nginx.prebuilt -t critical-css/nginx:ci .
+
+      - name: Visit the page until its critical CSS is inlined
+        run: |
+          WORKER_IMAGE=critical-css/worker:ci NGINX_IMAGE=critical-css/nginx:ci \
+            OUT_DIR="${RUNNER_TEMP}/critical-css-results" \
+            tools/critical-css-check/run.sh
+
+      - name: Upload the results
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nightly-critical-css-check-results
+          path: ${{ runner.temp }}/critical-css-results/
+          retention-days: 3
+          if-no-files-found: ignore
 
   # ---------------------------------------------------------------------
   # x64 legs (fleet only: they mount the container socket or run privileged
