@@ -200,10 +200,10 @@ leaves a file out:
   - The file is on another host than the page, such as a CDN. The worker never
     requests those, so for them this line is normal.
 - **`not served to anonymous clients`:** your site answered, but not with a file for
-  every visitor. The worker sends a `HEAD` request without cookies or a login. It
-  refuses every status other than 200, and an answer with `Set-Cookie`, with
-  `Cache-Control: private` or `no-store`, or with a `Vary` that names anything but
-  `Accept-Encoding`.
+  every visitor. The worker sends a `HEAD` request without cookies or a login. The
+  worker accepts only status 200. It refuses an error status such as 401, 403 or
+  404, and an answer with `Set-Cookie`, with `Cache-Control: private` or
+  `no-store`, or with a `Vary` that names anything but `Accept-Encoding`.
 
 ## ASP.NET Core dashboard shows zeros
 
