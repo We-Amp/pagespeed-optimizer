@@ -204,6 +204,8 @@ A script with `document.currentScript` can still be inlined or combined when it 
 - `document.currentScript.getAttribute("data-...")`, with the name of any `data-` attribute
 - `document.currentScript.parentNode` or `.parentElement`, directly followed by `.insertBefore(`, `.appendChild(` or `.removeChild(`
 
+Any other use counts. That includes passing the element on, as in `insertBefore(a, document.currentScript)`, or keeping it in a variable first.
+
 The module only looks at the text, so a comment or a script that does not need its address can count too. Nothing breaks then: that script is just not inlined or combined.
 
 Apart from `document.getElementsByTagName('script')` and `$('script')`, the module does not recognize a script that finds its own tag in another way, such as `document.querySelector('script')` or `document.scripts`. Keep such a script out yourself with [`Disallow`](/docs/filter-selection/#allow-disallow).
