@@ -344,6 +344,13 @@ double quotes. It does not recognize other ways, such as
 script yourself with
 [`Disallow`](/docs/filter-selection/#allow-disallow).
 
+:::next-release{after="2.14.0"}
+The module also recognizes `document.currentScript.src` and
+`document.currentScript.getAttribute("src")`. It does not inline or combine such
+a script, but still minifies it and can change its URL. See
+[Scripts that read their own address](/docs/javascript-filters/#own-address).
+:::
+
 ## UrlSigningKey
 
 With a key, the module signs the `.pagespeed.` URLs it writes and answers `403`

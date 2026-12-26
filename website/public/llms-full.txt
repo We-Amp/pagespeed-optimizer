@@ -10227,6 +10227,13 @@ double quotes. It does not recognize other ways, such as
 script yourself with
 [`Disallow`](https://modpagespeed.com/docs/filter-selection/#allow-disallow).
 
+> **From the next release**
+>
+> The module also recognizes `document.currentScript.src` and
+> `document.currentScript.getAttribute("src")`. It does not inline or combine such
+> a script, but still minifies it and can change its URL. See
+> [Scripts that read their own address](https://modpagespeed.com/docs/javascript-filters/#own-address).
+
 #### ClearInheritedScripts
 
 - **Syntax:** `pagespeed ClearInheritedScripts;` (nginx)
