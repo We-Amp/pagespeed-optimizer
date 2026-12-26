@@ -191,6 +191,28 @@ pagespeed EnableFilters inline_javascript;
 pagespeed JsInlineMaxBytes 2048;
 ```
 
+:::next-release{after="2.14.0"}
+## Scripts that depend on their own address {#own-address}
+
+Some scripts load other files from the folder they are in themselves. They find it with `document.currentScript`, or they use `import()` with a relative address. Inside the page, or in a combined file, that no longer works: `document.currentScript.src` is empty, and a relative `import()` looks in the folder of the page.
+
+So `inline_javascript` and `combine_javascript` leave a script alone when its text contains `import()` or `document.currentScript`. This needs no setting. The script stays a file of its own. It is still minified, and its URL can still change.
+
+A script with `document.currentScript` can still be inlined or combined when it uses it only in these ways, also when written with `?.`:
+
+- `document.currentScript.dataset`
+- `document.currentScript.getAttribute("data-...")`, with the name of any `data-` attribute
+- `document.currentScript.parentNode` or `.parentElement`, directly followed by `.insertBefore(`, `.appendChild(` or `.removeChild(`
+
+Any other use counts. That includes passing the element on, as in `insertBefore(a, document.currentScript)`, or keeping it in a variable first.
+
+The module only looks at the text, so a comment or a script that does not need its address can count too. Nothing breaks then: that script is just not inlined or combined.
+
+Apart from `document.getElementsByTagName('script')` and `$('script')`, the module does not recognize a script that finds its own tag in another way, such as `document.querySelector('script')` or `document.scripts`. Keep such a script out yourself with [`Disallow`](/docs/filter-selection/#allow-disallow).
+
+[`AvoidRenamingIntrospectiveJavascript off`](/docs/configuration/#avoidrenamingintrospectivejavascript) makes the module inline and combine these scripts again, and also the scripts that search the page for their own tag.
+:::
+
 ## defer_javascript {#defer_javascript}
 
 [Full guide →](/docs/filters/defer_javascript/)
