@@ -58,6 +58,18 @@ carry fixable findings (including Highs — e.g. netty/openjdk in its 2.6k-packa
 population); they are visible in every summary (⚠ row) and the daily issue, and
 a periodic dev-image rebuild sweep is the cheap way to keep that pile down.
 
+### Packages that are not from Ubuntu
+
+The images are Ubuntu with Chromium, and the few libraries it needs, from Debian 12
+(`docker/install-chromium.sh`). A scanner takes the distribution from the image, so the
+script sorts the packages by maintainer and version and matches the Debian ones against
+Debian's data. The result is part of the image's row and gates like the rest; when this
+step fails, the row says **scan failed**.
+
+Packages from neither of the two (nginx from nginx.org, the LLVM libraries from
+apt.llvm.org) have a row "image, other origin". No distribution's data covers them, so
+a clean result says nothing about them. A new name in that row needs a look.
+
 ### Published images (nightly)
 
 The nightly also scans the images customers actually pull, so a CVE disclosed after a

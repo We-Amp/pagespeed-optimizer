@@ -16,7 +16,8 @@
 #              pagespeed2-base-runtime, pagespeed2-dev — scanned from the local
 #              docker cache. This is the OS / apt / Chromium / .so layer grype
 #              matches reliably; the part of the C/C++ surface syft-on-source
-#              cannot see.
+#              cannot see. The packages that come from Debian are matched
+#              against Debian's data (see match_debian_packages).
 #
 # Determinism: every source ecosystem is scanned from a COMMITTED lockfile,
 # copied into an isolated temp dir so syft sees ONLY that file. We never
@@ -80,6 +81,7 @@ FAIL_ON=""
 # --surfaces <csv>: restrict the scanned set (e.g. "npm,cargo"). Empty = all.
 SURFACES=""
 GATE_HITS=0   # total over-threshold findings across all scanned surfaces
+DEBIAN_RELEASE=12   # the release docker/install-chromium.sh installs from
 
 # bash 3.2 (macOS) safe: no associative arrays, no ${var,,} — lower via tr.
 lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
@@ -214,13 +216,61 @@ assert_npm_coverage() {
   return 0
 }
 
+# jq: where a deb comes from, by its maintainer and version. Ubuntu puts its own
+# address in all it builds, except apt, whose version says ubuntu. "~++" is the
+# version form of apt.llvm.org, which has a Debian address but is not Debian.
+# "other" is everything that is not known to be one of the two.
+DEB_ORIGIN='def origin: (.metadata.maintainer // "") as $m | (.version // "") as $v
+  | if ($m | test("@([a-z0-9-]+[.])*(ubuntu|canonical)[.]com>?$")) or ($v | test("[0-9]ubuntu[0-9]"))
+    then "ubuntu"
+    elif ($m | test("@([a-z0-9-]+[.])*debian[.]org>?$")) and ($v | test("~[+][+]") | not)
+    then "debian"
+    else "other" end;'
+
+# match_debian_packages <name> <syft report> <grype report>
+#   Our images are Ubuntu with Chromium and what it needs from Debian. syft and
+#   grype take the distribution from the image, so they match all packages
+#   against Ubuntu's data, which does not know the Debian versions. Match those
+#   against Debian's data, in place of the Ubuntu matches in the report.
+#   Packages from elsewhere get a row of their own: no distribution's data
+#   covers them.
+match_debian_packages() {
+  local name="$1" pkgs="$2" rpt="$3" n others
+  local deb="${WORK}/${name}.debian.json" out="${WORK}/${name}.debian.grype.json"
+  jq -e '.artifacts | length > 0' "$pkgs" >/dev/null || return 1
+  [ "$(jq -r '.distro.id' "$pkgs")" = ubuntu ] || return 0
+
+  others="$(jq -r "${DEB_ORIGIN}"'[.artifacts[] | select(.type == "deb" and origin == "other")
+      | "\(.name) \(.version)"] | join(", ")' "$pkgs")" || return 1
+  if [ -n "$others" ]; then
+    warn "${name}: packages from neither Ubuntu nor Debian, not covered by this scan: ${others}"
+    emit_row "$name" "image, other origin" "$(printf '%s\n' "$others" | tr ',' '\n' | grep -c .)" "not covered: ${others}"
+  fi
+
+  jq --arg r "$DEBIAN_RELEASE" "${DEB_ORIGIN}"'
+      .artifacts |= map(select(.type == "deb" and origin == "debian")
+        | .purl |= (sub("^pkg:deb/ubuntu/"; "pkg:deb/debian/") | sub("distro=ubuntu-[0-9.]+"; "distro=debian-" + $r)))
+      | .artifactRelationships = []
+      | .distro = {name: "Debian GNU/Linux", id: "debian", versionID: $r, version: $r}' "$pkgs" >"$deb" || return 1
+  n="$(jq '.artifacts | length' "$deb")" || return 1
+  [ "$n" -gt 0 ] || return 0
+  note "${name}: ${n} package(s) matched against Debian ${DEBIAN_RELEASE}"
+  grype "sbom:${deb}" ${VEX_ARGS[@]+"${VEX_ARGS[@]}"} -o json >"$out" || return 1
+  jq -e --arg r "$DEBIAN_RELEASE" '.distro.name == "debian" and .distro.version == $r and has("matches")' "$out" >/dev/null || return 1
+  jq --slurpfile p "$deb" --slurpfile d "$out" '($p[0].artifacts | map(.name)) as $names
+      | .matches |= map(select(.artifact.name | IN($names[]) | not)) + $d[0].matches' "$rpt" >"${out}.merged" \
+    && mv "${out}.merged" "$rpt"
+}
+
 # run_scan <kind> <name> <syft-source>   (source carries its prefix: dir:/docker:)
 #   syft -> SBOM, grype (+VEX) -> report, appends a severity row. Distinguishes
 #   a FAILED scan (syft/grype error or non-JSON report) from a genuinely clean one.
 run_scan() {
   local kind="$1" name="$2" src="$3"
   local sbom="${OUT_DIR}/${name}.spdx.json" rpt="${OUT_DIR}/${name}.grype.json"
-  if ! syft "${src}" ${SYFT_ARGS[@]+"${SYFT_ARGS[@]}"} -o "spdx-json=${sbom}" -q 2>"${OUT_DIR}/${name}.syft.err"; then
+  # Only syft's own format has the maintainers match_debian_packages reads.
+  local syft_json="${WORK}/${name}.syft.json"
+  if ! syft "${src}" ${SYFT_ARGS[@]+"${SYFT_ARGS[@]}"} -o "spdx-json=${sbom}" -o "syft-json=${syft_json}" -q 2>"${OUT_DIR}/${name}.syft.err"; then
     warn "syft FAILED for ${name} (${src}) — see ${name}.syft.err"
     if [ -n "$FAIL_ON" ] && ! is_report_only "$name"; then GATE_HITS=$((GATE_HITS + 1)); fi
     emit_row "$name" "$kind" "scan-failed" "**scan failed**"; return
@@ -245,6 +295,11 @@ run_scan() {
     warn "${name}: syft catalogued 0 packages — treating as scan failure, not clean"
     if [ -n "$FAIL_ON" ] && ! is_report_only "$name"; then GATE_HITS=$((GATE_HITS + 1)); fi
     emit_row "$name" "$kind" "0" "**scan failed (empty catalog)**"; return
+  fi
+  if [ "$kind" = image ] && ! match_debian_packages "$name" "$syft_json" "$rpt"; then
+    warn "the Debian packages of ${name} were not matched"
+    if [ -n "$FAIL_ON" ] && ! is_report_only "$name"; then GATE_HITS=$((GATE_HITS + 1)); fi
+    emit_row "$name" "$kind" "$pkgs" "**scan failed**"; return
   fi
   local c h m l
   c="$(jq '[.matches[]|select(.vulnerability.severity=="Critical")]|length' "$rpt")"

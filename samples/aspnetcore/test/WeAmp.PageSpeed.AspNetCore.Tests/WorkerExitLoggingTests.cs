@@ -124,7 +124,9 @@ public class WorkerExitLoggingTests
         try
         {
             await host.StartAsync(CancellationToken.None);
-            await WaitFor(() => log.Entries.Any(e => e.Message.Contains("exited with code")));
+            // The host's task ends once it has reported the exit. The limit is
+            // only there so that a host that never ends cannot hang the run.
+            await host.ExecuteTask!.WaitAsync(TimeSpan.FromMinutes(5));
             await host.StopAsync(CancellationToken.None);
         }
         finally { host.Dispose(); }

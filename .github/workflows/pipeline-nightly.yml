@@ -1443,6 +1443,7 @@ jobs:
         run: tools/ci/stage-artifacts.sh "${RUNNER_TEMP}/bundle"
 
       - name: Build the published worker and nginx images
+        id: images
         run: |
           set -euo pipefail
           mkdir -p artifacts
@@ -1457,6 +1458,36 @@ jobs:
           WORKER_IMAGE=critical-css/worker:ci NGINX_IMAGE=critical-css/nginx:ci \
             OUT_DIR="${RUNNER_TEMP}/critical-css-results" \
             tools/critical-css-check/run.sh
+
+      # In the browser of the image just built, with the switches the worker
+      # gives it, a page's own connections reach no listener. A closed network:
+      # WebRTC needs an interface besides loopback, and nothing here needs the
+      # outside.
+      - name: A page in the worker's browser reaches no listener
+        if: ${{ !cancelled() && steps.images.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          docker build -t critical-css/worker-smoke:ci - <<'EOF'
+          FROM critical-css/worker:ci
+          RUN apt-get update && apt-get install -y --no-install-recommends python3 \
+              && rm -rf /var/lib/apt/lists/*
+          EOF
+          net="chrome-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker network create --internal "$net"
+          trap 'docker network rm "$net"' EXIT
+          smoke() {
+            docker run --rm --init --network "$net" \
+              -v "$PWD/tools/packaging:/smoke:ro" --entrypoint bash \
+              critical-css/worker-smoke:ci "/smoke/$1" \
+              --chrome /usr/bin/chromium --binary /usr/local/bin/factory_worker
+          }
+          smoke smoke-chrome-webrtc.sh > "${RUNNER_TEMP}/chrome-webrtc.log" 2>&1 &
+          webrtc=$!
+          failed=0
+          smoke smoke-chrome-egress.sh || failed=1
+          wait "$webrtc" || failed=1
+          cat "${RUNNER_TEMP}/chrome-webrtc.log"
+          exit "$failed"
 
       - name: Upload the results
         if: failure()

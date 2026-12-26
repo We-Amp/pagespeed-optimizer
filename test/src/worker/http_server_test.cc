@@ -3375,7 +3375,7 @@ TEST_F(HttpServerAsyncRouteTest, AsyncRouteGetsFullTimeoutOnIdleKeepAlive) {
   server_->Stop();
   uv_run(loop_, UV_RUN_NOWAIT);
   server_.reset();
-  config_.request_timeout_ms = 3000;
+  config_.request_timeout_ms = 10000;
   server_ = std::make_unique<HttpServer>(loop_, config_, handler_.get());
   AddParkedRoute("/v1/slow");
   server_->AddRoute("GET", "/v1/health", [](const HttpRequest&) {
@@ -3393,14 +3393,14 @@ TEST_F(HttpServerAsyncRouteTest, AsyncRouteGetsFullTimeoutOnIdleKeepAlive) {
             std::string::npos);
 
   // Idle for most of the receive budget, then send the async request.
-  std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+  std::this_thread::sleep_for(std::chrono::milliseconds(7000));
   const std::string slow = "GET /v1/slow HTTP/1.1\r\nHost: localhost\r\n\r\n";
   test::SocketWrite(sock, slow.data(), slow.size());
   ASSERT_TRUE(WaitFor([this] { return parked_.load(); }));
 
-  // Answer 1 s after the original receive deadline has passed (2000 + 2000 > 3000)
+  // Answer 4 s after the original receive deadline has passed (7 + 7 > 10 s)
   // but well inside a fresh full timeout: the answer must be delivered.
-  std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+  std::this_thread::sleep_for(std::chrono::milliseconds(7000));
   FireOnLoop([this] {
     responder_(HttpResponse().Json("{\"late\":true}"));
     responder_ = nullptr;

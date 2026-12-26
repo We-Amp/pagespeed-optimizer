@@ -2,11 +2,12 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 
 using System.Net;
-using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -45,17 +46,13 @@ public class ConsoleMiddlewareWebSocketTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        _workerPort = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-
         _workerStub = Host.CreateDefaultBuilder()
             .ConfigureWebHostDefaults(web =>
             {
                 web.ConfigureKestrel(k =>
                 {
-                    k.Listen(IPAddress.Loopback, _workerPort);
+                    // Port 0: the system gives a free port and keeps it.
+                    k.Listen(IPAddress.Loopback, 0);
                 });
                 web.ConfigureLogging(b => b.SetMinimumLevel(LogLevel.Warning));
                 web.Configure(app =>
@@ -101,6 +98,8 @@ public class ConsoleMiddlewareWebSocketTests : IAsyncLifetime
             .Build();
 
         await _workerStub.StartAsync();
+        _workerPort = new Uri(_workerStub.Services.GetRequiredService<IServer>()
+            .Features.Get<IServerAddressesFeature>()!.Addresses.Single()).Port;
     }
 
     public async Task DisposeAsync()

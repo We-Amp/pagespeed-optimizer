@@ -920,6 +920,11 @@ jobs:
       - name: Provision pinned grype DB
         run: bash tools/sbom/provision-grype-db.sh
 
+      # The images are scanned in the nightly only. This runs the real syft and
+      # grype over a small made-up package list.
+      - name: Image scan, packages from Debian - self-test
+        run: bash tools/ci/test_dep_scan_debian.sh
+
       - name: Blocking scan (npm + cargo, fail on medium and above)
         run: |
           set -uo pipefail
