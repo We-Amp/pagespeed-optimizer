@@ -426,16 +426,20 @@ ScanlineStatus WebpFrameWriter::CacheCurrentFrame() {
     }
   }
   const int current_time = timestamp_;
+  // Browsers show a frame of 10 ms or less for 100 ms.  WebPAnimEncoder joins
+  // equal frames and adds up their times, so write the time that is shown.
+  const size_t duration_ms =
+      frame_spec_.duration_ms <= 10 ? 100 : frame_spec_.duration_ms;
   // Guard against integer overflow when accumulating frame timestamps.
   // WebPAnimEncoderAdd requires int (32-bit signed) for timestamp_ms.
   // INT_MAX ms ≈ 24.8 days of animation — reject if exceeded.
-  if (frame_spec_.duration_ms > static_cast<size_t>(INT_MAX - timestamp_)) {
+  if (duration_ms > static_cast<size_t>(INT_MAX - timestamp_)) {
     return PS_LOGGED_STATUS(
         PS_LOG_ERROR, message_handler(), SCANLINE_STATUS_PARSE_ERROR,
         FRAME_WEBPWRITER,
         "Animation timestamp overflow: total duration exceeds INT_MAX ms");
   }
-  timestamp_ += static_cast<int>(frame_spec_.duration_ms);
+  timestamp_ += static_cast<int>(duration_ms);
   if (!WebPAnimEncoderAdd(webp_encoder_, &webp_image_, current_time,
                           &libwebp_config_)) {
     if (webp_image_.error_code == kWebPErrorTimeout) {
