@@ -123,9 +123,7 @@ test.describe('contact form', () => {
   test('is named by the page heading', async ({ page }) => {
     await gotoSettled(page, '/contact/');
     const forms = await axQuery(page, 'main', 'form');
-    expect(forms.map((f) => squash(f.name))).toEqual([
-      'One form for setup, support and partnerships.',
-    ]);
+    expect(forms.map((f) => squash(f.name))).toEqual(['One form for setup, help and consulting.']);
   });
 
   test('an empty send flags each empty field and focuses the first', async ({ page }) => {
