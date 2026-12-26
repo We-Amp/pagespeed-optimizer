@@ -467,19 +467,11 @@ TEST_F(PipelineTest, GifAnimationPipelineEndToEnd) {
   auto send_result = SendNotification(socket_path_, notification);
   EXPECT_TRUE(send_result.success) << send_result.error_message;
 
-  // Poll for variant. For small animated GIFs, the WebP output may be
-  // larger, in which case the worker won't write a variant. We verify
-  // the pipeline runs without crashing.
+  // Poll for the variant.
   CapabilityMask target = CapabilityMask::Decode(webp_mask.Encode());
   std::string variant = PollVariant(worker.cache(), cache_url, target,
                                     kGifAnimationPollIterations);
-  // If a variant was written, verify it's WebP.
-  if (variant.size() >= 4) {
-    EXPECT_EQ('R', variant[0]);
-    EXPECT_EQ('I', variant[1]);
-    EXPECT_EQ('F', variant[2]);
-    EXPECT_EQ('F', variant[3]);
-  }
+  EXPECT_EQ("RIFF", variant.substr(0, 4)) << "WebP variant not written";
 
   worker.Shutdown();
   thread.join();
