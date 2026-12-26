@@ -232,6 +232,56 @@ first, Apache keeps serving on the old module until the server configuration is
 valid. It does not read `.htaccess` files, which is why the block looks at them
 first.
 
+## nginx: before you upgrade the distribution {#nginx-distribution-upgrade}
+
+A newer distribution release brings a newer nginx, and nginx refuses a module
+built for another version. With the old module still in the configuration, nginx
+does not start after the upgrade. If you also upgrade the distribution, for
+example from Debian 11 to 12, take PageSpeed out of the nginx configuration
+first. After the upgrade the old module cannot be used any more, so the
+rollback below no longer applies.
+
+1. Do [Before you start](#before-you-start) for nginx, then remove the old
+   `load_module` line from `nginx.conf` and list the lines that still load or
+   configure PageSpeed:
+
+   ```bash
+   sudo sed -i '/^[[:space:]]*load_module[[:space:]].*ngx_pagespeed[^;]*\.so[^;]*;/d' /etc/nginx/nginx.conf &&
+   sudo grep -RnsE '^[[:space:]]*(pagespeed[[:space:]]|load_module.*pagespeed)' /etc/nginx
+   ```
+
+2. Put a `#` before each line that the last command shows, and before the lines
+   on which such a setting continues. If a setting shares a line with something
+   else, `nginx -t` stops there and names the line. Then restart nginx. The site
+   now runs without PageSpeed:
+
+   ```bash
+   sudo nginx -t && sudo systemctl restart nginx
+   ```
+
+3. Upgrade the distribution, and follow the steps under [nginx](#nginx).
+4. Remove the `#` signs from the settings, not from an old `load_module` line,
+   and repeat the command from step 2.
+
+**If you have already upgraded** and nginx does not start, `nginx -t` reports a
+message like `version 1018000 instead of 1022001` for the old module. The
+package manager can also have stopped halfway. On Debian and Ubuntu, remove the
+old line and let the packages finish without starting nginx:
+
+```bash
+sudo sed -i '/^[[:space:]]*load_module[[:space:]].*ngx_pagespeed[^;]*\.so[^;]*;/d' /etc/nginx/nginx.conf &&
+sudo systemctl disable nginx &&
+sudo dpkg --configure -a &&
+sudo apt-get full-upgrade &&
+sudo systemctl enable nginx
+```
+
+The old `load_module` line can also be in another file; `nginx -t` names it, and
+you delete it there by hand first. If a line stops, fix what it reports and run the remaining lines: the last one
+lets nginx start at boot again. Then follow the steps under [nginx](#nginx).
+Your `pagespeed` lines can stay as they are. The site comes back at the restart
+in the last step.
+
 ## nginx
 
 First [see which nginx you have](/docs/installation-module/#which-nginx). The
@@ -246,7 +296,7 @@ else
   sudo dnf install nginx-module-pagespeed
 fi &&
 # remove your own load_module line from nginx.conf; the package loads the module
-sudo sed -i '/^[[:space:]]*load_module[[:space:]].*ngx_pagespeed_module\.so;/d' /etc/nginx/nginx.conf &&
+sudo sed -i '/^[[:space:]]*load_module[[:space:]].*ngx_pagespeed[^;]*\.so[^;]*;/d' /etc/nginx/nginx.conf &&
 sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules &&
 sudo nginx -t && sudo systemctl restart nginx
 ```
@@ -255,7 +305,7 @@ If `nginx -t` warns `pagespeed <Name> is deprecated and has no effect` for one o
 
 The package loads `ngx_pagespeed_module.so` itself, so the `sed` line removes
 the `load_module` line you added to `/etc/nginx/nginx.conf` for the old
-module. The `grep` must then show exactly one line, the package's; if it
+module, whether it names `ngx_pagespeed_module.so` or `ngx_pagespeed.so`. The `grep` must then show exactly one line, the package's; if it
 shows a second one in another file, delete that by hand and run the last line
 again. The package installs its module at the path a hand-installed
 `ngx_pagespeed_module.so` usually has, and overwrites that file, which is why
@@ -277,6 +327,7 @@ version pinning that matters there.
 | `ModPagespeedFileCachePath` / `pagespeed FileCachePath`                  | Accepted; the module keeps a Cyclone volume under it, and the old per-resource cache files in that directory are ignored                                             |
 | Memcached or Redis as external cache                                    | Still supported; see [cache modes](/docs/cache-modes/#external-cache-backends-memcached-and-redis)                                                                   |
 | `/pagespeed_admin`, `/pagespeed_global_admin`, statistics and messages  | Same paths, with a reworked console; restrict them as before                                                                                                         |
+| `PURGE` requests                                                        | Same requests. The answer is now JSON that starts with `{"success":true`, no longer the plain text `Purge successful`; check a script that compares it               |
 | `X-Mod-Pagespeed` (Apache) / `X-Page-Speed` (nginx)                     | Unchanged                                                                                                                                                            |
 | `.pagespeed.` resource URLs, the beacon, `?PageSpeed=off`                | Unchanged                                                                                                                                                            |
 | Nothing                                                                 | The optimizer worker: a separate process that builds optimized variants beside the module. The Apache packages wire it up; on nginx two directives do                |
@@ -350,9 +401,9 @@ installs `mod-pagespeed` again unless you ask for it.
 
 ```bash
 if command -v apt-get >/dev/null; then
-  sudo apt-get purge nginx-module-pagespeed
+  sudo apt-get purge nginx-module-pagespeed pagespeed-optimizer
 else
-  sudo dnf remove nginx-module-pagespeed
+  sudo dnf remove nginx-module-pagespeed pagespeed-optimizer
 fi &&
 restored=yes &&
 for d in /usr/lib/nginx/modules /usr/lib64/nginx/modules; do
@@ -370,7 +421,10 @@ sudo nginx -t && sudo systemctl restart nginx
 
 Remove the package before you restore the file: the package owns that path,
 and removing it afterwards would delete the module you restored, so the
-restore runs only after the removal succeeded. The purge also deletes the
+restore runs only after the removal succeeded. The optimizer worker goes with
+it, because the old module does not use it; if Apache on the same server runs
+mod_pagespeed, leave `pagespeed-optimizer` out of the command, because the
+Apache package depends on it and would be removed too. The purge also deletes the
 package's own `load_module` snippet, which holds nothing of yours unless you
 edited it; the module's cache and log directories are kept. The block then
 puts the `load_module` line saved under [Before you start](#before-you-start)

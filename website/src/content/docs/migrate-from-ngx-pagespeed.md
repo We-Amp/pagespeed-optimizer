@@ -75,7 +75,10 @@ nginx refuses to load a module built for another version. A third-party
 ngx_pagespeed package usually targets, or comes with, an nginx from that same
 third-party repository rather than the distribution's. Before you install,
 decide whether to move nginx back to the distribution package too; otherwise
-[contact us](/contact/) for a matching pinned build.
+[contact us](/contact/) for a matching pinned build. If you are also upgrading
+the distribution, read
+[nginx: before you upgrade the distribution](/docs/migrate-from-google-mod-pagespeed/#nginx-distribution-upgrade)
+first.
 
 ## Steps
 
