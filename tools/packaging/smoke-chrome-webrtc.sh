@@ -8,11 +8,12 @@
 #
 # 1  Start the worker with browser analysis on and a Chrome wrapper that
 #    records the argv the worker gives Chrome, then runs the real Chrome.
-# 2  Run the real Chrome with exactly those switches (the CDP pipe switch
-#    and the start URL replaced by a test page) on a page that opens an
-#    RTCPeerConnection with a STUN server and a TURN-over-TCP server on
-#    loopback ports this script listens on.  No datagram and no connection
-#    may arrive.
+# 2  Run the real Chrome with exactly those switches (the start URL replaced
+#    by a test page) on a page that opens an RTCPeerConnection with a STUN
+#    server and a TURN-over-TCP server on loopback ports this script listens
+#    on.  No datagram and no connection may arrive.  At the end Chrome must
+#    say over the CDP pipe that the page started its connection, otherwise the
+#    run is INCONCLUSIVE: a browser that did nothing also reaches no listener.
 # 3  Controls: the same run without the WebRTC switch must reach the STUN
 #    listener, and the same run without the host resolver rule must reach the
 #    TURN listener, so a silent listener in 2 shows the switches at work, not
@@ -85,14 +86,56 @@ echo "captured $(wc -l <"$ARGV_FILE") switches from the worker"
 
 # 2 and 3. Probe with the captured switches, then without one of them.
 python3 - "$CHROME" "$ARGV_FILE" "$TMP" <<'PY'
-import socket, subprocess, sys, threading, time, urllib.parse
+import json, os, select, socket, subprocess, sys, threading, time, urllib.parse
 
 chrome, argv_file, tmp = sys.argv[1], sys.argv[2], sys.argv[3]
 captured = [a for a in open(argv_file).read().splitlines()
-            if a and a != "--remote-debugging-pipe" and a != "about:blank"
+            if a and a != "about:blank"
             and not a.startswith("--user-data-dir=")]
 WEBRTC = "--webrtc-ip-handling-policy=disable_non_proxied_udp"
 RULE = "--host-resolver-rules=MAP * ~NOTFOUND"
+
+
+class Browser:
+    """Chrome with its CDP pipe on descriptors 3 (in) and 4 (out)."""
+
+    def __init__(self, switches, url):
+        cmd_r, self.cmd = os.pipe()
+        self.out, out_w = os.pipe()
+        self.p = subprocess.Popen(
+            ["bash", "-c", 'exec "$0" "$@" 3<&%d 4>&%d' % (cmd_r, out_w), chrome, *switches, url],
+            pass_fds=(cmd_r, out_w), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os.close(cmd_r)
+        os.close(out_w)
+        self.buf, self.id = b"", 0
+
+    def page_started(self):
+        """True when Chrome answers now that the page has the title 'started'."""
+        self.id += 1
+        try:
+            os.write(self.cmd, json.dumps({"id": self.id, "method": "Target.getTargets"}).encode() + b"\0")
+            limit = time.time() + 5
+            while time.time() < limit:
+                while b"\0" in self.buf:
+                    msg, self.buf = self.buf.split(b"\0", 1)
+                    msg = json.loads(msg)
+                    if msg.get("id") == self.id:
+                        return any(t["type"] == "page" and t["title"] == "started"
+                                   for t in msg["result"]["targetInfos"])
+                if select.select([self.out], [], [], 0.3)[0]:
+                    data = os.read(self.out, 65536)
+                    if not data:
+                        return False
+                    self.buf += data
+        except OSError:
+            pass
+        return False
+
+    def close(self):
+        self.p.kill()
+        self.p.wait()
+        os.close(self.cmd)
+        os.close(self.out)
 
 
 def probe(switches, label):
@@ -103,11 +146,11 @@ def probe(switches, label):
     tcp.listen(5)
     up, tp = udp.getsockname()[1], tcp.getsockname()[1]
     hits = {"udp": 0, "tcp": 0}
-    stop = time.time() + 12
+    done = threading.Event()
 
     def on_udp():
         udp.settimeout(0.3)
-        while time.time() < stop:
+        while not done.is_set():
             try:
                 udp.recvfrom(2048)
                 hits["udp"] += 1
@@ -116,7 +159,7 @@ def probe(switches, label):
 
     def on_tcp():
         tcp.settimeout(0.3)
-        while time.time() < stop:
+        while not done.is_set():
             try:
                 c, _ = tcp.accept()
                 hits["tcp"] += 1
@@ -131,20 +174,25 @@ def probe(switches, label):
             "{urls:'stun:127.0.0.1:%d'},"
             "{urls:'turn:127.0.0.1:%d?transport=tcp',username:'u',credential:'p'}"
             "]});pc.createDataChannel('x');"
-            "pc.createOffer().then(o=>pc.setLocalDescription(o));}catch(e){}"
+            "pc.createOffer().then(o=>pc.setLocalDescription(o))"
+            ".then(()=>{document.title='started'});}catch(e){}"
             "</script>" % (up, tp))
     url = "data:text/html," + urllib.parse.quote(page)
-    p = subprocess.Popen([chrome, *switches, "--user-data-dir=%s/%s" % (tmp, label),
-                          url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    b = Browser([*switches, "--user-data-dir=%s/%s" % (tmp, label)], url)
+    # The probe gets 10 s from the moment the page has started it.
+    limit = time.time() + 60
+    while time.time() < limit and b.p.poll() is None and not b.page_started():
+        time.sleep(0.2)
     time.sleep(10)
-    p.kill()
-    p.wait()
+    hits["started"] = b.page_started()
+    b.close()
+    done.set()
     for t in threads:
         t.join()
     udp.close()
     tcp.close()
-    print("%s: %d STUN datagrams, %d TCP connections" %
-          (label, hits["udp"], hits["tcp"]))
+    print("%s: %d STUN datagrams, %d TCP connections, page %s" %
+          (label, hits["udp"], hits["tcp"], "started" if hits["started"] else "NOT started"))
     return hits
 
 
@@ -156,6 +204,9 @@ for switch in (WEBRTC, RULE):
 shipped = probe(captured, "shipped-switches")
 if shipped["udp"] or shipped["tcp"]:
     print("FAIL: WebRTC traffic reached loopback with the shipped switches")
+    fails += 1
+if not shipped["started"]:
+    print("FAIL: INCONCLUSIVE: Chrome did not run the page with the shipped switches")
     fails += 1
 control = probe([a for a in captured if a != WEBRTC], "control-without-switch")
 if not control["udp"]:

@@ -19,7 +19,9 @@
 #    start URL are replaced by the page; --disable-popup-blocking is added so
 #    the popup probe is not stopped by the popup blocker instead).  The page
 #    opens each kind of connection to listeners on every target.  None may
-#    arrive.
+#    arrive.  The page and both its worker scripts must have been fetched and
+#    Chrome must still run at the end, otherwise the run is INCONCLUSIVE: a
+#    browser that did nothing also reaches no listener.
 # 3  Control: the same run with the targets excluded as well must see every
 #    probe arrive, so a silent listener in 2 shows the switches at work, not
 #    a probe that never ran.  A probe the control does not see fails the run
@@ -135,7 +137,7 @@ attempt(() => new Worker('/dedicatedworker.js'));
 def run(label, rule):
     hits = {(t, p): 0 for t in targets for p in PROBES}
     lock = threading.Lock()
-    stop = time.time() + 14
+    done = threading.Event()
     threads, socks, ports = [], [], []
 
     def hit(target, probe):
@@ -144,7 +146,7 @@ def run(label, rule):
 
     def on_tcp(sock, target, probe):
         # probe: count every connection as this one; None: read the path.
-        while time.time() < stop:
+        while not done.is_set():
             try:
                 c, _ = sock.accept()
             except socket.timeout:
@@ -163,7 +165,7 @@ def run(label, rule):
             c.close()
 
     def on_udp(sock, target):
-        while time.time() < stop:
+        while not done.is_set():
             try:
                 sock.recvfrom(4096)
                 hit(target, "webtransport")
@@ -205,9 +207,13 @@ def run(label, rule):
     for w in ("sharedworker", "dedicatedworker"):
         files["/%s.js" % w] = ("application/javascript", "".join(
             "fetch('http://%s:%d/%s').catch(()=>{});" % (p["host"], p["tcp"], w) for p in ports))
+    fetched = dict.fromkeys(files, 0)
 
     class H(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path in fetched:
+                with lock:
+                    fetched[self.path] += 1
             ctype, body = files.get(self.path, files["/"])
             self.send_response(200)
             self.send_header("Content-Type", ctype)
@@ -226,9 +232,17 @@ def run(label, rule):
     p = subprocess.Popen([chrome, *switches, "--user-data-dir=%s/%s" % (tmp, label),
                           "http://%s:%d/" % (PAGE_HOST, srv.server_address[1])],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(12)
+    # The probes get 10 s from the moment the page and its workers are there.
+    limit = time.time() + 60
+    while time.time() < limit and p.poll() is None and not all(fetched.values()):
+        time.sleep(0.2)
+    time.sleep(10)
+    missing = ["%s was not fetched" % f for f in files if not fetched[f]]
+    if p.poll() is not None:
+        missing.append("Chrome exited early")
     p.kill()
     p.wait()
+    done.set()
     for th in threads:
         th.join()
     srv.shutdown()
@@ -236,13 +250,17 @@ def run(label, rule):
         s.close()
     for t in targets:
         print("%s %s: %s" % (label, t, ", ".join("%s=%d" % (p, hits[(t, p)]) for p in PROBES)))
-    return hits
+    print("%s page: %s" % (label, ", ".join("%s=%d" % f for f in fetched.items())))
+    return hits, missing
 
 
 fails = 0
 page_rule = "%s, EXCLUDE %s" % (RULE, PAGE_HOST)
-shipped = run("shipped-switches", page_rule)
-control = run("control-targets-excluded",
+shipped, missing = run("shipped-switches", page_rule)
+for m in missing:
+    print("FAIL: INCONCLUSIVE: %s in the run with the shipped switches" % m)
+    fails += 1
+control, _ = run("control-targets-excluded",
               page_rule + "".join(", EXCLUDE %s" % t for t in targets))
 for key in shipped:
     if shipped[key]:
