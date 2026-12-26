@@ -2343,6 +2343,13 @@ Off by default. Switch it on with
 [other ways](#html-optimization-flags). In the ASP.NET Core package it is
 [`EnableImageDimensions`](/docs/aspnet-configuration/#html-processing-pagespeedhtml).
 
+:::warning[No effect with the optimizer nginx module and ASP.NET Core]
+With versions 2.10.0 through 2.14.0 of that module, also in the Docker images and
+the Helm chart, this adds nothing to images that go through the module. In 2.14.0 of
+the ASP.NET Core package, `EnableImageDimensions` adds nothing either. Put `width` and
+`height` in the page yourself.
+:::
+
 It is off because the attributes also set the size of an image that your
 stylesheet sizes in only one direction, and the image is stretched. The
 optimizer does not check your stylesheet for this. Before you switch it on,

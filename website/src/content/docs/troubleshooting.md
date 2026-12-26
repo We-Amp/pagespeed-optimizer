@@ -181,8 +181,9 @@ are not transcoded, CSS/JS are not minified, and no optimized variants appear.
 ## Stylesheets or images are left out {#files-left-out}
 
 **Symptom:** With the Docker images or the Helm chart, a page gets no critical CSS
-from its external stylesheets, `@import` rules are not flattened, or image
-dimensions are missing although you switched them on.
+from its external stylesheets, or `@import` rules are not flattened. If only the
+`width` and `height` of images are missing, see
+[Image dimensions](/docs/worker-configuration/#image-dimensions).
 
 Before the worker uses a stylesheet or image for a page, it requests that file from
 your site, to confirm that every visitor may have it. The worker log says when it
@@ -550,6 +551,13 @@ analysis. Browser profiles are not generated.
    ```bash
    factory_worker --enable-browser-analysis --chrome-startup-timeout 20000
    ```
+
+### No Markdown copy, or an `/llms.txt` without titles {#no-markdown-copy}
+
+With the pagespeed-optimizer nginx module, versions 2.10.0 through 2.14.0, this
+is a known limit. See
+[Serve Markdown to AI agents](/docs/agent-optimize/) for what it affects and
+what you can do.
 
 ### Analysis timeouts
 

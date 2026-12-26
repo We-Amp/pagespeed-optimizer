@@ -456,15 +456,14 @@ const faqJsonLd = {
         <div class="rounded-card border border-border bg-bg-elevated p-6">
           <h3 class="font-semibold text-text-body">CLS: materially helped</h3>
           <p class="mt-2 text-sm text-text-muted">
-            The optimizer worker can add explicit width and height to{' '}
+            In the native module, the opt-in filter{' '}
+            <code class="text-xs bg-bg-elevated px-1 rounded">insert_image_dimensions</code> adds
+            explicit width and height to{' '}
             <code class="text-xs bg-bg-elevated px-1 rounded">&lt;img&gt;</code> tags that lack
-            them, using dimensions read from the cached image data; in the native module the same
-            transform,{' '}
-            <code class="text-xs bg-bg-elevated px-1 rounded">insert_image_dimensions</code>, is
-            opt-in. That lets the browser reserve the correct layout box before pixels arrive, which
-            removes the most common source of image-driven layout shift. Inlined critical CSS also
-            stabilizes early layout by making above-the-fold styling available without waiting on
-            external stylesheets.
+            them, using dimensions read from the image. That lets the browser reserve the correct
+            layout box before pixels arrive, which removes the most common source of image-driven
+            layout shift. Inlined critical CSS also stabilizes early layout by making above-the-fold
+            styling available without waiting on external stylesheets.
           </p>
         </div>
 

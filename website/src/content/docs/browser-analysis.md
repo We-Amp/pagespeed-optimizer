@@ -50,8 +50,7 @@ with [`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_a
 
 In the Docker images and the Helm chart, always tell nginx the host name of your
 site, also without browser analysis. Otherwise a page gets no critical CSS from its
-external stylesheets, their `@import` rules are not flattened, and image
-dimensions are not added when you switched them on.
+external stylesheets, and their `@import` rules are not flattened.
 
 **With an nginx config of your own,** list each name in `server_name`. The names
 `_` and `www.example.*` and a regular expression do not count; for those, add

@@ -439,8 +439,8 @@ One default changed in 2.11.0:
   [full cache purge](/docs/http-api/#post-v1cachepurge) after both the
   module and the optimizer worker run the new release.
 - **Docker and Helm: the name of your site.** Since 2.8.0, a page gets critical CSS
-  from external stylesheets, flattened `@import` rules and, when you switched them
-  on, image dimensions only when nginx knows the host name of your site. See
+  from external stylesheets and flattened `@import` rules only when nginx knows the
+  host name of your site. See
   [The name of your site](/docs/browser-analysis/#site-name).
 - **`RequestOptionOverride`.** If you set it, rotate the token after
   upgrading.
@@ -592,7 +592,9 @@ several releases, read every section between yours and the current one.
     `--enable-script-deferral`. In the containers, set
     `PAGESPEED_ENABLE_IMAGE_DIMENSIONS=true` and
     `PAGESPEED_ENABLE_SCRIPT_DEFERRAL=true`; in ASP.NET Core, set
-    `EnableImageDimensions` to `true` under `PageSpeed:Html`.
+    `EnableImageDimensions` to `true` under `PageSpeed:Html`. With the
+    pagespeed-optimizer nginx module and in ASP.NET Core, this adds nothing: see
+    [Image dimensions](/docs/worker-configuration/#image-dimensions).
   - ASP.NET Core: if your `appsettings.json` started as a copy of our
     `BasicWebApp` sample, it can contain `"EnableImageDimensions": true`, and the
     feature stays on. Remove the line unless you want it.

@@ -200,7 +200,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     explanation:
       'CLS from unsized images is the easy half: `insert_image_dimensions` measures each `<img>` and adds width/height so the browser reserves space before the bytes arrive.',
     caveats:
-      'Adding dimensions is off by default in the module and, from 2.14.0, in the optimizer worker. CLS from injected ads, late-loading web fonts, or dynamic banners is application-level — MPS cannot fix layout shifts caused by JavaScript adding DOM nodes after first paint.',
+      'Adding dimensions is off by default in the module and, from 2.14.0, in the optimizer worker. The worker setting has no effect with the pagespeed-optimizer nginx module 2.10.0 through 2.14.0. CLS from injected ads, late-loading web fonts, or dynamic banners is application-level — MPS cannot fix layout shifts caused by JavaScript adding DOM nodes after first paint.',
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters insert_image_dimensions;',
     // 2.0: image dimensions are switched on with enable_image_dimensions.
@@ -629,7 +629,7 @@ export const PSI_MPS_MAPPING: AuditMapping[] = [
     explanation:
       '`insert_image_dimensions` reads the intrinsic dimensions of each image and adds matching `width`/`height` attributes to the `<img>` tag.',
     caveats:
-      'Off by default in the module and, from 2.14.0, in the optimizer worker. Test it first: the added attributes can stretch an image that the stylesheet sizes in only one direction.',
+      'Off by default in the module and, from 2.14.0, in the optimizer worker. The worker setting has no effect with the pagespeed-optimizer nginx module 2.10.0 through 2.14.0. Test it first: the added attributes can stretch an image that the stylesheet sizes in only one direction.',
     // Lighthouse 13 still runs this audit; it also reports unsized images inside "Layout shift culprits".
     availableIn: ['1.1', '2.0'],
     snippet11: 'pagespeed EnableFilters insert_image_dimensions;',

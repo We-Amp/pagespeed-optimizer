@@ -595,3 +595,7 @@ const llmsTokens = () => ({
   COMPANY_FOUNDED_YEAR: String(COMPANY_FOUNDED_YEAR),
 });
 export const LLMS_TOKENS = /* @__PURE__ */ llmsTokens();
+
+// The versions of the pagespeed-optimizer nginx module in which the worker's
+// image dimensions have no effect. A fixed range, not the current version.
+export const NGINX_IMAGE_DIMENSIONS_NO_EFFECT = '2.10.0 through 2.14.0';

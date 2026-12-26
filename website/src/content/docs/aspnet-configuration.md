@@ -66,6 +66,11 @@ The middleware binds to a `PageSpeedOptions` instance with four nested sections:
 
 #### Agent responses
 
+:::warning[No Markdown copy in 2.10.0 through 2.14.0]
+With these versions of the package no Markdown copy is made, and such a request
+gets the normal HTML.
+:::
+
 With `EnableAgentOptimize` on and the worker running with `--agent-optimize`, a
 request with `Accept: text/markdown` for a page is answered with the page's
 Markdown copy at the same URL. The Markdown copy carries `Vary: Accept`,
@@ -128,6 +133,11 @@ the in-process .NET middleware does not default async-CSS on.
 | `Viewport`               | enum | `Desktop`        | Viewport class used for capability-mask classification. `Mobile`, `Tablet`, or `Desktop`.                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `MaxHtmlSizeBytes`       | int  | `5242880` (5 MB) | Max HTML size to process. Larger documents pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `MaxCssSizeBytes`        | int  | `2097152` (2 MB) | Max CSS size to process. Larger stylesheets pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+
+:::warning[`EnableImageDimensions` has no effect in 2.14.0]
+Version 2.14.0 of the package does not add `width` and `height`. Put them in the
+page yourself.
+:::
 
 `EnableImageDimensions` defaults to `false`. Set it to `true` to add missing
 `width` and `height` attributes. First check your stylesheet: an image that it
