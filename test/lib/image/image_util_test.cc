@@ -366,8 +366,9 @@ TEST(IsAnimatedPngTest, LooksForTheChunkBeforeTheImageData) {
   }
   for (const char* length :
        {"\xff\xff\xff\xff", "\xff\xff\xff\xf4", "\x7f\xff\xff\xff"}) {
-    const std::string broken = std::string(length, 4) + "tEXtabcdCRC.";
-    EXPECT_FALSE(IsAnimatedPng(sig + ihdr + broken + actl + idat));
+    std::string broken = sig + ihdr;
+    broken.append(length, 4).append("tEXtabcdCRC.").append(actl).append(idat);
+    EXPECT_FALSE(IsAnimatedPng(broken));
   }
 }
 
