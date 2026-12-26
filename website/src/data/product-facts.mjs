@@ -55,12 +55,12 @@ export const COMPANY_KVK = '57898138';
 export const LICENSING_TERMS_URL = 'https://we-amp.com/licensing/';
 
 // --- Commercial contact -------------------------------------------------------
-// The company address: the hosting partner program, consulting, IISpeed
+// The company address: consulting, IISpeed
 // transfers and the legal pages. Security disclosure keeps its own address
 // (security@modpagespeed.com) and is never routed here.
 export const COMMERCIAL_EMAIL = 'info@we-amp.com';
-// Paid support is arranged by email at this address. The site states no price,
-// no plan and no response time for it.
+// The address on the site for help. The site sells nothing: no price,
+// no plan, no response time.
 export const SUPPORT_EMAIL = 'info@modpagespeed.com';
 
 // --- Free help ----------------------------------------------------------------
@@ -78,11 +78,6 @@ export const SUPPORT_GROUPS = [
 ];
 export const ISSUES_URL = 'https://github.com/We-Amp/mod_pagespeed/issues';
 
-// What the hosting partner program covers, said the same way on /pricing/
-// and /hosting-partners/. The partner rate stays unpublished.
-export const PARTNER_PROGRAM_SCOPE =
-  'Support for your second- and third-line team, plus cPanel/EA4 and distribution-channel upkeep. Unlimited hosted domains.';
-export const PARTNER_TERMS_LINE = 'Partner terms are agreed per fleet.';
 // The artifact axis: the standard signed packages are free for everyone.
 // What ships today for everyone:
 // GPG-signed apt/yum repositories, a GPG-signed SHA256SUMS (SHA256SUMS.asc) on

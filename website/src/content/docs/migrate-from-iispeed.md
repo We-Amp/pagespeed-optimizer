@@ -37,7 +37,7 @@ and the first-run check.
 A running IISpeed subscription includes help by email with the move and with
 mod_pagespeed, at no extra cost, for as long as it runs. You carry out the move yourself.
 
-No running IISpeed subscription? For paid help with the move, write to
+No running IISpeed subscription? Need help with the move? Write to
 [info@modpagespeed.com](mailto:info@modpagespeed.com).
 
 ## Before you start

@@ -362,12 +362,12 @@ These bind every customer-facing string: pages, docs, blog, templates, metadata.
   (`LICENSE_CLAUSE`, `SOURCE_PUBLICATION`, `SUPPORT_GROUPS`, `ISSUES_URL`,
   `SUPPORT_EMAIL`), never from a literal. The site sells no support plans: no price,
   tier, checkout link or response target on any page. Free help is the two Google
-  Groups and GitHub issues, without a promise that or when someone answers; paid
-  support is one sentence with `SUPPORT_EMAIL`. Running IISpeed
+  Groups and GitHub issues, without a promise that or when someone answers; for the rest
+  the site says "Need help? Write to `SUPPORT_EMAIL`" and sells nothing. Running IISpeed
   subscriptions include help by email (`/terms/`, which says that no new ones are sold,
   `/docs/migrate-from-iispeed/`), without a response time or
   advance notice of security releases. No "free trial" and no license
-  keys anywhere on the site. Partner, consulting and transfer mail goes to
+  keys anywhere on the site. Consulting and transfer mail goes to
   `COMMERCIAL_EMAIL`; `security@modpagespeed.com` is for vulnerability reports only.
 
 ## CI and deploys

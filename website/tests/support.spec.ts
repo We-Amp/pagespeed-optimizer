@@ -24,7 +24,7 @@ test.describe('Support page', () => {
   test('renders every section', async ({ page }) => {
     for (const id of [
       'help',
-      'paid-support',
+      'contact-us',
       'hardened-builds',
       'verify',
       'existing-customers',
@@ -49,8 +49,8 @@ test.describe('Support page', () => {
     }
     // No promise that a question in the groups is answered.
     await expect(help).toContainText('an answer is not guaranteed');
-    await expect(help.locator('#paid-support')).toContainText(
-      'For paid support, write to info@modpagespeed.com',
+    await expect(help.locator('#contact-us')).toContainText(
+      'Need help? Write to info@modpagespeed.com',
     );
   });
 
@@ -119,8 +119,8 @@ test.describe('Support page', () => {
     }
   });
 
-  test('the paid-support address carries cta_commercial', async ({ page }) => {
-    const cta = page.locator('#paid-support a[href="mailto:info@modpagespeed.com"]');
+  test('the contact address carries cta_commercial', async ({ page }) => {
+    const cta = page.locator('#contact-us a[href="mailto:info@modpagespeed.com"]');
     await expect(cta).toHaveAttribute('data-umami-event', 'cta_commercial');
     await expect(cta).toHaveAttribute('data-umami-event-offer', 'support');
     await expect(cta).toHaveAttribute('data-umami-event-surface', 'support');

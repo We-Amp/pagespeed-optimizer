@@ -26,7 +26,7 @@ const BUILT = existsSync(path.join(DIST, 'pricing/index.html'));
 const PORTAL = 'https://mpspro.onfastspring.com/account';
 const CHECKOUT = /onfastspring\.com/i;
 const TIER =
-  /\b(?:Standard|Priority|Enterprise)(?:-level)? support\b|\bBuy (?:Standard|Priority)\b|\bsupport (?:tiers?|plans?|pricing)\b/i;
+  /\bpaid support\b|\bwe sell\b|\b(?:Standard|Priority|Enterprise)(?:-level)? support\b|\bBuy (?:Standard|Priority)\b|\bsupport (?:tiers?|plans?|pricing)\b/i;
 // The amounts that were published: three yearly prices and the audit.
 const PRICE = /(?:€|&euro;)\s?(?:490|1,900|7,500|950)\b/;
 
@@ -50,6 +50,8 @@ describe('no support tiers: sources', () => {
   it('the matchers catch what they are for', () => {
     for (const bad of [
       'Standard support is a ticket channel',
+      'Paid support by email',
+      'We sell support',
       'Priority-level support for your team',
       'Support pricing',
       'See support plans',
@@ -58,7 +60,7 @@ describe('no support tiers: sources', () => {
     }
     expect(PRICE.test('from €7,500 a year')).toBe(true);
     expect(CHECKOUT.test('https://mpspro.onfastspring.com/support-standard-annual')).toBe(true);
-    for (const good of ['Enterprise Linux 9', 'paid support by email', 'priority hints']) {
+    for (const good of ['Enterprise Linux 9', 'priority hints']) {
       expect(TIER.test(good), good).toBe(false);
     }
   });

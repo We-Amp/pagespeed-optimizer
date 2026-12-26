@@ -3163,13 +3163,13 @@ describe('canary fixtures: the scan path (walker, filter, splitter) still works'
 });
 
 // ---------------------------------------------------------------------------
-// Commercial copy rules (owner rulings: no support plans, paid support by email).
+// Commercial copy rules (no support is sold; help is one address).
 //
 // (1) /pricing/ and /support/ (and everything those pages render from) state
-//     no price and no response target at all: the software is free and paid
-//     support is arranged by email. Scanned RAW, as the denylist is: a price in
+//     no price and no response target at all: the software is free and
+//     nothing is sold. Scanned RAW, as the denylist is: a price in
 //     a comment drifts into copy next.
-// (2) SUPPORT_EMAIL for paid support, COMMERCIAL_EMAIL for the company,
+// (2) SUPPORT_EMAIL for help, COMMERCIAL_EMAIL for the company,
 //     security@modpagespeed.com for disclosure only; the retired sales
 //     address and the support alias stay off the site. Both literals are
 //     assembled from parts so this file does not carry them either.

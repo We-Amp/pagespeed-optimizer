@@ -16,8 +16,8 @@ under their own licenses.
 
 ## Support {#support-subscriptions}
 
-The software is the same for everyone. Where to ask questions, report bugs and
-arrange paid support is on the [support page](/support/).
+The software is the same for everyone. The [support page](/support/) says where to
+ask questions and report bugs, and how to write to us.
 
 ## Next steps
 

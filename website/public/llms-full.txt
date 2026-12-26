@@ -27,12 +27,12 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production, with free signed packages. The software and its signed packages are the same for everyone, and security fixes reach every user at the same time.
 
 - Questions: the public Google Groups https://groups.google.com/g/mod-pagespeed-discuss and https://groups.google.com/g/ngx-pagespeed-discuss. Bugs: https://github.com/We-Amp/mod_pagespeed/issues
-- Paid support: write to info@modpagespeed.com. An agent-readiness audit of a site is available at the same address.
+- Need help? Write to info@modpagespeed.com. An agent-readiness audit of a site is available at the same address.
 - No bandwidth fees, no per-request charges, no feature gates; the software itself costs nothing.
 
 Every documentation page and every filter reference page below is also served as Markdown at its URL with a `.md` suffix (for example https://modpagespeed.com/docs/getting-started.md and https://modpagespeed.com/docs/filters/rewrite_images.md; the filters table is https://modpagespeed.com/docs/filters.md), and https://modpagespeed.com/llms-full.txt carries this index followed by the full text of every one of those pages. Every blog post is served as Markdown the same way (https://modpagespeed.com/blog/<slug>.md) and is listed in the Blog section below, but its text is not in llms-full.txt: the posts are dated commentary, so fetch one when you need it.
 
-We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com for paid support; info@we-amp.com for partnerships and consulting; security@modpagespeed.com for vulnerability reports only. License: Apache License 2.0; the LICENSE, NOTICE and THIRD-PARTY-NOTICES files ship with every distribution. mod_pagespeed is an open-source project originally developed at Google. mod_pagespeed is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.
+We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com for help with mod_pagespeed; info@we-amp.com for consulting; security@modpagespeed.com for vulnerability reports only. License: Apache License 2.0; the LICENSE, NOTICE and THIRD-PARTY-NOTICES files ship with every distribution. mod_pagespeed is an open-source project originally developed at Google. mod_pagespeed is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.
 
 ## Start here
 
@@ -249,12 +249,12 @@ We-Amp B.V., The Netherlands (founded 2012, KvK 57898138); info@modpagespeed.com
 - [Download](https://modpagespeed.com/download/): Signed apt/yum packages for Apache and nginx, Docker and Helm for Kubernetes, the ASP.NET Core middleware and the IIS module.
 - [The apt/yum repository](https://modpagespeed.com/download/apt-yum/): The signed apt and yum repository for the Apache and nginx modules and the optimizer worker: one line sets it up.
 - [Features](https://modpagespeed.com/features/): Self-hosted WebP/AVIF/SVG transcoding, critical CSS, and variant-aware caching: the full feature set.
-- [Support](https://modpagespeed.com/support/): Where to get help: the Google Groups, GitHub issues, security reports and paid support by email. Also what is signed today and how to verify it.
-- [Pricing](https://modpagespeed.com/pricing/): The software is free, on any number of servers. Where to get help, and the address for paid support.
+- [Support](https://modpagespeed.com/support/): Where to get help: the Google Groups, GitHub issues, security reports and our address. Also what is signed today and how to verify it.
+- [Pricing](https://modpagespeed.com/pricing/): The software is free, on any number of servers. Where to get help, and our address.
 - [Software license](https://modpagespeed.com/license/): mod_pagespeed is open source under the Apache License 2.0: free to install and run, in development and in production.
 - [Security](https://modpagespeed.com/security/): Security policy: how to report a vulnerability, the threat model, supply-chain security and the safe harbor for researchers.
 - [About We-Amp](https://modpagespeed.com/about/): The team and company behind mod_pagespeed, the project lineage, and how to get in touch.
-- [Contact](https://modpagespeed.com/contact/): Setup help, paid support, the hosting partner program, consulting and IISpeed license transfers. Security disclosure has its own channel.
+- [Contact](https://modpagespeed.com/contact/): Setup help, questions from hosting providers, consulting and IISpeed license transfers. Security disclosure has its own channel.
 - [Is mod_pagespeed still maintained?](https://modpagespeed.com/mod-pagespeed-still-maintained/): Yes: who maintains it, what shipped, and how the archived open-source module and ngx_pagespeed move to the current product.
 - [Blog](https://modpagespeed.com/blog/): Engineering posts and Core Web Vitals fix guides; each post keeps the version strings of its day.
 - [Terms](https://modpagespeed.com/terms/): Terms of service.
@@ -2306,7 +2306,7 @@ directories that stay behind.
 Ask in the
 [mod-pagespeed-discuss](https://groups.google.com/g/mod-pagespeed-discuss) or
 [ngx-pagespeed-discuss](https://groups.google.com/g/ngx-pagespeed-discuss)
-group. For paid help with a build, write to
+group. Need help? Write to
 [info@modpagespeed.com](mailto:info@modpagespeed.com).
 
 ---
@@ -3483,7 +3483,7 @@ An `Allow` line that you already have must move below the `Disallow` line of tha
 
 The module installs and fully optimizes out of the box: mod_pagespeed is licensed under the Apache License 2.0, free in development and in production. See [Downloads & Licensing](https://modpagespeed.com/download/).
 
-There is nothing to license per site or per server. cPanel hosts running many sites can join the [Hoster partner program](https://modpagespeed.com/hosting-partners/) for backing across the fleet, set up through the [contact form](https://modpagespeed.com/contact/). For help, see [support](https://modpagespeed.com/support/).
+There is nothing to license per site or per server. Run mod_pagespeed for your customers? [Get in touch](https://modpagespeed.com/hosting-partners/). For help, see [support](https://modpagespeed.com/support/).
 
 ## Uninstall
 
@@ -6634,7 +6634,7 @@ and the first-run check.
 A running IISpeed subscription includes help by email with the move and with
 mod_pagespeed, at no extra cost, for as long as it runs. You carry out the move yourself.
 
-No running IISpeed subscription? For paid help with the move, write to
+No running IISpeed subscription? Need help with the move? Write to
 [info@modpagespeed.com](mailto:info@modpagespeed.com).
 
 ## Before you start
@@ -7453,8 +7453,7 @@ First published 17 November 2026; the date at the top of the page shows the late
 change. No severity is assigned here: the library CVE has its own score, and whether it
 can be reached through the module depends on the site.
 
-We-Amp develops the current mod_pagespeed and earns its income from support and consulting, so
-we are not a neutral party. Removing the module is a complete fix, and any build that
+We-Amp develops the current mod_pagespeed and earns its income from consulting, so we are not a neutral party. Removing the module is a complete fix, and any build that
 still receives security fixes will do; the migration guides above cover ours.
 
 This is general information as of the date at the top of this page, not advice for a specific system. If
@@ -33664,8 +33663,8 @@ under their own licenses.
 
 ## Support
 
-The software is the same for everyone. Where to ask questions, report bugs and
-arrange paid support is on the [support page](https://modpagespeed.com/support/).
+The software is the same for everyone. The [support page](https://modpagespeed.com/support/) says where to
+ask questions and report bugs, and how to write to us.
 
 ## Next steps
 

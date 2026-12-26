@@ -88,7 +88,7 @@ An `Allow` line that you already have must move below the `Disallow` line of tha
 
 The module installs and fully optimizes out of the box: mod_pagespeed is licensed under the Apache License 2.0, free in development and in production. See [Downloads & Licensing](/download/).
 
-There is nothing to license per site or per server. cPanel hosts running many sites can join the [Hoster partner program](/hosting-partners/) for backing across the fleet, set up through the [contact form](/contact/). For help, see [support](/support/).
+There is nothing to license per site or per server. Run mod_pagespeed for your customers? [Get in touch](/hosting-partners/). For help, see [support](/support/).
 
 ## Uninstall
 
