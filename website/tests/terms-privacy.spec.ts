@@ -6,10 +6,9 @@ import { test, expect } from '@playwright/test';
 
 // The current terms version, from the "Version" line in the page source. No hand
 // edit here when the terms change.
-// TO-BE-SET is a draft without a date; test/sync/terms-version-sync.test.ts fails on it.
 const TERMS_VERSION = (() => {
   const src = readFileSync(new URL('../src/pages/terms.astro', import.meta.url), 'utf8');
-  const m = src.match(/Version (\d{4}-\d{2}-\d{2}|TO-BE-SET)\b/);
+  const m = src.match(/Version (\d{4}-\d{2}-\d{2})\b/);
   if (!m) throw new Error('terms-privacy.spec: no "Version" line in terms.astro');
   return m[1];
 })();
@@ -32,9 +31,9 @@ test.describe('/terms/ page', () => {
     await expect(page.locator('main').getByText(`Version ${TERMS_VERSION}`)).toBeVisible();
   });
 
-  test('displays the effective date line', async ({ page }) => {
+  test('displays the effective date December 2026', async ({ page }) => {
     await page.goto('/terms/');
-    await expect(page.getByText('Effective date:')).toBeVisible();
+    await expect(page.getByText('Effective date: 26 December 2026')).toBeVisible();
   });
 
   test('links to privacy policy', async ({ page }) => {
