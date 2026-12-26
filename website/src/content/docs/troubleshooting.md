@@ -181,8 +181,9 @@ are not transcoded, CSS/JS are not minified, and no optimized variants appear.
 ## Stylesheets or images are left out {#files-left-out}
 
 **Symptom:** With the Docker images or the Helm chart, a page gets no critical CSS
-from its external stylesheets, `@import` rules are not flattened, or image
-dimensions are missing although you switched them on.
+from its external stylesheets, or `@import` rules are not flattened. If only the
+`width` and `height` of images are missing, see
+[Image dimensions](/docs/worker-configuration/#image-dimensions).
 
 Before the worker uses a stylesheet or image for a page, it requests that file from
 your site, to confirm that every visitor may have it. The worker log says when it

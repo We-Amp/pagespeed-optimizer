@@ -34,7 +34,7 @@ Agent optimization — the rendered-Markdown variant and the synthesized
 future release, so evaluate it in staging before enabling it in production.
 :::
 
-:::warning[Does not work with the pagespeed-optimizer nginx module]
+:::warning[Does not work with the optimizer nginx module and ASP.NET Core]
 This applies to versions 2.10.0 through 2.14.0 of that module, also in the
 Docker images and the Helm chart:
 
@@ -44,6 +44,8 @@ Docker images and the Helm chart:
   descriptions.
 - **A page with `noai` is listed there too.** To prevent that, see
   [Keep a page out of /llms.txt](#keep-a-page-out).
+
+The ASP.NET Core package makes no Markdown copy in these versions either.
 
 The Markdown copy that the mod_pagespeed module for Apache and nginx serves is
 not affected: see
@@ -403,7 +405,9 @@ a site-wide block in `robots.txt` counts: `Disallow: /` for `User-agent: *` or
 for a known AI crawler. A site with such a block gets no `/llms.txt` at all;
 path-level `Disallow` rules are not applied. While AI directives are respected, a
 page is listed only after it has been checked for `noai`, so the index covers at
-most `--agent-optimize-llms-summary-fetch-cap` pages (200 by default).
+most `--agent-optimize-llms-summary-fetch-cap` pages (200 by default). With the
+pagespeed-optimizer nginx module 2.10.0 through 2.14.0, `noai` on a page does not
+work: see [Keep a page out of /llms.txt](#keep-a-page-out).
 
 :::note[Not the same file as ours]
 The `/llms.txt` on modpagespeed.com describes the *product*; this feature

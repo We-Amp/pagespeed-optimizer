@@ -56,7 +56,7 @@ app.Run();
 
 The middleware supports two deployment modes.
 
-**Standalone** — no worker, no image optimization. The middleware processes HTML only: critical CSS inlining, lazy-load attributes, LCP preload hints, preconnect hints for third-party origins, and optionally explicit image dimensions. Set `Worker.SocketPath` to `null`; the middleware still rewrites HTML in-process, critical CSS included, but no images are transcoded. Leaving it unset (the default) launches the worker for you. Useful when image optimization already lives elsewhere — a CDN, a build step — and you just want HTML processing.
+**Standalone** — no worker, no image optimization. The middleware processes HTML only: critical CSS inlining, lazy-load attributes, LCP preload hints, and preconnect hints for third-party origins. Set `Worker.SocketPath` to `null`; the middleware still rewrites HTML in-process, critical CSS included, but no images are transcoded. Leaving it unset (the default) launches the worker for you. Useful when image optimization already lives elsewhere — a CDN, a build step — and you just want HTML processing.
 
 **Full stack** — ASP.NET middleware plus worker. The middleware does HTML processing and cache serving. The worker transcodes images (WebP, AVIF, SVG), [resizes by viewport](/blog/viewport-aware-image-optimization/), writes [Save-Data quality variants](/blog/save-data-bandwidth/), and pre-compresses alternates (gzip, brotli). Same optimization pipeline as the nginx integration, with the same cache format and the same variant selection.
 
@@ -109,7 +109,7 @@ In the demo, append `?bypass=1` to any URL to skip `UsePageSpeed()` and compare 
 
 3. **HIT.** The cached content is served directly. The middleware reads any stored early hints (preload URLs, preconnect origins) and adds them as `Link` response headers. Response gets `X-PageSpeed: HIT`.
 
-4. **MISS.** The middleware lets the request proceed through the rest of the pipeline. It captures the response body, checks that it is HTML within size limits, and runs it through the native HTML processor. The processor extracts [critical CSS](/blog/critical-css-heuristics/), adds lazy-load attributes, injects image dimensions when `EnableImageDimensions` is set, and collects preload hints. The processed HTML and the early hints are written to the cache, and the worker is notified asynchronously to generate image variants and compressed alternates.
+4. **MISS.** The middleware lets the request proceed through the rest of the pipeline. It captures the response body, checks that it is HTML within size limits, and runs it through the native HTML processor. The processor extracts [critical CSS](/blog/critical-css-heuristics/), adds lazy-load attributes, and collects preload hints. The processed HTML and the early hints are written to the cache, and the worker is notified asynchronously to generate image variants and compressed alternates.
 
 5. **Worker notification.** A bounded channel queues notifications without blocking the request path. The background service drains the channel and sends each notification to the worker over a Unix socket. In standalone mode the channel drains into a no-op.
 

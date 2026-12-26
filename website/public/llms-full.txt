@@ -11,7 +11,7 @@ What it does:
 - Image optimization in the optimizer worker: WebP, AVIF and SVG transcoding, viewport-aware resizing, learned per-format quality prediction with SSIMULACRA2 verification, content-aware classification, up to 37 variants per image (36 raster plus one SVG)
 - CSS optimization: minification, critical-CSS extraction and non-blocking stylesheet loading; in the Docker and Helm reverse proxy the last two need browser analysis, off by default
 - JavaScript optimization: safe minification, no AST transforms; optional script deferral based on browser analysis
-- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection (needs browser analysis, off by default), 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints; optional image dimensions. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
+- HTML optimization, by the optimizer worker behind the reverse proxy: critical CSS injection (needs browser analysis, off by default), 103 Early Hints in the Docker nginx image, lazy-loading attributes, LCP image preload, preconnect hints. In Apache, nginx and IIS the module has its own filters for critical CSS, lazy loading and image dimensions, off by default
 - Variant-aware caching keyed on a 32-bit capability mask (image format, viewport, pixel density, Save-Data, transfer encoding), served from the shared, memory-mapped Cyclone Cache; zero-copy serving is opt-in in the module
 - The module's classic filter set: CSS and JavaScript combining, image spriting, in-place resource optimization, domain mapping, and the built-in admin console
 - Rule packs: declarative rules for canonicals, titles, descriptions, hreflang and JSON-LD, applied in the HTML stream, report mode first; the edge-SEO pack is free
@@ -5218,8 +5218,8 @@ One default changed in 2.11.0:
   [full cache purge](https://modpagespeed.com/docs/http-api/#post-v1cachepurge) after both the
   module and the optimizer worker run the new release.
 - **Docker and Helm: the name of your site.** Since 2.8.0, a page gets critical CSS
-  from external stylesheets, flattened `@import` rules and, when you switched them
-  on, image dimensions only when nginx knows the host name of your site. See
+  from external stylesheets and flattened `@import` rules only when nginx knows the
+  host name of your site. See
   [The name of your site](https://modpagespeed.com/docs/browser-analysis/#site-name).
 - **`RequestOptionOverride`.** If you set it, rotate the token after
   upgrading.
@@ -5371,7 +5371,9 @@ several releases, read every section between yours and the current one.
     `--enable-script-deferral`. In the containers, set
     `PAGESPEED_ENABLE_IMAGE_DIMENSIONS=true` and
     `PAGESPEED_ENABLE_SCRIPT_DEFERRAL=true`; in ASP.NET Core, set
-    `EnableImageDimensions` to `true` under `PageSpeed:Html`.
+    `EnableImageDimensions` to `true` under `PageSpeed:Html`. With the
+    pagespeed-optimizer nginx module and in ASP.NET Core, this adds nothing: see
+    [Image dimensions](https://modpagespeed.com/docs/worker-configuration/#image-dimensions).
   - ASP.NET Core: if your `appsettings.json` started as a copy of our
     `BasicWebApp` sample, it can contain `"EnableImageDimensions": true`, and the
     feature stays on. Remove the line unless you want it.
@@ -14272,6 +14274,13 @@ Off by default. Switch it on with
 [other ways](https://modpagespeed.com/docs/worker-configuration/#html-optimization-flags). In the ASP.NET Core package it is
 [`EnableImageDimensions`](https://modpagespeed.com/docs/aspnet-configuration/#html-processing-pagespeedhtml).
 
+> **No effect with the optimizer nginx module and ASP.NET Core**
+>
+> With versions 2.10.0 through 2.14.0 of that module, also in the Docker images and
+> the Helm chart, this adds nothing to images that go through the module. In 2.14.0 of
+> the ASP.NET Core package, `EnableImageDimensions` adds nothing either. Put `width` and
+> `height` in the page yourself.
+
 It is off because the attributes also set the size of an image that your
 stylesheet sizes in only one direction, and the image is stretched. The
 optimizer does not check your stylesheet for this. Before you switch it on,
@@ -18656,6 +18665,11 @@ The middleware binds to a `PageSpeedOptions` instance with four nested sections:
 
 #### Agent responses
 
+> **No Markdown copy in 2.10.0 through 2.14.0**
+>
+> With these versions of the package no Markdown copy is made, and such a request
+> gets the normal HTML.
+
 With `EnableAgentOptimize` on and the worker running with `--agent-optimize`, a
 request with `Accept: text/markdown` for a page is answered with the page's
 Markdown copy at the same URL. The Markdown copy carries `Vary: Accept`,
@@ -18718,6 +18732,11 @@ the in-process .NET middleware does not default async-CSS on.
 | `Viewport`               | enum | `Desktop`        | Viewport class used for capability-mask classification. `Mobile`, `Tablet`, or `Desktop`.                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `MaxHtmlSizeBytes`       | int  | `5242880` (5 MB) | Max HTML size to process. Larger documents pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `MaxCssSizeBytes`        | int  | `2097152` (2 MB) | Max CSS size to process. Larger stylesheets pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+
+> **`EnableImageDimensions` has no effect in 2.14.0**
+>
+> Version 2.14.0 of the package does not add `width` and `height`. Put them in the
+> page yourself.
 
 `EnableImageDimensions` defaults to `false`. Set it to `true` to add missing
 `width` and `height` attributes. First check your stylesheet: an image that it
@@ -25222,8 +25241,7 @@ with [`pagespeed_html_max_age`](https://modpagespeed.com/docs/worker-configurati
 
 In the Docker images and the Helm chart, always tell nginx the host name of your
 site, also without browser analysis. Otherwise a page gets no critical CSS from its
-external stylesheets, their `@import` rules are not flattened, and image
-dimensions are not added when you switched them on.
+external stylesheets, and their `@import` rules are not flattened.
 
 **With an nginx config of your own,** list each name in `server_name`. The names
 `_` and `www.example.*` and a regular expression do not count; for those, add
@@ -27216,8 +27234,9 @@ are not transcoded, CSS/JS are not minified, and no optimized variants appear.
 ## Stylesheets or images are left out
 
 **Symptom:** With the Docker images or the Helm chart, a page gets no critical CSS
-from its external stylesheets, `@import` rules are not flattened, or image
-dimensions are missing although you switched them on.
+from its external stylesheets, or `@import` rules are not flattened. If only the
+`width` and `height` of images are missing, see
+[Image dimensions](https://modpagespeed.com/docs/worker-configuration/#image-dimensions).
 
 Before the worker uses a stylesheet or image for a page, it requests that file from
 your site, to confirm that every visitor may have it. The worker log says when it
@@ -28288,7 +28307,7 @@ each, see [AI agent traffic at your origin](https://modpagespeed.com/ai-agent-tr
 > `/llms.txt` — ships off by default. Its flags and behavior may change in a
 > future release, so evaluate it in staging before enabling it in production.
 
-> **Does not work with the pagespeed-optimizer nginx module**
+> **Does not work with the optimizer nginx module and ASP.NET Core**
 >
 > This applies to versions 2.10.0 through 2.14.0 of that module, also in the
 > Docker images and the Helm chart:
@@ -28299,6 +28318,8 @@ each, see [AI agent traffic at your origin](https://modpagespeed.com/ai-agent-tr
 >   descriptions.
 > - **A page with `noai` is listed there too.** To prevent that, see
 >   [Keep a page out of /llms.txt](https://modpagespeed.com/docs/agent-optimize/#keep-a-page-out).
+>
+> The ASP.NET Core package makes no Markdown copy in these versions either.
 >
 > The Markdown copy that the mod_pagespeed module for Apache and nginx serves is
 > not affected: see
@@ -28657,7 +28678,9 @@ a site-wide block in `robots.txt` counts: `Disallow: /` for `User-agent: *` or
 for a known AI crawler. A site with such a block gets no `/llms.txt` at all;
 path-level `Disallow` rules are not applied. While AI directives are respected, a
 page is listed only after it has been checked for `noai`, so the index covers at
-most `--agent-optimize-llms-summary-fetch-cap` pages (200 by default).
+most `--agent-optimize-llms-summary-fetch-cap` pages (200 by default). With the
+pagespeed-optimizer nginx module 2.10.0 through 2.14.0, `noai` on a page does not
+work: see [Keep a page out of /llms.txt](https://modpagespeed.com/docs/agent-optimize/#keep-a-page-out).
 
 > **Not the same file as ours**
 >
