@@ -255,6 +255,7 @@ TEST_F(GifToWebpTest, JoinedShortFramesKeepTheirPlaySpeed) {
 TEST_F(GifToWebpTest, DifferentShortFramesKeepTheirPlaySpeed) {
   const std::vector<int> kGifMs = {0, 10, 50, 0, 10, 100, 20, 0, 10, 50, 10, 0};
   std::vector<GifTestFrame> frames;
+  frames.reserve(kGifMs.size());
   for (size_t i = 0; i < kGifMs.size(); ++i) {
     frames.push_back({static_cast<int>(i % 4), kGifMs[i]});
   }
