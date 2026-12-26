@@ -10,13 +10,14 @@
 
 set -euo pipefail
 
-# Mirrors docker/entrypoint-nginx.sh: sets pagespeed_html_max_age. Empty or
-# unset leaves the template as is.
-html_max_age="${PAGESPEED_HTML_MAX_AGE:-}"
-if [ -n "$html_max_age" ] && ! [[ "$html_max_age" =~ ^[0-9]{1,9}$ ]]; then
-  echo "PAGESPEED_HTML_MAX_AGE must be a whole number of seconds (at most 9 digits), not '$html_max_age'" >&2
-  exit 1
-fi
+# The nginx settings from the environment, checked before anything starts:
+# PAGESPEED_SERVER_NAME, PAGESPEED_TRUST_X_FORWARDED_PROTO and
+# PAGESPEED_HTML_MAX_AGE. See docker/lib-nginx-conf.sh.
+_PS_NGINX_LIB="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib-nginx-conf.sh"
+[ -f "$_PS_NGINX_LIB" ] || _PS_NGINX_LIB=/docker/lib-nginx-conf.sh
+# shellcheck source=docker/lib-nginx-conf.sh
+. "$_PS_NGINX_LIB"
+ps_nginx_env_check
 
 DATA_DIR="${DATA_DIR:-/data}"
 
@@ -153,18 +154,13 @@ for _ in $(seq 1 60); do
 done
 [ -S "$DATA_DIR/pagespeed.sock" ] || { echo "worker socket not ready after 30s" >&2; exit 1; }
 
-# Render the nginx config (BACKEND and PAGESPEED_HTML_MAX_AGE, which takes the
-# place of the commented-out line in the template; everything else nginx needs is
-# auto-discovered from the worker's shared config).
+# Render the nginx config (the backend and the settings checked above;
+# everything else nginx needs is auto-discovered from the worker's shared
+# config).
 if [ -f /etc/nginx/nginx.conf.template ] && [ -w /etc/nginx/nginx.conf ]; then
-  envsubst '${BACKEND_HOST} ${BACKEND_PORT}' < /etc/nginx/nginx.conf.template \
-    | sed -E "${html_max_age:+s/^( *)# pagespeed_html_max_age .*/\\1pagespeed_html_max_age $html_max_age;/}" \
-    > /etc/nginx/nginx.conf
+  ps_render_nginx_conf /etc/nginx/nginx.conf.template /etc/nginx/nginx.conf
 fi
-if [ -n "$html_max_age" ] \
-  && ! grep -qE "^[[:space:]]*pagespeed_html_max_age[[:space:]]+$html_max_age[[:space:]]*;" /etc/nginx/nginx.conf; then
-  echo "PAGESPEED_HTML_MAX_AGE is not used: this container runs an nginx config of your own. Set pagespeed_html_max_age there." >&2
-fi
+ps_nginx_env_unused /etc/nginx/nginx.conf
 nginx -t
 
 trap 'kill -TERM "$WORKER_PID" 2>/dev/null || true; nginx -s quit 2>/dev/null || true' TERM INT

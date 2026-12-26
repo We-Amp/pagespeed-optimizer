@@ -11,8 +11,12 @@ The compose file pulls the published `ghcr.io/we-amp/pagespeed-worker` and
    cp .env.example .env
    ```
    Set `BACKEND_HOST` and `BACKEND_PORT` in `.env`. The default,
-   `host.docker.internal:8081`, is a server on the Docker host. The nginx
-   image renders its own config from those two variables; for a config of
+   `host.docker.internal:8081`, is a server on the Docker host. Set
+   `PAGESPEED_SERVER_NAME` to the host names of your site: without them,
+   stylesheets stay out of critical CSS. The images read it from the release
+   after 2.14.0; until then, set `--host-alias` on the worker, as
+   `.env.example` shows. The nginx image renders its own
+   config from the variables in `.env.example`; for a config of
    your own, copy `nginx.conf.example` to `nginx.conf`, replace the
    `${BACKEND_HOST}:${BACKEND_PORT}` upstream with your origin (a mounted
    config is used as is, not rendered) and uncomment the `./nginx.conf` mount

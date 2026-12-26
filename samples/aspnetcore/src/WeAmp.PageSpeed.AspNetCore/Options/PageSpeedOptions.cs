@@ -118,7 +118,9 @@ public sealed class PageSpeedOptions
     /// (<c>Accept: text/markdown</c>). OFF by default. This is the operator
     /// kill-switch only — even when true, serving still requires the
     /// worker-written entitlement AND the native content-hash binding gate, so
-    /// markdown never reaches a non-entitled or non-markdown request.
+    /// markdown never reaches a non-entitled or non-markdown request. The
+    /// worker this package starts does not run with <c>--agent-optimize</c>, so
+    /// this needs a worker of your own.
     /// </summary>
     public bool EnableAgentOptimize { get; set; } = false;
 

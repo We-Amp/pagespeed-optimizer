@@ -359,6 +359,11 @@ jobs:
       - name: Entrypoint environment parity
         run: bash tools/ci/check-entrypoint-env-parity.sh
 
+      # The site name and the other settings that the nginx and combined images
+      # write into their nginx config, and the values they refuse.
+      - name: nginx image environment
+        run: bash tools/ci/test_nginx_env.sh
+
       # Self-test for tools/ci/extract-vendor-tarball.sh, the single hardened
       # path every consumer job uses to fetch, verify and extract the vendor
       # tarball. Hermetic: it shims ssh and rsync, so the hub is a local

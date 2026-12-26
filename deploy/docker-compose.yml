@@ -19,6 +19,20 @@
 #   NGINX_SSL_PORT - HTTPS port (default: 443)
 #   BACKEND_HOST - Origin server host (default: host.docker.internal)
 #   BACKEND_PORT - Origin server port (default: 8081)
+#   PAGESPEED_SERVER_NAME - The host names of your site, separated by spaces
+#                       (default: empty, and then stylesheets stay out of
+#                       critical CSS). Give only names of your own site, and
+#                       only when they point to it. When visitors use another
+#                       port than 80 or 443, set --host-alias on the worker
+#                       instead, with the port in both names
+#                       (example.com:8080=example.com:8080). The images read
+#                       this from the release after 2.14.0; until then, use
+#                       --host-alias, see .env.example.
+#   PAGESPEED_TRUST_X_FORWARDED_PROTO - true when a proxy in front takes HTTPS
+#                       and passes HTTP on (default: false). Do this only when
+#                       that proxy always sets X-Forwarded-Proto itself and
+#                       visitors cannot reach nginx around it. From the
+#                       release after 2.14.0.
 #   PAGESPEED_HTML_MAX_AGE - Lifetime in seconds for HTML the origin sends
 #                       without one (default: empty, such pages are not
 #                       stored). Only when they are the same for every visitor.
@@ -103,6 +117,8 @@ services:
     environment:
       - BACKEND_HOST=${BACKEND_HOST:-host.docker.internal}
       - BACKEND_PORT=${BACKEND_PORT:-8081}
+      - PAGESPEED_SERVER_NAME=${PAGESPEED_SERVER_NAME:-}
+      - PAGESPEED_TRUST_X_FORWARDED_PROTO=${PAGESPEED_TRUST_X_FORWARDED_PROTO:-}
       - PAGESPEED_HTML_MAX_AGE=${PAGESPEED_HTML_MAX_AGE:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -2267,6 +2267,7 @@ bool Worker::Initialize() {
               n.site = site;
               n.host_vouched = host_vouched;
               n.from_module = from_module;
+              n.internal_request = true;
               const auto cfg = live_config_.load();
               // count_lookups=false: this page's sheet is assembled again on the
               // serve path, and counting both would double-report the optimizer's
@@ -2613,6 +2614,7 @@ bool Worker::Initialize() {
                 notif.site = site;
                 notif.host_vouched = false;
                 notif.from_module = false;
+                notif.internal_request = true;
                 notif.content_type = content_type;
                 notif.capability_mask = CapabilityMask().Encode();
                 DispatchNotification(notif);
@@ -4914,6 +4916,9 @@ std::optional<ReadResult> Worker::ReadAdmittedSubresource(
                             &entry->metadata)) {
       return std::optional<ReadResult>(std::move(*entry));
     }
+    if (entry.has_value() && read_host == notification.hostname) {
+      LogUnknownHostName(notification, entry->metadata.flags);
+    }
   }
   // Anything else is asked about first, as it was before the read: the read
   // above is not held across the request.
@@ -4930,6 +4935,27 @@ std::optional<ReadResult> Worker::ReadAdmittedSubresource(
     return std::nullopt;
   }
   return std::optional<ReadResult>(std::move(*entry));
+}
+
+// Said once: a file of the site is in the cache but may not be used, because
+// the web server was not told the name of the site.
+void Worker::LogUnknownHostName(const CacheNotification& notification,
+                                std::uint8_t entry_flags) {
+  if (!MayRequestHostFetches(notification) || notification.host_vouched ||
+      notification.from_module || notification.internal_request ||
+      (entry_flags & AlternateMetadata::kFlagAnonymousRecorded) != 0 ||
+      unknown_host_name_logged_.exchange(true, std::memory_order_relaxed)) {
+    return;
+  }
+  LogWarning(
+      "The web server does not know %s as a name of your site, so stylesheets "
+      "stay out of critical CSS and @import rules are not flattened. If it is "
+      "your site, set the name: server_name in the nginx config, "
+      "PAGESPEED_SERVER_NAME for the Docker images, nginx.serverName in the "
+      "Helm chart, or AllowedHosts with the ASP.NET Core package. When "
+      "visitors use another port than 80 or 443, set --host-alias on the "
+      "worker instead, with the port in both names (logged once)",
+      notification.hostname.c_str());
 }
 
 std::string Worker::ReadHostFor(std::string_view url,

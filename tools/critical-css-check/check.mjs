@@ -10,7 +10,7 @@ import { writeFileSync } from 'node:fs';
 
 const { chromium } = createRequire('/tmp/pw/')('playwright');
 
-const PAGE = 'http://shop.test:8080/';
+const PAGE = process.env.PAGE_URL ?? 'http://shop.test:8080/';
 const PLAIN = 'http://plain.test/';
 const STYLESHEETS = ['/base.css', '/shop.css'];
 const WAIT_MS = 180_000;

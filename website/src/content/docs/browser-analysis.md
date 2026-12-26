@@ -91,6 +91,24 @@ computer is not enough, and a test on `localhost` shows no critical CSS when the
 worker and nginx run in separate containers. If files are still left out, see
 [Stylesheets or images are left out](/docs/troubleshooting/#files-left-out).
 
+:::next-release{after="2.14.0"}
+With the nginx config inside the image you no longer need `--host-alias`, except for
+a port. Give the names to the nginx container, or to the combined image, separated by
+spaces; a name may start with `*.`, but only when every name under it is yours:
+
+```bash
+-e PAGESPEED_SERVER_NAME="example.com www.example.com"
+```
+
+Behind a proxy that redirects HTTP to HTTPS, also set
+`PAGESPEED_TRUST_X_FORWARDED_PROTO=true` there, instead of mounting a config of your
+own. Do this only when that proxy always sets `X-Forwarded-Proto` itself and visitors
+cannot reach nginx around it.
+
+The worker says once in its log when it leaves out a stylesheet because nginx does not
+know the name of your site.
+:::
+
 ### On a host install (deb/rpm)
 
 The `pagespeed-optimizer` package ships no browser and only *suggests* one.

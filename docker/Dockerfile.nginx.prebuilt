@@ -134,6 +134,7 @@ COPY LICENSE NOTICE THIRD-PARTY-NOTICES /usr/share/doc/pagespeed/
 RUN groupadd -r -g 918 pagespeed && usermod -aG pagespeed nginx
 
 COPY deploy/nginx.conf.example /etc/nginx/nginx.conf.template
+COPY docker/lib-nginx-conf.sh /docker/lib-nginx-conf.sh
 COPY docker/entrypoint-nginx.sh /entrypoint-nginx.sh
 RUN chmod +x /entrypoint-nginx.sh
 

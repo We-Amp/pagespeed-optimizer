@@ -1288,6 +1288,11 @@ class Worker {
                            const AlternateMetadata* entry = nullptr,
                            bool shared_copy = false);
 
+  // Says once what to set when a cached file of the site is left out because
+  // the web server was not told the site's name.
+  void LogUnknownHostName(const CacheNotification& notification,
+                          std::uint8_t entry_flags);
+
   // The best cached entry for `read_url` (keyed under `read_host` and the
   // notification's site) when it may go into an output built for
   // `notification`, else nullopt.  When the worker may not ask the page's
@@ -1950,6 +1955,10 @@ class Worker {
 
   // Logged once: markdown-rendered derives module pages statically.
   std::atomic<bool> module_rendered_mode_logged_{false};
+
+  // Logged once: the sender does not know the host name of a page, so its
+  // stylesheets are left out.
+  std::atomic<bool> unknown_host_name_logged_{false};
 
   // Outcome of RecheckRecordedOriginal.
   enum class OriginRecheck : uint8_t {

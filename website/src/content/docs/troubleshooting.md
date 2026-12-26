@@ -206,6 +206,12 @@ leaves a file out:
   404, and an answer with `Set-Cookie`, with `Cache-Control: private` or
   `no-store`, or with a `Vary` that names anything but `Accept-Encoding`.
 
+:::next-release{after="2.14.0"}
+The worker logs one line when it leaves out a stylesheet because nginx does not know
+the name of your site. It starts with `The web server does not know` and says what to
+set.
+:::
+
 ## ASP.NET Core dashboard shows zeros
 
 **Symptom:** The Dashboard shows zeros and nothing moves in DevTools when using

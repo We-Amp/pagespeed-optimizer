@@ -401,7 +401,7 @@ can drive the console API with that admin's session.
 
 **Address-based rules and agent optimization.** With agent optimization on,
 the optimizer fetches the site's own pages from this host to build the
-markdown variant and `/llms.txt`. `UsePageSpeed()` presents those fetches to
+markdown variant. `UsePageSpeed()` presents those fetches to
 every middleware and endpoint after it as the client address `224.0.0.0`, so a
 rule that admits local clients (for example a check that
 `HttpContext.Connection.RemoteIpAddress` is loopback) does not admit them. A
