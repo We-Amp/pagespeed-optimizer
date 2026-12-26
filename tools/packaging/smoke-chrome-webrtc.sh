@@ -167,7 +167,7 @@ def probe(switches, label):
             except socket.timeout:
                 pass
 
-    threads = [threading.Thread(target=f) for f in (on_udp, on_tcp)]
+    threads = [threading.Thread(target=f, daemon=True) for f in (on_udp, on_tcp)]
     for t in threads:
         t.start()
     page = ("<script>try{const pc=new RTCPeerConnection({iceServers:["

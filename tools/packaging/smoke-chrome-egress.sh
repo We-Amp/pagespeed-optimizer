@@ -197,9 +197,9 @@ def run(label, rule):
         udp = listen(socket.SOCK_DGRAM, t)
         ports.append({"host": t, "tcp": tcp.getsockname()[1],
                       "preconnect": pre.getsockname()[1], "udp": udp.getsockname()[1]})
-        threads += [threading.Thread(target=on_tcp, args=(tcp, t, None)),
-                    threading.Thread(target=on_tcp, args=(pre, t, "preconnect")),
-                    threading.Thread(target=on_udp, args=(udp, t))]
+        threads += [threading.Thread(target=on_tcp, args=(tcp, t, None), daemon=True),
+                    threading.Thread(target=on_tcp, args=(pre, t, "preconnect"), daemon=True),
+                    threading.Thread(target=on_udp, args=(udp, t), daemon=True)]
 
     iframes = "".join("<iframe src='http://%s:%d/iframe'></iframe>" % (p["host"], p["tcp"])
                       for p in ports)
