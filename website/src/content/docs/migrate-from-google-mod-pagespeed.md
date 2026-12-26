@@ -232,6 +232,49 @@ first, Apache keeps serving on the old module until the server configuration is
 valid. It does not read `.htaccess` files, which is why the block looks at them
 first.
 
+## nginx: before you upgrade the distribution {#nginx-distribution-upgrade}
+
+A newer distribution release brings a newer nginx, and nginx refuses a module
+built for another version. With the old module still in the configuration, nginx
+does not start after the upgrade. If you also upgrade the distribution, for
+example from Debian 11 to 12, take PageSpeed out of the nginx configuration
+first. After the upgrade the old module cannot be used any more, so the
+rollback below no longer applies.
+
+1. Do [Before you start](#before-you-start) for nginx, then remove the old
+   `load_module` line and list the lines that contain PageSpeed settings:
+
+   ```bash
+   sudo sed -i '/^[[:space:]]*load_module[[:space:]].*ngx_pagespeed[^;]*\.so[^;]*;/d' /etc/nginx/nginx.conf &&
+   sudo grep -RnsE '^[[:space:]]*pagespeed[[:space:]]' /etc/nginx
+   ```
+
+2. Put a `#` before each line that the last command shows. Then restart nginx.
+   The site now runs without PageSpeed:
+
+   ```bash
+   sudo nginx -t && sudo systemctl restart nginx
+   ```
+
+3. Upgrade the distribution, and follow the steps under [nginx](#nginx).
+4. Remove the `#` signs again and repeat the command from step 2.
+
+**If you have already upgraded** and nginx does not start, `nginx -t` reports a
+message like `version 1018000 instead of 1022001` for the old module. The
+package manager can also have stopped halfway. On Debian and Ubuntu, remove the
+old line and let the packages finish without starting nginx:
+
+```bash
+sudo sed -i '/^[[:space:]]*load_module[[:space:]].*ngx_pagespeed[^;]*\.so[^;]*;/d' /etc/nginx/nginx.conf &&
+sudo systemctl disable nginx &&
+sudo dpkg --configure -a &&
+sudo apt-get full-upgrade &&
+sudo systemctl enable nginx
+```
+
+Then follow the steps under [nginx](#nginx). Your `pagespeed` lines can stay as
+they are. The site comes back at the restart in the last step.
+
 ## nginx
 
 First [see which nginx you have](/docs/installation-module/#which-nginx). The
