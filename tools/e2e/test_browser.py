@@ -338,7 +338,8 @@ class TestContentNegotiation:
 
         response = page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
         x_pagespeed = response.headers.get("x-pagespeed")
-        assert x_pagespeed in ("HIT", "MISS"), (
+        # REVALIDATED: the origin states no lifetime for the page.
+        assert x_pagespeed in ("HIT", "MISS", "REVALIDATED"), (
             f"Expected X-PageSpeed header, got: {x_pagespeed!r}"
         )
         context.close()
