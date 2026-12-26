@@ -34,6 +34,22 @@ Agent optimization — the rendered-Markdown variant and the synthesized
 future release, so evaluate it in staging before enabling it in production.
 :::
 
+:::warning[Does not work with the pagespeed-optimizer nginx module]
+This applies to versions 2.10.0 through 2.14.0 of that module, also in the
+Docker images and the Helm chart:
+
+- **No Markdown copy is made.** An agent that asks for `text/markdown` gets the
+  normal HTML.
+- **`/llms.txt` lists your pages by address only,** without their titles and
+  descriptions.
+- **A page with `noai` is listed there too.** To prevent that, see
+  [Keep a page out of /llms.txt](#keep-a-page-out).
+
+The Markdown copy that the mod_pagespeed module for Apache and nginx serves is
+not affected: see
+[Serve the Markdown copy from the module](#serve-the-markdown-copy-from-the-module-apache-and-nginx).
+:::
+
 ## How it works
 
 When an agent requests a page with `Accept: text/markdown` and you have enabled
@@ -400,6 +416,20 @@ headless-Chrome substrate; the module alone does not produce it.
 
 To check that a site answers at `/llms.txt`, use the
 [llms.txt checker](/ai-readability/llms-txt/).
+
+### Keep a page out of `/llms.txt` {#keep-a-page-out}
+
+With the pagespeed-optimizer nginx module, versions 2.10.0 through 2.14.0,
+`noai` does not keep a page out of `/llms.txt`. Do one of these instead:
+
+- **Leave the page out of your sitemap.** An `/llms.txt` that already exists
+  stays as it is until the next refresh. To renew it now, change the sitemap
+  first and then [purge](/docs/http-api/#post-v1cachepurge) `/llms.txt` for your
+  host name.
+- **Switch `/llms.txt` off.** Start the worker without
+  `--agent-optimize-llms-txt`, or in the Docker images without
+  `PAGESPEED_AGENT_OPTIMIZE_LLMS_TXT=true`. The existing file is then no longer
+  served either.
 
 ## Nothing leaves your server
 

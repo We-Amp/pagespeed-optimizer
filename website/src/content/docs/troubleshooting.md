@@ -524,6 +524,13 @@ analysis. Browser profiles are not generated.
    factory_worker --enable-browser-analysis --chrome-startup-timeout 20000
    ```
 
+### No Markdown copy, or an `/llms.txt` without titles {#no-markdown-copy}
+
+With the pagespeed-optimizer nginx module, versions 2.10.0 through 2.14.0, this
+is a known limit. See
+[Serve Markdown to AI agents](/docs/agent-optimize/) for what it affects and
+what you can do.
+
 ### Analysis timeouts
 
 **Symptom:** Worker logs `session timeout` for browser analysis. Some pages
