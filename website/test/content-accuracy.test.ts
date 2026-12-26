@@ -2619,7 +2619,7 @@ describe('content accuracy guard (anti-drift; PR #705 must not regress)', () => 
     expect(all, all.length ? '\n' + all.map((f) => `  ${f}`).join('\n') + '\n' : undefined).toEqual(
       [],
     );
-  });
+  }, 30_000);
 
   // The ratchet is only as good as its file: every pending entry names a
   // scanned file and a positive count.

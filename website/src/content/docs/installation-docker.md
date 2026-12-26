@@ -421,6 +421,29 @@ If you mount an nginx config of your own, set
 [`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_age)
 there instead.
 
+## Many visitors at the same time {#open-files}
+
+While nginx gets a page from your site, it needs two open files: one for the
+visitor and one for your site. With Docker's usual limit of 1024 open files, and
+with `worker_connections 1024`, one nginx process can do this for about 500 visitors
+at the same time. Above that, visitors get an error or a closed connection, and the
+nginx log says `Too many open files` or `worker_connections are not enough`. With
+`worker_processes auto`, nginx starts one process for each CPU core.
+
+For a busy site, raise both limits in an nginx config of your own, as
+[above](#nginx-configuration):
+
+```nginx
+worker_rlimit_nofile 8192;
+
+events {
+    worker_connections 4096;
+}
+```
+
+Keep the first number well above the second: nginx has other files open too. Only
+nginx needs this. The worker does not take visitors' connections.
+
 ## Stopping and restarting
 
 ```bash
