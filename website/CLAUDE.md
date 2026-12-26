@@ -364,7 +364,7 @@ These bind every customer-facing string: pages, docs, blog, templates, metadata.
   tier, checkout link or response target on any page. Free help is the two Google
   Groups and GitHub issues, without a promise that or when someone answers; paid
   support is one sentence with `SUPPORT_EMAIL`. Running IISpeed
-  subscriptions include help by email (`/terms/`,
+  subscriptions include help by email (`/terms/`, which says that no new ones are sold,
   `/docs/migrate-from-iispeed/`), without a response time or
   advance notice of security releases. No "free trial" and no license
   keys anywhere on the site. Partner, consulting and transfer mail goes to

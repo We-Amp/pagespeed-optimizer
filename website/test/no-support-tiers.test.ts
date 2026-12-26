@@ -93,7 +93,10 @@ describe('existing IISpeed customers', () => {
     expect(terms).toContain(
       'A running IISpeed subscription includes help by email, with the move to mod_pagespeed and with mod_pagespeed itself, at no extra cost, for as long as it runs.',
     );
-    expect(terms).not.toMatch(/\bStandard\b|\bPriority\b|\bEnterprise\b|\btiers?\b/);
+    expect(terms).toContain('We no longer sell support subscriptions.');
+    expect(terms).not.toMatch(
+      /\bStandard\b|\bPriority\b|\bEnterprise\b|\btiers?\b|first-response|severity 1|business days?/,
+    );
   });
 
   it('/terms/ promises no advance notice of security releases', () => {

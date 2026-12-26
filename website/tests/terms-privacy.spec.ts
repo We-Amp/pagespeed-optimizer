@@ -79,8 +79,8 @@ test.describe('/terms/ page', () => {
     await page.goto('/terms/');
     const main = page.locator('main');
     await expect(main).toContainText('Apache License 2.0');
-    // Paid support is agreed by email; no plans to choose from.
-    await expect(main).toContainText('Paid support is agreed individually by email');
+    // Nothing for sale; help is a question by email.
+    await expect(main).toContainText('We no longer sell support subscriptions.');
     await expect(main).not.toContainText(/\btiers?\b|Standard support|Priority|Enterprise/i);
     await expect(main).toContainText('A running IISpeed subscription includes help by email');
     // The clauses older subscriptions rely on.
