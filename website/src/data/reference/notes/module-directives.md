@@ -284,7 +284,9 @@ for one site. See [Admin console access control](/docs/admin-console/#access-con
 ## TreatProxiedRequestsAsLocal
 
 Turning it on serves these pages to anyone who reaches the site through that
-proxy or tunnel; prefer the `*Domains` allowlists.
+proxy or tunnel; prefer the `*Domains` allowlists. Do not turn it on together
+with a module that takes the client address from a forwarding header: the pages
+could then be open to other visitors too.
 
 ## PublicAdminAccess
 
