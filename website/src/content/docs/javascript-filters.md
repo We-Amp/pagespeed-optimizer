@@ -191,6 +191,16 @@ pagespeed EnableFilters inline_javascript;
 pagespeed JsInlineMaxBytes 2048;
 ```
 
+:::next-release{after="2.14.0"}
+## Scripts that read their own address {#own-address}
+
+Some scripts find the folder of their other files with `document.currentScript.src`. After `inline_javascript` or `combine_javascript` that address would be empty or a different one, so the module leaves such a script out of both. This needs no setting. It is still minified, and `extend_cache` can still change its URL.
+
+The module sees this when `currentScript` is followed directly by `.src` or `.getAttribute("src")`, also when written with `?.`. It does not see it when the script first keeps `currentScript` in a variable and reads `src` from that. Keep such a script out yourself with [`Disallow`](/docs/filter-selection/#allow-disallow).
+
+[`AvoidRenamingIntrospectiveJavascript off`](/docs/configuration/#avoidrenamingintrospectivejavascript) makes the module inline and combine these scripts again, and also the scripts that search the page for their own tag.
+:::
+
 ## defer_javascript {#defer_javascript}
 
 [Full guide →](/docs/filters/defer_javascript/)
