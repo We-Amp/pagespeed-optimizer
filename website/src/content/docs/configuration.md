@@ -2733,7 +2733,7 @@ script yourself with
 :::next-release{after="2.14.0"}
 The module also recognizes `document.currentScript.src` and
 `document.currentScript.getAttribute("src")`. It does not inline or combine such
-a script, but still minifies it and can change its URL. See
+a script. The script is still minified, and its URL can still change. See
 [Scripts that read their own address](/docs/javascript-filters/#own-address).
 :::
 
