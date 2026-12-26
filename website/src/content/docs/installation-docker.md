@@ -41,7 +41,8 @@ setup. `:latest` is published only on the combined image — the worker
 and nginx images ship immutable version tags (for example `:X.Y.Z`).
 
 This command uses the nginx config inside the image, which does not name your
-site. Before you turn on browser analysis, add the name as shown under
+site. Without the name, some optimizations leave your stylesheets and images out.
+Add it as shown under
 [The name of your site](/docs/browser-analysis/#site-name).
 
 To confirm the image is optimizing, follow [Verify It Works](#verify-it-works)
@@ -189,9 +190,9 @@ The two `pagespeed_*` directives are all you need:
 - `pagespeed_cache_path` — path to the shared Cyclone Cache file
 
 Replace `www.example.com` in `server_name` with the host name of your site, and
-list every name if there are more. With `_`,
-[browser analysis](/docs/browser-analysis/#site-name) adds no critical CSS for
-external stylesheets.
+list every name if there are more. With `_`, some optimizations leave your
+stylesheets and images out; see
+[The name of your site](/docs/browser-analysis/#site-name).
 
 The worker socket path and other shared settings are read
 automatically from `pagespeed-shared.conf`, which the worker writes next to

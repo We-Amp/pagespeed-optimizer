@@ -35,8 +35,8 @@ helm install pagespeed weamp/pagespeed -n <namespace> \
 The two `backend.*` values above are the only required ones. Replicas,
 ingress, cache size and resources go in a values file
 (`helm install pagespeed weamp/pagespeed -n <namespace> -f my-values.yaml`);
-the value reference and the sizing tables are in the source document. If the
-operator wants browser analysis, also pass the host name of the site to the worker:
+the value reference and the sizing tables are in the source document. Also
+pass the host name of the site to the worker (ask the operator for it):
 https://modpagespeed.com/docs/helm-deployment/#site-name
 
 ## 4. Verify

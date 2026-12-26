@@ -48,28 +48,20 @@ with [`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_a
 
 ### The name of your site {#site-name}
 
-In the Docker images and the Helm chart, the worker uses an external stylesheet
-for a page only after it has requested that file from your site. It does so under
-the host name of the page. Two things are needed:
+In the Docker images and the Helm chart, always tell nginx the host name of your
+site, also without browser analysis. Otherwise a page gets no critical CSS from its
+external stylesheets, their `@import` rules are not flattened, and no image
+dimensions are added.
 
-- **nginx knows the name.** `server_name` lists it as an exact name, as
-  `*.example.com` or as `.example.com`, or
-  [`pagespeed_vouch_hosts`](/docs/worker-configuration/#pagespeed_vouch_hosts)
-  does. The names `_` and `www.example.*`, a regular expression and an empty name
-  do not count. If visitors use a port in the address, nginx itself must listen on
-  that port.
-- **The worker can reach your site under that name.** The stylesheet must answer
-  with status 200, not with a redirect. If TLS ends at a proxy in front of nginx
-  and that proxy redirects HTTP to HTTPS, set
-  [`pagespeed_trust_x_forwarded_proto`](/docs/worker-configuration/#pagespeed_trust_x_forwarded_proto).
+**With an nginx config of your own,** list each name in `server_name`. The names
+`_` and `www.example.*` and a regular expression do not count; for those, add
+[`pagespeed_vouch_hosts`](/docs/worker-configuration/#pagespeed_vouch_hosts).
 
-Without them, external stylesheets stay render-blocking and the page gets no
-critical CSS from them. The page itself is served as usual.
-
-The nginx config inside the images has `server_name _;`. It is used when you
-mount no config of your own, and always in the Helm chart. There, give the name
-to the worker with [`--host-alias`](/docs/worker-configuration/#--host-alias),
-once for each name, with the same name on both sides:
+**With the nginx config inside the image,** which is always used in the
+[Helm chart](/docs/helm-deployment/#site-name), give the name to the worker with
+[`--host-alias`](/docs/worker-configuration/#--host-alias), the same on both sides,
+once for each name. Give only names of your own site, and only when they point to
+it:
 
 ```bash
 # At the end of the docker run command, after the image name
@@ -81,11 +73,24 @@ once for each name, with the same name on both sides:
 command: ['--host-alias', 'www.example.com=www.example.com']
 ```
 
-For Helm, see [The name of your site](/docs/helm-deployment/#site-name) there.
+Write the exact name in lower case, without a wildcard. If visitors use another
+port than 80 or 443, for example with `-p 8080:80`, add it on both sides:
+`www.example.com:8080=www.example.com:8080`.
 
-Test under the real name. With the worker and nginx in separate containers, a
-page opened on `localhost` gets no critical CSS from external stylesheets,
-because `localhost` in the worker's container is that container itself.
+**Behind a proxy that redirects HTTP to HTTPS,** `--host-alias` is not enough. Mount
+an nginx config of your own, as on the
+[Docker page](/docs/installation-docker/#nginx-configuration), with your
+`server_name` and
+[`pagespeed_trust_x_forwarded_proto on;`](/docs/worker-configuration/#pagespeed_trust_x_forwarded_proto).
+Do this only when that proxy always sets `X-Forwarded-Proto` itself and visitors
+cannot reach nginx around it. The proxy must also pass on the host name of the
+request.
+
+The worker requests your stylesheets and images under this name, so the name must
+resolve inside the worker's container. An entry in the hosts file of your own
+computer is not enough, and a test on `localhost` shows no critical CSS when the
+worker and nginx run in separate containers. If files are still left out, see
+[Stylesheets or images are left out](/docs/troubleshooting/#files-left-out).
 
 ### On a host install (deb/rpm)
 
@@ -536,11 +541,9 @@ If `profiles_generated` stays at zero while traffic flows:
 3. Check `css_inlining_stylesheets_cached` -- if external CSS is not yet
    cached, the worker waits for it before running browser analysis.
 
-### No critical CSS, and the log says "not confirmed as served to anonymous clients"
+### No critical CSS from external stylesheets
 
-The worker could not request the stylesheet from your site. Check
-[the name of your site](#site-name): `server_name _;` in the nginx config is the
-usual cause.
+See [Stylesheets or images are left out](/docs/troubleshooting/#files-left-out).
 
 ### Visual regression gate false positives
 

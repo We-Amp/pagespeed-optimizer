@@ -2540,7 +2540,8 @@ setup. `:latest` is published only on the combined image — the worker
 and nginx images ship immutable version tags (for example `:X.Y.Z`).
 
 This command uses the nginx config inside the image, which does not name your
-site. Before you turn on browser analysis, add the name as shown under
+site. Without the name, some optimizations leave your stylesheets and images out.
+Add it as shown under
 [The name of your site](https://modpagespeed.com/docs/browser-analysis/#site-name).
 
 To confirm the image is optimizing, follow [Verify It Works](https://modpagespeed.com/docs/installation-docker/#verify-it-works)
@@ -2688,9 +2689,9 @@ The two `pagespeed_*` directives are all you need:
 - `pagespeed_cache_path` — path to the shared Cyclone Cache file
 
 Replace `www.example.com` in `server_name` with the host name of your site, and
-list every name if there are more. With `_`,
-[browser analysis](https://modpagespeed.com/docs/browser-analysis/#site-name) adds no critical CSS for
-external stylesheets.
+list every name if there are more. With `_`, some optimizations leave your
+stylesheets and images out; see
+[The name of your site](https://modpagespeed.com/docs/browser-analysis/#site-name).
 
 The worker socket path and other shared settings are read
 automatically from `pagespeed-shared.conf`, which the worker writes next to
@@ -3130,10 +3131,12 @@ worker:
 
 ### The name of your site
 
-The nginx config in the chart does not name your site. If you turn on
-[browser analysis](https://modpagespeed.com/docs/browser-analysis/#site-name), pass the host name to the
-worker, with the same name on both sides. Without it, pages get no critical CSS
-from external stylesheets. Repeat the two items for each name:
+The nginx config in the chart does not name your site, and without the name
+[some optimizations](https://modpagespeed.com/docs/browser-analysis/#site-name) leave your stylesheets and
+images out. Pass the host name to the worker, in lower case and with the same name
+on both sides. Give only names of your own site, and only when they point to it.
+Repeat the two items for each name, and put them in the same `extraArgs` list as
+your other flags:
 
 ```yaml
 worker:
@@ -3142,10 +3145,10 @@ worker:
     - www.example.com=www.example.com
 ```
 
-The worker requests the stylesheets from your site over HTTP under that name, so
-the name must resolve in the pod and answer without a redirect. An Ingress that
-redirects HTTP to HTTPS does not meet this condition, and the chart has no
-setting for it.
+The worker requests your stylesheets and images over HTTP under that name, so the
+name must resolve in the pod and answer without a redirect. An Ingress that
+redirects HTTP to HTTPS does not meet this condition, and the chart has no setting
+for it.
 
 ### nginx
 
@@ -5214,6 +5217,10 @@ One default changed in 2.11.0:
   the worker's cache once after upgrading, use the
   [full cache purge](https://modpagespeed.com/docs/http-api/#post-v1cachepurge) after both the
   module and the optimizer worker run the new release.
+- **Docker and Helm: the name of your site.** Since 2.8.0, a page gets critical CSS
+  from external stylesheets, flattened `@import` rules and image dimensions only
+  when nginx knows the host name of your site. See
+  [The name of your site](https://modpagespeed.com/docs/browser-analysis/#site-name).
 - **`RequestOptionOverride`.** If you set it, rotate the token after
   upgrading.
 - **IIS `RequestOptionOverride`.** Do not send the token in a response header:
@@ -12264,6 +12271,7 @@ server {
     ssl_certificate     /etc/ssl/certs/example.com.pem;    # your certificate
     ssl_certificate_key /etc/ssl/private/example.com.key;  # and its key
     location / {
+        proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass http://backend;
     }
@@ -23489,7 +23497,8 @@ docker tag "modpagespeed/nginx:$V" "ghcr.io/we-amp/pagespeed-nginx:$V"
 ### The name of your site
 
 This Compose file uses the nginx config inside the image, which does not name
-your site. If you turn on browser analysis, add the name as shown under
+your site. Without the name, some optimizations leave your stylesheets and images
+out. Add it as shown under
 [The name of your site](https://modpagespeed.com/docs/browser-analysis/#site-name). In a config of your
 own, set `server_name` to the host name of your site.
 
@@ -25211,28 +25220,20 @@ with [`pagespeed_html_max_age`](https://modpagespeed.com/docs/worker-configurati
 
 ### The name of your site
 
-In the Docker images and the Helm chart, the worker uses an external stylesheet
-for a page only after it has requested that file from your site. It does so under
-the host name of the page. Two things are needed:
+In the Docker images and the Helm chart, always tell nginx the host name of your
+site, also without browser analysis. Otherwise a page gets no critical CSS from its
+external stylesheets, their `@import` rules are not flattened, and no image
+dimensions are added.
 
-- **nginx knows the name.** `server_name` lists it as an exact name, as
-  `*.example.com` or as `.example.com`, or
-  [`pagespeed_vouch_hosts`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_vouch_hosts)
-  does. The names `_` and `www.example.*`, a regular expression and an empty name
-  do not count. If visitors use a port in the address, nginx itself must listen on
-  that port.
-- **The worker can reach your site under that name.** The stylesheet must answer
-  with status 200, not with a redirect. If TLS ends at a proxy in front of nginx
-  and that proxy redirects HTTP to HTTPS, set
-  [`pagespeed_trust_x_forwarded_proto`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_trust_x_forwarded_proto).
+**With an nginx config of your own,** list each name in `server_name`. The names
+`_` and `www.example.*` and a regular expression do not count; for those, add
+[`pagespeed_vouch_hosts`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_vouch_hosts).
 
-Without them, external stylesheets stay render-blocking and the page gets no
-critical CSS from them. The page itself is served as usual.
-
-The nginx config inside the images has `server_name _;`. It is used when you
-mount no config of your own, and always in the Helm chart. There, give the name
-to the worker with [`--host-alias`](https://modpagespeed.com/docs/worker-configuration/#--host-alias),
-once for each name, with the same name on both sides:
+**With the nginx config inside the image,** which is always used in the
+[Helm chart](https://modpagespeed.com/docs/helm-deployment/#site-name), give the name to the worker with
+[`--host-alias`](https://modpagespeed.com/docs/worker-configuration/#--host-alias), the same on both sides,
+once for each name. Give only names of your own site, and only when they point to
+it:
 
 ```bash
 # At the end of the docker run command, after the image name
@@ -25244,11 +25245,24 @@ once for each name, with the same name on both sides:
 command: ['--host-alias', 'www.example.com=www.example.com']
 ```
 
-For Helm, see [The name of your site](https://modpagespeed.com/docs/helm-deployment/#site-name) there.
+Write the exact name in lower case, without a wildcard. If visitors use another
+port than 80 or 443, for example with `-p 8080:80`, add it on both sides:
+`www.example.com:8080=www.example.com:8080`.
 
-Test under the real name. With the worker and nginx in separate containers, a
-page opened on `localhost` gets no critical CSS from external stylesheets,
-because `localhost` in the worker's container is that container itself.
+**Behind a proxy that redirects HTTP to HTTPS,** `--host-alias` is not enough. Mount
+an nginx config of your own, as on the
+[Docker page](https://modpagespeed.com/docs/installation-docker/#nginx-configuration), with your
+`server_name` and
+[`pagespeed_trust_x_forwarded_proto on;`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_trust_x_forwarded_proto).
+Do this only when that proxy always sets `X-Forwarded-Proto` itself and visitors
+cannot reach nginx around it. The proxy must also pass on the host name of the
+request.
+
+The worker requests your stylesheets and images under this name, so the name must
+resolve inside the worker's container. An entry in the hosts file of your own
+computer is not enough, and a test on `localhost` shows no critical CSS when the
+worker and nginx run in separate containers. If files are still left out, see
+[Stylesheets or images are left out](https://modpagespeed.com/docs/troubleshooting/#files-left-out).
 
 ### On a host install (deb/rpm)
 
@@ -25699,11 +25713,9 @@ If `profiles_generated` stays at zero while traffic flows:
 3. Check `css_inlining_stylesheets_cached` -- if external CSS is not yet
    cached, the worker waits for it before running browser analysis.
 
-### No critical CSS, and the log says "not confirmed as served to anonymous clients"
+### No critical CSS from external stylesheets
 
-The worker could not request the stylesheet from your site. Check
-[the name of your site](https://modpagespeed.com/docs/browser-analysis/#site-name): `server_name _;` in the nginx config is the
-usual cause.
+See [Stylesheets or images are left out](https://modpagespeed.com/docs/troubleshooting/#files-left-out).
 
 ### Visual regression gate false positives
 
@@ -27201,6 +27213,33 @@ are not transcoded, CSS/JS are not minified, and no optimized variants appear.
    Increase limits with `--max-html-size`, `--max-css-size`, `--max-js-size`,
    or `--max-image-size` as needed.
 
+## Stylesheets or images are left out
+
+**Symptom:** With the Docker images or the Helm chart, a page gets no critical CSS
+from its external stylesheets, `@import` rules are not flattened, or image
+dimensions are missing although you switched them on.
+
+Before the worker uses a stylesheet or image for a page, it requests that file from
+your site, to confirm that every visitor may have it. The worker log says when it
+leaves a file out:
+
+- **`not confirmed as served to anonymous clients`:** the worker could not request
+  the file or got no usable answer.
+  - nginx does not know the host name of the page, for example with
+    `server_name _;`. See [The name of your site](https://modpagespeed.com/docs/browser-analysis/#site-name).
+  - Visitors use a port in the address that nginx itself does not listen on, for
+    example with `-p 8080:80`. Then only `--host-alias` with that port helps.
+  - The name does not resolve inside the worker's container, or your site does not
+    answer within 3 seconds.
+  - The answer is a redirect, for example from HTTP to HTTPS.
+  - The file is on another host than the page, such as a CDN. The worker never
+    requests those, so for them this line is normal.
+- **`not served to anonymous clients`:** your site answered, but not with a file for
+  every visitor. The worker sends a `HEAD` request without cookies or a login. It
+  refuses every status other than 200, and an answer with `Set-Cookie`, with
+  `Cache-Control: private` or `no-store`, or with a `Vary` that names anything but
+  `Accept-Encoding`.
+
 ## ASP.NET Core dashboard shows zeros
 
 **Symptom:** The Dashboard shows zeros and nothing moves in DevTools when using
@@ -27587,11 +27626,8 @@ identical to heuristic-only mode.
    `--no-browser-image-sizing` flags are accepted but ignored, so they never
    explain missing output.
 
-4. **The site has no name in nginx (Docker and Helm).** With `server_name _;`, or
-   when the worker cannot reach your site under its name, the page gets no
-   critical CSS from external stylesheets. The worker log then has lines that end
-   in `not confirmed as served to anonymous clients`. See
-   [The name of your site](https://modpagespeed.com/docs/browser-analysis/#site-name).
+4. **The stylesheets are left out.** See
+   [Stylesheets or images are left out](https://modpagespeed.com/docs/troubleshooting/#files-left-out).
 
 ## SVG vectorization issues
 

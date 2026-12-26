@@ -191,7 +191,8 @@ docker tag "modpagespeed/nginx:$V" "ghcr.io/we-amp/pagespeed-nginx:$V"`}
 ### The name of your site
 
 This Compose file uses the nginx config inside the image, which does not name
-your site. If you turn on browser analysis, add the name as shown under
+your site. Without the name, some optimizations leave your stylesheets and images
+out. Add it as shown under
 [The name of your site](/docs/browser-analysis/#site-name). In a config of your
 own, set `server_name` to the host name of your site.
 
