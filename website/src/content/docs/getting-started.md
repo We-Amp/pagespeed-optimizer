@@ -190,7 +190,10 @@ Add the `WeAmp.PageSpeed.AspNetCore` package to your project, then register the
 middleware in `Program.cs`:
 
 ```csharp
+using WeAmp.PageSpeed.AspNetCore;
+// ...
 builder.Services.AddPageSpeed();
+// ...
 app.UsePageSpeed();
 ```
 

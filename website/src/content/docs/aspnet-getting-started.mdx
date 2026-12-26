@@ -273,6 +273,8 @@ through your app un-optimized.
 From 2.6.0 on, the package carries the release version, like the other release artifacts.
 
 ```csharp
+using WeAmp.PageSpeed.AspNetCore.DependencyInjection;
+// ...
 builder.Services.AddPageSpeed(builder.Configuration);
 // ...
 app.UsePageSpeed();

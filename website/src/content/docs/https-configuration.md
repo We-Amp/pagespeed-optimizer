@@ -60,6 +60,12 @@ pagespeed SslCertDirectory /etc/ssl/certs;
 pagespeed SslCertFile /etc/ssl/certs/ca-certificates.crt;
 ```
 
+These are the paths on Debian and Ubuntu. On AlmaLinux, Rocky Linux and RHEL, the nginx module does not find the system's CA certificates by itself, so set this one line in the `http` block instead:
+
+```nginx
+pagespeed SslCertFile /etc/pki/tls/cert.pem;
+```
+
 </div>
 
 <!-- platform: apache -->
@@ -70,6 +76,8 @@ pagespeed SslCertFile /etc/ssl/certs/ca-certificates.crt;
 ModPagespeedSslCertDirectory /etc/ssl/certs
 ModPagespeedSslCertFile /etc/ssl/certs/ca-certificates.crt
 ```
+
+These are the paths on Debian and Ubuntu. On AlmaLinux, Rocky Linux and RHEL, keep the path that the package sets in `pagespeed.conf`.
 
 </div>
 

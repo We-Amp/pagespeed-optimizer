@@ -589,7 +589,10 @@ Add the `WeAmp.PageSpeed.AspNetCore` package to your project, then register the
 middleware in `Program.cs`:
 
 ```csharp
+using WeAmp.PageSpeed.AspNetCore;
+// ...
 builder.Services.AddPageSpeed();
+// ...
 app.UsePageSpeed();
 ```
 
@@ -4456,6 +4459,8 @@ through your app un-optimized.
 From 2.6.0 on, the package carries the release version, like the other release artifacts.
 
 ```csharp
+using WeAmp.PageSpeed.AspNetCore.DependencyInjection;
+// ...
 builder.Services.AddPageSpeed(builder.Configuration);
 // ...
 app.UsePageSpeed();
@@ -18121,6 +18126,12 @@ pagespeed SslCertDirectory /etc/ssl/certs;
 pagespeed SslCertFile /etc/ssl/certs/ca-certificates.crt;
 ```
 
+These are the paths on Debian and Ubuntu. On AlmaLinux, Rocky Linux and RHEL, the nginx module does not find the system's CA certificates by itself, so set this one line in the `http` block instead:
+
+```nginx
+pagespeed SslCertFile /etc/pki/tls/cert.pem;
+```
+
 <!-- platform: apache -->
 
 **Apache**
@@ -18129,6 +18140,8 @@ pagespeed SslCertFile /etc/ssl/certs/ca-certificates.crt;
 ModPagespeedSslCertDirectory /etc/ssl/certs
 ModPagespeedSslCertFile /etc/ssl/certs/ca-certificates.crt
 ```
+
+These are the paths on Debian and Ubuntu. On AlmaLinux, Rocky Linux and RHEL, keep the path that the package sets in `pagespeed.conf`.
 
 Do not disable certificate verification in production. For development environments with self-signed certificates, set the certificate directory to the location of your self-signed CA.
 
