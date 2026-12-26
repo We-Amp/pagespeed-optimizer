@@ -80,36 +80,27 @@ TEST_F(WorkerTest, HtmlCooldownPreventsReprocessing) {
   // First notification.
   SendNotification(notification);
 
-  // Wait for first processing to complete (generous timeout for slow
-  // machines, e.g. arm64 under emulation).
-  CapabilityMask mask = CapabilityMask::Decode(0);
-  bool variant_found = false;
-  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    std::string variant = ReadVariant(worker.cache(), url, mask);
-    if (!variant.empty()) {
-      variant_found = true;
-      break;
-    }
-  }
-  ASSERT_TRUE(variant_found)
-      << "First notification must produce a variant before testing dedup";
+  // Wait for the notification to retire, not merely for its variant to
+  // appear: the variant is written before the pass finishes, and until the
+  // work item retires a repeat is turned away as "already running"
+  // (notifications_skipped_inflight) and never reaches the check this test
+  // covers.
+  ASSERT_NO_FATAL_FAILURE(WaitForNotificationRetiredWithVariant(worker));
 
   uint64_t skipped_before = worker.stats().notifications_skipped_dedup.load();
+  uint64_t html_before = worker.stats().html_processed.load();
 
-  // Second notification for the same URL — should be skipped by dedup
-  // or cooldown.  Poll for the skip counter to advance instead of a fixed
-  // sleep (slow shards can sit at the pipe read past a fixed budget).
+  // Second notification for the same URL: should be skipped by dedup or
+  // cooldown.  Once it has retired the counters are final.
   SendNotification(notification);
-  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    if (worker.stats().notifications_skipped_dedup.load() > skipped_before)
-      break;
-  }
-
-  uint64_t skipped_after = worker.stats().notifications_skipped_dedup.load();
-  EXPECT_GT(skipped_after, skipped_before)
+  ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(worker, 2,
+                                                           kWorkerStallBudget));
+  EXPECT_EQ(worker.stats().notifications_skipped_inflight.load(), 0u)
+      << "the repeat must not race the first pass's in-flight entry";
+  EXPECT_GT(worker.stats().notifications_skipped_dedup.load(), skipped_before)
       << "Second HTML notification should be skipped by dedup/cooldown";
+  EXPECT_EQ(worker.stats().html_processed.load(), html_before)
+      << "HTML should not be reprocessed";
 }
 
 TEST_F(WorkerTest, CooldownExpiresAllowsReprocessing) {
