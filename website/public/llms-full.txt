@@ -2407,7 +2407,8 @@ space, restart the worker once more after Apache.
 ## Start order and upgrades
 
 At boot, the worker starts before `apache2.service` and `httpd.service`. Apache
-also starts when the worker is missing.
+also starts when the worker is missing. If your Apache runs under another unit name,
+give that unit a drop-in with `After=pagespeed-optimizer.service` under `[Unit]`.
 
 When you upgrade, upgrade the two packages together; this also starts the new
 worker. Then restart Apache, and after that the worker once more, which frees
@@ -9556,7 +9557,9 @@ OPT-IN, default off. When on, the admin, statistics, console and message handler
 Count a request relayed by a reverse proxy or tunnel on this server (one that carries forwarding headers such as X-Forwarded-For) as local for the admin, statistics, console and message pages and the diagnostic page. Default off: only direct local requests are local. Use AdminDomains and StatisticsDomains to allow named hosts instead.
 
 Turning it on serves these pages to anyone who reaches the site through that
-proxy or tunnel; prefer the `*Domains` allowlists.
+proxy or tunnel; prefer the `*Domains` allowlists. Do not turn it on together
+with a module that takes the client address from a forwarding header: the pages
+could then be open to other visitors too.
 
 #### UsePerVHostStatistics
 
@@ -23835,6 +23838,10 @@ own authentication. Package installs generate the token into
 API does not mean inventing a credential. See
 [HTTP API Reference](https://modpagespeed.com/docs/http-api/) for the auth model.
 
+With `--api-no-auth` on a loopback port, anyone who can reach that port can purge
+the cache and read the list of cached URLs. On the unix socket, the same goes for
+every account in group `pagespeed`.
+
 ## File permissions
 
 Cross-process cache sharing between nginx and the worker is scoped to one
@@ -26870,6 +26877,10 @@ This example is shortened. `verdict` is `working`, `working_with_warnings` or
 In a script, test `id`, `status` and `code`, not the text of `message`. The
 check ids and codes keep their meaning as long as `schema` stays the same. A
 later release can add new ones, so ignore an id or code you do not know.
+
+One check can have several findings, such as D16 when more than one
+`DaemonHtmlCachePolicy` line needs attention. `code` then names one of them, and
+`evidence` lists them all.
 
 The doctor never runs the commands under `fix`. A command that would change the
 system has `"mutates": true`.

@@ -580,6 +580,10 @@ own authentication. Package installs generate the token into
 API does not mean inventing a credential. See
 [HTTP API Reference](/docs/http-api/) for the auth model.
 
+With `--api-no-auth` on a loopback port, anyone who can reach that port can purge
+the cache and read the list of cached URLs. On the unix socket, the same goes for
+every account in group `pagespeed`.
+
 ## File permissions
 
 Cross-process cache sharing between nginx and the worker is scoped to one

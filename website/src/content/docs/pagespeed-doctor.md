@@ -155,6 +155,10 @@ In a script, test `id`, `status` and `code`, not the text of `message`. The
 check ids and codes keep their meaning as long as `schema` stays the same. A
 later release can add new ones, so ignore an id or code you do not know.
 
+One check can have several findings, such as D16 when more than one
+`DaemonHtmlCachePolicy` line needs attention. `code` then names one of them, and
+`evidence` lists them all.
+
 The doctor never runs the commands under `fix`. A command that would change the
 system has `"mutates": true`.
 

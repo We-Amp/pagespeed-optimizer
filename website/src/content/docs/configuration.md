@@ -2212,7 +2212,9 @@ OPT-IN, default off. When on, the admin, statistics, console and message handler
 Count a request relayed by a reverse proxy or tunnel on this server (one that carries forwarding headers such as X-Forwarded-For) as local for the admin, statistics, console and message pages and the diagnostic page. Default off: only direct local requests are local. Use AdminDomains and StatisticsDomains to allow named hosts instead.
 
 Turning it on serves these pages to anyone who reaches the site through that
-proxy or tunnel; prefer the `*Domains` allowlists.
+proxy or tunnel; prefer the `*Domains` allowlists. Do not turn it on together
+with a module that takes the client address from a forwarding header: the pages
+could then be open to other visitors too.
 
 #### UsePerVHostStatistics {#usepervhoststatistics}
 

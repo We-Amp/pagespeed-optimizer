@@ -97,7 +97,8 @@ space, restart the worker once more after Apache.
 ## Start order and upgrades
 
 At boot, the worker starts before `apache2.service` and `httpd.service`. Apache
-also starts when the worker is missing.
+also starts when the worker is missing. If your Apache runs under another unit name,
+give that unit a drop-in with `After=pagespeed-optimizer.service` under `[Unit]`.
 
 When you upgrade, upgrade the two packages together; this also starts the new
 worker. Then restart Apache, and after that the worker once more, which frees
