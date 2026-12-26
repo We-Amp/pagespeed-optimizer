@@ -10,6 +10,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "png.h"  // NOLINT
@@ -67,6 +69,67 @@ inline std::vector<uint8_t> EncodePng(const std::vector<uint8_t>& rgba,
   png_destroy_write_struct(&png, &info);
 
   return output;
+}
+
+// Makes an animated PNG with two frames, which both look like |png|.
+inline std::string MakeAnimatedPng(std::string_view png) {
+  auto append = [](std::string* out, uint32_t value, int num_bytes) {
+    for (int shift = 8 * (num_bytes - 1); shift >= 0; shift -= 8) {
+      out->push_back(static_cast<char>((value >> shift) & 0xFF));
+    }
+  };
+  auto chunk = [&append](std::string_view type, std::string_view data) {
+    std::string type_and_data(type);
+    type_and_data.append(data);
+    uint32_t crc = 0xFFFFFFFFu;
+    for (const char c : type_and_data) {
+      crc ^= static_cast<uint8_t>(c);
+      for (int bit = 0; bit < 8; ++bit) {
+        crc = (crc >> 1) ^ ((crc & 1) != 0 ? 0xEDB88320u : 0);
+      }
+    }
+    std::string out;
+    append(&out, static_cast<uint32_t>(data.size()), 4);
+    out += type_and_data;
+    append(&out, ~crc, 4);
+    return out;
+  };
+  // Sequence number, size, offset, delay of 1/10 s, dispose and blend.
+  auto frame_control = [&](uint32_t sequence) {
+    std::string data;
+    append(&data, sequence, 4);
+    data.append(png.substr(16, 8));
+    data.append(8, '\0');
+    append(&data, 1, 2);
+    append(&data, 10, 2);
+    data.append(2, '\0');
+    return chunk("fcTL", data);
+  };
+  std::string control;  // Two frames, repeated for ever.
+  append(&control, 2, 4);
+  append(&control, 0, 4);
+  std::string frame_data;
+  append(&frame_data, 2, 4);
+  constexpr size_t kIhdrEnd = 8 + 25;
+  size_t pos = kIhdrEnd;
+  while (png.substr(pos + 4, 4) != "IEND") {
+    uint32_t size = 0;
+    for (size_t i = 0; i < 4; ++i) {
+      size = (size << 8) | static_cast<uint8_t>(png[pos + i]);
+    }
+    if (png.substr(pos + 4, 4) == "IDAT") {
+      frame_data.append(png.substr(pos + 8, size));
+    }
+    pos += 12 + size;
+  }
+  std::string out(png.substr(0, kIhdrEnd));
+  out += chunk("acTL", control);
+  out += frame_control(0);
+  out += png.substr(kIhdrEnd, pos - kIhdrEnd);
+  out += frame_control(1);
+  out += chunk("fdAT", frame_data);
+  out += png.substr(pos);
+  return out;
 }
 
 // Solid-color RGBA image.

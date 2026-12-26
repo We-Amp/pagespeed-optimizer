@@ -227,6 +227,31 @@ uint32_t ReadBE32(const char* p) {
 
 }  // namespace
 
+bool IsAnimatedPng(std::string_view buf) {
+  constexpr std::string_view kPngSignature = "\x89PNG\r\n\x1a\n";
+  if (!buf.starts_with(kPngSignature)) {
+    return false;
+  }
+  // A chunk is its length (4), type (4), data and CRC (4).
+  constexpr size_t kChunkOverhead = 12;
+  size_t pos = kPngSignature.size();
+  while (buf.size() - pos >= kChunkOverhead) {
+    const size_t data_size = ReadBE32(buf.data() + pos);
+    if (data_size > buf.size() - pos - kChunkOverhead) {
+      return false;
+    }
+    const std::string_view type = buf.substr(pos + 4, 4);
+    if (type == "acTL") {
+      return true;
+    }
+    if (type == "IDAT") {
+      return false;
+    }
+    pos += kChunkOverhead + data_size;
+  }
+  return false;
+}
+
 std::vector<std::string_view> ExtractPngC2paChunks(std::string_view bytes) {
   // Capture the verbatim bytes of the C2PA carrier chunk
   // ("caBX") and the linked XMP chunk ("iTXt"). Whole chunks (length + type +
