@@ -300,64 +300,39 @@ class TestHttpLoad:
         assert five_xx == 0, f"{five_xx} 5xx responses"
         assert len(errs) < len(lats) * 0.05, f"Too many errors: {len(errs)}/{len(lats)}"
 
-    def test_capability_diversity(self, stress_services, stats_client):
-        """Random Accept/Save-Data/UA combos, verify variant generation."""
+    def test_capability_diversity(self, stress_services, client, idle_worker):
+        """Random Accept/Save-Data combos, verify each format is generated."""
         base_url = stress_services.nginx_url
-        accept_options = [
-            None,
-            "image/webp,*/*",
-            "image/avif,*/*",
-        ]
+        # The JPEGs of this suite are noise: WebP and AVIF do not make them
+        # smaller than an optimized JPEG, so the worker does not keep those.
+        path = "/images/static.gif?diversity"
+        accept_options = [None, "image/webp,*/*", "image/avif,*/*"]
         save_data_options = [None, "on"]
 
-        paths_with_headers = []
-        for i in range(200):
-            accept = random.choice(accept_options)
-            save_data = random.choice(save_data_options)
+        client.assert_miss(client.get(path))
+        all_headers = []
+        for _ in range(200):
             headers = {}
-            if accept:
+            if accept := random.choice(accept_options):
                 headers["Accept"] = accept
-            if save_data:
+            if save_data := random.choice(save_data_options):
                 headers["Save-Data"] = save_data
-            paths_with_headers.append(("/images/img-100k.jpg", headers))
+            all_headers.append(headers)
 
         with ThreadPoolExecutor(max_workers=50) as pool:
-            futures = []
-            for path, headers in paths_with_headers:
-                futures.append(
-                    pool.submit(
-                        lambda p, h: requests.get(base_url + p, headers=h, timeout=10),
-                        path,
-                        headers,
-                    )
-                )
-            for f in as_completed(futures):
-                try:
-                    f.result()
-                except Exception:
-                    pass
-
-        # Wait for worker to process by polling for new variants
-        raw_before = stats_client.get_stats_via_docker()
-        stats_before = stats_client.parse_stats(raw_before)
-        variants_before = stats_before.get("variants", {}).get("written", 0)
-
-        try:
-            stats_client.wait_for_stats_condition(
-                lambda s: s.get("variants", {}).get("written", 0) > variants_before,
-                timeout=15,
-                interval=1.0,
+            answers = pool.map(
+                lambda h: requests.get(base_url + path, headers=h, timeout=30),
+                all_headers,
             )
-        except TimeoutError:
-            pass
+            assert all(r.status_code == 200 for r in answers)
 
-        raw = stats_client.get_stats_via_docker()
-        stats = stats_client.parse_stats(raw)
-        by_format = stats.get("by_format", {})
-        formats_with_output = sum(1 for v in by_format.values() if v > 0)
-        assert formats_with_output >= 2, (
-            f"Expected >= 2 formats generated, got {formats_with_output}: {by_format}"
-        )
+        for image_format in ("webp", "avif"):
+            for save_data in ({}, {"Save-Data": "on"}):
+                client.poll_for_image(
+                    path,
+                    image_format,
+                    {"Accept": f"image/{image_format},*/*", **save_data},
+                )
 
     def test_connection_flood(self, stress_services):
         """1000 concurrent HTTP connections to nginx."""

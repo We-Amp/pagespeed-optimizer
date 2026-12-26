@@ -135,27 +135,13 @@ class TestStatsInvariants:
             except Exception:
                 pass
 
-        # Poll until notifications.received has increased from the before snapshot
-        try:
-            metrics_helpers.wait_for_stats_condition(
-                lambda s: s.get("notifications", {}).get("received", 0) > before_received,
-                timeout=30,
-                interval=1.0,
-            )
-        except TimeoutError:
-            pass
-
-        after_raw = metrics_helpers.get_stats_via_docker()
-        after = metrics_helpers.parse_stats(after_raw)
-
-        metrics_helpers.assert_counters_monotonic(before, after)
-
-        # notifications.received should have increased
-        before_received = before.get("notifications", {}).get("received", 0)
-        after_received = after.get("notifications", {}).get("received", 0)
-        assert after_received >= before_received, (
-            f"notifications.received decreased: {before_received} -> {after_received}"
+        # Raises when the worker received nothing in time.
+        after = metrics_helpers.wait_for_stats_condition(
+            lambda s: s.get("notifications", {}).get("received", 0) > before_received,
+            timeout=30,
+            interval=1.0,
         )
+        metrics_helpers.assert_counters_monotonic(before, after)
 
 
 class TestPrometheusMetrics:
