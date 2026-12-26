@@ -393,9 +393,9 @@ installs `mod-pagespeed` again unless you ask for it.
 
 ```bash
 if command -v apt-get >/dev/null; then
-  sudo apt-get purge nginx-module-pagespeed
+  sudo apt-get purge nginx-module-pagespeed pagespeed-optimizer
 else
-  sudo dnf remove nginx-module-pagespeed
+  sudo dnf remove nginx-module-pagespeed pagespeed-optimizer
 fi &&
 restored=yes &&
 for d in /usr/lib/nginx/modules /usr/lib64/nginx/modules; do
@@ -413,7 +413,9 @@ sudo nginx -t && sudo systemctl restart nginx
 
 Remove the package before you restore the file: the package owns that path,
 and removing it afterwards would delete the module you restored, so the
-restore runs only after the removal succeeded. The purge also deletes the
+restore runs only after the removal succeeded. The optimizer worker goes with
+it, because the old module does not use it; if Apache on the same server runs
+mod_pagespeed, leave `pagespeed-optimizer` out of the command. The purge also deletes the
 package's own `load_module` snippet, which holds nothing of yours unless you
 edited it; the module's cache and log directories are kept. The block then
 puts the `load_module` line saved under [Before you start](#before-you-start)
