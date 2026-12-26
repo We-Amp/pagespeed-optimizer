@@ -18,15 +18,6 @@ import {
 // guards it.
 const PRODUCT = `${PRODUCT_NAME}`;
 const LICENSE = SOURCE_PUBLICATION.license;
-// The first-response targets of the subscriptions already sold. This is
-// contract text for those customers, so it lives here as a literal and changes
-// only with a new terms version. test/sync/terms-support-targets.test.ts pins it.
-const SUPPORT_TARGETS =
-  'Standard support: First response within 2 business days. ' +
-  'Priority support: First response next business day; severity 1 (production down) within 8 business hours. ' +
-  'Enterprise: Severity 1 (production down) within 4 business hours; other severities per agreement.';
-const RESPONSE_TARGETS_LINE =
-  'Response targets are first-response times. Support runs on CET business days, and business hours are CET.';
 ---
 
 <BaseLayout
@@ -36,7 +27,7 @@ const RESPONSE_TARGETS_LINE =
 >
   <PageHero eyebrow="Legal" title="Terms of Service" size="utility" width="prose">
     <p class="mt-4 text-small text-text-annotation">
-      Effective date: 16 November 2026 &middot; Version 2026-11-16
+      Effective date: TO BE SET &middot; Version TO-BE-SET
     </p>
     <p class="lede mt-6 max-w-2xl">
       These terms are written in plain language. If something is unclear, email
@@ -136,18 +127,10 @@ const RESPONSE_TARGETS_LINE =
           Subscriptions
         </SectionHeading>
         <p class="mt-4 text-text-muted">
-          We sell support subscriptions, in three tiers: Standard, Priority and Enterprise. Support
-          comes from the people who build the product: a direct channel, first-response targets for
-          configuration, upgrade and incident questions, and advance notice of security releases.
-          What each tier includes, its price and its first-response target are published on the
-          <a href="/support/" class="text-interactive hover:text-interactive-hover underline">
-            support
-          </a>{' '}
-          and
-          <a href="/pricing/" class="text-interactive hover:text-interactive-hover underline">
-            pricing
-          </a>{' '}
-          pages; the scope and contact channel of your subscription are set out in your order.
+          Paid support is agreed individually by email, and the agreement states what it covers. A
+          running IISpeed subscription includes help by email, with the move to mod_pagespeed and
+          with mod_pagespeed itself, at no extra cost, for as long as it runs. The scope and contact
+          channel of your subscription are set out in your order.
         </p>
         <p class="mt-2 text-text-muted">
           Everything we sign and attest is the same for every user, with or without a subscription:
@@ -159,8 +142,8 @@ const RESPONSE_TARGETS_LINE =
         </p>
         <p class="mt-4 text-text-muted">
           <strong>What a subscription grants.</strong> For its term, a subscription gives you the
-          support services of your tier and your order. It adds nothing to, and takes nothing from,
-          your rights in the software under the {LICENSE}.
+          support services it includes and those of your order. It adds nothing to, and takes
+          nothing from, your rights in the software under the {LICENSE}.
         </p>
         <p class="mt-2 text-text-muted">
           <strong>What a subscription does not do.</strong> A subscription covers support. The
@@ -175,8 +158,8 @@ const RESPONSE_TARGETS_LINE =
           carry a ticket number in the subject; keep it when you write back. Software helps us sort
           tickets and prepare a first draft, but every reply is read and approved by a person at
           We-Amp before it is sent. If you report a problem as production down (severity 1), only a
-          person can lower that rating. The first-response targets are as follows. {SUPPORT_TARGETS}
-          {RESPONSE_TARGETS_LINE} The We-Amp support terms at
+          person can lower that rating. Support runs on CET business days. The We-Amp support terms
+          at
           <a
             href={LICENSING_TERMS_URL}
             class="text-interactive hover:text-interactive-hover underline"
@@ -193,48 +176,9 @@ const RESPONSE_TARGETS_LINE =
           describes how we handle support mail.
         </p>
         <p class="mt-2 text-text-muted">
-          <strong>Advance notices of security releases.</strong> If your tier includes advance
-          notice, we email the security contact named in your order, or the address you ordered with
-          if none is named, before a planned security release. A notice gives the planned public
-          date, the severity band, the affected versions and the impact class. It carries no patch,
-          binary, mitigation or technical detail. A notice is not a security update: the release,
-          and the public advisory with any mitigation, reach every user at the same time through the
-          public channels. A public security advisory is not an advance notice. A notice is planning
-          information, not a promise: the date, the severity band and the affected versions can
-          change, and we send an updated notice if they do. We do not promise a fixed lead time. You
-          can change your security contact by email to your support address.
-        </p>
-        <p class="mt-2 text-text-muted">
-          A notice is confidential until the release is public. Share it only with people in your
-          organization, including its contractors, who need it to plan the update. You may also
-          share it in confidence with your auditors and security advisers, and with a CSIRT or a
-          competent authority. If you subscribe as an individual, share it only with the people who
-          help you run your servers. You are responsible for the people in your organization and the
-          contractors, auditors and advisers you share a notice with keeping it confidential. A
-          notice stops being confidential when the release is public, when we publish its contents,
-          or when they otherwise become public through no fault of yours. This duty continues after
-          your subscription ends, until the release is public. Nothing here stops you from making a
-          disclosure the law requires, such as a report to a public authority or under a court
-          order.
-        </p>
-        <p class="mt-2 text-text-muted">
-          If a notice is shared in breach of these terms, we may stop sending you advance notices;
-          our other rights under these terms are not affected. We do not hold a release back to send
-          a notice: when a vulnerability is already exploited or public, the notice goes out when
-          the release is published. If the law or a competent authority requires it, we may stop
-          sending advance notices, or send them when the release is published; we tell you if we do.{' '}
-          <em>Warranty and liability</em> applies to advance notices. These terms for advance
-          notices also apply to the vulnerability notifications timed to the EU Cyber Resilience Act
-          reporting windows that some tiers include.
-        </p>
-        <p class="mt-2 text-text-muted">
-          <strong>Ordering and payment.</strong> Prices are published on the
-          <a href="/pricing/" class="text-interactive hover:text-interactive-hover underline">
-            pricing page
-          </a>
-          . Standard and Priority subscriptions are bought at checkout from FastSpring, the merchant
-          of record; FastSpring processes the payment, and its terms govern the payment and refunds.
-          Enterprise subscriptions are invoiced by {VENDOR} directly.
+          <strong>Ordering and payment.</strong> For a subscription bought at checkout, FastSpring
+          is the merchant of record; it processes the payment, and its terms govern the payment and
+          refunds.
         </p>
         <p class="mt-2 text-text-muted">
           <strong>VAT.</strong> Prices exclude VAT. At checkout, FastSpring charges the VAT that
@@ -352,11 +296,11 @@ const RESPONSE_TARGETS_LINE =
         </p>
         <p class="mt-2 text-text-muted">
           <strong>The services.</strong> We perform support with reasonable skill and care, and we
-          aim to respond within your tier&rsquo;s first-response targets. We do not warrant that
-          support will resolve every issue, or that any artifact we publish is free of defects or
-          vulnerabilities: signatures, checksums, SBOMs and attestations describe where an artifact
-          came from and what went into it, not that it is defect-free. The free services are
-          provided as-is.
+          aim to respond within any first-response target that applies to your subscription. We do
+          not warrant that support will resolve every issue, or that any artifact we publish is free
+          of defects or vulnerabilities: signatures, checksums, SBOMs and attestations describe
+          where an artifact came from and what went into it, not that it is defect-free. The free
+          services are provided as-is.
         </p>
         <p class="mt-2 text-text-muted">
           The rest of this section applies to business customers. If you are a consumer in the
@@ -471,8 +415,7 @@ const RESPONSE_TARGETS_LINE =
         <p class="mt-4 text-text-muted">
           If a provision of these terms (or part of one) is found invalid or unenforceable, it is
           reduced to the minimum extent needed to make it enforceable or, if it cannot be, severed;
-          the remaining provisions stay in full force. <em>The software license</em>, the
-          confidentiality of advance notices until the release is public,{' '}
+          the remaining provisions stay in full force. <em>The software license</em>,{' '}
           <em>Warranty and liability</em>, <em>Acceptable use of the services</em> and{' '}
           <em>Governing law and venue</em> continue to apply after a subscription, these terms or
           the We-Amp support terms end.

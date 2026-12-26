@@ -6,9 +6,10 @@ import { test, expect } from '@playwright/test';
 
 // The current terms version, from the "Version" line in the page source. No hand
 // edit here when the terms change.
+// TO-BE-SET is a draft without a date; test/sync/terms-version-sync.test.ts fails on it.
 const TERMS_VERSION = (() => {
   const src = readFileSync(new URL('../src/pages/terms.astro', import.meta.url), 'utf8');
-  const m = src.match(/Version (\d{4}-\d{2}-\d{2})\b/);
+  const m = src.match(/Version (\d{4}-\d{2}-\d{2}|TO-BE-SET)\b/);
   if (!m) throw new Error('terms-privacy.spec: no "Version" line in terms.astro');
   return m[1];
 })();
@@ -31,9 +32,9 @@ test.describe('/terms/ page', () => {
     await expect(page.locator('main').getByText(`Version ${TERMS_VERSION}`)).toBeVisible();
   });
 
-  test('displays effective date November 2026', async ({ page }) => {
+  test('displays the effective date line', async ({ page }) => {
     await page.goto('/terms/');
-    await expect(page.getByText('November 2026')).toBeVisible();
+    await expect(page.getByText('Effective date:')).toBeVisible();
   });
 
   test('links to privacy policy', async ({ page }) => {
@@ -78,8 +79,13 @@ test.describe('/terms/ page', () => {
     await page.goto('/terms/');
     const main = page.locator('main');
     await expect(main).toContainText('Apache License 2.0');
-    // The terms of the subscriptions already sold stay as they were.
-    await expect(main).toContainText('Standard support: First response within 2 business days.');
+    // Paid support is agreed by email; no plans to choose from.
+    await expect(main).toContainText('Paid support is agreed individually by email');
+    await expect(main).not.toContainText(/\btiers?\b|Standard support|Priority|Enterprise/i);
+    await expect(main).toContainText('A running IISpeed subscription includes help by email');
+    // The clauses older subscriptions rely on.
+    await expect(main).toContainText('Term, renewal and cancellation.');
+    await expect(main).toContainText('fees already paid are not refunded');
     await expect(main).not.toContainText('private package repository');
     await expect(main).not.toContainText('SLA-backed');
     await expect(main).not.toContainText('hardened');
