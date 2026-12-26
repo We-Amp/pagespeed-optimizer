@@ -27,6 +27,24 @@ from conftest import (
     unique_url,
 )
 
+
+def ask_worker_socket(name: str, command: str = "") -> str:
+    """Send a command to a socket of the worker and return the whole answer."""
+    result = docker_exec(
+        "worker",
+        [
+            "python3",
+            "-c",
+            "import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(10);"
+            f" s.connect('/shared/{name}'); s.sendall({command.encode()!r});"
+            " s.shutdown(socket.SHUT_WR);"
+            " print(b''.join(iter(lambda: s.recv(65536), b'')).decode())",
+        ],
+    )
+    assert result.returncode == 0, f"No answer from {name}: {result.stderr}"
+    return result.stdout.strip()
+
+
 # -- User Story 1: Module loads into nginx --
 
 
@@ -162,55 +180,46 @@ class TestImageWebP:
     def test_webp_negotiation(self, client: PageSpeedClient):
         """User Story 7: Accept: image/webp gets WebP variant."""
         # Cold miss test already triggered recording of original.
-        # Poll until we get a HIT with WebP content (not just the
-        # original JPEG from cache fallback).
-        deadline = time.time() + 20.0
-        last_response = None
-        while time.time() < deadline:
-            try:
-                r = client.get("/photo.jpg", headers={"Accept": "image/webp,*/*"})
-                last_response = r
-                if (
-                    r.headers.get("X-PageSpeed") == "HIT"
-                    and len(r.content) >= 12
-                    and r.content[:4] == b"RIFF"
-                ):
-                    break
-            except requests.RequestException:
-                pass
-            time.sleep(0.5)
-        else:
-            r = last_response
-        # Verify WebP magic bytes (RIFF....WEBP)
-        assert r is not None, "No response received for /photo.jpg"
-        assert len(r.content) >= 12, (
-            f"Response too short for WebP: {len(r.content)} bytes"
-        )
-        assert r.content[:4] == b"RIFF", f"Expected RIFF magic, got: {r.content[:4]!r}"
-        assert r.content[8:12] == b"WEBP", (
-            f"Expected WEBP signature, got: {r.content[8:12]!r}"
-        )
+        client.poll_for_image("/photo.jpg", "webp", {"Accept": "image/webp,*/*"})
 
 
 # -- User Story 8: Save-Data respected --
 
 
 class TestSaveData:
-    def test_save_data_respected(self, client: PageSpeedClient):
-        """User Story 8: Save-Data header gets a 200 response."""
-        r = client.get("/photo.jpg", headers={"Save-Data": "1"})
-        assert r.status_code == 200
+    @pytest.mark.parametrize("value", ["1", "on"])
+    def test_save_data_gets_smaller_image(self, client: PageSpeedClient, value):
+        """User Story 8: with Save-Data the image is smaller than without."""
+        accept = {"Accept": "image/webp,*/*"}
+        normal = client.poll_for_image("/photo.jpg", "webp", accept)
+        client.poll_for_image(
+            "/photo.jpg",
+            "webp",
+            {**accept, "Save-Data": value},
+            smaller_than=len(normal.content),
+        )
 
 
 # -- HTML served correctly --
 
 
 class TestHtml:
-    def test_html_served(self, client: PageSpeedClient):
-        """HTML page served correctly through nginx."""
-        r = client.get("/index.html")
-        assert r.status_code == 200
-        assert "mod_pagespeed" in r.text
+    def test_html_optimized(self, client: PageSpeedClient):
+        """The page is served with the optimizer's preload of its main image."""
+        preload = '<link rel="preload" as="image" href="/photo.jpg"'
+        deadline = time.time() + 30.0
+        while True:
+            r = client.get("/index.html")
+            assert r.status_code == 200
+            assert "mod_pagespeed" in r.text
+            if preload in r.text:
+                return
+            if time.time() > deadline:
+                pytest.fail(
+                    "The page was not optimized within 30 s: no preload of "
+                    f"/photo.jpg, X-PageSpeed: {r.headers.get('X-PageSpeed')}"
+                )
+            time.sleep(0.5)
 
 
 # -- Image AVIF negotiation --
@@ -219,31 +228,7 @@ class TestHtml:
 class TestImageAVIF:
     def test_avif_negotiation(self, client: PageSpeedClient):
         """Accept: image/avif gets AVIF variant after worker processes."""
-        # Poll until we get a HIT with AVIF content.
-        # AVIF files start with a ftyp box: bytes 4-8 are 'ftyp'
-        deadline = time.time() + 20.0
-        last_response = None
-        while time.time() < deadline:
-            try:
-                r = client.get("/photo.jpg", headers={"Accept": "image/avif,*/*"})
-                last_response = r
-                if (
-                    r.headers.get("X-PageSpeed") == "HIT"
-                    and len(r.content) >= 12
-                    and r.content[4:8] == b"ftyp"
-                ):
-                    break
-            except requests.RequestException:
-                pass
-            time.sleep(0.5)
-        else:
-            r = last_response
-        # Verify AVIF - ftyp box signature
-        assert r is not None, "No response received for /photo.jpg with AVIF"
-        assert len(r.content) >= 12, (
-            f"Response too short for AVIF: {len(r.content)} bytes"
-        )
-        assert r.content[4:8] == b"ftyp", f"Expected ftyp box, got: {r.content[4:8]!r}"
+        client.poll_for_image("/photo.jpg", "avif", {"Accept": "image/avif,*/*"})
 
 
 # -- Animated GIF serving --
@@ -264,35 +249,10 @@ class TestImageGIF:
 class TestHealthCheck:
     def test_worker_health(self, e2e_services):
         """Worker health socket responds with OK N/M format."""
-        # Connect to the health socket inside the worker container
-        result = docker_exec(
-            "worker",
-            [
-                "sh",
-                "-c",
-                "socat -u -T 4 UNIX-CONNECT:/tmp/pagespeed.sock.health -",
-            ],
+        output = ask_worker_socket("pagespeed.sock.health")
+        assert re.match(r"OK \d+/\d+", output), (
+            f"Health check expected 'OK N/M', got: {output!r}"
         )
-        # If socat isn't available, try with a simple Python script
-        if result.returncode != 0:
-            result = docker_exec(
-                "worker",
-                [
-                    "python3",
-                    "-c",
-                    "import socket; s=socket.socket(socket.AF_UNIX);"
-                    " s.connect('/tmp/pagespeed.sock.health');"
-                    " print(s.recv(256).decode()); s.close()",
-                ],
-            )
-
-        if result.returncode == 0:
-            output = result.stdout.strip()
-            assert output.startswith("OK"), (
-                f"Health check expected 'OK ...', got: {output!r}"
-            )
-            # Should contain N/M format
-            assert "/" in output, f"Health check expected 'OK N/M', got: {output!r}"
 
 
 # -- Early Hints on HTML miss --
@@ -393,32 +353,7 @@ class TestProactiveImageVariants:
         """After WebP is generated, AVIF should also be proactively available."""
         # By this point, TestImageWebP already triggered WebP generation.
         # The proactive variant feature should have also generated AVIF.
-        # Poll for AVIF variant — it should appear quickly (or already exist).
-        deadline = time.time() + 15.0
-        last_response = None
-        while time.time() < deadline:
-            try:
-                r = client.get(
-                    "/photo.jpg",
-                    headers={"Accept": "image/avif,*/*"},
-                )
-                last_response = r
-                if (
-                    r.headers.get("X-PageSpeed") == "HIT"
-                    and len(r.content) >= 12
-                    and r.content[4:8] == b"ftyp"
-                ):
-                    break
-            except requests.RequestException:
-                pass
-            time.sleep(0.5)
-        else:
-            r = last_response
-        assert r is not None, "No response for proactive AVIF"
-        assert r.content[4:8] == b"ftyp", (
-            f"Expected AVIF ftyp box, got: {r.content[4:8]!r}"
-        )
-        client.assert_hit(r)
+        client.poll_for_image("/photo.jpg", "avif", {"Accept": "image/avif,*/*"})
 
     def test_webp_available_after_avif_request(self, client: PageSpeedClient):
         """WebP should also be available for the same image URL."""
@@ -438,29 +373,16 @@ class TestProactiveImageVariants:
 class TestHealthStats:
     def test_health_includes_stats(self, e2e_services):
         """Health endpoint includes notification and variant counters."""
-        result = docker_exec(
-            "worker",
-            [
-                "python3",
-                "-c",
-                "import socket; s=socket.socket(socket.AF_UNIX);"
-                " s.connect('/tmp/pagespeed.sock.health');"
-                " print(s.recv(1024).decode()); s.close()",
-            ],
+        output = ask_worker_socket("pagespeed.sock.health")
+        assert output.startswith("OK"), f"Expected 'OK ...', got: {output!r}"
+        # Enhanced health endpoint should include stats
+        assert "notifs=" in output, f"Expected 'notifs=' in health output: {output!r}"
+        assert "variants=" in output, (
+            f"Expected 'variants=' in health output: {output!r}"
         )
-        if result.returncode == 0:
-            output = result.stdout.strip()
-            assert output.startswith("OK"), f"Expected 'OK ...', got: {output!r}"
-            # Enhanced health endpoint should include stats
-            assert "notifs=" in output, (
-                f"Expected 'notifs=' in health output: {output!r}"
-            )
-            assert "variants=" in output, (
-                f"Expected 'variants=' in health output: {output!r}"
-            )
-            assert "proactive=" in output, (
-                f"Expected 'proactive=' in health output: {output!r}"
-            )
+        assert "proactive=" in output, (
+            f"Expected 'proactive=' in health output: {output!r}"
+        )
 
 
 # -- User Story 9: Graceful degradation (worker down) --
@@ -506,49 +428,16 @@ class TestViewportSiblings:
             "Version/16.0 Mobile/15E148 Safari/604.1"
         )
 
-        # Get the mobile WebP first — the proactive loop generates
-        # Mobile variants before Desktop, so this is available sooner.
-        mobile_r = client.poll_for_hit(
+        # Without the hint a phone counts as a 2x screen, and the photo is
+        # too small to have a narrower copy for that.
+        accept = {"Accept": "image/webp,*/*", "Sec-CH-DPR": "1"}
+        desktop = client.poll_for_image("/photo.jpg", "webp", accept)
+        client.poll_for_image(
             "/photo.jpg",
-            headers={"Accept": "image/webp,*/*", "User-Agent": mobile_ua},
-            timeout=30.0,
+            "webp",
+            {**accept, "User-Agent": mobile_ua},
+            smaller_than=len(desktop.content),
         )
-        assert mobile_r.content[:4] == b"RIFF", "Mobile response not WebP"
-        mobile_size = len(mobile_r.content)
-
-        # Request the desktop WebP to trigger a notification (MISS),
-        # then poll until the worker has generated the desktop variant (HIT).
-        # Desktop default UA sends no viewport hint → desktop class.
-        desktop_r = client.poll_for_hit(
-            "/photo.jpg",
-            headers={"Accept": "image/webp,*/*"},
-            timeout=30.0,
-        )
-        assert desktop_r.content[:4] == b"RIFF", "Desktop response not WebP"
-        desktop_size = len(desktop_r.content)
-
-        assert mobile_size <= desktop_size, (
-            f"Mobile WebP ({mobile_size}B) should be smaller than or equal "
-            f"to desktop ({desktop_size}B)"
-        )
-
-
-# -- Save-Data Variant Tests --
-
-
-class TestSaveDataVariants:
-    def test_save_data_image_served(self, client: PageSpeedClient):
-        """Save-Data: on requests should get a valid image response."""
-        r = client.poll_for_hit(
-            "/photo.jpg",
-            headers={
-                "Accept": "image/webp,*/*",
-                "Save-Data": "on",
-            },
-            timeout=20.0,
-        )
-        assert r.status_code == 200
-        assert len(r.content) > 0
 
 
 # -- Management Socket Tests --
@@ -557,74 +446,38 @@ class TestSaveDataVariants:
 class TestManagementSocket:
     def test_mgmt_stats(self, e2e_services):
         """Management socket STATS command returns JSON stats."""
-        result = docker_exec(
-            "worker",
-            [
-                "python3",
-                "-c",
-                "import socket; s=socket.socket(socket.AF_UNIX);"
-                " s.connect('/tmp/pagespeed.sock.mgmt');"
-                " s.send(b'STATS\\n');"
-                " print(s.recv(4096).decode()); s.close()",
-            ],
+        output = ask_worker_socket("pagespeed.sock.mgmt", "STATS\n")
+        assert '"status":"ok"' in output, (
+            f"Expected JSON with status:ok, got: {output!r}"
         )
-        if result.returncode == 0:
-            output = result.stdout.strip()
-            assert '"status":"ok"' in output, (
-                f"Expected JSON with status:ok, got: {output!r}"
-            )
-            assert '"notifications"' in output
-            assert '"variants"' in output
-            assert '"by_type"' in output
+        assert '"notifications"' in output
+        assert '"variants"' in output
+        assert '"by_type"' in output
 
     def test_mgmt_stats_new_counters(self, e2e_services):
         """STATS includes new Step 10 counters."""
-        result = docker_exec(
-            "worker",
-            [
-                "python3",
-                "-c",
-                "import socket; s=socket.socket(socket.AF_UNIX);"
-                " s.connect('/tmp/pagespeed.sock.mgmt');"
-                " s.send(b'STATS\\n');"
-                " print(s.recv(4096).decode()); s.close()",
-            ],
+        output = ask_worker_socket("pagespeed.sock.mgmt", "STATS\n")
+        assert '"html_assembly"' in output, (
+            f"Expected html_assembly in STATS: {output!r}"
         )
-        if result.returncode == 0:
-            output = result.stdout.strip()
-            assert '"html_assembly"' in output, (
-                f"Expected html_assembly in STATS: {output!r}"
-            )
-            assert '"alternates"' in output, f"Expected alternates in STATS: {output!r}"
-            assert '"selector_invocations"' in output, (
-                f"Expected selector_invocations in STATS: {output!r}"
-            )
+        assert '"alternates"' in output, f"Expected alternates in STATS: {output!r}"
+        assert '"selector_invocations"' in output, (
+            f"Expected selector_invocations in STATS: {output!r}"
+        )
 
     def test_mgmt_metrics_prometheus(self, e2e_services):
         """METRICS returns Prometheus text format with new counters."""
-        result = docker_exec(
-            "worker",
-            [
-                "python3",
-                "-c",
-                "import socket; s=socket.socket(socket.AF_UNIX);"
-                " s.connect('/tmp/pagespeed.sock.mgmt');"
-                " s.send(b'METRICS\\n');"
-                " print(s.recv(8192).decode()); s.close()",
-            ],
+        output = ask_worker_socket("pagespeed.sock.mgmt", "METRICS\n")
+        assert "pagespeed_notifications_total" in output
+        assert "pagespeed_html_assembly_total" in output, (
+            f"Expected html_assembly metric: {output!r}"
         )
-        if result.returncode == 0:
-            output = result.stdout.strip()
-            assert "pagespeed_notifications_total" in output
-            assert "pagespeed_html_assembly_total" in output, (
-                f"Expected html_assembly metric: {output!r}"
-            )
-            assert "pagespeed_alternate_writes_total" in output, (
-                f"Expected alternate_writes metric: {output!r}"
-            )
-            assert "pagespeed_selector_invocations_total" in output, (
-                f"Expected selector_invocations metric: {output!r}"
-            )
+        assert "pagespeed_alternate_writes_total" in output, (
+            f"Expected alternate_writes metric: {output!r}"
+        )
+        assert "pagespeed_selector_invocations_total" in output, (
+            f"Expected selector_invocations metric: {output!r}"
+        )
 
 
 # ============================================================================
@@ -638,12 +491,7 @@ class TestManagementSocket:
 class TestVaryHeaders:
     def test_image_hit_has_vary(self, client: PageSpeedClient):
         """HIT response for images includes Vary: Accept, Save-Data, User-Agent."""
-        r = client.poll_for_hit(
-            "/photo.jpg",
-            headers={"Accept": "image/webp,*/*"},
-            timeout=20.0,
-        )
-        client.assert_hit(r)
+        r = client.poll_for_image("/photo.jpg", "webp", {"Accept": "image/webp,*/*"})
         vary = r.headers.get("Vary", "")
         assert "Accept" in vary, (
             f"Image HIT should have Vary containing Accept, got: {vary!r}"
@@ -762,6 +610,8 @@ class TestPreCompressedVariants:
             timeout=20.0,
         )
         client.assert_hit(r)
+        ce = r.headers.get("Content-Encoding", "")
+        assert ce == "gzip", f"Expected Content-Encoding: gzip, got: {ce!r}"
         # requests auto-decompresses; if double-compressed, r.text would
         # be binary garbage, not valid CSS containing "font-family"
         assert len(r.text) > 10, (
@@ -771,15 +621,11 @@ class TestPreCompressedVariants:
 
     def test_image_hit_no_content_encoding(self, client: PageSpeedClient):
         """Image HITs should NOT have Content-Encoding (images are not pre-compressed)."""
-        r = client.poll_for_hit(
+        r = client.poll_for_image(
             "/photo.jpg",
-            headers={
-                "Accept": "image/webp,*/*",
-                "Accept-Encoding": "gzip, br",
-            },
-            timeout=20.0,
+            "webp",
+            {"Accept": "image/webp,*/*", "Accept-Encoding": "gzip, br"},
         )
-        client.assert_hit(r)
         ce = r.headers.get("Content-Encoding", "")
         assert ce == "", f"Image HIT should not have Content-Encoding, got: {ce!r}"
 
@@ -840,99 +686,56 @@ class TestHostnameCaching:
 
 
 class TestPurge:
-    @pytest.mark.xfail(
-        reason="PURGE unreliable under cache pressure (known Cyclone limitation)",
-        strict=False,
-    )
     def test_purge_removes_variants(self, client: PageSpeedClient, e2e_services):
-        """PURGE on management socket removes all variants for a URL.
-
-        Note: PURGE reliability depends on the Cyclone mmap'd directory
-        syncing between the worker and nginx processes.  We use a unique
-        URL (not previously cached) to avoid interference from other tests.
-        """
-        # Use a path not heavily tested elsewhere to reduce interference
-        path = "/responsive.css"
-        # First request — cold miss, caches the content
-        r = client.get(path)
-        assert r.status_code == 200
-        client.assert_miss(r)
-
-        # Wait for the variant to become a HIT
-        r = client.poll_for_hit(path, timeout=15.0)
-        client.assert_hit(r)
-
-        # PURGE via management socket (format: PURGE <hostname> <url>)
-        result = docker_exec(
-            "worker",
-            [
-                "python3",
-                "-c",
-                "import socket; s=socket.socket(socket.AF_UNIX);"
-                f" s.connect('/tmp/pagespeed.sock.mgmt');"
-                f" s.send(b'PURGE localhost {path}\\n');"
-                " print(s.recv(256).decode()); s.close()",
-            ],
+        """PURGE on the management socket removes what is stored for a URL."""
+        path = unique_url("/style.css", "purge")
+        original = requests.get(e2e_services.origin_url + "/style.css", timeout=5)
+        assert original.status_code == 200
+        client.assert_miss(client.get(path))
+        client.poll_for_hit(
+            path, timeout=30.0, expect_smaller_than=len(original.content)
         )
-        if result.returncode == 0:
-            output = result.stdout.strip()
-            assert output.startswith("OK"), (
-                f"PURGE expected OK response, got: {output!r}"
-            )
 
-        # Allow mmap'd directory to sync between processes
-        time.sleep(1)
+        # The token is the one that the worker's entrypoint generated. The host
+        # must be the one of the request, with its port.
+        host = client.base_url.split("//", 1)[1]
+        script = f"""
+import socket
+prefix = "PAGESPEED_PURGE_TOKEN="
+with open("/shared/generated-tokens") as f:
+    token = next(line for line in f if line.startswith(prefix))[len(prefix):].strip()
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(10)
+s.connect("/shared/pagespeed.sock.mgmt")
+answers = s.makefile("r")
+s.sendall(f"AUTH {{token}}\\n".encode())
+assert answers.readline().startswith("OK"), "AUTH refused"
+s.sendall(b"PURGE {host} {path}\\n")
+print(answers.readline())
+"""
+        result = docker_exec("worker", ["python3", "-c", script])
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.startswith("OK "), f"PURGE answered {result.stdout!r}"
+        assert not result.stdout.startswith("OK 0 "), "PURGE found nothing to remove"
 
-        # After purge, the next request should be a MISS
-        r2 = client.get(path)
-        assert r2.status_code == 200
-        client.assert_miss(r2)
+        client.assert_miss(client.get(path))
 
 
 # -- 9b: Multi-alternate selection --
 
 
 class TestMultiAlternateSelection:
-    def test_same_url_different_accepts(self, client: PageSpeedClient):
-        """Same URL returns different content based on Accept header."""
-        # By this point, proactive variants should exist for photo.jpg.
-        # Request with WebP accept
-        r_webp = client.poll_for_hit(
-            "/photo.jpg",
-            headers={"Accept": "image/webp,*/*"},
-            timeout=20.0,
-        )
-        # Request with AVIF accept
-        r_avif = client.poll_for_hit(
-            "/photo.jpg",
-            headers={"Accept": "image/avif,*/*"},
-            timeout=20.0,
-        )
-        # Request without format preference (gets original/optimized)
-        r_orig = client.poll_for_hit(
-            "/photo.jpg",
-            headers={"Accept": "*/*"},
-            timeout=20.0,
-        )
-
-        # All should be HIT
-        client.assert_hit(r_webp)
-        client.assert_hit(r_avif)
-
-        # WebP should have RIFF magic
-        if len(r_webp.content) >= 12:
-            assert r_webp.content[:4] == b"RIFF", (
-                f"WebP variant expected RIFF, got: {r_webp.content[:4]!r}"
+    def test_same_url_different_accepts(self, client: PageSpeedClient, e2e_services):
+        """Same URL returns the format that the Accept header names, optimized."""
+        original = requests.get(e2e_services.origin_url + "/photo.jpg", timeout=5)
+        assert original.status_code == 200
+        for image_format in ("webp", "avif", "jpeg"):
+            client.poll_for_image(
+                "/photo.jpg",
+                image_format,
+                {"Accept": f"image/{image_format}"},
+                smaller_than=len(original.content),
             )
-        # AVIF should have ftyp box
-        if len(r_avif.content) >= 12:
-            assert r_avif.content[4:8] == b"ftyp", (
-                f"AVIF variant expected ftyp, got: {r_avif.content[4:8]!r}"
-            )
-        # Content should differ between formats
-        assert r_webp.content != r_avif.content, (
-            "WebP and AVIF variants should contain different content"
-        )
 
 
 # -- 9b: Content-Type preservation --
