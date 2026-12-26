@@ -585,6 +585,8 @@ jobs:
         run: python3 tools/ci/check_ci_rot.py
       - name: CI rot gate fixtures
         run: tools/ci/test_check_ci_rot.sh
+      - name: Preflight script self-test
+        run: bash tools/preflight.sh --self-test
       - name: Kernel byte check self-test
         run: tools/ci/test_check_kernel_bytes.sh
       - name: Release ref guard self-test
