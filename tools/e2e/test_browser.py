@@ -288,7 +288,7 @@ class TestContentNegotiation:
         """Chromium's Accept header gets WebP or AVIF response."""
         body = self._get_image_bytes(chromium, f"{NGINX_URL}/browser-test.html")
         if body is None:
-            pytest.skip("Could not capture image response")
+            pytest.fail("Could not capture image response")
         # Chromium sends Accept: image/avif,image/webp,...
         # Expect WebP (RIFF....WEBP) or AVIF
         is_webp = len(body) >= 12 and body[:4] == b"RIFF" and (body[8:12] == b"WEBP")
@@ -305,7 +305,7 @@ class TestContentNegotiation:
         """Firefox's Accept header gets WebP response."""
         body = self._get_image_bytes(firefox, f"{NGINX_URL}/browser-test.html")
         if body is None:
-            pytest.skip("Could not capture image response")
+            pytest.fail("Could not capture image response")
         # Firefox sends Accept: image/avif,image/webp,...
         is_webp = len(body) >= 12 and body[:4] == b"RIFF" and (body[8:12] == b"WEBP")
         is_avif = len(body) >= 12 and (
@@ -320,7 +320,7 @@ class TestContentNegotiation:
         """WebKit gets a valid image format (JPEG, WebP, or AVIF)."""
         body = self._get_image_bytes(webkit, f"{NGINX_URL}/browser-test.html")
         if body is None:
-            pytest.skip("Could not capture image response")
+            pytest.fail("Could not capture image response")
         # Modern WebKit supports AVIF and WebP; accept any valid format
         is_jpeg = len(body) >= 3 and body[:3] == b"\xff\xd8\xff"
         is_webp = len(body) >= 12 and body[:4] == b"RIFF" and (body[8:12] == b"WEBP")
