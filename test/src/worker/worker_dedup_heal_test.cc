@@ -136,17 +136,9 @@ TEST_F(WorkerTest, CooldownExpiresAllowsReprocessing) {
 
   // First notification.
   SendNotification(notification);
-  CapabilityMask mask = CapabilityMask::Decode(0);
-  bool variant_found = false;
-  for (int i = 0; i < 80 * kSanitizerBudgetScale; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    if (!ReadVariant(worker.cache(), url, mask).empty()) {
-      variant_found = true;
-      break;
-    }
-  }
-  ASSERT_TRUE(variant_found) << "First notification must produce a variant "
-                                "before testing cooldown expiry";
+  // Wait until it has retired: a repeat that arrives earlier is turned away as
+  // already running and never processed.
+  ASSERT_NO_FATAL_FAILURE(WaitForNotificationRetiredWithVariant(worker));
 
   uint64_t html_before = worker.stats().html_processed.load();
 
