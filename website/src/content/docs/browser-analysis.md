@@ -3,7 +3,7 @@ title: 'Browser analysis with headless Chrome'
 description: 'How the optimizer worker renders pages in headless Chrome to extract critical CSS, find the LCP element, measure JS coverage and gate visual regressions.'
 order: 54
 group: 'Operate'
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-26
 ---
 
 The optimizer worker can render pages in headless Chrome instead of relying on
@@ -45,6 +45,52 @@ does not rely on the container's `/dev/shm`.
 Only pages with a lifetime above zero are analysed, stated by the site or set
 with [`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_age) or
 [`HtmlMaxAgeSeconds`](/docs/aspnet-configuration/).
+
+### The name of your site {#site-name}
+
+In the Docker images and the Helm chart, always tell nginx the host name of your
+site, also without browser analysis. Otherwise a page gets no critical CSS from its
+external stylesheets, their `@import` rules are not flattened, and image
+dimensions are not added when you switched them on.
+
+**With an nginx config of your own,** list each name in `server_name`. The names
+`_` and `www.example.*` and a regular expression do not count; for those, add
+[`pagespeed_vouch_hosts`](/docs/worker-configuration/#pagespeed_vouch_hosts).
+
+**With the nginx config inside the image,** which is always used in the
+[Helm chart](/docs/helm-deployment/#site-name), give the name to the worker with
+[`--host-alias`](/docs/worker-configuration/#--host-alias), the same on both sides,
+once for each name. Give only names of your own site, and only when they point to
+it:
+
+```bash
+# At the end of the docker run command, after the image name
+--host-alias www.example.com=www.example.com
+```
+
+```yaml
+# Docker Compose: in the worker service
+command: ['--host-alias', 'www.example.com=www.example.com']
+```
+
+Write the exact name in lower case, without a wildcard. If visitors use another
+port than 80 or 443, for example with `-p 8080:80`, add it on both sides:
+`www.example.com:8080=www.example.com:8080`.
+
+**Behind a proxy that redirects HTTP to HTTPS,** `--host-alias` is not enough. Mount
+an nginx config of your own, as on the
+[Docker page](/docs/installation-docker/#nginx-configuration), with your
+`server_name` and
+[`pagespeed_trust_x_forwarded_proto on;`](/docs/worker-configuration/#pagespeed_trust_x_forwarded_proto).
+Do this only when that proxy always sets `X-Forwarded-Proto` itself and visitors
+cannot reach nginx around it. The proxy must also pass on the host name of the
+request.
+
+The worker requests your stylesheets and images under this name, so the name must
+resolve inside the worker's container. An entry in the hosts file of your own
+computer is not enough, and a test on `localhost` shows no critical CSS when the
+worker and nginx run in separate containers. If files are still left out, see
+[Stylesheets or images are left out](/docs/troubleshooting/#files-left-out).
 
 ### On a host install (deb/rpm)
 
@@ -494,6 +540,10 @@ If `profiles_generated` stays at zero while traffic flows:
 2. Check `analysis_errors` -- errors during analysis prevent profile creation.
 3. Check `css_inlining_stylesheets_cached` -- if external CSS is not yet
    cached, the worker waits for it before running browser analysis.
+
+### No critical CSS from external stylesheets
+
+See [Stylesheets or images are left out](/docs/troubleshooting/#files-left-out).
 
 ### Visual regression gate false positives
 

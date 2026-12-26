@@ -438,6 +438,10 @@ One default changed in 2.11.0:
   the worker's cache once after upgrading, use the
   [full cache purge](/docs/http-api/#post-v1cachepurge) after both the
   module and the optimizer worker run the new release.
+- **Docker and Helm: the name of your site.** Since 2.8.0, a page gets critical CSS
+  from external stylesheets, flattened `@import` rules and, when you switched them
+  on, image dimensions only when nginx knows the host name of your site. See
+  [The name of your site](/docs/browser-analysis/#site-name).
 - **`RequestOptionOverride`.** If you set it, rotate the token after
   upgrading.
 - **IIS `RequestOptionOverride`.** Do not send the token in a response header:

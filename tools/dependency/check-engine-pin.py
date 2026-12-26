@@ -26,14 +26,15 @@ Usage:
 
 import argparse
 import hashlib
+import http.server
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
-import urllib.parse
-import urllib.request
+import threading
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PIN_REL = "tools/dependency/engine-pin.json"
@@ -49,28 +50,33 @@ RAW_URL = "https://raw.githubusercontent.com/{repo}/{commit}/{path}"
 COMPARE_URL = "https://api.github.com/repos/{repo}/compare/{branch}...{commit}"
 
 
+FETCH_RETRY = os.path.join(REPO_ROOT, "tools", "ci", "fetch_retry.sh")
+
+
 def fetch(url):
-    """GET `url` -> bytes. Raises OSError on any failure. The GitHub token
-    (GITHUB_TOKEN, when set) is sent to api.github.com only."""
-    req = urllib.request.Request(url, headers={"User-Agent": "check-engine-pin"})
-    token = os.environ.get("GITHUB_TOKEN")
-    if token and url.startswith("https://api.github.com/"):
-        req.add_header("Authorization", f"Bearer {token}")
-        req.add_header("Accept", "application/vnd.github+json")
-    with urllib.request.build_opener(_SameHostRedirect).open(req, timeout=60) as resp:
-        return resp.read()
-
-
-class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
-    """Follow a redirect, but drop the Authorization header when it leaves
-    the original host."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        new = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if new is not None and urllib.parse.urlsplit(newurl).hostname != \
-                urllib.parse.urlsplit(req.full_url).hostname:
-            new.remove_header("Authorization")
-        return new
+    """GET `url` -> bytes, with the retries of fetch_retry.sh. Raises OSError
+    on any failure. The GitHub token (GITHUB_TOKEN, when set) is sent to
+    api.github.com only: curl drops the header on a redirect to another host."""
+    with tempfile.TemporaryDirectory() as tmp:
+        dest = os.path.join(tmp, "body")
+        env = dict(os.environ)
+        env.pop("FETCH_HEADER_FILE", None)
+        token = env.pop("GITHUB_TOKEN", None)
+        if token and url.startswith("https://api.github.com/"):
+            # In a directory only this user can read, and not an argument.
+            env["FETCH_HEADER_FILE"] = os.path.join(tmp, "headers")
+            with open(env["FETCH_HEADER_FILE"], "w") as f:
+                f.write(f"Authorization: Bearer {token}\n"
+                        "Accept: application/vnd.github+json\n")
+        done = subprocess.run(["bash", FETCH_RETRY, url, dest], env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                              text=True, errors="replace")
+        sys.stderr.write(done.stderr)
+        if done.returncode:
+            lines = done.stderr.strip().splitlines()
+            raise OSError(lines[-1] if lines else f"exit {done.returncode}")
+        with open(dest, "rb") as f:
+            return f.read()
 
 
 def sha256_of(data):
@@ -254,6 +260,46 @@ def self_test(root):
                 failures.append(f"--verify-source passed when it should fail: {label}")
         finally:
             shutil.rmtree(t)
+    failures.extend(self_test_fetch())
+    return failures
+
+
+def self_test_fetch():
+    """fetch() against a local server: a 503 is tried again, a 404 is not."""
+    failures, seen = [], []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            status = (404 if self.path == "/missing"
+                      else 503 if len(seen) == 1 else 200)
+            self.send_response(status)
+            self.send_header("Content-Length", "4")
+            self.end_headers()
+            self.wfile.write(b"body")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        try:
+            if fetch(base + "/file") != b"body" or len(seen) != 2:
+                failures.append(f"a 503 and then the file: requests {seen}")
+        except OSError as exc:
+            failures.append(f"a single 503 fails the fetch: {exc}")
+        seen.clear()
+        try:
+            fetch(base + "/missing")
+            failures.append("a 404 does not fail the fetch")
+        except OSError:
+            if len(seen) != 1:
+                failures.append(f"a 404 was asked for {len(seen)} times")
+    finally:
+        server.shutdown()
+        server.server_close()
     return failures
 
 

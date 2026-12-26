@@ -196,6 +196,7 @@ server {
     ssl_certificate     /etc/ssl/certs/example.com.pem;    # your certificate
     ssl_certificate_key /etc/ssl/private/example.com.key;  # and its key
     location / {
+        proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_pass http://backend;
     }
@@ -204,6 +205,7 @@ server {
 # Backend nginx (PageSpeed)
 server {
     listen 80;
+    server_name example.com;
     pagespeed on;
     pagespeed_trust_x_forwarded_proto on;
     pagespeed_cache_path /var/lib/pagespeed/cache.vol;

@@ -178,6 +178,33 @@ are not transcoded, CSS/JS are not minified, and no optimized variants appear.
    Increase limits with `--max-html-size`, `--max-css-size`, `--max-js-size`,
    or `--max-image-size` as needed.
 
+## Stylesheets or images are left out {#files-left-out}
+
+**Symptom:** With the Docker images or the Helm chart, a page gets no critical CSS
+from its external stylesheets, `@import` rules are not flattened, or image
+dimensions are missing although you switched them on.
+
+Before the worker uses a stylesheet or image for a page, it requests that file from
+your site, to confirm that every visitor may have it. The worker log says when it
+leaves a file out:
+
+- **`not confirmed as served to anonymous clients`:** the worker could not request
+  the file or got no usable answer.
+  - nginx does not know the host name of the page, for example with
+    `server_name _;`. See [The name of your site](/docs/browser-analysis/#site-name).
+  - Visitors use a port in the address that nginx itself does not listen on, for
+    example with `-p 8080:80`. Then only `--host-alias` with that port helps.
+  - The name does not resolve inside the worker's container, or your site does not
+    answer within 3 seconds.
+  - The answer is a redirect, for example from HTTP to HTTPS.
+  - The file is on another host than the page, such as a CDN. The worker never
+    requests those, so for them this line is normal.
+- **`not served to anonymous clients`:** your site answered, but not with a file for
+  every visitor. The worker sends a `HEAD` request without cookies or a login. The
+  worker accepts only status 200. It refuses an error status such as 401, 403 or
+  404, and an answer with `Set-Cookie`, with `Cache-Control: private` or
+  `no-store`, or with a `Vary` that names anything but `Accept-Encoding`.
+
 ## ASP.NET Core dashboard shows zeros
 
 **Symptom:** The Dashboard shows zeros and nothing moves in DevTools when using
@@ -570,6 +597,9 @@ identical to heuristic-only mode.
    `--no-browser-lazy-loading`, `--no-browser-lcp-preload` and
    `--no-browser-image-sizing` flags are accepted but ignored, so they never
    explain missing output.
+
+4. **The stylesheets are left out.** See
+   [Stylesheets or images are left out](#files-left-out).
 
 ## SVG vectorization issues
 

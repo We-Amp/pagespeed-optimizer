@@ -11,7 +11,33 @@ import time
 
 import metrics_helpers
 import requests
-from conftest import compose_run, docker_exec
+from conftest import compose_check, compose_run, docker_exec
+
+
+def cache_file():
+    """The cache file in use: the worker puts its format number and a hash in
+    the configured name (cache.vol becomes cache-<number>-<hash>.vol)."""
+    listing = docker_exec("worker", ["sh", "-c", "ls -d /shared/cache-*.vol"])
+    files = listing.stdout.split()
+    assert len(files) == 1, f"expected one cache file, got {files}: {listing.stderr}"
+    return files[0]
+
+
+def restart_both():
+    """Restart the worker and nginx, and wait until the worker is healthy."""
+    compose_check("restart", "worker")
+    compose_check("restart", "nginx")
+    health = None
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        try:
+            health = metrics_helpers.get_health_via_docker()
+            if "OK" in str(health):
+                return
+        except Exception as e:
+            health = e
+        time.sleep(1)
+    raise AssertionError(f"worker not healthy 30 s after the restart: {health!r}")
 
 
 class TestWorkerRecovery:
@@ -98,49 +124,35 @@ class TestWorkerRecovery:
 class TestCacheCorruption:
     """Cache file corruption recovery tests."""
 
-    def test_missing_cache_file(self, stress_services):
-        """Delete cache.vol, restart both, verify recovery."""
+    def test_missing_cache_file(self, stress_services, client):
+        """Delete the cache file, restart both, verify recovery."""
         base_url = stress_services.nginx_url
 
         # Delete cache file
-        docker_exec("worker", "rm -f /shared/cache.vol")
+        deleted = docker_exec("worker", ["rm", cache_file()])
+        assert deleted.returncode == 0, deleted.stderr
 
         # Restart both services and poll until healthy
-        compose_run("restart", "worker")
-        compose_run("restart", "nginx")
-        deadline = time.time() + 30
-        while time.time() < deadline:
-            try:
-                health = metrics_helpers.get_health_via_docker()
-                if "OK" in str(health):
-                    break
-            except Exception:
-                pass
-            time.sleep(1)
+        restart_both()
 
         # Should be able to serve new requests
         r = requests.get(base_url + "/images/img-100k.jpg?missing_cache", timeout=10)
         assert r.status_code < 500, f"Failed after cache deletion: {r.status_code}"
 
-    def test_truncated_cache_file(self, stress_services):
-        """Truncate cache.vol to 0 bytes, restart, verify recovery."""
+        # With a new cache file, which stores and serves pages
+        cache_file()
+        client.assert_hit(client.poll_for_hit("/css/style-1k.css?missing_cache"))
+
+    def test_truncated_cache_file(self, stress_services, client):
+        """Truncate the cache file to 0 bytes, restart, verify recovery."""
         base_url = stress_services.nginx_url
 
         # Truncate cache
-        docker_exec("worker", ["sh", "-c", "> /shared/cache.vol"])
+        truncated = docker_exec("worker", ["truncate", "-s", "0", cache_file()])
+        assert truncated.returncode == 0, truncated.stderr
 
         # Restart both and poll until healthy
-        compose_run("restart", "worker")
-        compose_run("restart", "nginx")
-        deadline = time.time() + 30
-        while time.time() < deadline:
-            try:
-                health = metrics_helpers.get_health_via_docker()
-                if "OK" in str(health):
-                    break
-            except Exception:
-                pass
-            time.sleep(1)
+        restart_both()
 
         # System should either re-initialize or fail gracefully
         try:
@@ -156,6 +168,10 @@ class TestCacheCorruption:
                 base_url + "/images/img-100k.jpg?truncated_cache2", timeout=10
             )
             assert r.status_code < 500
+
+        # The cache stores and serves pages again
+        cache_file()
+        client.assert_hit(client.poll_for_hit("/css/style-1k.css?truncated_cache"))
 
 
 class TestSocketRecovery:
