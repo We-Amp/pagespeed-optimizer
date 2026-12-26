@@ -488,12 +488,13 @@ jobs:
       # mod_pagespeed: engine-pin.json records the source commit and hashes.
       # --verify-source fetches the files from mod_pagespeed at that commit
       # and checks the commit is on its default branch, so editing a file and
-      # its recorded hash together fails too; a network or API failure fails
-      # the step (a rerun retries it). validate-deps fails when a
-      # bundled dependency has no cpe-map.yaml entry or an ignore entry is
-      # stale. The scan fails closed on a finding at medium or above, on a
-      # dependency it cannot evaluate (a pin bumped without a snapshot
-      # rebuild) and on a snapshot older than 30 days.
+      # its recorded hash together fails too; a network or API failure that
+      # outlasts the retries of tools/ci/fetch_retry.sh fails the step.
+      # validate-deps fails when a bundled dependency has no cpe-map.yaml
+      # entry or an ignore entry is stale. The scan fails closed on a
+      # finding at medium or above, on a dependency it cannot evaluate (a pin
+      # bumped without a snapshot rebuild) and on a snapshot older than 30
+      # days.
       - name: Shared CVE matcher -- check-engine-pin.py
         env:
           GITHUB_TOKEN: ${{ github.token }}

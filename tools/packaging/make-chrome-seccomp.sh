@@ -66,7 +66,7 @@ URL="https://raw.githubusercontent.com/moby/moby/${MOBY_REF}/profiles/seccomp/de
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 echo "fetching $URL"
-curl -fsSL -o "$TMP/default.json" "$URL"
+bash "$REPO/tools/ci/fetch_retry.sh" "$URL" "$TMP/default.json"
 SRC_SHA="$(sha256sum "$TMP/default.json" | cut -d' ' -f1)"
 if [[ -n "$MOBY_SHA256" ]]; then
   if [[ "$SRC_SHA" != "$MOBY_SHA256" ]]; then
