@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2024-2026 We-Amp B.V.
+
+# Second case of run.sh: the nginx config inside the image, which gets the name
+# of the site from PAGESPEED_SERVER_NAME. It listens on port 80 and shares /data.
+services:
+  worker:
+    environment:
+      DATA_DIR: /data
+    volumes: ["shared:/data"]
+
+  nginx:
+    environment:
+      BACKEND_HOST: origin
+      BACKEND_PORT: "80"
+      PAGESPEED_SERVER_NAME: shop.test
+    volumes: ["shared:/data"]

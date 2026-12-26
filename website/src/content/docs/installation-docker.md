@@ -400,6 +400,14 @@ From 2.14.0, `CACHE_SIZE` also accepts a number with a unit, for example
 `CACHE_SIZE=2G`. Earlier releases need the number of bytes. See
 [`--cache-size`](/docs/worker-configuration/#--cache-size).
 
+:::next-release{after="2.14.0"}
+`PAGESPEED_SERVER_NAME` on the nginx or combined container gives the host names of
+your site, separated by spaces. `PAGESPEED_TRUST_X_FORWARDED_PROTO=true` is for a
+site behind a proxy that takes HTTPS. See
+[The name of your site](/docs/browser-analysis/#site-name). Both are ignored when you
+mount an nginx config of your own.
+:::
+
 `PAGESPEED_HTML_MAX_AGE` on the nginx or combined container (empty by default)
 is the lifetime in seconds for HTML pages that your site sends without
 `Cache-Control` or `Expires`, for example `PAGESPEED_HTML_MAX_AGE=300`. Without

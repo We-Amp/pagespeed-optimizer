@@ -113,6 +113,14 @@ spec:
               value: {{ .Values.backend.host | quote }}
             - name: BACKEND_PORT
               value: {{ .Values.backend.port | quote }}
+            {{- with include "pagespeed.serverName" . }}
+            - name: PAGESPEED_SERVER_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with include "pagespeed.trustXForwardedProto" . }}
+            - name: PAGESPEED_TRUST_X_FORWARDED_PROTO
+              value: {{ . | quote }}
+            {{- end }}
             {{- with include "pagespeed.htmlMaxAge" . }}
             - name: PAGESPEED_HTML_MAX_AGE
               value: {{ . | quote }}

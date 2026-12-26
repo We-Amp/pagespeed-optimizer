@@ -255,5 +255,56 @@ check_html_max_age true refused
 check_html_max_age 4294967296 refused
 check_html_max_age '"300; pagespeed off"' refused
 
+# check_env_value WHAT VARIABLE WANT VALUES: VALUES is a values file; WANT is the
+# rendered value of the nginx container's VARIABLE, "unset" or "refused: TEXT".
+check_env_value() {
+  local got
+  printf '%s\n' "$4" > "$values_file"
+  if got=$(helm template pagespeed-test "$CHART_DIR" -f "$values_file" 2>&1); then
+    if [[ "$got" == *"name: $2"* ]]; then
+      got=$(echo "$got" | sed -n "/name: $2\$/{n;s/.*value: \"\(.*\)\"\$/\1/p;}")
+    else
+      got="unset"
+    fi
+  elif [[ "$3" == "refused: "* ]] && [[ "$got" == *"${3#refused: }"* ]]; then
+    got="$3"
+  fi
+  if [ "$got" != "$3" ]; then
+    echo "ERROR: $1: expected $3, got: $got"
+    exit 1
+  fi
+  echo "OK: $1: $3"
+}
+name=PAGESPEED_SERVER_NAME
+check_env_value "no site name by default" "$name" unset 'nginx: {}'
+# --reuse-values with the values of an older chart: no such keys.
+check_env_value "serverName null" "$name" unset 'nginx: {serverName: null, trustXForwardedProto: null}'
+check_env_value "one name" "$name" www.example.com 'nginx: {serverName: www.example.com}'
+check_env_value "several names" "$name" "example.com *.example.org" 'nginx: {serverName: " example.com  *.example.org "}'
+check_env_value "names from the Ingress" "$name" "example.com *.example.org" \
+  'ingress: {enabled: true, hosts: [{host: example.com, paths: []}, {host: "*.example.org", paths: []}]}'
+check_env_value "an Ingress that is off gives no name" "$name" unset \
+  'ingress: {enabled: false, hosts: [{host: example.com, paths: []}]}'
+check_env_value "an Ingress rule without a host" "$name" unset \
+  'ingress: {enabled: true, hosts: [{paths: []}, {host: "", paths: []}]}'
+check_env_value "serverName wins over the Ingress" "$name" shop.example.com \
+  '{nginx: {serverName: shop.example.com}, ingress: {enabled: true, hosts: [{host: example.com, paths: []}]}}'
+for v in _ 'example.com;' '*.com' 'www.example.*' 'example.com:8080' 'https://example.com' 'a..com'; do
+  check_env_value "serverName $v" "$name" "refused: is not a host name" "nginx: {serverName: \"$v\"}"
+done
+check_env_value "a wrong Ingress host names its source" "$name" "refused: ingress.hosts (nginx.serverName is empty" \
+  'ingress: {enabled: true, hosts: [{host: "*.com", paths: []}]}'
+check_env_value "a list as serverName" "$name" "refused: must be a text" 'nginx: {serverName: [example.com]}'
+trust=PAGESPEED_TRUST_X_FORWARDED_PROTO
+check_env_value "trustXForwardedProto is off by default" "$trust" unset 'nginx: {}'
+check_env_value "trustXForwardedProto false" "$trust" unset 'nginx: {trustXForwardedProto: false}'
+check_env_value "trustXForwardedProto null" "$trust" unset 'nginx: {trustXForwardedProto: null}'
+check_env_value "trustXForwardedProto true" "$trust" true 'nginx: {trustXForwardedProto: true}'
+check_env_value "an Ingress with TLS does not switch it on" "$trust" unset \
+  'ingress: {enabled: true, tls: [{secretName: x, hosts: [example.com]}]}'
+for v in '"false"' '"true"' 1 yes-please; do
+  check_env_value "trustXForwardedProto $v" "$trust" "refused: must be true or false" "nginx: {trustXForwardedProto: $v}"
+done
+
 echo ""
 echo "All Helm checks passed."

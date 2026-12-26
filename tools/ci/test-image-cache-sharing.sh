@@ -37,7 +37,7 @@ head_() { echo; echo "== $* =="; }
 
 cleanup() {
   docker rm -f "${RUN_ID}-worker" "${RUN_ID}-nginx" "${RUN_ID}-mig" "${RUN_ID}-origin" >/dev/null 2>&1 || true
-  docker volume rm "${RUN_ID}-maxage" >/dev/null 2>&1 || true
+  docker volume rm "${RUN_ID}-maxage" "${RUN_ID}-name" >/dev/null 2>&1 || true
   docker network rm "${RUN_ID}-net" >/dev/null 2>&1 || true
   docker rmi -f "${RUN_ID}-harness" >/dev/null 2>&1 || true
   for v in fresh migrate sandbox chrome chromeneg hostile peervol peerjson peersib peergen emptygen genmode modes asuser harness comb; do
@@ -1254,6 +1254,117 @@ if docker run --rm --entrypoint sh "$NGINX_IMAGE" -c \
   pass "nginx.conf.example is a valid config once its upstream is edited"
 else
   fail "nginx.conf.example is not a valid config once its upstream is edited"
+fi
+docker rm -f "${RUN_ID}-origin" >/dev/null 2>&1 || true
+
+# --------------------------------------------------------------------------
+head_ "13. PAGESPEED_SERVER_NAME and PAGESPEED_TRUST_X_FORWARDED_PROTO"
+
+# A page that needs the name of the site: an external stylesheet with an @import
+# rule, at the end of the body, because without browser analysis only such a
+# stylesheet gets critical CSS.
+name_origin_conf='events {}
+http { include /etc/nginx/mime.types; server { listen 80; root /tmp/site;
+  add_header Cache-Control "public, max-age=600"; } }'
+# shellcheck disable=SC2016
+name_origin_sh='mkdir -p /tmp/site && cd /tmp/site
+{ printf "<!doctype html><html><head><title>t</title></head><body>"
+  i=0; while [ $i -lt 60 ]; do printf "<p class=\"used%s\">shop</p>" $i; i=$((i + 1)); done
+  printf "<link rel=\"stylesheet\" href=\"/shop.css\"></body></html>"; } > index.html
+{ printf "@import \"/base.css\";\n"
+  i=0; while [ $i -lt 60 ]; do for c in used other; do
+    printf ".%s%s { margin: %spx; padding: 1px 2px 3px 4px; color: #a1b2c3; border: 1px solid #a1b2c3; }\n" $c $i $i
+  done; i=$((i + 1)); done; } > shop.css
+printf ".fromimport { color: #c3b2a1; }\n" > base.css
+printf "%s" "$ORIGIN_CONF" > /tmp/origin.conf && exec nginx -c /tmp/origin.conf -g "daemon off;"'
+docker run -d --name "${RUN_ID}-origin" --network "${RUN_ID}-net" -e ORIGIN_CONF="$name_origin_conf" \
+  --entrypoint sh "$NGINX_IMAGE" -c "$name_origin_sh" >/dev/null
+
+# name_leg WHAT WANT NAME [COMBINED]: with PAGESPEED_SERVER_NAME=NAME the page of
+# http://shop.test/ is optimized with its stylesheets (WANT=used), or
+# without them (WANT=left-out), and then the worker says so once.
+name_leg() {
+  local what="$1" want="$2" name="$3" image="${4:-$NGINX_IMAGE}" logs="${RUN_ID}-worker"
+  local page="" css="" lines got="" path try tries=30
+  [ "$want" = left-out ] && tries=12
+  docker volume create "${RUN_ID}-name" >/dev/null
+  if [ -z "${4:-}" ]; then
+    docker run -d --name "${RUN_ID}-worker" --network "${RUN_ID}-net" --shm-size=256m \
+      -v "${RUN_ID}-name:/data" -e CACHE_SIZE=67108864 "$WORKER_IMAGE" >/dev/null
+    wait_for_worker "${RUN_ID}-worker" || fail "$what: the worker did not start"
+  else
+    logs="${RUN_ID}-nginx"
+  fi
+  docker run -d --name "${RUN_ID}-nginx" --network "${RUN_ID}-net" --network-alias shop.test \
+    --shm-size=256m -v "${RUN_ID}-name:/data" -e CACHE_SIZE=67108864 \
+    -e BACKEND_HOST="${RUN_ID}-origin" -e BACKEND_PORT=80 -e PAGESPEED_SERVER_NAME="$name" \
+    "$image" >/dev/null
+  for _ in $(seq 1 30); do
+    docker exec "${RUN_ID}-nginx" curl -s -m 5 -o /dev/null http://127.0.0.1/health 2>/dev/null && break
+    sleep 1
+  done
+  # The stylesheets first, so that the page finds them.
+  for path in /base.css /shop.css; do
+    docker exec "${RUN_ID}-nginx" curl -s -m 5 -o /dev/null "http://shop.test$path" 2>/dev/null
+    sleep 1
+  done
+  for try in $(seq 1 "$tries"); do
+    page="$(docker exec "${RUN_ID}-nginx" curl -s -m 5 http://shop.test/ 2>/dev/null)"
+    css="$(docker exec "${RUN_ID}-nginx" curl -s -m 5 http://shop.test/shop.css 2>/dev/null)"
+    [[ "$page" == *data-pagespeed-critical* && "$css" == *fromimport* ]] && break
+    sleep 1
+  done
+  [[ "$page" == *data-pagespeed-critical* ]] && got="$got critical-css"
+  [[ "$css" == *fromimport* ]] && got="$got import"
+  lines="$(docker logs "$logs" 2>&1 | grep -c 'PAGESPEED_SERVER_NAME')"
+  if [ "$want" = used ] && [ "$got" = " critical-css import" ] && [ "$lines" = 0 ]; then
+    pass "$what: critical CSS and @import, no line in the log"
+  elif [ "$want" = left-out ] && [[ "$page" == *shop.css* ]] && [ -z "$got" ] && [ "$lines" = 1 ]; then
+    pass "$what: neither of the two, and one line in the log says what to set"
+  else
+    fail "$what: expected $want, got:${got:- nothing} after $try tries, $lines log line(s)"
+    docker logs "$logs" 2>&1 | tail -12
+  fi
+  docker rm -f "${RUN_ID}-nginx" "${RUN_ID}-worker" >/dev/null 2>&1 || true
+  docker volume rm "${RUN_ID}-name" >/dev/null 2>&1 || true
+}
+name_leg "no name set" left-out ""
+name_leg "PAGESPEED_SERVER_NAME='www.shop.test shop.test'" used "www.shop.test shop.test"
+name_leg "PAGESPEED_SERVER_NAME='other.test'" left-out other.test
+
+# name_refused IMAGE VARIABLE VALUE REASON
+name_refused() {
+  local out
+  if out="$(docker run --rm -e "$2=$3" "$1" nginx -t 2>&1)"; then
+    fail "$2='$3' was accepted"
+  elif [[ "$out" == *"$2"*"$4"* ]]; then
+    pass "$2='$3' is refused with the reason"
+  else
+    fail "$2='$3' failed without the reason: $out"
+  fi
+}
+for v in "shop.test; pagespeed off" "shop.test:8080" "www.example.*"; do
+  name_refused "$NGINX_IMAGE" PAGESPEED_SERVER_NAME "$v" "is not a host name"
+done
+name_refused "$NGINX_IMAGE" PAGESPEED_TRUST_X_FORWARDED_PROTO on "must be true or false"
+
+# nginx itself has to accept what the entrypoint writes: many and long names.
+many="*.example.org $(printf 'a%.0s' $(seq 1 63)).$(printf 'b%.0s' $(seq 1 63)).$(printf 'c%.0s' $(seq 1 63)).example.com"
+for i in $(seq 1 60); do many="$many shop$i.example.com"; done
+if out="$(docker run --rm -e BACKEND_HOST=127.0.0.1 -e BACKEND_PORT=1 -e PAGESPEED_SERVER_NAME="$many" \
+  -e PAGESPEED_TRUST_X_FORWARDED_PROTO=true "$NGINX_IMAGE" sh -c \
+  'nginx -t && grep -q "^ *pagespeed_trust_x_forwarded_proto on;" /etc/nginx/nginx.conf' 2>&1)"; then
+  pass "nginx accepts 62 names, a long one among them, with the proxy setting on"
+else
+  fail "nginx refuses the config for 62 names: $out"
+fi
+if [ -n "$COMBINED_IMAGE" ]; then
+  info "the combined image, which has an entrypoint of its own:"
+  name_leg "combined, no name set" left-out "" "$COMBINED_IMAGE"
+  name_leg "combined, PAGESPEED_SERVER_NAME=shop.test" used shop.test "$COMBINED_IMAGE"
+  name_refused "$COMBINED_IMAGE" PAGESPEED_SERVER_NAME "shop.test;" "is not a host name"
+else
+  info "no combined image supplied (3rd argument); skipping its leg"
 fi
 docker rm -f "${RUN_ID}-origin" >/dev/null 2>&1 || true
 docker network rm "${RUN_ID}-net" >/dev/null 2>&1 || true

@@ -157,6 +157,7 @@ RUN groupadd -r -g 918 pagespeed \
 
 COPY docker/lib-cache-perms.sh /docker/lib-cache-perms.sh
 COPY docker/lib-worker-env.sh /docker/lib-worker-env.sh
+COPY docker/lib-nginx-conf.sh /docker/lib-nginx-conf.sh
 COPY deploy/nginx.conf.example /etc/nginx/nginx.conf.template
 COPY docker/entrypoint-combined.sh /entrypoint-combined.sh
 RUN chmod +x /entrypoint-combined.sh

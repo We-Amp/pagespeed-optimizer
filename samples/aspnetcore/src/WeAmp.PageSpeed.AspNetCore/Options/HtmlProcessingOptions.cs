@@ -9,7 +9,11 @@ namespace WeAmp.PageSpeed.AspNetCore;
 /// </summary>
 public sealed class HtmlProcessingOptions
 {
-    /// <summary>Enable critical CSS extraction and inlining.</summary>
+    /// <summary>
+    /// Enable critical CSS extraction and inlining. Off holds for the first
+    /// answer; the page the worker stores can still get critical CSS when a
+    /// stylesheet comes after page content.
+    /// </summary>
     public bool EnableCriticalCss { get; set; } = true;
 
     /// <summary>Enable lazy loading for below-the-fold images.</summary>
@@ -30,7 +34,7 @@ public sealed class HtmlProcessingOptions
     /// <summary>Enable preconnect hints for third-party origins.</summary>
     public bool EnablePreconnect { get; set; } = true;
 
-    /// <summary>Enable speculation rules for prefetching.</summary>
+    /// <summary>Speculation rules for prefetching. Has no effect in this package.</summary>
     public bool EnableSpeculationRules { get; set; } = false;
 
     /// <summary>

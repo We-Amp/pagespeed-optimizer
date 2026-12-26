@@ -40,6 +40,19 @@ nginx:
   image:
     repository: ghcr.io/we-amp/pagespeed-nginx
     pullPolicy: IfNotPresent
+  # The host names of your site, separated by spaces, for example
+  # "example.com www.example.com" (server_name). Empty: the hosts of the ingress
+  # below when that is enabled. Without a name, stylesheets stay out of critical
+  # CSS and @import rules are not flattened.
+  # Give only names of your own site, and only when they point to it.
+  # The nginx image reads this and trustXForwardedProto from the release after
+  # 2.14.0.
+  serverName: ""
+  # Set to true when the proxy or Ingress controller in front takes HTTPS and
+  # passes HTTP on (pagespeed_trust_x_forwarded_proto). Do this only when that
+  # proxy always sets X-Forwarded-Proto itself and visitors cannot reach nginx
+  # around it.
+  trustXForwardedProto: false
   # Lifetime in seconds for HTML pages the site sends without Cache-Control or
   # Expires, for example 300 (pagespeed_html_max_age). Empty: such a page is not
   # stored. Do not set it when pages differ per visitor (logged in, basket)

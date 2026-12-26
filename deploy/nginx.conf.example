@@ -65,6 +65,10 @@ http {
 
     server {
         listen 80;
+        # The host names of your site: only your own, and only when they point to
+        # it. With "_", stylesheets stay out of critical CSS and @import rules
+        # are not flattened.
+        # In the Docker images PAGESPEED_SERVER_NAME sets this line.
         server_name _;
 
         # --- SSL (uncomment and configure for HTTPS) ---
@@ -91,6 +95,13 @@ http {
         # for sites whose pages are the same for every visitor.
         # In the Docker images PAGESPEED_HTML_MAX_AGE sets this line.
         # pagespeed_html_max_age 300;
+
+        # When a proxy in front takes HTTPS and passes HTTP on to nginx. Do this
+        # only when that proxy always sets X-Forwarded-Proto itself and visitors
+        # cannot reach nginx around it.
+        # In the Docker images PAGESPEED_TRUST_X_FORWARDED_PROTO=true sets this
+        # line.
+        # pagespeed_trust_x_forwarded_proto on;
 
         # Exclude paths from optimization
         # pagespeed_disallow /api/;

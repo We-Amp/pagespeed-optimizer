@@ -31,6 +31,11 @@ vars_of() {
     | grep -oE '\b(PAGESPEED_[A-Z0-9_]+|CACHE_SIZE|DATA_DIR)\b' | sort -u
 }
 
+for e in entrypoint-nginx.sh entrypoint-combined.sh; do
+  if ! grep -qE '^[[:space:]]*\. "\$_PS_NGINX_LIB"' "$d/$e"; then
+    echo "FAIL: docker/$e does not source lib-nginx-conf.sh" >&2; rc=1
+  fi
+done
 for e in entrypoint-worker.sh entrypoint-combined.sh; do
   if ! grep -qE '^[[:space:]]*\. "\$_PS_ENV_LIB"' "$d/$e"; then
     echo "FAIL: docker/$e does not source lib-worker-env.sh" >&2; rc=1
@@ -41,9 +46,10 @@ for e in entrypoint-worker.sh entrypoint-combined.sh; do
 done
 
 shared=("$d/lib-worker-env.sh" "$d/lib-cache-perms.sh")
+nginx_lib="$d/lib-nginx-conf.sh"
 # The combined image runs nginx too, so it also honors the nginx image's own.
-w="$(vars_of "$d/entrypoint-worker.sh" "$d/entrypoint-nginx.sh" "${shared[@]}")"
-c="$(vars_of "$d/entrypoint-combined.sh" "${shared[@]}")"
+w="$(vars_of "$d/entrypoint-worker.sh" "$d/entrypoint-nginx.sh" "$nginx_lib" "${shared[@]}")"
+c="$(vars_of "$d/entrypoint-combined.sh" "$nginx_lib" "${shared[@]}")"
 if [ "$w" != "$c" ]; then
   echo "FAIL: entrypoints handle different variable sets:" >&2
   diff <(echo "$w") <(echo "$c") >&2

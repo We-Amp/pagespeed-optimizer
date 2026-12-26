@@ -238,6 +238,8 @@ public sealed class WorkerProcessHost : BackgroundService
             startInfo.ArgumentList.Add("--console-dir");
             startInfo.ArgumentList.Add(consoleDir);
         }
+        foreach (var argument in WorkerHtmlArguments.For(options.Html))
+            startInfo.ArgumentList.Add(argument);
 
         _logger.LogDebug("Worker args: {Args}", string.Join(" ", startInfo.ArgumentList));
 

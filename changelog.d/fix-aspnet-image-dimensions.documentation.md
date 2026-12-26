@@ -1,0 +1,1 @@
+Documentation: the ASP.NET Core settings page now says that `EnableSpeculationRules` has no effect in the package, that `EnableCriticalCss` set to `false` does not always hold for the stored page, and that `EnableAgentOptimize` needs a worker of your own with `--agent-optimize`. The README no longer says that `/llms.txt` is built for the package.

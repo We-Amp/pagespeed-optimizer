@@ -2,7 +2,7 @@
 # Copyright (c) 2024-2026 We-Amp B.V.
 
 # The documented Docker setup with browser analysis on, and one ordinary page.
-# run.sh sets WORKER_IMAGE and NGINX_IMAGE.
+# run.sh sets WORKER_IMAGE and NGINX_IMAGE, and adds the file of the case.
 services:
   origin:
     image: nginx:1.26-alpine
@@ -31,9 +31,7 @@ services:
   nginx:
     image: ${NGINX_IMAGE:?set NGINX_IMAGE}
     pid: "service:pidns"
-    volumes:
-      - shared:/shared
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    volumes: ["shared:/shared"]
     networks:
       default:
         aliases: [shop.test]

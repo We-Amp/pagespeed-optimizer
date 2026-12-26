@@ -59,7 +59,7 @@ The middleware binds to a `PageSpeedOptions` instance with four nested sections:
 | `MaxResponseBufferBytes` | int      | `5242880` (5 MB)                                      | Max response body size to buffer. Larger responses pass through unmodified.                                                                                                                                  |
 | `MaxAssetCacheBytes`     | int      | `10485760` (10 MB)                                    | Max asset (image/CSS/JS) size to cache. Larger assets pass through without caching or worker notification.                                                                                                   |
 | `ExcludePaths`           | string[] | `["/api/", "/signalr/", "/_blazor/", "/_framework/"]` | URL path prefixes the middleware skips entirely. Override to add your own prefixes.                                                                                                                          |
-| `EnableAgentOptimize`    | bool     | `false`                                               | Serve the page's Markdown copy to a request that asks for it (`Accept: text/markdown`), when the worker runs with `--agent-optimize`. See [Agent responses](#agent-responses). |
+| `EnableAgentOptimize`    | bool     | `false`                                               | Serve the page's Markdown copy to a request that asks for it (`Accept: text/markdown`), when the worker runs with `--agent-optimize`. The worker that the package starts does not, so this needs a worker of your own. See [Agent responses](#agent-responses). |
 | `RecordResponses`        | bool     | `true`                                                | On a cache miss whose response would be stored, the middleware requests the same URL once more as an anonymous request to record it. Set to `false` for an app whose GET handlers have side effects. |
 | `AgentContentSignal`     | string   | none                                                  | Value of the `content-signal` header sent with the Markdown copy, for example `search=yes, ai-input=yes, ai-train=no`. Unset: no header. Printable ASCII on one line, at most 512 characters; any other value fails validation at startup. |
 | `IgnoreClientDirectives` | string | `none` | What a client asks for in its `Cache-Control` or `Pragma` request header and the middleware ignores: `none`, `all`, or a comma-separated list of `reload-html` (a reload of a page) and `reload-files` (a reload of a stylesheet, script or image). An ignored reload is answered from the cache. Any other word fails validation at startup. |
@@ -70,6 +70,9 @@ The middleware binds to a `PageSpeedOptions` instance with four nested sections:
 With these versions of the package no Markdown copy is made, and such a request
 gets the normal HTML.
 :::
+
+The worker that the package starts itself does not run with `--agent-optimize`.
+Set `Worker.AutoStart` to `false` and run a worker of your own with that flag.
 
 With `EnableAgentOptimize` on and the worker running with `--agent-optimize`, a
 request with `Accept: text/markdown` for a page is answered with the page's
@@ -123,12 +126,12 @@ the in-process .NET middleware does not default async-CSS on.
 
 | Option                   | Type | Default          | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------ | ---- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EnableCriticalCss`      | bool | `true`           | Extract above-the-fold CSS and inline it. The full stylesheet is deferred only with `EnableAsyncCss`.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `EnableCriticalCss`      | bool | `true`           | Extract above-the-fold CSS and inline it. The full stylesheet is deferred only with `EnableAsyncCss`. `false` holds for the first answer; the page the worker stores can still get critical CSS when a stylesheet comes after page content.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `EnableLazyLoad`         | bool | `true`           | Add `loading="lazy"` to below-the-fold images. "Below the fold" is by DOM source order, not CSS layout, and how many leading body images are exempt depends on LCP detection. When a valid LCP candidate is found, that image gets `fetchpriority="high"` and body images #1–#3 are exempt as an above-fold safety guard (lazy starts at the 4th image). When there is no LCP candidate, only the first body image is protected (it gets `fetchpriority="high"`) and lazy-loading starts at the 2nd image. |
 | `EnableImageDimensions`  | bool | `false`          | Add explicit `width`/`height` to images that omit them. Check your stylesheet first, see below. |
 | `EnableLcpPreload`       | bool | `true`           | Emit a `<link rel="preload">` hint for the detected LCP image.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `EnablePreconnect`       | bool | `true`           | Emit `<link rel="preconnect">` hints for referenced third-party origins.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `EnableSpeculationRules` | bool | `false`          | Emit a speculation-rules script for in-page prefetching.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `EnableSpeculationRules` | bool | `false`          | Has no effect in this package: no speculation rules are added.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `EnableAsyncCss`         | bool | `false`          | Defer render-blocking stylesheets via a content-hashed async loader. Defaults `false` (opt-in), because the host must also serve the loader path. The middleware emits the loader only when this is `true` **and** critical-CSS inlining produced inlined rules for the page — both conditions are required. (The nginx/worker front-end is a separate code path with its own, stricter condition: it defers only for a page whose above-the-fold appearance it has confirmed unchanged against the stylesheet being served. The in-process middleware has no browser and so cannot make that confirmation; its byte-based check plus this opt-in flag are what gate it.)                                                  |
 | `Viewport`               | enum | `Desktop`        | Viewport class used for capability-mask classification. `Mobile`, `Tablet`, or `Desktop`.                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `MaxHtmlSizeBytes`       | int  | `5242880` (5 MB) | Max HTML size to process. Larger documents pass through.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -145,6 +148,26 @@ sizes in only one direction is stretched. A rule with only a width needs
 `height: auto`, and a rule with only a height needs `width: auto`. Images with
 one of the two attributes, a `style`, a `srcset`, `sizes` or a `<picture>`
 parent, and lazy-loading placeholders are left alone.
+
+:::next-release{after="2.14.0"}
+The setting works again. Three things decide whether a page gets the attributes:
+
+- **The images must be in the cache before the page is stored.** A page that was
+  stored first gets the attributes when it is stored again, after its lifetime.
+- **`AllowedHosts`.** When it names your site, the package adds no `width` or
+  `height`. Do not remove the name for this: `AllowedHosts` protects
+  your application. Put `width` and `height` in the page yourself.
+- **`--agent-optimize` on a worker of your own.** When `AllowedHosts` does not name
+  the site, the package then sends none of its pages to the worker. They get no
+  `width` and `height`, and none of the worker's other work on pages either.
+:::
+
+**The optimizer worker optimizes a stored page again.** Up to and including
+2.14.0, `EnableLazyLoad`, `EnableLcpPreload` and `EnablePreconnect` set to `false`
+held only for the first answer, and the stored page had the feature again. A worker
+of your own does not read the `Html` options: give it the flags
+`--no-lazy-load-images`, `--no-lcp-preload`, `--no-preconnect-injection`,
+`--enable-image-dimensions`, `--max-html-size` and `--max-css-size`.
 
 **Check your `appsettings.json`.** The `BasicWebApp` sample up to 2.13.0 had
 `"EnableImageDimensions": true`. If you started from a copy of it, the feature
@@ -495,6 +518,21 @@ across configuration changes. `Cache.*` and the worker options (`AutoStart`, `So
 is on, at startup or through a reload, PageSpeed opens the cache volume and
 launches the worker; switching it off later leaves both in place, so switching
 it on again needs no restart either.
+
+A changed `Html` option applies at once to pages that the middleware optimizes. Up
+to and including 2.14.0 the worker does not get these options, so its version of a
+stored page does not follow them, also not after a restart.
+
+:::next-release{after="2.14.0"}
+The worker that the package starts gets the `Html` options that concern it when it
+starts. After a change, restart the application. A page that is already stored
+changes when it is stored again, or after a purge.
+
+A change in the console saves all settings of the worker, and it reads them at the
+next start. They then count for every option that is at its default here. If you set
+an option back to its default, for example `EnableImageDimensions` to `false`, set it
+back in the console too.
+:::
 
 Validation runs on startup and on every reload via `IValidateOptions<PageSpeedOptions>`.
 Negative TTLs or unknown `CacheMode` values cause the application to fail fast

@@ -171,6 +171,23 @@ name must resolve in the pod and answer without a redirect. An Ingress that
 redirects HTTP to HTTPS does not meet this condition, and the chart has no setting
 for it.
 
+:::next-release{after="2.14.0"}
+The chart has two values for this, and you no longer need `--host-alias`:
+
+```yaml
+nginx:
+  serverName: 'example.com www.example.com'
+```
+
+- `nginx.serverName` (empty by default): the host names of your site, separated by
+  spaces. When it is empty and `ingress.enabled` is `true`, the chart takes the names
+  from `ingress.hosts`.
+- `nginx.trustXForwardedProto` (`false` by default): for an Ingress or proxy that
+  redirects HTTP to HTTPS. Switch it on only when that proxy always sets
+  `X-Forwarded-Proto` itself and visitors cannot reach nginx around it.
+
+:::
+
 ### nginx
 
 | Value                    | Default                          | Description           |

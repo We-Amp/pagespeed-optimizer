@@ -26,14 +26,17 @@
 #include <thread>
 #include <vector>
 
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "lib/cache/cache.h"
 #include "lib/classify/alternate_id.h"
 #include "lib/classify/alternate_metadata.h"
 #include "lib/classify/capability_mask.h"
+#include "lib/classify/option_context.h"
 #include "src/proto/worker_ipc.h"
 #include "src/worker/subresource_gate.h"
 #include "src/worker/worker.h"
+#include "test/test_util/tcp_client.h"
 
 namespace pagespeed {
 namespace {
@@ -140,13 +143,14 @@ class WorkerSubresourceGateTest : public WorkerTest {
   // The fixture's CacheOriginal keys under https; the local origin is http.
   void CacheHttp(PageSpeedCache* cache, const std::string& url,
                  const std::string& content, const std::string& hostname,
-                 std::uint8_t flags = 0) {
+                 std::uint8_t flags = 0,
+                 ContentType type = ContentType::kOther) {
     CapabilityMask default_mask;
     AlternateId id =
         MaskToAlternateId(static_cast<uint8_t>(default_mask.Encode() & 0xFF));
     AlternateMetadata meta;
     meta.full_mask = default_mask.Encode();
-    meta.content_type = ContentType::kOther;
+    meta.content_type = type;
     meta.origin_content_type = DefaultOriginContentType(content);
     meta.flags = flags;
     auto wh =
@@ -170,14 +174,33 @@ class WorkerSubresourceGateTest : public WorkerTest {
                        content.size());
   }
 
+  static int NameHints(const WarningRecordingHandler& handler) {
+    int n = 0;
+    for (const std::string& w : handler.warnings()) {
+      if (w.find("PAGESPEED_SERVER_NAME") != std::string::npos) ++n;
+    }
+    return n;
+  }
+
+  // Who asks for the page: a web server, the mod_pagespeed module, or an
+  // operator through the management API.
+  enum class Sender : std::uint8_t {
+    kFrontEnd,
+    kModule,
+    kApi,
+    // A module that sends its options but not that it is the module.
+    kOptionsOnly
+  };
+
   // Runs one HTML notification for `page` against the local origin and
   // returns the HTML variant the worker wrote ("" when none).
   // `open_flags` / `held_flags` are the flag bits the two sheets were
   // recorded with.
   std::string RunPage(const std::string& page, const std::string& html,
                       bool host_vouched, std::vector<std::string>* requests,
-                      std::uint8_t open_flags = 0,
-                      std::uint8_t held_flags = 0) {
+                      std::uint8_t open_flags = 0, std::uint8_t held_flags = 0,
+                      MessageHandler* handler = nullptr,
+                      Sender sender = Sender::kFrontEnd) {
     LocalOrigin origin;
     EXPECT_TRUE(origin.ok());
     if (!origin.ok()) return "";
@@ -188,10 +211,16 @@ class WorkerSubresourceGateTest : public WorkerTest {
     config.cache_path = cache_path_;
     config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
     config.unsafe_force_async_css = true;  // not under test here
-    Worker worker(config, nullptr);
+    if (sender == Sender::kApi) {
+      config.api_port = -1;  // the system picks a port
+      config.api_no_auth = true;
+    }
+    Worker worker(config, handler);
     EXPECT_TRUE(worker.Initialize());
 
-    CacheHttp(worker.cache(), page, html, host);
+    const bool api = sender == Sender::kApi;
+    CacheHttp(worker.cache(), page, html, host, /*flags=*/0,
+              api ? ContentType::kHtml : ContentType::kOther);
     CacheHttp(worker.cache(), "/held/held.css", ".heldrule { color: #a1b2c3; }",
               host, held_flags);
     CacheHttp(worker.cache(), "/open/open.css", ".openrule { color: #c3b2a1; }",
@@ -204,10 +233,28 @@ class WorkerSubresourceGateTest : public WorkerTest {
     notification.url = "http://" + host + page;
     notification.hostname = host;
     notification.scheme = "http";
-    notification.content_type = ContentType::kHtml;
+    notification.content_type =
+        page.ends_with(".css") ? ContentType::kCss : ContentType::kHtml;
     notification.capability_mask = 0;
     notification.host_vouched = host_vouched;
-    SendNotification(notification);
+    notification.from_module = sender == Sender::kModule;
+    if (sender == Sender::kOptionsOnly) {
+      notification.option_context = "psoc1\nf:hw\no:ImageInlineMaxBytes=3072\n";
+      notification.option_signature =
+          OptionContextSignature(notification.option_context);
+    }
+    if (api) {
+      // The API takes only a host the worker has seen.
+      CacheHttp(worker.cache(), "/seen.html", "<html><body>s</body></html>",
+                host);
+      CacheNotification seen = notification;
+      seen.url = "http://" + host + "/seen.html";
+      SendNotification(seen);
+      WaitForWorkerIdle(worker);
+      SendReprocess(worker, page, host);
+    } else {
+      SendNotification(notification);
+    }
 
     std::string variant;
     for (int i = 0; i < 40 * kSanitizerBudgetScale; ++i) {
@@ -220,6 +267,31 @@ class WorkerSubresourceGateTest : public WorkerTest {
     worker_thread.join();
     *requests = origin.requests();
     return variant;
+  }
+
+  static void SendReprocess(const Worker& worker, const std::string& page,
+                            const std::string& host) {
+    for (int i = 0; i < 40 && worker.api_port() <= 0; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    const std::string body = R"({"url":")" + page + R"(","hostname":")" + host +
+                             R"(","scheme":"http"})";
+    const std::string request =
+        "POST /v1/cache/reprocess HTTP/1.1\r\nHost: localhost\r\n"
+        "Content-Type: application/json\r\n"
+        "X-Requested-With: XMLHttpRequest\r\nConnection: close\r\n"
+        "Content-Length: " +
+        std::to_string(body.size()) + "\r\n\r\n" + body;
+    const int sock = test::ConnectTcp(worker.api_port(), 2);
+    ASSERT_GE(sock, 0);
+    ASSERT_EQ(test::SocketWrite(sock, request.data(), request.size()),
+              static_cast<ssize_t>(request.size()));
+    char buf[512];
+    const ssize_t n = test::SocketRead(sock, buf, sizeof(buf));
+    test::CloseSocket(sock);
+    ASSERT_GT(n, 0);
+    const std::string answer(buf, static_cast<size_t>(n));
+    EXPECT_NE(answer.find("200 OK"), std::string::npos) << answer;
   }
 
   static constexpr const char* kPage =
@@ -273,6 +345,86 @@ TEST_F(WorkerSubresourceGateTest, UnvouchedPageUsesNoCachedStylesheet) {
   EXPECT_EQ(variant.find("c3b2a1"), std::string::npos) << variant;
   EXPECT_NE(variant.find("0f0e0d"), std::string::npos) << variant;
   EXPECT_TRUE(requests.empty());
+}
+
+// The worker says once what to set when the sender does not know the host name
+// of the page, and nothing when it does, also when the origin refuses a sheet.
+TEST_F(WorkerSubresourceGateTest, UnknownHostNameIsLoggedOnce) {
+  std::vector<std::string> requests;
+  WarningRecordingHandler unknown;
+  // Two stylesheets on the page, so two reads are left out.
+  RunPage("/named1.html", kPage, /*host_vouched=*/false, &requests,
+          /*open_flags=*/0, /*held_flags=*/0, &unknown);
+  EXPECT_EQ(NameHints(unknown), 1);
+
+  WarningRecordingHandler known;
+  RunPage("/named2.html", kPage, /*host_vouched=*/true, &requests,
+          /*open_flags=*/0, /*held_flags=*/0, &known);
+  EXPECT_EQ(NameHints(known), 0);
+
+  // A stylesheet on another host is never requested, whatever the name.
+  WarningRecordingHandler other;
+  RunPage("/named3.html",
+          "<html><head><link rel=\"stylesheet\" "
+          "href=\"http://cdn.example.net/x.css\"></head><body>b</body></html>",
+          /*host_vouched=*/true, &requests, /*open_flags=*/0,
+          /*held_flags=*/0, &other);
+  EXPECT_EQ(NameHints(other), 0);
+
+  // A file that is not in the cache yet: the web server may still record it.
+  WarningRecordingHandler absent;
+  RunPage("/named4.html",
+          "<html><head><link rel=\"stylesheet\" href=\"/not-yet.css\"></head>"
+          "<body>b</body></html>",
+          /*host_vouched=*/false, &requests, /*open_flags=*/0,
+          /*held_flags=*/0, &absent);
+  EXPECT_EQ(NameHints(absent), 0);
+
+  // A file recorded from an anonymous request is used without the name.
+  WarningRecordingHandler recorded;
+  RunPage("/named5.html", kPage, /*host_vouched=*/false, &requests,
+          /*open_flags=*/AlternateMetadata::kFlagAnonymousRecorded,
+          /*held_flags=*/AlternateMetadata::kFlagAnonymousRecorded, &recorded);
+  EXPECT_EQ(NameHints(recorded), 0);
+
+  // The API and the mod_pagespeed module never confirm the name, also when the
+  // web server knows it.
+  WarningRecordingHandler api;
+  RunPage("/named6.html", kPage, /*host_vouched=*/false, &requests,
+          /*open_flags=*/0, /*held_flags=*/0, &api, Sender::kApi);
+  // The page was made again, and without its stylesheets.
+  EXPECT_THAT(api.infos(), ::testing::Contains(::testing::HasSubstr(
+                               "Wrote HTML variant for /named6.html")));
+  EXPECT_THAT(api.infos(),
+              ::testing::Contains(::testing::HasSubstr(
+                  "Sub-resource /open/open.css not used for /named6.html")));
+  EXPECT_EQ(NameHints(api), 0);
+}
+
+// The module's stylesheets come with an unconfirmed name, and their @import
+// rules are looked up the same way.
+TEST_F(WorkerSubresourceGateTest, UnknownHostNameIsNotLoggedForTheModule) {
+  WarningRecordingHandler module;
+  std::vector<std::string> requests;
+  RunPage("/module.css", "@import \"/open/open.css\"; .own { color: red; }",
+          /*host_vouched=*/false, &requests, /*open_flags=*/0,
+          /*held_flags=*/0, &module, Sender::kModule);
+  EXPECT_EQ(NameHints(module), 0);
+
+  WarningRecordingHandler options_only;
+  RunPage("/options.css", "@import \"/open/open.css\"; .own { color: red; }",
+          /*host_vouched=*/false, &requests, /*open_flags=*/0,
+          /*held_flags=*/0, &options_only, Sender::kOptionsOnly);
+  EXPECT_THAT(options_only.infos(),
+              ::testing::Contains(::testing::HasSubstr(
+                  "Sub-resource /open/open.css not used for /options.css")));
+  EXPECT_EQ(NameHints(options_only), 0);
+
+  WarningRecordingHandler front_end;
+  RunPage("/front-end.css", "@import \"/open/open.css\"; .own { color: red; }",
+          /*host_vouched=*/false, &requests, /*open_flags=*/0,
+          /*held_flags=*/0, &front_end);
+  EXPECT_EQ(NameHints(front_end), 1);
 }
 
 // A stylesheet the front end recorded from an anonymous request is used for a

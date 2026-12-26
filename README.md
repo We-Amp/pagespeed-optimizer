@@ -137,7 +137,9 @@ NGINX_PATH=/path/to/nginx bazel build --config=libc++ //src/nginx:ngx_pagespeed_
 cd deploy
 cp .env.example .env
 # Edit .env: set BACKEND_HOST and BACKEND_PORT to your origin
-# (default host.docker.internal:8081, a server on the Docker host)
+# (default host.docker.internal:8081, a server on the Docker host), and
+# PAGESPEED_SERVER_NAME to the host names of your site (from the release after
+# 2.14.0; until then, set --host-alias on the worker, see .env.example)
 docker compose up -d
 ```
 

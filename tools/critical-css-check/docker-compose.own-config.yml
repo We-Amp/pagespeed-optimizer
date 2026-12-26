@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2024-2026 We-Amp B.V.
+
+# First case of run.sh: an nginx config of your own, mounted over the one in the
+# image.
+services:
+  nginx:
+    volumes: ["./nginx.conf:/etc/nginx/nginx.conf:ro"]

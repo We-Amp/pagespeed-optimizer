@@ -134,3 +134,47 @@ docker/entrypoint-nginx.sh.
 {{- end -}}
 {{- $text -}}
 {{- end }}
+
+{{/*
+The host names of the site for nginx, separated by spaces, or nothing:
+nginx.serverName, else the hosts of the Ingress when it is enabled.  The same
+check as in docker/lib-nginx-conf.sh.
+*/}}
+{{- define "pagespeed.serverName" -}}
+{{- $given := .Values.nginx.serverName -}}
+{{- if kindIs "invalid" $given -}}
+{{- $given = "" -}}
+{{- end -}}
+{{- if not (kindIs "string" $given) -}}
+{{- fail "nginx.serverName must be a text: one host name, or several separated by spaces" -}}
+{{- end -}}
+{{- $source := "nginx.serverName" -}}
+{{- if and (not (trim $given)) .Values.ingress.enabled -}}
+{{- $source = "ingress.hosts (nginx.serverName is empty, so the names come from there)" -}}
+{{- range .Values.ingress.hosts -}}
+{{- $given = printf "%s %s" $given (default "" .host) -}}
+{{- end -}}
+{{- end -}}
+{{- $names := list -}}
+{{- range regexSplit "[\\s,]+" (trim $given) -1 -}}
+{{- if . -}}
+{{- if or (gt (len .) 253) (not (regexMatch "^(\\*(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?){2,}|[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)$" .)) -}}
+{{- fail (printf "%s: %q is not a host name; give names such as www.example.com or *.example.com, separated by spaces, without a scheme, port or path" $source .) -}}
+{{- end -}}
+{{- $names = append $names . -}}
+{{- end -}}
+{{- end -}}
+{{- join " " (uniq $names) -}}
+{{- end }}
+
+{{/*
+"true" when nginx.trustXForwardedProto is on, or nothing.
+*/}}
+{{- define "pagespeed.trustXForwardedProto" -}}
+{{- $trust := .Values.nginx.trustXForwardedProto -}}
+{{- if kindIs "bool" $trust -}}
+{{- if $trust }}true{{ end -}}
+{{- else if not (kindIs "invalid" $trust) -}}
+{{- fail (printf "nginx.trustXForwardedProto (%v) must be true or false" $trust) -}}
+{{- end -}}
+{{- end }}

@@ -215,6 +215,11 @@ struct CacheNotification {
   bool html_stored = false;
   bool markdown_compress = false;
 
+  // Not on the wire: the worker made this notification itself (a reprocess
+  // through the API, or an analysis), so host_vouched says nothing about what
+  // the web server knows.
+  bool internal_request = false;
+
   // Serialize to binary format (v6).
   // Returns empty vector if validation fails.
   std::vector<char> Serialize() const;
