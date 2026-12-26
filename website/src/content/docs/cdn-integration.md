@@ -4,7 +4,7 @@ description: 'Run mod_pagespeed behind Cloudflare, CloudFront or Fastly: how Var
 order: 24
 group: 'Configure'
 menu: true
-lastUpdated: 2026-11-30
+lastUpdated: 2026-12-26
 ---
 
 mod_pagespeed runs behind any CDN. The one thing to get right is how your CDN
@@ -42,6 +42,29 @@ for how those viewport classes drive the image pipeline.)
 However, most CDNs treat `Vary: User-Agent` as effectively uncacheable because
 they see every unique User-Agent string as a different cache key — not the 6
 capability classes that mod_pagespeed actually uses.
+
+### How a request gets its device class {#device-class}
+
+The module reads the class from the `User-Agent` text. Case does not matter,
+except for `2x` and `Retina`:
+
+| `User-Agent`                                                 | Class   |
+| ------------------------------------------------------------ | ------- |
+| contains `iPad` or `Tablet`, or `Android` without `Mobile`   | tablet  |
+| otherwise contains `Mobile`, `Android`, `iPhone` or `iPod`   | mobile  |
+| anything else                                                | desktop |
+
+The pixel density comes from the `Sec-CH-DPR` request header: 1.5 or more is
+high density. Without that header, phones count as high density, and so does a
+`User-Agent` that contains `2x` or `Retina`. Browsers send `Sec-CH-DPR` only to
+a site that asks for it with `Accept-CH: Sec-CH-DPR`. The optimizer's nginx module
+(containers) sends that header with HTML. The native Apache, nginx and IIS modules
+do not; add it yourself if you want it.
+
+When the copy for a visitor's device is not ready yet, the module can answer
+with the copy made for another device. On the native modules such a response has a
+lifetime of at most 60 seconds, so a shared cache soon asks again. The optimizer's
+nginx module (containers) gives it the normal lifetime.
 
 ### Impact
 
@@ -165,6 +188,11 @@ client. For images, choose one of:
   value for responses that send `Vary: Accept`. Leave its media type list
   empty: narrowing it can put a request with no `Accept` header (served WebP)
   and one that names only `image/jpeg` (served the original) under one key.
+  The setting also needs a default action for the other headers in `Vary`, and
+  optimized images name `User-Agent` there. With `bypass` for `User-Agent`,
+  Cloudflare does not cache these images; with `normalize` or `passthrough` it
+  keeps a copy for each full `User-Agent` string, which is correct but gives few
+  hits.
 - **Vary for Images** (Pro, Business and Enterprise plans, configured through
   the API only): declare that `.jpg`, `.jpeg` and `.png` have `image/avif` and
   `image/webp` variants, and Cloudflare caches each format separately.
@@ -173,6 +201,11 @@ client. For images, choose one of:
   type; they are served correctly, just not from the edge.
 - **A custom cache key on the `Accept` header** (Enterprise plans).
 - **Bypass the edge cache for images** with a Cache Rule.
+
+**Cache by device type** (all plans) adds `mobile`, `tablet` or `desktop` to the
+cache key. Cloudflare decides the type with its own rules, which are close to
+[the module's](#device-class) but not the same, and it does not separate
+`Accept`, `Save-Data` or pixel density.
 
 See Cloudflare's [Vary](https://developers.cloudflare.com/cache/concepts/vary/)
 and
@@ -193,14 +226,61 @@ Add `Accept` to the cache policy for images, and normalize it first with a
 CloudFront Function on the viewer request (the mapping above), so the cache
 key holds three values instead of every browser's `Accept` string. Do not add
 the `CloudFront-Is-*-Viewer` device headers for images: mod_pagespeed does not
-read them, so they split the cache without changing the bytes. The device
-class cannot vary behind CloudFront anyway: the origin sees `Amazon CloudFront`
-as the User-Agent of every request. `Save-Data` is not forwarded either unless
+read them, so they split the cache without changing the bytes. With no
+`User-Agent` in the cache policy either, every visitor gets the desktop copy,
+because the origin sees `Amazon CloudFront` as the User-Agent of every request.
+`Save-Data` is not forwarded either unless
 it is in the policy; add it if you want those visitors to get the lighter
 image, at the cost of a second copy per format.
 
 **Recommendation:** Key images on the normalized `Accept`, plus `Save-Data` if
 you want to honour it. Leave CSS/JS caching as-is.
+
+To serve phones and tablets their own copies too, let the function replace
+`User-Agent` with one short value per [device class](#device-class). This
+function does both headers:
+
+```js
+function handler(event) {
+    var request = event.request;
+    var headers = request.headers;
+    var accept = headers.accept ? headers.accept.value : '';
+    var ua = headers['user-agent'] ? headers['user-agent'].value : '';
+
+    if (accept.includes('image/avif')) {
+        accept = 'image/avif';
+    } else if (accept === '' || accept.includes('image/webp') ||
+               accept.includes('image/*') || accept.includes('*/*')) {
+        accept = 'image/webp';
+    } else {
+        accept = 'image/jpeg';
+    }
+    headers.accept = { value: accept };
+
+    var dense = /2x|Retina/.test(ua) ? ' Retina' : '';
+    if (/ipad|tablet/i.test(ua) || (/android/i.test(ua) && !/mobile/i.test(ua))) {
+        ua = 'device-class tablet' + dense;
+    } else if (/mobile|android|iphone|ipod/i.test(ua)) {
+        ua = 'device-class Mobile';
+    } else {
+        ua = 'device-class' + (dense || ' desktop');
+    }
+    headers['user-agent'] = { value: ua };
+    return request;
+}
+```
+
+1. Associate the function with the **viewer request** event of the cache
+   behavior that serves your images, and of no other behavior: the origin sees
+   the short value instead of the browser's `User-Agent`.
+2. Add both `Accept` and `User-Agent` to the headers in that behavior's **cache
+   policy**. CloudFront then sends them to the origin as well.
+3. Set the policy's **Minimum TTL** to 0. With a higher value CloudFront also
+   caches responses marked `private` or `no-store`.
+
+Do not forward `User-Agent` with an origin request policy alone. That policy
+does not change the cache key, so the copy made for the first visitor's device
+would go to everyone.
 
 ### Fastly
 
@@ -215,11 +295,22 @@ its own cache entry.
 
 **Recommendation:** Use custom VCL to normalize `req.http.Accept` into the
 three classes above (`image/avif`, `image/webp`, the original type) and
-`User-Agent` into capability classes, and add both to the cache key in
-`vcl_hash`, or bypass the cache for images. Do not strip `User-Agent` from
+`User-Agent` into capability classes, or bypass the cache for images. `Vary` then
+keeps the copies apart. Do not strip `User-Agent` from
 `Vary` and rely on mod_pagespeed's classification: the origin only classifies
 on a cache miss, so Fastly would serve the first device class's copy to
-everyone.
+everyone. The [VCL below](#cache-per-device-class) does the `User-Agent` part.
+
+### Akamai
+
+By default Akamai does not cache a response with a `Vary` header, other than
+`Vary: Accept-Encoding` on a compressed response, so optimized images are not
+cached at the edge. The **Remove Vary Header** behavior makes them cacheable, but
+then one visitor's copy goes to everyone. Some Akamai products turn it on by
+default. Check it for your image rules, and leave it off unless the cache key
+separates the copies. See Akamai's
+[Remove Vary Header](https://techdocs.akamai.com/property-mgr/docs/rm-vary-header)
+documentation.
 
 ### Other CDNs / no CDN
 
@@ -227,6 +318,92 @@ If mod_pagespeed is your edge (no CDN in front), the Vary headers work correctly
 Downstream browser caches and ISP proxies handle `Vary: User-Agent` at the
 per-client level, which produces correct behavior since each client has a stable
 User-Agent.
+
+## Cache one copy per device class {#cache-per-device-class}
+
+A cache that honours `Vary` keeps a copy for every different `User-Agent`
+string. To get one copy per [device class](#device-class) instead, replace the
+header on image requests with a short value that the module puts in the same
+class. The server behind the cache then logs that value for image requests, not
+the browser's name.
+
+**Varnish or Fastly**, in `vcl_recv`:
+
+```vcl
+if (req.url ~ "(?i)\.(jpe?g|png|gif|webp|avif)(\?|$)") {
+  if (req.http.User-Agent ~ "(?i)ipad|tablet" ||
+      (req.http.User-Agent ~ "(?i)android" && req.http.User-Agent !~ "(?i)mobile")) {
+    if (req.http.User-Agent ~ "2x|Retina") {
+      set req.http.User-Agent = "device-class tablet Retina";
+    } else {
+      set req.http.User-Agent = "device-class tablet";
+    }
+  } elsif (req.http.User-Agent ~ "(?i)mobile|android|iphone|ipod") {
+    set req.http.User-Agent = "device-class Mobile";
+  } elsif (req.http.User-Agent ~ "2x|Retina") {
+    set req.http.User-Agent = "device-class Retina";
+  } else {
+    set req.http.User-Agent = "device-class desktop";
+  }
+}
+```
+
+The cache still separates the copies by the module's `Vary` header, so nothing
+has to change in `vcl_hash` for the device class. Normalize `Accept` as well,
+with the [mapping above](#image-format-negotiation).
+
+**nginx** with `proxy_cache`. The `map` blocks and `proxy_cache_path` go in the
+`http` block, the `location` in the `server` block. First create the parent directory
+of the cache, with `sudo mkdir -p /var/cache/nginx`; without it nginx does not start:
+
+```nginx
+proxy_cache_path /var/cache/nginx/images keys_zone=images:10m max_size=1g inactive=1h;
+
+map $http_user_agent $device_view {
+    "~*ipad|tablet"                tablet;
+    "~*^(?!.*mobile).*android"     tablet;
+    "~*mobile|android|iphone|ipod" mobile;
+    default                        desktop;
+}
+map $http_user_agent $device_density {
+    "~2x|Retina" " Retina";
+    default      "";
+}
+map "$device_view$device_density" $device_class_ua {
+    "mobile"         "device-class Mobile";
+    "mobile Retina"  "device-class Mobile";
+    "tablet"         "device-class tablet";
+    "tablet Retina"  "device-class tablet Retina";
+    "desktop Retina" "device-class Retina";
+    default          "device-class desktop";
+}
+```
+
+```nginx
+location ~* \.(jpe?g|png|gif|webp|avif)$ {
+    proxy_pass http://origin.example.internal;
+    proxy_set_header Host $host;
+    proxy_set_header User-Agent $device_class_ua;
+    # Repeat your other proxy_set_header lines here: nginx drops those at
+    # server level as soon as a location has one of its own.
+
+    proxy_cache images;
+    proxy_cache_key "$scheme$host$request_uri|$http_accept|$http_save_data|$http_sec_ch_dpr|$device_class_ua";
+    proxy_ignore_headers Vary;
+    proxy_cache_bypass $http_authorization;
+    proxy_no_cache $http_authorization;
+}
+```
+
+`proxy_ignore_headers Vary` makes nginx ignore every `Vary` header, so the key
+must hold all four headers that choose the image. Do not leave one out. Do not use
+this recipe for images that differ per visitor, or for which your site sends
+another name in `Vary`, such as `Cookie` or `Origin`. Exclude those paths, or send
+`Cache-Control: private` for them. Set `proxy_pass` to the server that runs the
+module.
+
+For cached HTML the key is different; see
+[Downstream caching](/docs/downstream-caching/#vary).
 
 ## Behind a TLS terminator, load balancer or CDN {#behind-a-tls-terminator-load-balancer-or-cdn}
 
@@ -278,4 +455,4 @@ Have the proxy overwrite the header rather than append to it, and do not expose 
 
 **3. Send `.pagespeed.` requests to the server that runs the module.** When you serve resources from a CDN hostname with [`MapRewriteDomain`](/docs/domain-configuration/#maprewritedomain), that hostname's origin must be the server that runs the module, because only the module can answer a `.pagespeed.` request. A CDN that pulls from a separate storage bucket gets a 404 for them (see [Why does a `.pagespeed.` URL return 404?](/docs/troubleshooting/#optimized-resources-return-404)). Authorize the CDN hostname with [`Domain`](/docs/configuration/#domain) so that the module may fetch and rewrite the resources named under it.
 
-**Caching the HTML in front of the module.** The module sends HTML so that shared caches do not keep it. If a CDN or cache in front is meant to store rewritten HTML, read [Downstream caching with nginx proxy_cache and Varnish](/docs/downstream-caching/) first: it explains how to key the cache and how the module purges stale pages. For images behind a CDN, key on the normalized `Accept` header as described [above](#image-format-negotiation).
+**Caching the HTML in front of the module.** The module sends HTML so that shared caches do not keep it. If a CDN or cache in front is meant to store rewritten HTML, read [Downstream caching with nginx proxy_cache and Varnish](/docs/downstream-caching/) first: it explains how to key the cache and how the module purges stale pages. For images behind a CDN, key on the normalized `Accept` header as described [above](#image-format-negotiation). While you run an [A/B experiment](/docs/experiments/#shared-cache), do not store HTML in the CDN, or make the group part of the cache key.

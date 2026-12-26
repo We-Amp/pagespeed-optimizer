@@ -2,7 +2,7 @@
 title: 'Cache purge in an optimizing proxy: what one URL touches'
 description: 'Purging one URL reaches more than one cache entry. How the native module validates purges at lookup time, and why the optimizer worker deletes instead.'
 date: 2026-06-13
-lastUpdated: 2026-12-01
+lastUpdated: 2026-12-26
 tags: ["caching", "cache-invalidation", "architecture", "wordpress", "operations"]
 product: "2.0"
 draft: false
@@ -64,7 +64,7 @@ The original authors framed it as a choice between invalidating "that entry only
 ## What this means in practice
 
 - **Purge is per server, or per pod.** A purge only acts on the cache of the node that received it. The native module records it in that node's purge set; the worker deletes the key from that instance's cache volume. Either way, in a multi-server deployment you have to send the purge to every node. mod_pagespeed does not propagate purges across servers, as the [cache modes docs](/docs/cache-modes/#multi-server-deployments) state. In the Helm chart each pod has its own cache volume, so with more than one replica the purge has to reach every pod, not just the Service. Front a fleet with a small fan-out script or a config-management hook.
-- **A full flush exists in both.** The native module takes `purge=*` from its global admin page, or a touched `cache.flush` file when purging is off; the worker takes a full purge through its cache API, which resets the volume. The targeted purge handles the common case, and the full flush is the floor to fall back to.
+- **A full flush exists in both.** The native module takes `purge=*` from its global admin page, or a touched [`cache.flush` file](/docs/cache-modes/#flush-the-entire-cache) (up to 2.13.0 only with `EnableCachePurge` off); the worker takes a full purge through its cache API, which resets the volume. The targeted purge handles the common case, and the full flush is the floor to fall back to.
 - **You often do not need to purge at all.** Assets under content-hashed URLs invalidate themselves: change the bytes, the hash changes, and the old URL is never requested again. [Why optimized URLs carry a content hash](/blog/content-hash-urls/) covers that path. Purge is for the cases where the URL stays put and the content moves underneath it.
 - **For routine deploys, [conditional revalidation](/blog/conditional-revalidation-304-vs-active-purge/) is usually cheaper than purge.** It keeps optimized variants when only the HTML changed, instead of forcing a rebuild. The [Cache-Control guide](/docs/cache-control/) walks through when to reach for which.
 

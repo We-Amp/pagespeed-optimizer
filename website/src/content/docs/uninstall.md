@@ -3,7 +3,7 @@ title: 'Uninstall and rollback'
 description: 'Remove mod_pagespeed per shape (apt, dnf, cPanel, Docker, Helm, IIS, NuGet), what each leaves behind, cache cleanup, and rolling back a release.'
 order: 56
 group: 'Operate'
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-26
 datePublished: 2026-10-08
 faq:
   - q: 'Does removing the packages delete the cache?'
@@ -17,27 +17,103 @@ out of the web server, stop the worker, then decide what to do with the cache
 and configuration each shape leaves behind. The last section covers rolling
 back to a previous release instead.
 
-Before you remove the module, remove or comment out the `pagespeed` directives
-and, on nginx, any `load_module` line you added by hand: a web server that starts with
-directives from a module that is gone fails to start.
+## Turn it off without removing it {#turn-off}
+
+If a page is broken, do this first. Visitors get your original pages at once:
+
+| Server | Change | Then run |
+| --- | --- | --- |
+| nginx | In the `server` block of your site, replace `pagespeed on;` with `pagespeed standby;` | `sudo nginx -t && sudo systemctl reload nginx` |
+| Apache | Set `ModPagespeed off` in the virtual host of your site, or in `pagespeed.conf` for all sites | `sudo apachectl configtest && sudo systemctl reload apache2` (`httpd` on Enterprise Linux) |
+| IIS | Replace `pagespeed on` with `pagespeed off` in the `pagespeed.config` of your site | nothing: IIS reads the change by itself |
+
+On nginx, use `standby` rather than `off`: pages that a browser or CDN still has keep
+their optimized files. With `pagespeed off;` those files answer `404`.
 
 ## Apache and nginx packages
 
+First take your own settings out of the web server's configuration. A web server with
+directives from a module that is gone does not start.
+
+### nginx {#nginx-package}
+
+1. Find the lines:
+
+   ```bash
+   sudo grep -rnE 'pagespeed|x_verified_bot' /etc/nginx
+   ```
+
+   In your own files, remove the `pagespeed ...;` lines, the `include` lines for the
+   admin pages, and a `load_module` line you added by hand. Remove a `location` block
+   for pagespeed as a whole. Remove what uses a variable of the module too, such as
+   `$x_verified_bot`. From a `log_format`, take out only the variable, such as
+   `$pagespeed_html_cache_rule`, and keep the rest of the line: an `access_log` that
+   names a missing format stops nginx from starting. Leave the
+   package's own file, `snippets/pagespeed_admin_localhost.conf`.
+
+2. Test the configuration and remove the packages:
+
+   ```bash
+   # Debian / Ubuntu
+   sudo nginx -t
+   sudo apt-mark manual nginx     # keep nginx when the module pulled it in
+   sudo apt-get remove nginx-module-pagespeed pagespeed-optimizer
+   ```
+
+   ```bash
+   # AlmaLinux / RHEL / Rocky
+   sudo nginx -t
+   sudo dnf remove --noautoremove nginx-module-pagespeed pagespeed-optimizer
+   ```
+
+3. Restart nginx; do not reload. With 2.13.0 or earlier, a later reload can stop
+   nginx.
+
+   ```bash
+   sudo nginx -t && sudo systemctl restart nginx
+   ```
+
+   If the test in this step names an unknown variable or directive, remove it and
+   repeat this step. The test in step 2 cannot find it, because the module is still
+   loaded there.
+
+With nginx.org's nginx, the module package is `nginx-module-pagespeed-nginxorg`.
+
+### Apache {#apache-package}
+
+The package takes its own files out of use. Remove only the `ModPagespeed` lines you
+added elsewhere, such as in a virtual host or in `.htaccess`. This lists those under
+`/etc/apache2` (`/etc/httpd` on Enterprise Linux):
+
 ```bash
-# Debian / Ubuntu: keep the configuration files, or purge them
-sudo apt-mark manual apache2                                     # Apache: keep Apache when the module pulled it in
-sudo apt-get remove mod-pagespeed pagespeed-optimizer            # Apache
-sudo apt-mark manual nginx                                       # nginx: keep nginx when the module pulled it in
-sudo apt-get remove nginx-module-pagespeed pagespeed-optimizer   # nginx
-sudo apt-get purge  mod-pagespeed pagespeed-optimizer            # also removes configuration and the default cache
-# AlmaLinux / RHEL / Rocky
-sudo dnf remove --noautoremove mod-pagespeed pagespeed-optimizer            # Apache: --noautoremove keeps httpd
-sudo dnf remove --noautoremove nginx-module-pagespeed pagespeed-optimizer   # nginx: --noautoremove keeps nginx
-sudo systemctl restart apache2   # httpd on Enterprise Linux, or nginx
+sudo grep -rniE --exclude=pagespeed.conf --exclude=pagespeed_daemon.conf --exclude=pagespeed_libraries.conf '^[^#]*ModPagespeed' /etc/apache2
 ```
 
-On nginx, restart after removing the module; do not reload. With 2.13.0 or
-earlier, a later reload can stop nginx.
+Search the `.htaccess` files in your web roots as well, for example under `/var/www`.
+`configtest` does not read them, and a `ModPagespeed` line that stays behind gives an
+error 500 there:
+
+```bash
+sudo grep -rniE --include=.htaccess '^[^#]*ModPagespeed' /var/www
+```
+
+```bash
+# Debian / Ubuntu
+sudo apt-mark manual apache2     # keep Apache when the module pulled it in
+sudo apt-get remove mod-pagespeed pagespeed-optimizer
+sudo apachectl configtest && sudo systemctl restart apache2
+```
+
+```bash
+# AlmaLinux / RHEL / Rocky
+sudo dnf remove --noautoremove mod-pagespeed pagespeed-optimizer
+sudo apachectl configtest && sudo systemctl restart httpd
+```
+
+### What stays on the server {#what-stays}
+
+On Debian and Ubuntu, `apt-get purge` instead of `remove` also deletes the packages'
+configuration files and the worker's default cache.
 
 :::warning[Removing the module package can take the web server with it]
 When the module package pulled the web server in as a dependency, the package
@@ -61,12 +137,23 @@ configuration and the default cache):
 - The worker cache at `/var/cache/pagespeed-optimizer`. `purge` removes only
   this default location; a relocated cache directory is yours to remove, and
   so is the module's own cache under `FileCachePath`
-  (`/var/cache/ngx_pagespeed` in the nginx examples).
+  (`/var/cache/ngx_pagespeed` in the nginx examples, `/var/cache/mod_pagespeed` on
+  Apache). A `/etc/nginx/snippets/pagespeed_admin_restrict.conf` you made is yours
+  too.
+- On nginx, until `purge`: `/etc/nginx/snippets/pagespeed_admin_localhost.conf` and
+  `/usr/share/nginx/modules-available/mod-pagespeed.conf`.
 - The repository: `/etc/apt/sources.list.d/modpagespeed.list` and
   `/usr/share/keyrings/modpagespeed-archive-keyring.gpg`, or
   `/etc/yum.repos.d/modpagespeed.repo` and
   `/etc/pki/rpm-gpg/RPM-GPG-KEY-modpagespeed`. Delete them to stop the
   repository from being offered.
+
+On every system, also after `purge`, these stay:
+
+- A link to the worker's service that points to nothing. To delete it:
+  `sudo rm -f /etc/systemd/system/multi-user.target.wants/pagespeed-optimizer.service`.
+- On Apache, `/var/log/pagespeed/` with the file `stats_log_global`.
+- The system user and group `pagespeed`.
 
 On the Red Hat family, rpm has no purge step. From 2.13.0, `dnf remove` keeps
 the worker cache at `/var/cache/pagespeed-optimizer` and
@@ -251,6 +338,11 @@ an empty cache:
   optimizer did not write, when its access rules (`rsl_cap_enforcement`) are on,
   or when your web-server configuration or the optimizer's own settings still
   name it. A `v1` directory that is still named keeps its cache files as well.
+  A web server that still uses an old directory with access rules keeps the
+  rules and keys as they were at the upgrade. Change its cache path soon, and
+  delete the directory once no web server uses it. If you limited
+  `ReadWritePaths` to `v4`, the optimizer cannot clean the older directories:
+  allow the parent directory, or delete them yourself.
 - **The Apache and nginx modules and the Envoy filter** delete old files of
   their own cache, under `FileCachePath`, when the server starts or reloads.
   They also delete files of another cache size that were not written for 24

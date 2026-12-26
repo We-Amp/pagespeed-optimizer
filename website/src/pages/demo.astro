@@ -11,7 +11,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import CTAButton from '../components/CTAButton.astro';
 import PageHero from '../components/PageHero.astro';
 import { monthYear } from '../lib/instrument';
-import { FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
+import { FREE_TO_RUN_LINE, PAGE_LIFETIME_VERSION } from '../data/product-facts.mjs';
 import metricsData from '../data/demo-metrics.json';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
@@ -420,7 +420,7 @@ const most = Math.max(...sites.map((s) => s.saved));
             />
             <p class="mt-3">
               That can still be the original at first. The worker's version follows once it is ready.
-              From 2.14.0 the page needs a lifetime for a HIT, for example Cache-Control: max-age.
+              From {PAGE_LIFETIME_VERSION} the page needs a lifetime for a HIT, for example Cache-Control: max-age.
             </p>
           </div>
         </li>

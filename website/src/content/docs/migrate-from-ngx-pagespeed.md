@@ -4,7 +4,7 @@ description: 'Replace an open-source ngx_pagespeed build, compiled in or from a 
 order: 13
 group: 'Upgrade and migrate'
 menu: true
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 datePublished: 2026-10-08
 faq:
   - q: 'Do my pagespeed directives carry over from ngx_pagespeed?'
@@ -37,7 +37,7 @@ sudo nginx -v
 # prints a line when nginx itself was built with ngx_pagespeed
 sudo nginx -V 2>&1 | grep -o 'ngx_pagespeed[^ ]*'
 # the header is present when the module is active
-curl -I http://localhost/ | grep X-Page-Speed
+curl -s -o /dev/null -D - https://<your-domain>/ | grep -i '^x-page-speed'
 ```
 
 Back up on Debian and Ubuntu:
@@ -103,7 +103,7 @@ decide whether to move nginx back to the distribution package too; otherwise
    `unknown directive "pagespeed"`, no line loads the module; see
    [nginx: unknown directive "pagespeed"](/docs/nginx-unknown-directive-pagespeed/).
 4. **Test and restart:** `sudo nginx -t && sudo systemctl restart nginx`.
-5. **Verify:** `curl -I http://localhost/ | grep X-Page-Speed`. The header
+5. **Verify:** `curl -s -o /dev/null -D - https://<your-domain>/ | grep -i '^x-page-speed'`. The header
    is present and reads `on` by default; set the server-wide
    [`ExposeVersionInHeaders`](/docs/configuration/#expose-version-in-headers) option
    if you want it to carry the module version. [Is it working?](/docs/is-it-working/) has

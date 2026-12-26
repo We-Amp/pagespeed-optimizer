@@ -4,7 +4,7 @@ description: 'Move a 1.15 install to the current mod_pagespeed in place: one pac
 order: 12
 group: 'Upgrade and migrate'
 menu: true
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 datePublished: 2026-10-08
 faq:
   - q: 'Does my 1.15 configuration carry over?'
@@ -120,7 +120,7 @@ the exceptions.
 ## Verify
 
 ```bash
-curl -I http://localhost/ | grep -i -E 'X-Mod-Pagespeed|X-Page-Speed'
+curl -s -o /dev/null -D - https://<your-domain>/ | grep -iE '^(x-mod-pagespeed|x-page-speed)'
 ```
 
 The header name is unchanged; its value is `on` unless you set

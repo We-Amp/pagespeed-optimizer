@@ -4,7 +4,7 @@ description: 'Operator guide to the experimental HTML cache: report-only first, 
 order: 60.5
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-26
 ---
 
 This page is the operator guide to the module's HTML cache in `serve-variants`
@@ -29,7 +29,8 @@ served unless every step in [Turn it on](#turn-it-on) is done. The safe first st
 `report-only`, which only counts and logs (see [First step: report-only](#first-step-report-only)
 below), and `off` turns the HTML cache off entirely.
 
-On IIS the notes in the [IIS section](#iis) below apply.
+On IIS the notes in the [IIS section](#iis) below apply. To treat some paths
+differently, see [HTML cache rules per path](/docs/html-cache-path-rules/).
 
 ## First step: report-only
 
@@ -47,7 +48,7 @@ pagespeed DaemonHtmlCache report-only;
 On IIS, in the configuration file: `pagespeed DaemonHtmlCache report-only`.
 
 - **What it does.** With an optimizer library that publishes the HTML store
-  policy (C API minor version 12 or later), it judges each HTML response the module
+  policy (C API minor version 14 or later), it judges each HTML response the module
   rewrites (a `200` with a body, not a `HEAD`) and counts whether the policy
   would store it (`daemon_html_evaluated`, `daemon_html_would_store`,
   `daemon_html_refused_<reason>`). It never stores or serves anything, never
@@ -118,13 +119,49 @@ module and the worker have to agree:
   `PAGESPEED_HTML_MODE=markdown-static`, or in the Helm chart add `--html-mode`
   and `markdown-static` to `worker.extraArgs`.
 - The module needs `AgentOptimize on` and `DaemonHtmlCache serve-variants`.
-- A `LogDir` is needed for the decision log (below).
+  Neither turns the other on.
+- `LogDir` is optional. Without it there is no decision log, but serving works.
 - nginx must be 1.13.10 or later.
 
 With the module and the optimizer both on 2.12.0 or later, `html_mode` governs only
 the optimizer's own nginx front, so a worker that also serves that front keeps
 optimizing its HTML in `full`. A new module next to an older worker, or an older
 optimizer library, still asks for a Markdown mode.
+
+### What is missing, and how to fix it {#what-is-missing}
+
+When serving is off, the module logs one line for each missing piece, with the
+fix:
+
+```text
+DaemonHtmlCache: agent serving is off: <what>; fix: <fix>
+```
+
+Two pieces have a line in other words: a `LogDir` that is not set, and an optimizer
+library that is one version too old.
+
+The admin console's HTML cache report shows the pieces of the last 10 minutes
+under "Serving is off because". Each piece also has a statistic,
+`daemon_html_serve_gap_<code>`: the time, in Unix seconds, it was last seen. Only
+a time in the last 10 minutes counts; an older one is solved, or the site had no
+traffic. `restart_order` has no statistic and no log line: only `pagespeed-doctor`
+reports it.
+
+| Code | What to do |
+|---|---|
+| `library_missing` | Install `pagespeed-optimizer`, set `DaemonSocketPath`, then restart the web server. |
+| `library_below_1_15` | Upgrade `pagespeed-optimizer` and restart it. Then restart the web server; a reload is not enough. |
+| `module_agent_optimize_off` | Add `AgentOptimize on` in the `server` block or virtual host of the site. |
+| `module_report_only` | Nothing is wrong: `DaemonHtmlCache` is `report-only`. Set `serve-variants` when you are ready. |
+| `worker_config_missing` | Start the optimizer, and check that `DaemonVolumePath` names the directory it uses. |
+| `worker_agent_optimize_off` | Start the optimizer with `--agent-optimize`. |
+| `worker_html_mode` | Upgrade `pagespeed-optimizer`, and do not set `--html-mode off`. |
+| `policy_rule_refused` | Correct the [`DaemonHtmlCachePolicy`](/docs/html-cache-path-rules/) line that the log names, then restart. Until then nothing is stored or served. This happens on IIS; Apache and nginx [refuse such a line](/docs/html-cache-path-rules/#check-a-rule-before-you-use-it) in the config test. |
+| `logdir_unset` | Serving works. Set `LogDir` if you want the decision log. |
+| `restart_order` | The web server or the optimizer still runs files from before an upgrade, so serving can stop. Restart the optimizer, then restart the web server; a reload is not enough. |
+
+`pagespeed-doctor` [checks the same chain](/docs/pagespeed-doctor/#what-it-checks)
+on Apache and nginx.
 
 ## Turn it on
 
@@ -140,18 +177,8 @@ Do the steps in this order.
    only for virtual hosts that have a PageSpeed directive of their own, such as
    `ModPagespeed on`. Inside `<Location>`, `<Directory>` or `.htaccess`,
    `AgentOptimize on` does not turn serving on. To keep
-   private pages such as `/account/` out, the safest way is that your application
-   sends `Cache-Control: private` or `no-store` with them: such a page is never
-   stored. A copy from before you added the header can still be answered until it
-   expires, so [purge](#purging) those pages. You can also add a rule at the same level as the two directives,
-   `ModPagespeedDaemonHtmlCachePolicy /account* off` (from 2.13.0; on nginx
-   `pagespeed DaemonHtmlCachePolicy /account* off;`).
-   `AgentOptimize off` inside a location or directory keeps out only requests
-   that also end there. It does **not** work for `/account/` when your site sends
-   that to `index.php`, as WordPress, Drupal and Laravel do. In 2.12.0 and
-   earlier, use `ModPagespeedDisallow "*/account*"` in the virtual host, not
-   inside `<Location>`. It matches the full URL, so start the pattern with `*`. It
-   also turns off all other optimization for these pages.
+   private pages such as `/account/` out, see [Keep a path out](#keep-a-path-out)
+   before you go on.
 
    The two directives for this step:
 
@@ -176,8 +203,7 @@ Do the steps in this order.
    would gain nothing from `serve-variants`.
 4. Change the value to `serve-variants` and reload. The log then says that the
    optimizer library and worker allow serving. If they do not, the module logs
-   why (for example, that the optimizer does not derive Markdown copies of
-   stored pages, or that the optimizer library is older than C API minor version 15) each time that state
+   [what is missing](#what-is-missing) each time that state
    changes, and keeps running as `report-only`;
    `daemon_html_serve_unavailable` counts the HTML responses seen in that
    state.
@@ -196,6 +222,37 @@ Do the steps in this order.
 To switch back, set `DaemonHtmlCache report-only` and reload, or `off` (the
 default) to stop the report too; either is the kill switch.
 
+### Keep a path out
+
+For private pages, the safest way is that your application sends
+`Cache-Control: private` or `no-store` with them: such a page is never stored.
+A copy from before you added the header can still be answered until it expires, so
+[purge](#purging) those pages.
+
+You can also use a [path rule](/docs/html-cache-path-rules/#keep-paths-out) with `off`. It looks
+at the address the visitor asked for, so it also works when your site sends every
+page to `index.php`:
+
+```apache
+ModPagespeedDaemonHtmlCachePolicy /account* off
+```
+
+```nginx
+pagespeed DaemonHtmlCachePolicy /account* off;
+```
+
+Pages that were stored earlier are not answered while the rule is there.
+
+These rules need 2.13.0 or later. In 2.12.0 and earlier, use
+`ModPagespeedDisallow "*/account*"` in the virtual host, not inside `<Location>`. It
+matches the full URL, so start the pattern with `*`. It also turns off all other
+optimization for these pages.
+
+You can also turn `AgentOptimize` off for a location or directory. Then the
+location where the request **ends** decides. If your site sends `/account/` to
+`/index.php`, as WordPress, Drupal and Laravel do, turning it off for `/account/`
+does **not** keep the page out.
+
 ## What is stored and what is served
 
 A page is stored only when all of these hold:
@@ -207,8 +264,8 @@ A page is stored only when all of these hold:
   `Expires`). A page without one, and a `no-cache` page, is refused as
   `no_lifetime`, unless it has an `ETag` or `Last-Modified`: then it is stored
   but never served, and it still counts in `daemon_html_would_store`.
-  `DaemonHtmlCacheAgentDefaultMaxAge` (default off) gives a page with no
-  caching headers a lifetime.
+  You can give a page with no caching headers a lifetime; see
+  [below](#pages-without-caching-headers).
   On nginx, an `add_header Cache-Control` beside the origin's own line leaves
   the page with no lifetime (see [nginx](#nginx) below).
 - Its headers allow a shared cache to keep it: no `Set-Cookie`,
@@ -255,6 +312,49 @@ after the stored page expires, also gets HTML.
 With `reload-html` in
 [`IgnoreClientDirectives`](/docs/cache-modes/#ignore-client-directives), these
 requests get the stored Markdown copy as well.
+
+### Pages without caching headers
+
+By default the cache does not serve a page whose origin says nothing about
+caching. `DaemonHtmlCacheAgentDefaultMaxAge` gives such pages a lifetime in
+seconds (0 to 86400; the default 0 is off). Such pages are answered to any client
+that asks for Markdown and, with `serve-cached-html` on Apache and nginx, also to AI
+agents. Set it at server or virtual host level:
+
+```apache
+ModPagespeedDaemonHtmlCacheAgentDefaultMaxAge 300
+```
+
+```nginx
+pagespeed DaemonHtmlCacheAgentDefaultMaxAge 300;
+```
+
+> **Use it only when every anonymous visitor gets the same page.** If a page
+> differs by country, language, IP address or A/B test, and says so in no `Vary`
+> or cookie, every agent gets the copy made for the first visitor. Give such
+> pages `Cache-Control: private` first.
+
+- It applies only when `DaemonHtmlCache` serves, `AgentOptimize` is on and
+  `DaemonHtmlCacheServeScope` is `agents` (the default). Otherwise the log says at
+  startup that it has no effect.
+- A page with any caching header is not affected: `Cache-Control`, `Expires`,
+  `Pragma`, `Surrogate-Control`, `CDN-Cache-Control`, `Edge-Control` or
+  `X-Accel-Expires`, from the origin or from your server configuration. `ETag`
+  and `Last-Modified` do not count as caching headers. By default IIS sends only
+  those two with static `.html` files, so there the setting covers all of them.
+- A header that is added after the module has run, for example by
+  `more_set_headers` on nginx, is not seen. Send `Cache-Control: private` from the
+  origin.
+- The page is stored only from a request without a login, and without cookies
+  other than the [ignored ones](/docs/html-cache-path-rules/#ignored-cookies).
+- `DaemonHtmlCacheMaxAge` limits the value. When you change either value, these
+  pages are not answered until they are stored again.
+- Before you turn it on, `daemon_html_refused_no_lifetime_absent` and
+  `daemon_html_would_store_validators_only` show how many pages it could add.
+  Afterwards, `daemon_html_would_store_agent_default` counts them.
+
+To set a lifetime for some paths only, use a
+[path rule](/docs/html-cache-path-rules/#give-pages-without-caching-headers-a-lifetime).
 
 ### The Markdown response
 
@@ -349,7 +449,8 @@ Consequences to plan for:
   response would otherwise be stored.
 - A static file nginx serves without an upstream `Cache-Control` has no
   lifetime of its own, because `expires` is applied after the store decision.
-  Such pages are never served as Markdown on nginx.
+  Such pages are never served as Markdown on nginx, unless you give them a
+  lifetime; see [Pages without caching headers](#pages-without-caching-headers).
 - `add_header Cache-Control ...` adds a second `Cache-Control` line beside the
   origin's. Two lines with different `max-age` values conflict, so the page
   keeps no lifetime and is never served as Markdown. Set the lifetime at the
@@ -383,7 +484,8 @@ On Apache the directive is `ModPagespeedDaemonHtmlCacheGrace 600`.
 
 - **Default.** When `DaemonHtmlCacheGrace` is not set, the window is 3600
   seconds under `DaemonHtmlCacheServeScope agents` (the default scope), 0 under
-  `all`, and 0 for pages stored through `DaemonHtmlCacheAgentDefaultMaxAge`,
+  `all`, and 0 for pages stored through `DaemonHtmlCacheAgentDefaultMaxAge` or
+  through `default-max-age=` of a [path rule](/docs/html-cache-path-rules/),
   always capped by `DaemonHtmlCacheMaxAge`. `auto` is not a value you can
   write; it only names this default. A value you set (0 to 86400) applies to
   every page, and takes effect only under `serve-cached-html`: in any other
@@ -410,8 +512,10 @@ On Apache the directive is `ModPagespeedDaemonHtmlCacheGrace 600`.
   its answer is stored again. That request gets the origin's answer, as it
   would without grace. A `HEAD` request and a request that prefers Markdown
   never refresh. A request a front controller answers after an internal
-  redirect counts once. There is no background fetch: a page never sees more
-  origin requests than it would without grace.
+  redirect counts once. Each server process counts its own 30 seconds, so with
+  many processes a page can see several refresh requests in that time. There is
+  no background fetch: a page never sees more origin requests than it would
+  without grace.
 - **Markdown.** Under `serve-cached-html` (on IIS, under `serve-variants` too)
   a Markdown copy is answered inside the window as well, but a Markdown request
   never refreshes the page: a page read only as Markdown is refreshed by its
@@ -472,8 +576,16 @@ unless `CacheFlushFilename` names that same file. See
 
 - A purge takes effect in other server processes within one poll interval
   (`CacheFlushPollIntervalSec`, default 5 seconds).
-- A global purge is kept in a per-site file beside the cache volume. If that
-  file cannot be read, the whole site is fenced until it can.
+- A global purge is kept in a per-site file beside the cache volume, named
+  `<volume>.purge-epoch.<site>`. If that file cannot be read, none of the site's
+  stored pages is served until it can. The log then says `purge epoch read
+  failed`, or `write failed`, with the reason, and `daemon_html_epoch_read_failed`
+  or `daemon_html_epoch_write_failed` rises. Check the permissions of the file
+  and its directory.
+- When you empty the optimizer's whole cache, a server process can serve a page
+  stored before that for about one more second.
+- A `cache.flush` file with a time in the future takes effect when that time
+  comes. The error log names it. Touch the file again to purge now.
 - After touching `cache.flush`, wait at least 5 seconds, or
   `CacheFlushPollIntervalSec` if that is longer, before wiping the file cache. A wipe before any
   server process has seen the touch loses that purge.
@@ -583,6 +695,8 @@ Only the count at the store is part of `daemon_html_evaluated` and
 |---|---|
 | `daemon_html_evaluated`, `daemon_html_would_store`, `daemon_html_refused` | HTML responses judged, ones the policy would store, and ones it refused, in every mode. |
 | `daemon_html_refused_<reason>` | Refusals by reason, for example `no_lifetime`, `vary`, `headers`, `private` or `cookie_echo`. |
+| `daemon_html_refused_no_lifetime_absent`, `daemon_html_refused_no_lifetime_no_cache` | The two parts of `daemon_html_refused_no_lifetime`: the page has no caching header, or it has one that gives no usable lifetime, such as `no-cache`. |
+| `daemon_html_would_store_validators_only`, `daemon_html_would_store_agent_default`, `daemon_html_would_store_rule_fill` | Parts of `daemon_html_would_store`: pages with only an `ETag` or `Last-Modified`, which are never served; pages stored through `DaemonHtmlCacheAgentDefaultMaxAge`; and pages stored through a path rule's `default-max-age=`. |
 | `daemon_html_refused_request_header` | Requests refused for a request header: a script's request, or (C API minor version 15) a header the cache key does not contain. |
 | `daemon_html_refused_auth`, `daemon_html_refused_cookie_request`, `daemon_html_refused_path` | Requests refused for credentials, for cookies outside the ignore list, or for their path (C API minor version 15). |
 | `daemon_html_refused_url_disagree`, `daemon_html_refused_budget` | Requests the module itself would not record: a URL the server and the module read differently, or a body over the budget. Not part of `daemon_html_evaluated` or `daemon_html_refused`. |
@@ -590,17 +704,22 @@ Only the count at the store is part of `daemon_html_evaluated` and
 | `daemon_html_internal_stored`, `daemon_html_internal_served_html`, `daemon_markdown_internal_served` | Front-controller pages stored, answered as HTML from the stored page, and answered with their Markdown copy. |
 | `daemon_html_stored`, `daemon_html_removed`, `daemon_html_removed_on_refusal` | Entries written, entries removed, and entries removed because a later response for the URL refused caching. |
 | `daemon_html_serve_unavailable` | HTML responses seen while the optimizer library or worker does not allow serving. |
+| `daemon_html_serve_gap_<code>` | When a missing piece was last seen. See [What is missing](#what-is-missing). |
+| `daemon_optimizer_api_minor` | The C API minor version of the loaded optimizer library; 0 when none is loaded. |
 | `daemon_html_notify_sent`, `daemon_html_notify_limited` | Requests to the worker to derive a Markdown copy, and ones skipped by the rate limit. |
 | `daemon_markdown_served`, `daemon_markdown_not_modified` | Markdown `200` and `304` answers. |
 | `daemon_markdown_served_br`, `daemon_markdown_served_gzip`, `daemon_markdown_served_identity` | Markdown `200` answers by the coding sent (C API minor version 16). |
 | `daemon_markdown_encoded_copy_missing`, `daemon_markdown_encoded_copy_unbound`, `daemon_markdown_compress_demand_sent` | A compressed copy a request preferred that was not stored yet, or was made from an earlier copy; and the requests to the optimizer to write one. |
 | `daemon_markdown_coded_fallback` | Compressed answers sent as the plain copy because a body filter would have rewritten them (nginx). |
 | `daemon_markdown_fallthrough_<reason>` | Requests that preferred Markdown and got HTML, by reason, for example `absent`, `stale`, `withheld`, `url_disagree`, `request_header`, `cookie_request`, `range` or `no_acceptable_encoding`. |
-| `daemon_html_sidecar_write_failed`, `daemon_html_epoch_write_failed`, `daemon_html_purge_remove_failed` | Write and purge failures: investigate when they grow. |
+| `daemon_html_fallthrough_<reason>` | Requests that could have used the stored page and went to your server, by reason, for example `absent`, `stale`, `scope`, `cookie_request`, `client_no_cache`, `purged` or `rule_off`. `mode` and `other` should stay 0. |
+| `daemon_markdown_fallthrough_busy`, `daemon_html_fallthrough_busy` | Parts of the two rows above: another process held the stored page for too long (about 10 ms). A few are normal. When it keeps rising, processes wait for the CPU or the disk. |
+| `daemon_markdown_unconditional_hit`, `_miss_no_copy`, `_miss_no_page`, `_miss_stale_page`, `_excluded` | `GET` requests that prefer Markdown and send no validator, each counted once: answered with the copy; page stored but no copy yet; no page stored; stored page expired; or not allowed to get a copy, for example because of a cookie. |
+| `daemon_html_sidecar_write_failed`, `daemon_html_epoch_read_failed`, `daemon_html_epoch_write_failed`, `daemon_html_purge_remove_failed` | Write and purge failures: investigate when they grow. |
 | `daemon_markdown_served_without_preference`, `daemon_markdown_transport_conflict` | Should stay 0. |
 | `daemon_html_served_stale_grace_html`, `daemon_html_served_stale_grace_markdown` | Pages and Markdown copies answered past their lifetime, inside the grace window. Part of `daemon_html_served_html` and `daemon_markdown_served`. |
 | `daemon_html_grace_refresh` | Requests sent to the origin to refresh a page past its lifetime. |
-| `daemon_html_grace_vetoed_<cause>` | Lookups of a page past its lifetime that got no grace, by cause: `no_stale` (`must-revalidate` or `proxy-revalidate`; a `no-cache` page falls through as `needs_validation` on the HTML path instead), `s_maxage`, `client` (`max-age` or `min-fresh`), `cookie`, `agent_default`, `unparsed` (a page whose stored header block predates C API minor version 15; it gets grace once stored again). |
+| `daemon_html_grace_vetoed_<cause>` | Lookups of a page past its lifetime that got no grace, by cause: `no_stale` (`must-revalidate` or `proxy-revalidate`; a `no-cache` page falls through as `needs_validation` on the HTML path instead), `s_maxage`, `client` (`max-age` or `min-fresh`), `cookie`, `agent_default`, `rule_fill` (a page stored through `default-max-age=` of a path rule), `unparsed` (a page whose stored header block predates C API minor version 15; it gets grace once stored again). |
 | `daemon_html_removed_stale_refused`, `daemon_html_removed_stale_status` | Pages past their lifetime removed on an answer that removes them only while a grace window is on: a `200` the store refused for another reason, such as no lifetime (`daemon_html_removed_stale_refused`), or a `3xx` or `4xx` other than `304`, `404`, `410` and `429` (`daemon_html_removed_stale_status`). Removals on a `404`, a `410`, or a `200` refused for `private`, `no-store`, `Set-Cookie` or `Vary` happen in every mode and count only under `daemon_html_removed_on_refusal`. |
 
 ## IIS

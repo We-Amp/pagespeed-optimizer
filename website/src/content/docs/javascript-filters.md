@@ -4,7 +4,7 @@ seoTitle: 'PageSpeed JavaScript filters: minify, combine, defer, inline'
 description: 'Minify, combine, inline, and defer JavaScript in mod_pagespeed. Directives, defaults, and the trade-offs for each JS filter on Apache, nginx, and IIS.'
 order: 45
 group: 'Filters'
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-26
 ---
 
 ## Overview
@@ -168,7 +168,7 @@ Inlining pays when a script is tiny: for a few hundred bytes, the request with i
 
 ### How it decides
 
-Only external scripts whose contents are no larger than `JsInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A script with `async` or `defer`, or with the IE-specific `for` and `event` attributes, is left external: those attributes change when the script runs, and an inline block cannot express that timing. Module scripts (`type="module"`) are never inlined, since inlining would change how their relative imports resolve. Nothing is inlined when the page's Content-Security-Policy forbids inline scripts. Everything else about the element, including its position in the document, stays as authored.
+Only external scripts whose contents are no larger than `JsInlineMaxBytes` (default 2048 bytes) qualify, and only files on domains the module is authorized to fetch. A script with `async` or `defer`, or with the IE-specific `for` and `event` attributes, is left external: those attributes change when the script runs, and an inline block cannot express that timing. From 2.14.0, a script with an `onload` attribute is left as it is too, because browsers call that handler only for a script loaded from a URL. Module scripts (`type="module"`) are never inlined, since inlining would change how their relative imports resolve. Nothing is inlined when the page's Content-Security-Policy forbids inline scripts. Everything else about the element, including its position in the document, stays as authored.
 
 ### Risks
 
@@ -319,7 +319,7 @@ https://example.com/page?PageSpeedFilters=-defer_javascript
 | Console error or symptom | Cause | What to do |
 | --- | --- | --- |
 | `ReferenceError: mod_pagespeed_… is not defined` | `combine_javascript` replaces each script with `eval(mod_pagespeed_…)`, and the combined file defines that variable. The error means the combined file did not arrive as JavaScript: it was a 404, an error or login page, or was blocked. | Open the combined `.pagespeed.jc.` URL from the page source in a new tab. A 404 is covered in [Why does a `.pagespeed.` URL return 404?](/docs/troubleshooting/#optimized-resources-return-404). With several servers behind a load balancer, check each one. |
-| `pagespeed is not defined`, or `pagespeed.… is not a function` | The scripts that the module injects (the runtime behind `defer_javascript`, `lazyload_images` and the beacons) define the `pagespeed` object. The page ran code that uses it without that runtime, because it was not loaded or the HTML was cached from an older configuration. | The runtime is inlined or served from `/pagespeed_static/` (the [`StaticAssetPrefix`](/docs/configuration/#staticassetprefix)). Check that the path is not a 404 (on nginx, the `^/pagespeed_static/` location from the sample configuration), not blocked by a `Content-Security-Policy`, and purge cached copies of the HTML. |
+| `pagespeed is not defined`, or `pagespeed.… is not a function` | The scripts that the module injects (the runtime behind `defer_javascript`, `lazyload_images` and the beacons) define the `pagespeed` object. The page ran code that uses it without that runtime, because it was not loaded or the HTML was cached from an older configuration. | The runtime is inlined or served from `/pagespeed_static/` (the [`StaticAssetPrefix`](/docs/configuration/#staticassetprefix)). Check that the path is not a 404 (on nginx, see [which rules get in the way](/docs/troubleshooting/#pagespeed-404-routing)), not blocked by a `Content-Security-Policy`, and purge cached copies of the HTML. |
 | A script that calls `document.write` fails, or content appears in the wrong place | `defer_javascript` runs scripts after the page has parsed. It replays `document.write` calls, but only approximately. | Exclude the script (below), or leave `defer_javascript` off. |
 | jQuery or another library starts too early or never | While deferred scripts are pending, the `defer_javascript` runtime makes `document.readyState` report `loading`, then `interactive`, and fires the load event afterwards. Code that reads `readyState` or listens for `DOMContentLoaded` at a different moment can run before the library it needs. | Exclude the library and the scripts that depend on it, or leave `defer_javascript` off. |
 | Another script misbehaves, or the order of effects changes | One of the filters in step 1 changed how or when the script runs. | Find the filter with the URLs above, then exclude the script. |
@@ -348,8 +348,18 @@ The module keeps these names so that an existing configuration still loads. The 
 
 Replaces a `<script src>` that matches a known library (recognized by size and hash through the `Library` directive) with the library's canonical URL on a shared CDN, so visitors reuse a copy already in their browser cache. In the dangerous set: the module ships no library table of its own any more, cross-site caches are partitioned in current browsers, and a canonical URL you do not control is a dependency you do not control. Use it only with your own `Library` entries and your own CDN.
 
+The size and the hash are those of the minified script, so take them from the file the module serves. Enable `rewrite_javascript`, open a page that loads the script, and copy the script's `.pagespeed.jm.` URL from the page source:
+
+```bash
+curl -s 'https://www.example.com/js/library.js.pagespeed.jm.HASH.js' -o library.min.js
+wc -c < library.min.js
+openssl dgst -md5 -binary library.min.js | base64 | tr '+/' '-_' | cut -c1-21
+```
+
+Put the two results in the `Library` line:
+
 ```nginx
-pagespeed Library 105527 ltVVzzYxo0 //cdn.example.com/js/prototype.1.6.1.0.js;
+pagespeed Library 39 gCDM0vSX9F5fnfC6DaXUW //cdn.example.com/js/library.js;
 pagespeed EnableFilters canonicalize_javascript_libraries;
 ```
 

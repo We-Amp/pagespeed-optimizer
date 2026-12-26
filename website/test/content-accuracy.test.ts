@@ -1254,6 +1254,13 @@ const DENYLIST: DenyRule[] = [
     exemptFile: (rel) =>
       rel === 'src/content/docs/release-notes-2-11.mdx' || rel === 'public/llms-full.txt',
     exemptFileExpectation: ['public/llms-full.txt', 'src/content/docs/release-notes-2-11.mdx'],
+    exemptLines: [
+      {
+        file: 'src/content/docs/release-notes.mdx',
+        line: '| 12 | [GHSA-w47r-ph52-62r9](https://github.com/We-Amp/mod_pagespeed/security/advisories/GHSA-w47r-ph52-62r9) | a remote client can no longer make the server send requests to other hosts, Envoy filter | the Envoy filter in releases up to and including 2.13.0 | [mod_pagespeed 2.14.0](/docs/release-notes-2-14/#v2-14-0) | Recommended |',
+        why: 'a row of the security updates: the product name is only in the address of the advisory',
+      },
+    ],
     bad: 'The native module is available as an HTTP filter for Envoy.',
     good: 'The module runs in-process in Apache, nginx and IIS.',
     variantsBad: [
@@ -1398,6 +1405,7 @@ const DENYLIST: DenyRule[] = [
       'src/content/docs/release-notes-2-11.mdx',
       'src/content/docs/release-notes-2-12.mdx',
       'src/content/docs/release-notes-2-13.mdx',
+      'src/content/docs/release-notes-2-14.mdx',
       'src/content/docs/release-notes-2-2.mdx',
       'src/content/docs/release-notes-2-3.mdx',
       'src/content/docs/release-notes-2-4.mdx',
@@ -1561,21 +1569,24 @@ const DENYLIST: DenyRule[] = [
   },
   {
     id: 'm-iispeed-still-supported-or-deprecated',
-    // RULE (owner decision D3, 2026-12-10): IISpeed is end of life and gets no
-    // further fixes, including security fixes. "Deprecated", "in transition" and
-    // "ongoing support" all tell a reader it is still looked after.
-    why: 'IISpeed is end of life and gets no further fixes, including security fixes (owner decision D3, 2026-12-10). Describing it as supported, deprecated or in transition tells a reader it is still maintained. Say it is end of life and point to the free license transfer to mod_pagespeed.',
-    re: /IISpeed\b[^.\n]*\b(?:ongoing support|is (?:now )?deprecated|in transition)\b/i,
+    // RULE (2026-12-22, replaces the rule of 2026-12-10): IISpeed is end of life
+    // and gets no new builds. Critical fixes until 1 December 2027 are delivered
+    // as the mod_pagespeed IIS module, starting with 2.14.0.
+    // "Deprecated", "in transition" and "ongoing support" promise too much; "no
+    // further fixes" is the old rule.
+    why: 'IISpeed is end of life: no new builds, and critical fixes until 1 December 2027 delivered as the mod_pagespeed IIS module (2026-12-22). Do not call it supported, deprecated or in transition, and do not say it gets no further fixes. Point to the end-of-life advisory and the free license transfer to mod_pagespeed.',
+    re: /IISpeed\b[^.\n]*\b(?:ongoing support|is (?:now )?deprecated|in transition|no further fixes)\b/i,
     bad: 'Existing IISpeed installations keep working with ongoing support.',
-    good: 'IISpeed is end of life and gets no further fixes, including security fixes.',
+    good: 'IISpeed is end of life. Critical fixes until 1 December 2027 are delivered as the mod_pagespeed IIS module.',
     variantsBad: [
       'IISpeed is now deprecated.',
       'IISpeed is deprecated; its successor is the mod_pagespeed IIS module.',
       'and IISpeed is in transition.',
+      'IISpeed is end of life and gets no further fixes, including security fixes.',
     ],
     variantsGood: [
       "IISpeed, We-Amp's product for IIS, is end of life.",
-      'Installed copies keep running, but they stay unpatched.',
+      'The old IISpeed installer does not contain the fix for CVE-2023-4863 and will not get it.',
     ],
   },
   {

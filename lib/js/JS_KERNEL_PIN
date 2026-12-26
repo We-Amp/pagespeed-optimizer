@@ -13,5 +13,5 @@
 # changes arriving via PR, the floor only moves forward.
 # Convention: on a routine pin bump, move the floor to the new pin in the
 # same commit. See lib/js/CLAUDE.md.
-a5b45ef07e2dc920d8fd88599aeaf49559f0a4cc  Release 2.11.0 landing (#1071)
-floor a5b45ef07e2dc920d8fd88599aeaf49559f0a4cc
+f9a1fdaa62802e098ddb6b3b13ff723921901577  Release 2.14.0 landing (#1359)
+floor f9a1fdaa62802e098ddb6b3b13ff723921901577

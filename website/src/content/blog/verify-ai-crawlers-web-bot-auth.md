@@ -5,7 +5,7 @@ date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'security', 'nginx']
 draft: false
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 tool: crawler-cost
 ---
 
@@ -33,7 +33,7 @@ This is the same shape as the reverse-DNS check, but it binds to the agent's key
 
 The module includes a verifier for the Web Bot Auth scheme. It is observe-only. It checks the signature against keys it already holds (the local file, or what the background fetch cached), without fetching anything on the request path, before your content handler runs, and writes its verdict into an nginx variable, `$x_verified_bot` (on Apache, the environment variable `X_VERIFIED_BOT`), then hands control back to your config. It never blocks.
 
-The verdict covers three cases. A signature that checks out against a known key produces the recognized bot name plus a verified marker. An unsigned request produces a `human`-style marker. A tampered signature, or one that points at a key you do not have, produces an `unknown`-style marker. A valid signature from a key you hold but did not name in `WebBotAuthVerifiedBots` produces `signed-agent`. The smoke test below has the exact strings.
+The verdict covers three cases. A signature that checks out against a known key produces the recognized bot name plus a verified marker. An unsigned request produces a `human`-style marker. A tampered signature, or one that points at a key you do not have, produces an `unknown`-style marker; from 2.14.0, with `WebBotAuthAcceptUnknownSigners` on, a key you do not have gives `unverified` or `key-not-ready` instead, and neither is proof of who sent the request. A valid signature from a key you hold but did not name in `WebBotAuthVerifiedBots` produces `signed-agent`. The smoke test below has the exact strings.
 
 What you do with the verdict is your decision. Log it, route on it, or add it to a response header for debugging. The verifier labels; it never blocks.
 
@@ -41,13 +41,14 @@ The honest framing: the Web Bot Auth verifier is available in the nginx module, 
 
 ## The directives, with their real defaults
 
-Three directives wire up the local-file path. A fourth adds aggregate telemetry, and two more opt into bot detection and a verified-crawl counter. Every one is off or empty until you set it.
+Three directives wire up the local-file path. A fourth adds aggregate telemetry, and three more opt into bot detection, a label for unknown signers and a verified-crawl counter. Every one is off or empty until you set it.
 
 - `WebBotAuth`: default **off**. Set `pagespeed WebBotAuth on;` to enable observe-only classification. Nothing happens without this.
 - `WebBotAuthKeyDirectoryFile`: default **empty**. Path to a local JWKS file holding the signer's published public keys.
 - `WebBotAuthVerifiedBots`: default **empty**. Comma-separated `keyid=name` pairs that map each key id to a human-readable bot name. This is how a verified signature becomes `examplebot` instead of an opaque key id. Map the `keyid` the signer sends; for signers that send their key's JWK thumbprint, as the Web Bot Auth drafts specify, use the thumbprint (2.12.0 and later). With more than one key source (a key file and a fetched directory, or several directories), an entry keyed by `kid` must name its source: `keyid@file=name`, or `keyid@host=name` with the host of the directory's URL. The [docs page](/docs/web-bot-auth/#naming-verified-bots) shows how to list the thumbprints.
-- `WebBotAuthTelemetry`: default **off**. Counts verified and signed-agent requests in a statistic when you want the aggregate rather than per-request labels.
+- `WebBotAuthTelemetry`: default **off**. Counts verified and signed-agent requests in a statistic when you want the aggregate rather than per-request labels. From 2.14.0 it also counts requests signed with a key that none of your key sources holds, in `web_bot_auth_unknown_signer`.
 - `WebBotAuthBotDetection`: default **off**. Requires `WebBotAuth`. When on, a request with a signature that verifies counts as an automated client for mod_pagespeed's own bot detection even if it sends a browser user-agent: no measurement beacons, no lazyload for that request. It still never blocks.
+- `WebBotAuthAcceptUnknownSigners` (from 2.14.0): default **off**. When on, a request signed with a key that you do not hold is served as a known agent, like a request whose user agent names one, and labeled `unverified`. The label is `key-not-ready` when the request's `Signature-Agent` names one of your key directories and that directory has not published the key yet. Nothing is verified for these requests, and anyone can add signature headers: do not grant access on these labels. They get no name from `WebBotAuthVerifiedBots`, do not count as verified, and `WebBotAuthBotDetection` does not apply to them. A signature that fails against a key you hold, or that is malformed or expired, stays `unknown`. A single key without a `kid` in `WebBotAuthKeyDirectoryFile` answers every key id, so with such a key no signer is counted or served as unknown.
 - `WebBotAuthPublicCounter`: default **off**. `private` or `public` turns on the opt-in verified-crawl counter at `/.well-known/webbotauth-counter`; the bearer token comes from the `PAGESPEED_WEB_BOT_AUTH_COUNTER_TOKEN` environment variable. See [the counter section](/docs/web-bot-auth/#opt-in-verified-crawl-counter).
 
 Set these, and the network-mode directives below, in a `server` block (or at `http` level); nginx rejects them inside `location`. You supply the keys on disk, you name them, you turn it on.
@@ -59,7 +60,7 @@ A second mode fetches the JWKS directory over HTTPS instead of reading a file. I
 - `WebBotAuthKeyDirectoryUrl`: the HTTPS JWKS URL, or a comma-separated list of up to 16, one per host. The fetch runs on a background thread, off the request path, so classification reads from cached key material rather than blocking on a live fetch.
 - `WebBotAuthKeyDirectoryAllowlist`: an SSRF allowlist. Empty means warm-fetch is disabled and the verifier fails closed. You list the https origins (`scheme://host[:port]`) it is allowed to reach, or it reaches nothing.
 - `WebBotAuthDirectoryHost`: optional. It renames a single directory, which otherwise goes by its URL's host. Leave it unset with several directories: none of them is fetched while it is set.
-- `WebBotAuthKeyDirectoryRefreshSec`: refresh interval; empty defaults to 3600 seconds.
+- `WebBotAuthKeyDirectoryRefreshSec`: refresh interval; empty defaults to 3600 seconds. From 2.14.0 the maximum is 43050 seconds (about 12 hours); a higher value is lowered to that.
 
 The design intent: pull key material out of band, off the request path, and fetch only from hosts you explicitly allow. The allowlist is the control lever. By design the verifier only reaches hosts you list, and an empty allowlist disables warm-fetch entirely, so the network mode is fail-closed.
 
@@ -81,7 +82,7 @@ Then expose the verdict so you can read it from a client:
 add_header X-Verified-Bot $x_verified_bot always;
 ```
 
-The repo ships a signing tool. Send a request signed with the key whose public half is in your JWKS file, and the header reads the bot name plus the verified marker. Send a plain unsigned request, and it reads the `human`-style marker. Tamper with the signature or sign with a key you have not published, and it reads the `unknown`-style marker.
+The repo ships a signing tool. Send a request signed with the key whose public half is in your JWKS file, and the header reads the bot name plus the verified marker. Send a plain unsigned request, and it reads the `human`-style marker. Tamper with the signature, and it reads the `unknown`-style marker. Sign with a key you have not published, and it reads the same, unless `WebBotAuthAcceptUnknownSigners` is on: then it reads `unverified`, which proves nothing about the sender.
 
 Those three cases are not aspirational. The repo ships an nginx smoke test that exercises all three verdicts. For the exact strings and the precise per-case behavior rather than the paraphrase here, read the smoke test. It is the verdict's source of truth, and it runs against a real nginx build.
 

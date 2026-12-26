@@ -221,8 +221,10 @@ describe('software-license single-source drift guard', () => {
     // Deliberately blind to the licence FACTS the site does state: "licensed
     // under Apache-2.0", "free to run", and a link to /license/ carry no
     // conditional and no key, and no branch below can match them.
+    // The reference text of WebBotAuthAcceptUnknownSigners says that a key id
+    // "names no key in any configured key source": a signature key, not a licence.
     const KEY_TALK =
-      /licen[cs]e[- ]key|license keys|--license-key|PAGESPEED_LICENSE|LicenseKey|licenseKey|unlicensed|X-PageSpeed-Warn|locks you out|license token|licen[cs]e activation|activat(e|ion|ing) a license|no license key|needs? no key|no keys?\b|key is ignored|leftover key|whether or not (?:it|its|it's|the software|the module|the worker|your \w+)[^.\n]{0,20}?licen[cs]ed|regardless of (?:the |its )?licen[cs]e(?: state| status)?|even (?:if|when) (?:it is |it's )?unlicen[cs]ed|licen[cs]ed or not/i;
+      /licen[cs]e[- ]key|license keys|--license-key|PAGESPEED_LICENSE|LicenseKey|licenseKey|unlicensed|X-PageSpeed-Warn|locks you out|license token|licen[cs]e activation|activat(e|ion|ing) a license|no license key|needs? no key|no keys?\b(?! in any configured key source)|key is ignored|leftover key|whether or not (?:it|its|it's|the software|the module|the worker|your \w+)[^.\n]{0,20}?licen[cs]ed|regardless of (?:the |its )?licen[cs]e(?: state| status)?|even (?:if|when) (?:it is |it's )?unlicen[cs]ed|licen[cs]ed or not/i;
     const skip = new Set([...PENDING_KEY_TALK, ...CONTENT_LICENSING_FEATURE_PAGES]);
     expect(offendersIn(KEY_TALK, skip, ALL_COPY_DIRS)).toEqual([]);
   });

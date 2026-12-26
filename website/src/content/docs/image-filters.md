@@ -4,7 +4,7 @@ seoTitle: 'PageSpeed image optimization filters: WebP, AVIF, lazy load'
 description: 'Image filters in mod_pagespeed for Apache, nginx and IIS: recompression, WebP and opt-in AVIF conversion, resizing, lazy loading and responsive images.'
 order: 43
 group: 'Filters'
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-26
 ---
 
 ## Overview
@@ -18,6 +18,7 @@ On IIS, use the same filter names with the `pagespeed` prefix in `pagespeed.conf
 ```text
 pagespeed EnableFilters rewrite_images
 pagespeed ImageRecompressionQuality 75
+pagespeed WebpRecompressionQuality 75
 ```
 
 See [IIS configuration](/docs/iis-configuration/) for the full file format reference.
@@ -198,7 +199,24 @@ pagespeed EnableFilters recompress_jpeg,recompress_png,recompress_webp;
 | --------------------------- | ------- | --------------------------------------------------------------------------------- |
 | `ImageRecompressionQuality` | 85      | General quality level for recompressed images (-1 to 100; -1 uses source quality) |
 | `JpegRecompressionQuality`  | -1      | JPEG-specific quality; -1 uses `ImageRecompressionQuality`                        |
-| `WebpRecompressionQuality`  | 80      | WebP quality level                                                                |
+| `WebpRecompressionQuality`  | 80      | WebP quality level; a JPEG that is also resized can get a [lower value](/docs/image-filters/#quality-order) |
+
+#### Which quality value is used {#quality-order}
+
+For each still image the module takes the first value in this order that is not `-1`:
+
+| Order | JPEG | WebP | AVIF |
+| --- | --- | --- | --- |
+| 1. The request carries `Save-Data: on` | `JpegQualityForSaveData` (50) | `WebpQualityForSaveData` (50) | `AvifQualityForSaveData` (45) |
+| 2. Otherwise, the visitor has a small screen | `JpegRecompressionQualityForSmallScreens` (70) | `WebpRecompressionQualityForSmallScreens` (70) | `AvifRecompressionQualityForSmallScreens` (50) |
+| 3. The format's own value | `JpegRecompressionQuality` (-1) | `WebpRecompressionQuality` (80) | `AvifRecompressionQuality` (60) |
+| 4. The general value | `ImageRecompressionQuality` (85) | `ImageRecompressionQuality` (85) | `ImageRecompressionQuality` (85) |
+
+**A JPEG that the module also resizes** is different: its WebP copy gets the lowest of the WebP value, the JPEG value and the quality of the original file.
+
+With the defaults, `ImageRecompressionQuality` therefore decides the quality of JPEG images for visitors on larger screens, and a value below 80 also lowers the WebP copies of JPEG images that are resized for them. The WebP copy of a JPEG at its own size follows `WebpRecompressionQuality`, but never goes above the quality of the original file. To make both formats smaller, lower both values. To use one value for a format everywhere, set the first three rows of its column to `-1`.
+
+Animated images use `WebpAnimatedRecompressionQuality` and `AvifAnimatedRecompressionQuality`, except with `Save-Data: on`.
 
 **Apache:**
 
@@ -426,7 +444,7 @@ Full guides: [`strip_image_color_profile`](/docs/filters/strip_image_color_profi
 
 ### What they do
 
-- **`strip_image_color_profile`** removes embedded ICC color profiles from images. Most web browsers ignore ICC profiles, and they can add tens of kilobytes to a file.
+- **`strip_image_color_profile`** removes embedded ICC color profiles from images. A profile can add tens of kilobytes to a file. See the risks below for images in a wide-gamut color space.
 - **`strip_image_meta_data`** removes EXIF, XMP, and other metadata from images. This includes camera information, GPS coordinates, thumbnails, and editing history.
 - **`jpeg_subsampling`** downsamples JPEG chroma channels (4:2:0 subsampling), reducing file size with minimal visual impact on photographic content.
 
@@ -496,7 +514,7 @@ pagespeed EnableFilters insert_image_dimensions;
 
 - `resize_images` only works when `width` and `height` are present on the `<img>` tag. Images sized purely by CSS are not resized.
 - `resize_rendered_image_dimensions` injects JavaScript and requires two page loads. The first load serves the original image.
-- `insert_image_dimensions` can break responsive layouts that rely on the absence of explicit dimensions. Test with your CSS.
+- `insert_image_dimensions` stretches images in stylesheets that set only one side: a rule that sets only a width needs `height: auto`, and a rule that sets only a height needs `width: auto`. Check this before you switch it on.
 
 ## Inline and preview filters {#inline_images}
 
@@ -843,7 +861,7 @@ pagespeed EnableFilters experiment_collect_mob_image_info;
 
 `prioritize_critical_images` sets `fetchpriority="high"` on the images the critical-images beacon has reported above the fold, at most two per page in document order, so the browser front-loads the fetches that most influence Largest Contentful Paint. It is beacon-driven: the page is instrumented, real browsers report which images render above the fold, and the attribute is applied on subsequent responses. It rewrites attributes only and injects no scripts. Enabling the filter also turns on critical-images beaconing.
 
-The filter is a strict no-op until beacon data is available — with no data it would have to guess, and a wrong guess would prioritize a below-the-fold image at the real LCP image's expense. An author-supplied `fetchpriority` always wins, so hand-tuned markup is left untouched.
+The filter is a strict no-op until beacon data is available — with no data it would have to guess, and a wrong guess would prioritize a below-the-fold image at the real LCP image's expense. An author-supplied `fetchpriority` always wins, so hand-tuned markup is left untouched. An image that you marked `fetchpriority="high"` yourself uses one of the two places, if it comes first in the page.
 
 This filter is opt-in and is not part of any rewrite level. Enable it by name.
 
@@ -872,7 +890,7 @@ pagespeed EnableFilters prioritize_critical_images;
 | ---------------------------------- | -------- | --------------------------------------------------------------------------- |
 | `ImageRecompressionQuality`        | 85       | General quality for recompressed images (-1 to 100; -1 uses source quality) |
 | `JpegRecompressionQuality`         | -1       | JPEG-specific quality; -1 uses `ImageRecompressionQuality`                  |
-| `WebpRecompressionQuality`         | 80       | WebP quality level                                                          |
+| `WebpRecompressionQuality`         | 80       | WebP quality level; a JPEG that is also resized can get a [lower value](/docs/image-filters/#quality-order) |
 | `WebpAnimatedRecompressionQuality` | 70       | Animated WebP quality level                                                 |
 | `ImageInlineMaxBytes`              | 3072     | Maximum image size in bytes to inline as a data: URI                        |
 | `ImageLimitOptimizedPercent`       | 100      | Keep the optimized image only if it is below this percent of the original size (100 = any reduction) |

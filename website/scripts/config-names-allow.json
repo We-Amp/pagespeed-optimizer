@@ -8,18 +8,6 @@
       "reason": "Placeholder in the syntax explanation (`ModPagespeedName value`, `pagespeed Name value;`), not a directive."
     },
     {
-      "file": "src/content/docs/cache-modes.md",
-      "kind": "module",
-      "name": "BlockPurges",
-      "reason": "New in the release after 2.13.0, described in a next-release marker. Delete this entry when module-directives.json is generated from that release."
-    },
-    {
-      "file": "src/content/docs/cache-modes.md",
-      "kind": "module",
-      "name": "IgnoreClientDirectives",
-      "reason": "New in the release after 2.13.0, described in a next-release marker. Delete this entry when module-directives.json is generated from that release."
-    },
-    {
       "file": "src/content/docs/admin-console.md",
       "kind": "module",
       "name": "UseEventLog",
@@ -30,6 +18,18 @@
       "kind": "module",
       "name": "UseEventLog",
       "reason": "A real IIS directive (on or off). The module parses it outside its option table, so the generated reference does not list it."
+    },
+    {
+      "file": "src/content/docs/release-notes-2-14.mdx",
+      "kind": "aspnet",
+      "name": "Cache.FileCachePath",
+      "reason": "An option of the package WeAmp.PageSpeed.Sidecar, in the published release notes. The known names are those of the middleware."
+    },
+    {
+      "file": "src/content/docs/release-notes-2-14.mdx",
+      "kind": "aspnet",
+      "name": "Cache.LogDirectory",
+      "reason": "An option of the package WeAmp.PageSpeed.Sidecar, in the published release notes. The known names are those of the middleware."
     }
   ]
 }

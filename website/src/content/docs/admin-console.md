@@ -3,7 +3,7 @@ title: 'mod_pagespeed admin console'
 description: 'mod_pagespeed admin console: alerts, statistics, cache inspection, message history and config, with setup and access control for nginx, Apache and IIS.'
 order: 52
 group: 'Operate'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 ---
 
 :::tip[Live console]
@@ -54,6 +54,8 @@ Use the `#/` form in a browser. The plain paths under `/pagespeed_admin/` (`stat
 
 The console opens on the Overview page by default; the other pages are reached from the sidebar or with a [keyboard shortcut](#keyboard-shortcuts).
 
+From 2.14.0, a whole-server console with `PublicAdminAccess on` opens on a visitor view when its address names no page. That view shows what the module and the optimizer's cache saved, and the share of requests served optimized. **Operator view** opens the full console. An address that names a page still opens that page, and a public console of a single host still opens on the Overview page.
+
 ## Setup
 
 <!-- platform: nginx -->
@@ -64,7 +66,7 @@ On nginx the console is off until you set a handler path: the module sets none b
 
 Set the handler paths you want, then restrict each of them with nginx `location` blocks. `AdminPath`, `StatisticsPath`, `MessagesPath` and `ConsolePath` can be set in a `server` block. `GlobalAdminPath` and `GlobalStatisticsPath` can only be set in the `http` block. With `pagespeed on` or a `FileCachePath` in the `http` block, and no `pagespeed standby;` or `pagespeed off;` there, the module is on in every `server` block, including the default server.
 
-The restriction file holds the four admin `location` lines of the example below, and a `server` block takes them in with one `include` line. From 2.5.2 the package installs it as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`; [step 4 of the nginx install](/docs/installation-module/#native-nginx-module) creates the same lines as `/etc/nginx/snippets/pagespeed_admin_restrict.conf`. Every `server` block where the module is on or in standby has these lines once: it either includes the restriction file or has the example's own `location` lines for those paths, never both. A block with `pagespeed off;` needs neither. The stock default server gets them too. With the distribution's own nginx: on Debian and Ubuntu, add them inside the `server { }` block of `/etc/nginx/sites-enabled/default`; on Enterprise Linux, add them to `/etc/nginx/default.d/pagespeed.conf`. With nginx.org's nginx, on any distribution: add them inside the `server { }` block of `/etc/nginx/conf.d/default.conf`. Skip this for a stock server that already has them.
+The restriction file holds the four admin `location` lines of the example below, and a `server` block takes them in with one `include` line. From 2.5.2 the package installs it as `/etc/nginx/snippets/pagespeed_admin_localhost.conf`; without that file, [create it](/docs/installation-module/#admin-restriction-file). A file you made earlier with the same lines, `/etc/nginx/snippets/pagespeed_admin_restrict.conf`, works as well. Every `server` block where the module is on or in standby has these lines once: it either includes the restriction file or has the example's own `location` lines for those paths, never both. A block with `pagespeed off;` needs neither. The stock default server gets them too. With the distribution's own nginx: on Debian and Ubuntu, add them inside the `server { }` block of `/etc/nginx/sites-available/default`; on Enterprise Linux, add them to `/etc/nginx/default.d/pagespeed.conf`. With nginx.org's nginx, on any distribution: add them inside the `server { }` block of `/etc/nginx/conf.d/default.conf`. Skip this for a stock server that already has them.
 
 If you followed the install steps, keep the lines of step 5 in `/etc/nginx/conf.d/pagespeed.conf`, including `pagespeed standby;`: the module then stays on only in the `server` blocks with `pagespeed on;`. Of the example's lines for `/etc/nginx/conf.d/pagespeed.conf`, add only `GlobalStatisticsPath`. In each `server` block that already includes the restriction file, your first site too, leave out the four admin `location` lines; add the `/ngx_pagespeed_global_statistics` line, and the `location` line of each other path you set in that block.
 
@@ -113,7 +115,7 @@ server {
 # Every other server block has the blocks for the process-wide pages
 # too, the stock default server included. With the distribution's own
 # nginx: on Debian and Ubuntu, add them inside the server { } block of
-# /etc/nginx/sites-enabled/default; on Enterprise Linux, add them to
+# /etc/nginx/sites-available/default; on Enterprise Linux, add them to
 # /etc/nginx/default.d/pagespeed.conf. With nginx.org's nginx, on any
 # distribution: add them inside the server { } block of
 # /etc/nginx/conf.d/default.conf. In a block that already includes the
@@ -251,6 +253,8 @@ pagespeed AdminDomains Allow admin.example.com
 
 Keep `InfoUrlsLocalOnly on`, give such a host name only to people who may see the pages, and restrict by network address with the IIS IP restrictions or a firewall. With `InfoUrlsLocalOnly off`, the pages are served to every request unless an allowlist is set; the host name must then match it.
 
+A request with a header that reverse proxies add, such as `X-Forwarded-For`, is not local. A proxy on the same server that adds no such header makes its visitors count as local: let it add the header, or restrict the admin paths in the proxy. For ARR, see [Admin pages behind ARR](/docs/iis-configuration/#arr-admin-pages).
+
 </div>
 
 Available ACL directives: `StatisticsDomains`, `GlobalStatisticsDomains`, `MessagesDomains`, `ConsoleDomains`, `AdminDomains`, `GlobalAdminDomains`. Wildcards are supported in host-name patterns.
@@ -263,7 +267,7 @@ Whoever can open the console can also look up whether a URL is in the module's c
 
 ## Overview page
 
-The console opens on the Overview page. It answers three questions at a glance: is the module working, is the optimizer worker healthy, and what have they saved — plus a ranked list of anything that needs attention.
+The console opens on the Overview page, except a [public whole-server console](#admin-pages). The page answers three questions at a glance: is the module working, is the optimizer worker healthy, and what have they saved — plus a ranked list of anything that needs attention.
 
 The page opens with a verdict, such as "Working." or "Needs attention", and a one-line summary: "Nothing needs action", or a count such as "2 findings need action · 1 note". Below it are:
 
@@ -302,11 +306,17 @@ An alert based on a counter (write failures, errors, fetch failures) fires only 
 
 ## Refresh and connectivity
 
-Each console page keeps one poller: it makes one request at a time, waiting for the previous one to settle before scheduling the next, and refreshes every 5 seconds while things are healthy. After a failed refresh the wait doubles each time, up to a maximum of one minute, and resets to normal once a refresh succeeds again. Nothing is requested while the browser tab is hidden; the page refreshes at once when the tab is shown again. Pages open in more than one tab (or an optimizer panel another tab is already reading) share a read that's already in flight rather than doubling up — a "busy" answer is not treated as a failure and simply keeps the last view on screen.
+Each console page keeps one poller: it makes one request at a time, waiting for the previous one to settle before scheduling the next, and refreshes by itself while things are healthy. After a failed refresh the wait doubles each time, up to a maximum of one minute, and resets to normal once a refresh succeeds again. Nothing is requested while the browser tab is hidden; the page refreshes at once when the tab is shown again. Pages open in more than one tab (or an optimizer panel another tab is already reading) share a read that's already in flight rather than doubling up — a "busy" answer is not treated as a failure and simply keeps the last view on screen.
 
 The top bar, next to the build version and the vendor link, shows the connection: **Connected**, **Not connected**, **Partly connected**, **Paused** (you paused the automatic refresh) or **Checking…**. It reflects whether the server itself answers at all — a 502/503/504 from a reverse proxy in front of the whole server counts as unreachable, and a request with no answer within 15 seconds counts as unanswered. A 502/503/504 from the optimizer worker's own proxy endpoints (`/v1/daemon/...`) does _not_ flip this to "Not connected" — that's a state of the optimizer's own page (see [Optimizer status page](#optimizer-daemon-panels)), not a connectivity problem with the server.
 
 When the server can't be reached, a banner appears above the page: "Cannot reach the server. The console keeps trying, less often the longer this lasts", naming when the figures on screen were last refreshed, with a **Retry now** button. Retry now asks every currently open page's poller again at once (or, on a page with nothing to poll, does a single configuration read to check). Every page keeps showing its last data through an outage rather than blanking it.
+
+### Scripts that read the console {#busy-answers}
+
+The module answers the more expensive reads one at a time, per kind and per virtual host in each server process: the graphs data, the configuration, the message history, cache lookups and the whole-server cache listing. A request that does not get its turn is answered with status `429` and `{"success":false,"error":"busy"}`. In a script, wait a moment and ask again.
+
+A request for graphs data returns at most 64 variables in `var_titles`, and its `granularity` is kept between 1000 (one second) and 86400000 (one day), in milliseconds.
 
 ## Scope: this host or the whole server
 
@@ -369,6 +379,25 @@ On IIS every site always has its own statistics; `UsePerVHostStatistics` has no 
 `UsePerVHostStatistics` enables per-virtual-host stats while still exposing aggregates at the global admin path.
 
 To collect the statistics in Prometheus, add `?format=prometheus` to the statistics page (since 2.14.0); see [Prometheus metrics of the module](/docs/monitoring/#module-prometheus-metrics).
+
+### Why files are not optimized {#why-not-optimized}
+
+These counters on the Statistics page say why the module left a file alone. Look at how fast a number grows, not only at its size.
+
+| Counter | What it counts | What to do |
+| --- | --- | --- |
+| `resource_url_domain_rejections` | Files on a host that is not authorized, or excluded with `Disallow` | Add a [`Domain`](/docs/domain-configuration/#domain-authorization) line if the host is yours |
+| `num_resource_fetch_failures` | Files the module could not fetch, or fetched but cannot use: an error status, not cacheable, or empty | First open the file's URL and check its status and `Cache-Control` header. If they are fine, check DNS, the firewall, TLS certificates and [SELinux](/docs/troubleshooting/#selinux-blocks-mod_pagespeed) on the server |
+| `num_cache_control_not_rewritable_resources` | Files it may not or cannot use: a failed fetch, an error status, not cacheable (`private`, `no-store`), `no-transform`, or empty. One file can count several times. | Check the status and the `Cache-Control` header of the original file |
+| `css_filter_parse_failures` | Stylesheets with syntax the module could not read | Look for `CSS parsing error in` in the log, which names the file |
+| `javascript_minification_failures` | Scripts it could not minify; they are served as they are | Look for `Javascript minification failed` in the log |
+| `image_rewrites_dropped_nosaving_resize`, `image_rewrites_dropped_nosaving_noresize` | Images that would not get smaller | Nothing: the original is already small |
+| `image_rewrites_dropped_decode_failure` | Optimized image URLs whose name could not be decoded | Look in the access log for damaged or made-up `.pagespeed.` URLs |
+| `image_rewrites_dropped_due_to_load` | Images skipped because the server was busy | Nothing if it happens now and then; they are tried again later |
+
+nginx shows the CSS message only with `error_log ... warn;` and the JavaScript message only with `error_log ... info;`. Apache shows the JavaScript message only with `LogLevel info`.
+
+Some other counters on that page look like failures but also count normal events: see [Failure counts that are often harmless](/docs/monitoring/#harmless-failures).
 
 ## Savings statistics {#savings-statistics}
 
@@ -539,11 +568,16 @@ ModPagespeedMessageBufferSize 100000
 pagespeed MessageBufferSize 100000
 ```
 
-Messages are collected globally from all IIS worker processes and shown on the Logs page (`/pagespeed_global_admin/#/logs`).
+The Logs page (`/pagespeed_global_admin/#/logs`) shows the messages of the application you open it on, from the worker process that answers the request. The history starts empty after an application pool recycle and after a configuration change. See [Statistics and messages per worker process](/docs/iis-configuration/#per-worker-process).
 
 </div>
 
 The default is 0 (disabled) on nginx and Apache (the Apache package sets 100000), and 131072 on IIS and Envoy.
+
+### Repeated messages
+
+- An info message that comes back unchanged is kept at most once a minute. The next one that is kept ends with `(repeated N times)`. Warnings and errors are all kept, and the server's error log is not affected.
+- The warning "intended for loopback" means that the admin pages were opened from another machine. Each server process logs it once per kind of page, so it can come back when the server starts new processes. Check that the pages are restricted as under [Setup](#setup).
 
 ### Filtering by severity
 

@@ -77,7 +77,7 @@ the tags and the import and keeps the content:
 import NextRelease from '../components/release/NextRelease.astro';
 ---
 
-<NextRelease after="2.13.0">
+<NextRelease after="2.14.0">
   <p>Text about the merged, unreleased behaviour.</p>
 </NextRelease>
 ```

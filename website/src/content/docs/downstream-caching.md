@@ -3,7 +3,7 @@ title: 'Downstream caching with nginx proxy_cache and Varnish'
 description: 'Cache mod_pagespeed HTML in nginx proxy_cache or Varnish: key it on PS-CapabilityList, let the module purge stale pages, and keep beacons flowing.'
 order: 24.5
 group: 'Configure'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 ---
 
 Put a cache such as nginx `proxy_cache` or Varnish in front of the server that runs mod_pagespeed and it can serve the optimized HTML without involving the module. Out of the box that does not work, for two reasons. The module marks rewritten HTML as uncacheable, and the HTML it produces depends on the client: the first request for a page is served before the images are optimized, and the markup differs for browsers that accept WebP or AVIF. This page sets up the cache so that it stores one correct copy per client class, and is told when a copy has been superseded.
@@ -75,6 +75,17 @@ When image optimization or image inlining is on (both are in the default `CoreFi
 
 The class does not cover two more inputs, and both are on by default. Images get a lower quality for mobile browsers (JPEG 70 and WebP 70, against 85 and 80) and for requests that send `Save-Data: on` (50 for both), and the image URLs in the HTML differ accordingly. With a key on the class alone, a desktop visitor could get the copy made for a phone. The module settings above turn both off by setting those qualities to `-1`, which means "the same as the base quality". The module then drops `Save-Data` from `Vary`, and the class is the only client-dependent input. If you want the lower qualities, give phones and `Save-Data` requests their own classes instead, using the same rules the module applies.
 
+## Keep personal pages out of the cache {#personal-pages}
+
+Exclude pages that differ per visitor, such as an account page, a cart, or any page for someone who is logged in. A cache that stores such a page gives it to the next visitor. Do both of these:
+
+- **Let your site mark them.** Send `Cache-Control: private` or `no-store` with every page made for one visitor. Neither cache below stores such a page. Do not rely on leaving the header out: Varnish also stores a page without any caching header, for two minutes by default. nginx does not.
+- **Pass on requests from known visitors.** A request with a login cookie or an `Authorization` header must go to your site, and the answer must not be stored. nginx does not look at request cookies by itself, so the example below needs the names of your own cookies. Varnish passes on every request with a cookie or an `Authorization` header, as long as `vcl_recv` does not end earlier with `return (hash)` and does not remove the cookie.
+
+If your site recognizes visitors in another way, such as by IP address, or if a proxy in front handles the login, keep those pages out of the cache by their path.
+
+The examples ignore your site's own `Vary` on HTML. If your pages differ by language or by another request header, put that header in the cache key too, or keep those pages out of the cache.
+
 ## nginx proxy_cache
 
 Create the parent directory of the cache first, with `sudo mkdir -p /var/cache/nginx`. On Debian and Ubuntu, leave out the `gzip on;` line: the stock `nginx.conf` already has it, and nginx rejects a second one.
@@ -86,6 +97,14 @@ http {
         default         "fully general optimizations only";
         "~*image/avif"  "ja,jw:";
         "~*image/webp"  "jw:";
+    }
+
+    # Requests from visitors your site knows go to the site and are not stored.
+    # These names are examples: replace them with every cookie that your site
+    # uses to recognize a visitor, such as its session and login cookies.
+    map $http_cookie $ps_session {
+        default  "";
+        "~*(^|;\s*)(sessionid|remember_me|auth_token)="  1;
     }
 
     # Only HTML is stored here. The module has its own cache for .pagespeed.
@@ -125,9 +144,9 @@ http {
             proxy_set_header Host $host;
 
             proxy_cache pagespeed;
-            proxy_cache_key "$scheme$host$request_uri$ps_capability_list";
-            proxy_cache_bypass $ps_should_beacon;
-            proxy_no_cache $ps_no_store;
+            proxy_cache_key "$scheme$host$request_uri|$ps_capability_list";
+            proxy_cache_bypass $ps_should_beacon $ps_session $http_authorization;
+            proxy_no_cache $ps_no_store $ps_session $http_authorization;
 
             proxy_set_header PS-CapabilityList $ps_capability_list;
             proxy_set_header PS-ShouldBeacon $ps_should_beacon;
@@ -145,6 +164,8 @@ http {
     }
 }
 ```
+
+Replace the cookie names in `$ps_session` before you use this. For a cookie whose name ends in a changing part, write the fixed part and `[^=]*`: `wordpress_logged_in_[^=]*`. Then check it: log in, open a page that shows your name, and open the same address in a private window. The second page must be the one for visitors who are not logged in.
 
 The key `replace-with-a-long-random-string` must equal `DownstreamCacheRebeaconingKey` on the module. A client cannot inject the header, because `proxy_set_header` replaces whatever the client sent. Open-source nginx cannot purge a cache entry on request: the purge the module sends needs a purge module such as the third-party `ngx_cache_purge` (its `proxy_cache_purge` directive must derive the same cache key; read its documentation for how), or nginx Plus. Without one, an entry lives until the origin's `Cache-Control` expires it, and the module's purge requests fail: `downstream_cache_purge_attempts` rises and `successful_downstream_cache_purges` does not.
 
@@ -211,17 +232,24 @@ sub vcl_miss {
   }
 }
 
-# The ttl was taken from the origin's Cache-Control before this runs;
-# browsers get no-cache so that they always ask this cache. The hash already
-# holds the class, so the module's Vary on HTML is narrowed to compression.
+# The hash already holds the class, so the module's Vary on HTML is narrowed
+# to compression.
 sub vcl_backend_response {
   if (beresp.http.Content-Type ~ "text/html") {
     set beresp.http.Vary = "Accept-Encoding";
-    unset beresp.http.Cache-Control;
-    set beresp.http.Cache-Control = "no-cache, max-age=0";
+  }
+}
+
+# Browsers get no-cache so that they always ask this cache. This belongs here:
+# in vcl_backend_response it would keep Varnish from storing the page.
+sub vcl_deliver {
+  if (resp.http.Content-Type ~ "text/html") {
+    set resp.http.Cache-Control = "no-cache, max-age=0";
   }
 }
 ```
+
+Every subroutine above falls through to Varnish's built-in one, which passes on requests with a cookie or an `Authorization` header and does not store a page that is `private` or sets a cookie. Keep it that way: do not end `vcl_recv` with `return (hash)` or `vcl_backend_response` with `return (deliver)`. If you remove cookies in `vcl_recv` to get more hits, remove only those your site does not read, such as analytics cookies, and never one that it uses to recognize a visitor.
 
 Keep `.pagespeed.` files out of this cache: a cache that stores them duplicates the module's cache and has to be purged when a file changes, which nothing does. If you terminate TLS in front of Varnish, the page the module sees still has to be HTTPS; see [Behind a TLS terminator, load balancer or CDN](/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn).
 
@@ -229,7 +257,8 @@ Keep `.pagespeed.` files out of this cache: a cache that stores them duplicates 
 
 - **Look at what the module sends.** `curl -s -D - -o /dev/null -H 'PS-CapabilityList: jw:' http://127.0.0.1:8080/` against the module itself, not the cache, prints the response headers of the HTML, including its `Cache-Control`. If it says `no-cache` or `max-age=0`, `DownstreamCachePurgeLocationPrefix` is not set where the page is served (it can be set per server or per location) or the origin itself sends that.
 - **Check the key and `Vary`.** The cache key must include the capability class. If it varies on something unbounded, such as the whole `User-Agent` or `Accept` string, there is a copy per browser build and almost no hits. The module's `Vary` header on HTML has the same effect unless the cache ignores it, as [above](#vary).
-- **Check cookies.** Varnish does not cache a request that carries cookies, and nginx does not cache a response that sets one, unless you tell them to.
+- **Check cookies.** Varnish passes on every request that carries a cookie, also an analytics cookie. nginx passes on the cookies you name in `$ps_session`. Neither stores a response that sets a cookie, unless you tell it to. See [Keep personal pages out of the cache](#personal-pages).
+- **Check for an experiment.** If you run an [A/B experiment](/docs/experiments/#shared-cache), the group must be in the cache key, or every visitor gets the page of one group.
 - **The first request is served before optimization is done.** That is expected: with a cache, the first visitor gets the unoptimized page, the module sees that it went out with most of its rewriting pending and asks the cache to purge it, and the next request fetches the optimized one.
 
 ## See also

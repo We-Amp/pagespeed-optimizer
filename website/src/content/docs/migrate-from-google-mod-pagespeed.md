@@ -3,7 +3,7 @@ title: 'Migrate from the archived Google module'
 description: 'Move from the archived mod_pagespeed or ngx_pagespeed binaries to the current mod_pagespeed: package swap, what maps to what, cache, rollback.'
 order: 15
 group: 'Upgrade and migrate'
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 datePublished: 2026-10-08
 faq:
   - q: 'Is the current mod_pagespeed a drop-in replacement for the archived module?'
@@ -68,14 +68,14 @@ file names below too. Run the block for your setup.
 
 ```bash
 # Apache on Debian or Ubuntu
-curl -sI http://localhost/ | grep -E 'X-Mod-Pagespeed|X-Page-Speed'
+curl -s -o /dev/null -D - https://<your-domain>/ | grep -iE '^(x-mod-pagespeed|x-page-speed)'
 sudo cp -a /etc/apache2/mods-available/pagespeed.conf ~/pagespeed.conf.google
 curl -fsSL -o ~/mod-pagespeed-stable_current_amd64.deb https://dl.google.com/linux/direct/mod-pagespeed-stable_current_amd64.deb
 ```
 
 ```bash
 # Apache on Enterprise Linux
-curl -sI http://localhost/ | grep -E 'X-Mod-Pagespeed|X-Page-Speed'
+curl -s -o /dev/null -D - https://<your-domain>/ | grep -iE '^(x-mod-pagespeed|x-page-speed)'
 sudo cp -a /etc/httpd/conf.d/pagespeed.conf ~/pagespeed.conf.google
 curl -fsSL -o ~/mod-pagespeed-stable_current_x86_64.rpm https://dl.google.com/linux/direct/mod-pagespeed-stable_current_x86_64.rpm
 ```
@@ -83,7 +83,7 @@ curl -fsSL -o ~/mod-pagespeed-stable_current_x86_64.rpm https://dl.google.com/li
 ```bash
 # nginx: the module file (Debian and Ubuntu, or Enterprise Linux path) and the
 # load_module line that loads it
-curl -sI http://localhost/ | grep -E 'X-Mod-Pagespeed|X-Page-Speed'
+curl -s -o /dev/null -D - https://<your-domain>/ | grep -iE '^(x-mod-pagespeed|x-page-speed)'
 for d in /usr/lib/nginx/modules /usr/lib64/nginx/modules; do
   if [ -f "$d/ngx_pagespeed_module.so" ]; then
     sudo cp "$d/ngx_pagespeed_module.so" "$d/ngx_pagespeed_module.so.bak"
@@ -295,7 +295,7 @@ For cache sizing and storage options, see
 ## Verify
 
 ```bash
-curl -sI http://localhost/ | grep -E 'X-Mod-Pagespeed|X-Page-Speed'
+curl -s -o /dev/null -D - https://<your-domain>/ | grep -iE '^(x-mod-pagespeed|x-page-speed)'
 ```
 
 The header now reads `on` (releases before 2.7.0 print their version), no

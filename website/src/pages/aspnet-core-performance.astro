@@ -6,6 +6,7 @@ import PageHero from '../components/PageHero.astro';
 import { techArticleJsonLd } from '../data/article-jsonld';
 import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import {
+  IISPEED_FIXES_FROM_VERSION,
   MAX_VARIANTS,
   PKG_ASPNETCORE,
   PKG_SIDECAR,
@@ -74,7 +75,7 @@ const faqEntries = [
   },
   {
     q: 'I have an IISpeed license. What do I move to?',
-    a: `IISpeed is end of life and gets no further fixes, including security fixes. Its license transfers free to mod_pagespeed. Install the signed IIS MSI if you want to stay on classic IIS and run the module there. If you are on ASP.NET Core, the ${PKG_ASPNETCORE} NuGet middleware — the ASP.NET Core form of mod_pagespeed — is the documented path. The IIS port adopted the IISpeed codebase wholesale, so the optimization behavior is the one you already ran.`,
+    a: `IISpeed is end of life, and there will be no new IISpeed builds. Critical fixes until 1 December 2027 are delivered as the mod_pagespeed IIS module, starting with ${IISPEED_FIXES_FROM_VERSION}. The old IISpeed installer does not contain the fix for CVE-2023-4863 and will not get it (see https://modpagespeed.com/docs/end-of-life-releases/). IISpeed customers can transfer their subscription or license to mod_pagespeed at no cost. A license without a paid term left does not include support. Install the signed IIS MSI if you want to stay on classic IIS and run the module there. If you are on ASP.NET Core, the ${PKG_ASPNETCORE} NuGet middleware — the ASP.NET Core form of mod_pagespeed — is the documented path. The IIS module started from the IISpeed codebase but has diverged a lot since, so test it in an acceptance (staging) environment before production.`,
   },
   {
     q: 'Will a server-side optimizer fix my INP or layout shift?',

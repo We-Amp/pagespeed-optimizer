@@ -24,9 +24,17 @@ interaction with `RewriteLevel`.
 
 See [Filter selection](/docs/filter-selection/#disablefilters).
 
+## Allow
+
+See [Choosing which URLs are optimized](/docs/filter-selection/#allow-disallow)
+for the order of the rules and for examples.
+
 ## Disallow
 
 <a id="pagespeed_disallow"></a>
+
+See [Choosing which URLs are optimized](/docs/filter-selection/#allow-disallow)
+for the order of the rules and for examples.
 
 The thin nginx module's `pagespeed_disallow` is the equivalent for the Docker and
 reverse-proxy shape; see
@@ -91,6 +99,10 @@ not rewritten.
 
 When enabled, resources served with `Cache-Control: no-transform` are left
 alone.
+
+From 2.14.0, `off` also applies to the files that the optimizer handles: they are
+optimized like any other, and the answer then carries no `no-transform`. This
+counts for files stored from then on; purge a file to apply it at once.
 
 ## LowercaseHtmlNames
 
@@ -222,6 +234,47 @@ to. With `off`, a missing directory is not created and the site does not start
 optimizing. See
 [IIS configuration](/docs/iis-configuration/#automatic-cache-directory-creation).
 
+## AutoCreateLogDir
+
+Creation applies only to a folder below `C:\ProgramData\We-Amp\PageSpeed\logs\`
+or `C:\ProgramData\We-Amp\IISWebSpeed\logs\`. The installer creates the first of
+these `logs` folders itself. Create a log directory anywhere else yourself,
+whatever this is set to.
+
+## RemoteConfigurationUrl
+
+The file is plain text, saved as UTF-8, with one directive per line, written
+without `pagespeed` or `ModPagespeed` in front. A line that starts with `#` is a
+comment. The line `EndRemoteConfig` must follow the last directive: without it
+the module ignores the whole file and logs `Remote Configuration end token not
+received`.
+
+```text
+# remote.cfg
+EnableFilters collapse_whitespace
+DisableFilters combine_css
+EndRemoteConfig
+```
+
+Only directives that take one value and may be set for a directory or `location`
+work here. `MapRewriteDomain` and `LoadFromFile`, for example, do not. Serve
+the file with a lifetime, for example `Cache-Control: max-age=300`; without one
+the module fetches it again for every request. On nginx, serve it from another
+server than the one that uses it, because an nginx worker process waits for the
+answer.
+
+On IIS, set this for the whole site, outside match rules: inside a match rule it
+has no effect. The same goes for a `location` on nginx: use the `http` or `server`
+block.
+
+On nginx, a refresh of the remote configuration can hold up an nginx worker
+process for up to `RemoteConfigurationTimeoutMs`. With `UseNativeFetcher on` and
+no memcached or Redis cache the module does not wait: requests during a refresh
+use the local configuration, and later requests the refreshed one. With
+memcached or Redis it still waits. nginx logs a warning at startup (shown
+with `error_log ... warn;`) when `RemoteConfigurationUrl` and `UseNativeFetcher on`
+are combined.
+
 ## InfoUrlsLocalOnly
 
 A request is local when it comes from the server itself and carries no
@@ -267,3 +320,160 @@ On IIS this has no effect: the module does not read the header there.
 
 The default above is the Apache and IIS value. nginx defaults to
 `/ngx_pagespeed_beacon` and Envoy to `/envoy_pagespeed_beacon`.
+
+## CombineAcrossPaths
+
+Set it to `off` if access rules or cookies differ per directory. Files from
+different directories then stay apart, and files from one directory are still
+combined.
+
+## MaxCacheableContentLength
+
+Files over the limit are served as they are, without optimization. Without a
+limit, one very large file can take a lot of memory.
+
+## AvoidRenamingIntrospectiveJavascript
+
+Some scripts look for their own `<script>` tag to find their own URL, and break
+when that URL changes. The module looks for the literal text
+`document.getElementsByTagName('script')` or `$('script')`, with single or
+double quotes. It does not recognize other ways, such as
+`document.querySelector('script')` or `document.currentScript`: exclude such a
+script yourself with
+[`Disallow`](/docs/filter-selection/#allow-disallow).
+
+## UrlSigningKey
+
+With a key, the module signs the `.pagespeed.` URLs it writes and answers `403`
+for one whose signature is missing or wrong. To start on a running site:
+
+1. Choose a long random key, for example with `openssl rand -hex 32`. Every
+   server that answers for the site needs the same key.
+2. Set the key together with
+   [`AcceptInvalidSignatures on`](#acceptinvalidsignatures), so that URLs in
+   pages that are already cached keep working.
+3. On nginx, if you use a
+   [`.pagespeed.` location block](/docs/troubleshooting/#pagespeed-404-routing),
+   allow for the longer URLs in it: replace `[^.]{10}`
+   with `[^.]{10}([^.]{10})?`, which matches signed and unsigned URLs.
+4. When cached pages with the old URLs have expired, remove
+   `AcceptInvalidSignatures`.
+
+If a proxy changes the scheme, host name or port of the request, the signature
+no longer fits the URL. The module must see the same address as the visitor.
+
+## AddOptionsToUrls
+
+Use it when one server writes the HTML and another, with different settings,
+answers the `.pagespeed.` URLs. The filters and options of the first server then
+travel in the URL. Turn it on on both servers. If all servers have the same
+configuration, you do not need it. See
+[Multi-server deployments](/docs/cache-modes/#multi-server-deployments).
+
+## StickyQueryParameters
+
+See [Keep options for a test session](#sticky-options).
+
+## InlineResourcesWithoutExplicitAuthorization
+
+The value is a list of `script` and `stylesheet`, or `off`. See
+[Inline files from other domains](/docs/domain-configuration/#inline-unauthorized).
+
+## Domain
+
+A name without a scheme means `http://`. See
+[Domain authorization](/docs/domain-configuration/#domain-authorization).
+
+## LoadFromFile
+
+See [LoadFromFile](/docs/domain-configuration/#loadfromfile).
+
+## LoadFromFileMatch
+
+See [Map with a pattern](/docs/domain-configuration/#loadfromfilematch).
+
+## MapOriginDomain
+
+See [MapOriginDomain](/docs/domain-configuration/#maporigindomain).
+
+## MapProxyDomain
+
+See [MapProxyDomain](/docs/domain-configuration/#mapproxydomain).
+
+## MapRewriteDomain
+
+See [MapRewriteDomain](/docs/domain-configuration/#maprewritedomain).
+
+## UrlValuedAttribute
+
+See [URLs in other attributes](/docs/domain-configuration/#urlvaluedattribute).
+
+## RewriteRandomDropPercentage
+
+This applies to stylesheets as well as images. Use it to spread the work on a
+busy server: at 90, about one in ten chances is used. Files that are requested
+often are then optimized early, and files that are rarely requested may stay as
+they are.
+
+## PermitIdsForCssCombining
+
+See [combine_css](/docs/css-filters/#combine_css).
+
+## Library
+
+The hash is the first 21 characters of an MD5 in URL-safe base64, taken over the
+minified file. See
+[canonicalize_javascript_libraries](/docs/javascript-filters/#canonicalize_javascript_libraries)
+for the commands that produce it.
+
+## ProcessScriptVariables
+
+See [nginx variables in directives](#script-variables).
+
+## ClearInheritedScripts
+
+See [nginx variables in directives](#script-variables).
+
+## DangerPermitFetchFromUnknownHosts
+
+By default, a file on a host that no directive names is fetched from this server
+itself. With `on`, the module looks the host name up in DNS and connects there.
+Leave it off, and name the hosts you need with
+[`Domain` or `MapOriginDomain`](/docs/domain-configuration/). Turn it on only if
+your web server, or a proxy in front of it, refuses requests for host names that
+are not yours.
+
+## RunExperiment
+
+Turns on the groups defined with [`ExperimentSpec`](#experimentspec). See
+[Run an A/B experiment](/docs/experiments/).
+
+## ExperimentSpec
+
+The percentages of all groups together may not exceed 100, every `id` may be used
+once, and there can be at most 26 groups. Without `default`, a group starts with no
+filters. See [What a group can contain](/docs/experiments/#what-a-group-can-contain).
+
+## ExperimentCookieDurationMs
+
+Apache does not have this directive: the cookie is valid for one week there, unless a
+group sets another time in `options=`. See
+[How visitors are assigned](/docs/experiments/#how-visitors-are-assigned).
+
+## EnrollExperiment
+
+Meant for a request: `?PageSpeedEnrollExperiment=<id>` puts you in a group on nginx and
+Apache, if the request may set options. See
+[Join a group yourself](/docs/experiments/#join-a-group).
+
+## ImageRecompressionQuality
+
+This value also counts for the WebP copy of a JPEG image that the module resizes.
+See [which quality value is used](/docs/image-filters/#quality-order).
+
+## DaemonHtmlCacheIgnoreCookie
+
+Never list a cookie that your site uses to recognize a visitor, such as a login
+or "remember me" cookie: the page made for one visitor can then go to others.
+The server recognizes only well-known session names and does not let you turn
+those off. It cannot know the names your own site uses.

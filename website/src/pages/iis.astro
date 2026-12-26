@@ -12,8 +12,9 @@ import { articleLayoutProps, routeDates } from '../lib/page-dates';
 import { getRelease } from '../lib/release';
 import {
   FREE_TO_RUN_LINE,
-  IIS_SECOND_RESET_VERSION,
+  IISPEED_FIXES_FROM_VERSION,
   PKG_ASPNETCORE,
+  SUPPORT_EMAIL,
 } from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
 import CodeBlock from '../components/CodeBlock.astro';
@@ -29,7 +30,7 @@ const pageDescription = `mod_pagespeed for IIS ${iisVersions} on ${iisOs}: a nat
 const faq = [
   {
     q: 'Is the IIS module the successor to IISpeed?',
-    a: 'Yes. The mod_pagespeed IIS module continues the IIS integration IISpeed offered. Uninstall IISpeed before you run the MSI: both register the same handler in IIS and cannot run on one host. Save your IISpeed configuration files before that, because the uninstall deletes the server-level one.',
+    a: 'Yes. The mod_pagespeed IIS module takes the place of IISpeed on IIS. Uninstall IISpeed before you run the MSI: running both on one server is not supported. Save your IISpeed configuration files before that, because the uninstall deletes the server-level one. The module has diverged a lot from IISpeed, so test it in an acceptance (staging) environment before production.',
   },
   {
     q: 'Does installing the module restart IIS?',
@@ -133,10 +134,6 @@ const jsonLd = [
           <a href="#configure">below</a>. The installer puts one in the Default Web Site root,
           unless it finds IISpeed configuration.
         </li>
-        <li>
-          After a fresh install of {IIS_SECOND_RESET_VERSION}: open a page on each optimized site
-          and run <code>iisreset</code> once more, so that the disk cache is used.
-        </li>
       </ol>
       <p>
         The installer stops IIS and every site on the server while it runs, so plan a maintenance
@@ -166,13 +163,17 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
 
       <SectionHeading id="check">Check that it works</SectionHeading>
       <p>
-        A response the module handled carries <code>X-Page-Speed: on</code>. From PowerShell on the
-        server:
+        A response the module handled carries <code>X-Page-Speed: on</code>. Ask your site at its
+        own address, from PowerShell:
       </p>
       <CodeBlock
         lang="powershell"
-        code={`(Invoke-WebRequest http://localhost/ -UseBasicParsing).Headers["X-Page-Speed"]`}
+        code={`(Invoke-WebRequest "https://<your-domain>/" -UseBasicParsing).Headers["X-Page-Speed"]`}
       />
+      <p>
+        If this fails on Windows Server 2016 because the site accepts only TLS 1.2, first run{' '}
+        <code>[Net.ServicePointManager]::SecurityProtocol = 'Tls12'</code> in the same window.
+      </p>
       <p>
         Then open <code>/pagespeed_global_admin</code> on the server itself for statistics and
         messages. <a href="/docs/is-it-working/">Is it working?</a> has the other checks.
@@ -190,10 +191,25 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
 
       <SectionHeading id="migrate">Coming from IISpeed</SectionHeading>
       <p>
-        IISpeed is end of life and gets no further fixes, including security fixes; its IIS
-        integration continues in this module, and the license transfer is free. Save your IISpeed
-        configuration files before you uninstall it: the uninstall deletes the server-level one. The
-        migration guide has the steps in order.
+        IISpeed is a separate, paid product that has reached end of life. There will be no new
+        IISpeed builds: critical fixes until 1 December 2027 are delivered as this module, starting
+        with {IISPEED_FIXES_FROM_VERSION}. The old IISpeed installer does not contain the fix for
+        CVE-2023-4863 and will not get it; see the{' '}
+        <a href="/docs/end-of-life-releases/">end-of-life advisory</a>. IISpeed customers can
+        transfer their subscription or license to mod_pagespeed at no cost. A license without a paid
+        term left does not include support.
+      </p>
+      <p>
+        The module has diverged a lot from IISpeed, so test it in an acceptance (staging)
+        environment before you use it in production. Save your IISpeed configuration files before
+        you uninstall it: the uninstall deletes the server-level one. The migration guide has the
+        steps in order. Every IIS site on the server is down while the MSI runs.
+      </p>
+      <p>
+        A running IISpeed subscription includes{' '}
+        <a href="/docs/migrate-from-iispeed/#help-with-the-move">help by email</a> with the move and
+        with mod_pagespeed, at no extra cost, for as long as it runs. For paid help with the move
+        without one, write to <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
       </p>
       <ul>
         <li>
@@ -201,7 +217,7 @@ pagespeed FileCachePath %ProgramData%\\We-Amp\\PageSpeed\\Cache`}
           swap the module, put the server-level file back, roll back.
         </li>
         <li>
-          <a href="/alternatives/iispeed/">IISpeed successor</a>: the license transfer and the
+          <a href="/alternatives/iispeed/">IISpeed successor</a>: renewal and transfer, and the
           ASP.NET Core option.
         </li>
       </ul>

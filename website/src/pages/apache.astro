@@ -163,7 +163,7 @@ sudo systemctl restart httpd`}
         code={`<VirtualHost *:80>
     ServerName example.com
     ModPagespeed on
-    ModPagespeedEnableFilters rewrite_images,lazyload_images
+    ModPagespeedEnableFilters remove_comments
 </VirtualHost>`}
       />
       <p>
@@ -204,7 +204,8 @@ sudo systemctl restart httpd`}
         <li>Minifies and combines CSS and JavaScript, and extends their cache lifetime.</li>
         <li>
           Hands in-place optimization to the optimizer worker, which builds the optimized variants
-          of each resource off the request path.
+          of each resource off the request path. See{' '}
+          <a href="/docs/optimizer-worker-apache/">Apache with the optimizer worker</a>.
         </li>
       </ul>
 

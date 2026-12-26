@@ -4,7 +4,7 @@ description: 'Upgrade mod_pagespeed per shape: apt or dnf, Docker tag, Helm, the
 order: 10
 group: 'Upgrade and migrate'
 menu: true
-lastUpdated: 2026-12-24
+lastUpdated: 2026-12-26
 datePublished: 2026-10-08
 faq:
   - q: 'Do I upgrade the module and the optimizer worker separately?'
@@ -80,7 +80,8 @@ not edit, on IIS, or on nginx without a `DaemonVolumePath` line.
   [Which files are deleted](/docs/uninstall/#old-cache-files) has the details.
 - **Check free space.** The new volume is opened before the old one is deleted,
   so the cache directory needs free space at least equal to the configured
-  cache size on top of what the current volume occupies.
+  cache size on top of what the current volume occupies. If there is no room,
+  [delete the old cache files first](#upgrading-to-2140).
 - **Other configurations that name the old cache path.** The same change, from
   `.../v3/cache` to `.../v4/cache`, applies to `pagespeed_cache_path` in the
   reverse-proxy nginx and to `ModPagespeedDaemonVolumePath` in an Apache
@@ -489,11 +490,65 @@ several releases, read every section between yours and the current one.
   while. On nginx with the optimizer, change `v3` to `v4` in the
   `DaemonVolumePath` line after the upgrade. On Apache and nginx, restart the
   web server and then the optimizer.
-- **Behind a CDN or other shared cache, purge stylesheets, scripts and images.**
-  Files that your pages name with an `integrity` hash, and files whose origin
-  sends `Cache-Control: no-transform`, now keep their original bytes. A copy the
-  CDN stored earlier can still be the optimized one, and a browser refuses a
-  file that does not match its `integrity` hash. Without a purge that lasts
+- **If the disk has no room for the old and the new cache, delete the old cache
+  files first.** Together they can take up to twice the configured cache size.
+  Stop the web server (on IIS: `iisreset /stop`) and the optimizer, and delete
+  only these files:
+  - The module's cache: the files whose names start with `cyclone`, in the
+    directory that `FileCachePath` names. On IIS, a site without a
+    `FileCachePath` of its own has them in its own folder below
+    `C:\ProgramData\We-Amp\PageSpeed\Cache`.
+  - The optimizer's cache: the files whose names start with `cache-`, in
+    `/var/cache/pagespeed-optimizer/v3` with the Linux packages, or in
+    `C:\ProgramData\We-Amp\PageSpeed\optimizer` on IIS.
+
+  Leave every other file in place. `pagespeed.json` in the optimizer's directory
+  holds the settings you saved, and the upgrade needs it. Then upgrade, and start
+  the optimizer and the web server.
+- **IIS: if you set a `FileCachePath` outside
+  `C:\ProgramData\We-Amp\PageSpeed\Cache` for a site yourself, its old cache file
+  stays on disk after the upgrade.** For that default folder the installer does the
+  work: it renames the folder to `cache.pre-install-<number>` and deletes the old
+  cache files in it. To free the space, stop the site and its
+  application pool, empty the directory that `FileCachePath` names, and start both
+  again. Nothing else should be kept in that directory. If other sites use the
+  same directory or a folder below it, stop those sites and their application
+  pools too: their cache is emptied as well.
+- **IIS: check who owns the server-wide `pagespeed.config` and `iiswebspeed.config`
+  before you upgrade.** When the owner is not SYSTEM or an administrator, setup
+  stops before it changes anything. An application pool with an account of its own
+  that is not in IIS_IUSRS needs rights on the cache and log folders again. See
+  [Rights of the data folders](/docs/install-iis/#folder-rights).
+- **ASP.NET Core sidecar (`WeAmp.PageSpeed.Sidecar`) behind a proxy or TLS
+  terminator: list the proxy before you upgrade.** Your application now sees
+  optimized requests like all others, so it accepts `X-Forwarded-For` and
+  `X-Forwarded-Proto` only from a proxy in `KnownProxies` or `KnownNetworks`
+  (`KnownIPNetworks` from .NET 10). Without that you can get a redirect loop, links
+  that start with `http://`, or the address of the proxy for every visitor. If you
+  do not know the address in advance, clear both lists and make sure that the
+  application can only be reached through the proxy. See
+  [Sidecar behind a proxy](/docs/aspnet-getting-started/#sidecar-behind-a-proxy).
+- **Apache: move four directives out of `.htaccess`.** `ModPagespeedCacheFragment`,
+  `ModPagespeedDownstreamCachePurgeLocationPrefix`, `ModPagespeedProxySuffix` and
+  `ModPagespeedRemoteConfigurationUrl` are now ignored there, and the error log
+  names the directive and the file. Put them in the server or virtual host
+  configuration.
+- **`MapOriginDomain`: give each line its own host header.** Before, the last line
+  for a server set the header for every domain on that server. If several lines
+  name the same server and only the last one has a host header, add it to each line
+  that needs it.
+- **cPanel: the module's own pages are closed after the update.** If you changed
+  `pagespeed.conf`, your file stays as it is and you add the lines yourself: see
+  [cPanel / EasyApache 4](/docs/cpanel/).
+- **A cache on a network file system keeps its old files, on every web server.**
+  Delete them yourself. See
+  [What happens to the old cache files](/docs/uninstall/#old-cache-files).
+- **Behind a CDN or other shared cache, purge pages, stylesheets, scripts and
+  images.** It can still hold damaged PNG images and stylesheets, pages with a
+  broken address of a compressed file, and optimized copies of files that now
+  keep their original bytes: files that your pages name with an `integrity` hash,
+  and files whose origin sends `Cache-Control: no-transform`. A browser refuses a
+  file that does not match its `integrity` hash. Without a purge, that lasts
   until the stored copy expires. With `DisableRewriteOnNoTransform off`, files
   with `no-transform` are still optimized: remove that setting if they must keep
   their original bytes.
@@ -549,10 +604,19 @@ several releases, read every section between yours and the current one.
   delete by that rule: their keys do not start with `v10/` either. After a
   rollback, the earlier release finds its old entries again, including any you
   purged in the meantime: flush memcached or Redis when you roll back.
+- **A proxy filters option headers such as `PageSpeedFilters`:** make that rule
+  ignore case. The module now accepts them in lower case, as every HTTP/2 request
+  sends them. `RequestOptionOverride` limits them as before.
 - **With `EnableCachePurge on`, look for a `cache.flush` file in your
   `FileCachePath` before you upgrade.** From 2.14.0 it counts. If its modification
   time is in the future, the cache is emptied again at that time: remove the file
   first.
+- **If you turn on the new `BlockPurges`, check who can write a `.htaccess`
+  file.** A value in a directory or `.htaccess` file goes before the value of the
+  site, in both directions. Someone who can write such a file can therefore allow
+  purges of single URLs with the purge method for that directory again. Purges of
+  the whole cache stay with the site. See
+  [Refuse purges over the network](/docs/cache-modes/#block-purges).
 - **`MapProxyDomain` on nginx and Apache: files that were cut short are now
   errors.** If the origin needs more than 5 seconds to send a file, visitors got
   only the first part of it, with status 200. They now get an error. For sites with
@@ -561,6 +625,11 @@ several releases, read every section between yours and the current one.
   `ModPagespeedFetcherTimeOutMs 60000` on Apache. It applies to everything the
   module fetches for that server. Files over 256 MB cannot be passed on this way,
   whatever the setting; use `proxy_pass` or `ProxyPass` for those.
+  - The error also comes for an `https` origin that sends neither `Content-Length`
+    nor chunks and closes the connection without ending TLS properly: the module
+    cannot tell whether the file is complete. Let that origin send a
+    `Content-Length`, or use `proxy_pass` or `ProxyPass` for it. Raising
+    `FetcherTimeOutMs` does not help in this case.
 - **Critical CSS and critical images are measured again after the upgrade.** Data
   reported by browsers before it is not used. Until a page has new reports,
   `prioritize_critical_css` leaves its stylesheets as they are.
@@ -569,11 +638,22 @@ several releases, read every section between yours and the current one.
   these are in the cache. To leave them as written, set `RewritePictureSources off`
   or `RewriteDataSrcset off`. To leave out one picture, put
   `data-pagespeed-no-transform` on it.
+- **Animations of more than 36 frames are no longer converted to AVIF.** With
+  `convert_to_avif_animated` on, they are now served as animated WebP where
+  `convert_to_webp_animated` is on and the browser accepts it, and otherwise
+  unchanged. `ImageMaxAnimatedFrames` cannot raise this limit.
+- **If you set `--svg-color-precision`, look at your SVG images after the
+  upgrade.** The value now applies to every image; before, it was ignored for most
+  of them. SVG images can therefore look different and change in size. The default,
+  `0`, works as before.
 - **Fonts, module scripts and `crossorigin` files that other sites load from you
   through a CDN:** with the optimizer, your own pages now get these files optimized,
   with `Vary: Origin`. A CDN that ignores `Vary` can give another site a copy
   without `Access-Control-Allow-Origin`. Send that header with every response for
   those files, not only when the request has an `Origin`.
+- **Give each web server its own `FileCachePath`.** If two web servers share one
+  and only one of them is upgraded, the other starts with an empty cache when it
+  was stopped while the upgraded one started.
 - **Sites that share a `FileCachePath` but set different sizes:** the cache now
   gets the largest `FileCacheSizeKb` and the largest `FileCacheSmallTierPercent`
   that any of them sets. Before, the site that was set up first decided, so the
@@ -589,7 +669,9 @@ several releases, read every section between yours and the current one.
   optimizer's user, and restart the optimizer.
 - **The optimizer's savings counters start from zero once,** also when you keep
   your own `--cache-dir`. From then on they survive restarts, and the web console
-  says since when they count.
+  says since when they count. If a script computes differences from `/v1/stats` and
+  takes a short `uptime_seconds` as a counter reset, let it use a change of
+  `counters_since_ms` instead.
 - **Check an optimizer cache size that you wrote with a unit.** `CACHE_SIZE=2G`
   or `--cache-size 2G` was read as 2 bytes, and the optimizer ran without a
   cache. It now creates a cache of 2 GiB, so check that the disk or the container
@@ -645,6 +727,14 @@ several releases, read every section between yours and the current one.
 - **Alerts on `image_rewrites_dropped_mime_type_unknown`:** SVG and ICO images no
   longer count there but in `image_rewrites_dropped_unsupported_format`. Lower
   the threshold if you set it with those images included.
+- **Graphs and alerts on `pcache-cohorts-beacon_cohort_*`:** change them to the
+  four groups that replace it: `pcache-cohorts-beacon_asked_css_*`,
+  `pcache-cohorts-beacon_css_*`, `pcache-cohorts-beacon_asked_images_*` and
+  `pcache-cohorts-beacon_images_*`.
+- **nginx with Web Bot Auth on a port other than 80 or 443:** signers must include
+  the port in the `@authority` they sign. The module now keeps the port, and a
+  trailing dot in the host name, so signatures that leave them out no longer
+  verify.
 - **nginx with key directories fetched from a URL** (`WebBotAuthKeyDirectoryUrl`
   or `RslCapKeyDirectoryUrl`). Apache now fetches the first kind too, under the
   same rules.

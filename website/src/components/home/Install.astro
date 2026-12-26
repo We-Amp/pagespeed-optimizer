@@ -34,7 +34,7 @@ const installPlatforms = [
     label: 'Apache',
     command: `${REPOSITORY_INSTALL_COMMAND}\nsudo apt-get install mod-pagespeed`,
     turnOn: 'On after install. Choose filters in a virtual host',
-    config: 'ModPagespeed on\nModPagespeedEnableFilters rewrite_images,lazyload_images',
+    config: 'ModPagespeed on\nModPagespeedEnableFilters remove_comments',
     restart: { deb: 'sudo systemctl restart apache2', rpm: 'sudo systemctl restart httpd' },
     header: 'X-Mod-Pagespeed',
   },

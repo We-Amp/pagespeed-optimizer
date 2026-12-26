@@ -3,7 +3,7 @@ title: 'API reference: IPC, sockets, and C API'
 description: 'mod_pagespeed internal interfaces: the module-to-worker IPC wire format, the health and management sockets, the capability mask and the ps_ C API.'
 order: 65
 group: 'Reference'
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-26
 ---
 
 This page documents the internal protocols and interfaces of mod_pagespeed:
@@ -639,6 +639,13 @@ ps_error_t err = ps_cache_open(&config, &cache);
 // ...
 ps_cache_close(cache);
 ```
+
+**Attaching to a volume that another process owns** (PS_API 1.20, from 2.14.0):
+`ps_cache_attach()` opens the cache volume of another process, by its size, with a
+limit on how long it may wait for a process that is opening the volume. It never
+creates, enlarges, resets or removes a volume. It returns `PS_ERR_NOT_FOUND` when
+there is no volume of that size yet, and `PS_ERR_BUSY` when the limit passes. A
+later call can succeed in both cases.
 
 **Reading (zero-copy via mmap):**
 
