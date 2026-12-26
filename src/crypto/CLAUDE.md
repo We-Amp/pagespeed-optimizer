@@ -14,7 +14,8 @@ human / signed-agent / verified-bot / unknown. Never blocks, never enforces.
 - `sfv.h` — minimal RFC 8941 structured-field parser for `Signature-Input` /
   `Signature` (bounded, fails closed, never throws)
 - `header_parser.h` — selects the first `tag="web-bot-auth"` signature and
-  enforces the profile (alg `ed25519`, `@authority` covered, 64-byte signature)
+  enforces the profile (alg `ed25519` when the signature states one,
+  `@authority` covered, 64-byte signature)
 - `signature_base.h` — RFC 9421 §2.5 signature-base construction (derived
   components + covered HTTP fields, byte-exact `@signature-params`)
 - `jwks.h` — extract OKP/Ed25519 public keys from a JWKS document (by `kid`,
