@@ -279,7 +279,13 @@ docker run -d --name "${RUN_ID}-worker" --shm-size=256m \
   -e PAGESPEED_ENABLE_BROWSER_ANALYSIS=true \
   "$WORKER_IMAGE" >/dev/null
 if wait_for_worker "${RUN_ID}-worker"; then
-  health="$(docker exec "${RUN_ID}-worker" curl -sf http://127.0.0.1:9880/v1/health 2>/dev/null)"
+  # The socket can exist just before the health page listens: ask again while
+  # there is no answer. Any answer counts, also a wrong one.
+  for _ in $(seq 1 10); do
+    health="$(docker exec "${RUN_ID}-worker" curl -sf http://127.0.0.1:9880/v1/health 2>/dev/null)"
+    [ -n "$health" ] && break
+    sleep 1
+  done
   sandbox="$(echo "$health" | tr ',' '\n' | grep browser_sandbox | head -1)"
   if echo "$sandbox" | grep -q '"on"'; then
     pass "with user namespaces allowed: browser_sandbox is \"on\" as ${PS_UID} ($sandbox)"
@@ -1168,7 +1174,7 @@ http { server { listen 80; default_type text/html;
   location = /cookie { add_header Set-Cookie "session=1"; return 200 "<html><head><title>t</title></head><body><p>page</p></body></html>"; }
   location = /private { add_header Cache-Control "private"; return 200 "<html><head><title>t</title></head><body><p>page</p></body></html>"; }
 } }'
-docker network create "${RUN_ID}-net" >/dev/null
+CI_NET_REAP=0 bash "$(dirname "${BASH_SOURCE[0]}")/docker-net.sh" create "${RUN_ID}-net"
 docker run -d --name "${RUN_ID}-origin" --network "${RUN_ID}-net" -e ORIGIN_CONF="$origin_conf" \
   --entrypoint sh "$NGINX_IMAGE" \
   -c 'printf "%s" "$ORIGIN_CONF" > /tmp/origin.conf && exec nginx -c /tmp/origin.conf -g "daemon off;"' >/dev/null
