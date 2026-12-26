@@ -48,12 +48,12 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 {{PRODUCT_NAME}} is {{LICENSE_CLAUSE}}: free to install and run, in development and in production, with free signed packages. The software and its signed packages are the same for everyone, and security fixes reach every user at the same time.
 
 - Questions: the public Google Groups {{MOD_GROUP_URL}} and {{NGX_GROUP_URL}}. Bugs: {{ISSUES_URL}}
-- Paid support: write to {{SUPPORT_EMAIL}}. An agent-readiness audit of a site is available at the same address.
+- Need help? Write to {{SUPPORT_EMAIL}}. An agent-readiness audit of a site is available at the same address.
 - No bandwidth fees, no per-request charges, no feature gates; the software itself costs nothing.
 
 Every documentation page and every filter reference page below is also served as Markdown at its URL with a \`.md\` suffix (for example https://modpagespeed.com/docs/getting-started.md and https://modpagespeed.com/docs/filters/rewrite_images.md; the filters table is https://modpagespeed.com/docs/filters.md), and https://modpagespeed.com/llms-full.txt carries this index followed by the full text of every one of those pages. Every blog post is served as Markdown the same way (https://modpagespeed.com/blog/<slug>.md) and is listed in the Blog section below, but its text is not in llms-full.txt: the posts are dated commentary, so fetch one when you need it.
 
-We-Amp B.V., The Netherlands (founded {{COMPANY_FOUNDED_YEAR}}, KvK {{COMPANY_KVK}}); {{SUPPORT_EMAIL}} for paid support; {{COMMERCIAL_EMAIL}} for partnerships and consulting; security@modpagespeed.com for vulnerability reports only. License: {{LICENSE_NAME}}; the LICENSE, NOTICE and THIRD-PARTY-NOTICES files ship with every distribution. mod_pagespeed is an open-source project originally developed at Google. {{PRODUCT_NAME}} is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.`;
+We-Amp B.V., The Netherlands (founded {{COMPANY_FOUNDED_YEAR}}, KvK {{COMPANY_KVK}}); {{SUPPORT_EMAIL}} for help with mod_pagespeed; {{COMMERCIAL_EMAIL}} for consulting; security@modpagespeed.com for vulnerability reports only. License: {{LICENSE_NAME}}; the LICENSE, NOTICE and THIRD-PARTY-NOTICES files ship with every distribution. mod_pagespeed is an open-source project originally developed at Google. {{PRODUCT_NAME}} is developed by We-Amp B.V. and is not affiliated with or endorsed by Google.`;
 
 /**
  * The filters table is a page of its own (src/pages/docs/filters.astro), not a
@@ -395,13 +395,13 @@ export const SURFACES = [
         path: '/support/',
         title: 'Support',
         description:
-          'Where to get help: the Google Groups, GitHub issues, security reports and paid support by email. Also what is signed today and how to verify it.',
+          'Where to get help: the Google Groups, GitHub issues, security reports and our address. Also what is signed today and how to verify it.',
       },
       {
         path: '/pricing/',
         title: 'Pricing',
         description:
-          'The software is free, on any number of servers. Where to get help, and the address for paid support.',
+          'The software is free, on any number of servers. Where to get help, and our address.',
       },
       {
         path: '/license/',
@@ -425,7 +425,7 @@ export const SURFACES = [
         path: '/contact/',
         title: 'Contact',
         description:
-          'Setup help, paid support, the hosting partner program, consulting and IISpeed license transfers. Security disclosure has its own channel.',
+          'Setup help, questions from hosting providers, consulting and IISpeed license transfers. Security disclosure has its own channel.',
       },
       {
         path: '/mod-pagespeed-still-maintained/',

@@ -170,7 +170,7 @@ const inputClass =
   <p class="text-xs text-text-annotation">
     {available
       ? 'We use what you send only to reply. See the'
-      : 'We use what you send to reply and to email you when it ships. See the'}
+      : 'We use what you send to reply and to email you if it ships. See the'}
     <a
       href="https://we-amp.com/privacy/"
       class="text-interactive hover:text-interactive-hover underline"
@@ -295,8 +295,8 @@ const inputClass =
         setStatus(
           'success',
           available
-            ? 'Thanks, we have your message. We will reply by email.'
-            : 'Thanks, we have your request. We will email you when the compliance or privacy packs ship.',
+            ? 'Thanks, your message has been sent.'
+            : 'Thanks, we have your request. We will email you if the compliance or privacy packs ship.',
         );
       } catch {
         setStatus('error', `Could not send just now. Try again, or email ${recipient}.`);

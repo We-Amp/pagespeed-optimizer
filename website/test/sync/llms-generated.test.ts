@@ -249,7 +249,7 @@ describe('llms*.txt drift guard', () => {
       // Where to get help, and no support plan or price.
       for (const group of SUPPORT_GROUPS) expect(t).toContain(group.url);
       expect(t).toContain(ISSUES_URL);
-      expect(t).toContain(`Paid support: write to ${SUPPORT_EMAIL}.`);
+      expect(t).toContain(`Need help? Write to ${SUPPORT_EMAIL}.`);
       expect(t).not.toMatch(/\u20ac|onfastspring|Standard support|Priority support/);
       expect(t).toContain(LICENSE_CLAUSE);
       expect(t).toContain(SOURCE_PUBLICATION.license);

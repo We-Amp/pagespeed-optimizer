@@ -62,8 +62,8 @@ const productData = {
     status: SOURCE_PUBLICATION.status,
     license: SOURCE_PUBLICATION.licenseId,
   },
-  // Free help is in public groups and the issue tracker; paid support is
-  // arranged by email. The software and its signed packages are the same for
+  // Free help is in public groups and the issue tracker; contact is the address
+  // for everything else. The software and its signed packages are the same for
   // everyone.
   support: {
     url: SUPPORT_URL,

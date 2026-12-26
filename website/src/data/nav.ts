@@ -262,7 +262,7 @@ export const footerGroups: Array<{ title: string; links: FooterLink[] }> = [
       },
       {
         href: '/hosting-partners/',
-        label: 'Hosting partners',
+        label: 'Hosting providers',
         umamiEvent: 'cta_commercial',
         umamiProps: footerCommercial('hosting', 'hosting_partners'),
       },

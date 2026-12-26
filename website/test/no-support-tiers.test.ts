@@ -9,10 +9,9 @@
 //   2. Built output (runs after `npm run build`, skips itself otherwise): every
 //      page in dist/client, /pricing/ and /support/ in detail.
 //
-// Two exceptions. /terms/ keeps its text on support subscriptions
-// (sync/terms-support-targets.test.ts pins it), and /contact/ keeps the one link
-// to the customer portal, where existing customers find their invoices. What a
-// running IISpeed subscription includes is on the migration page, pinned below.
+// One exception: /contact/ keeps the one link to the customer portal, where
+// existing customers find their invoices. What a running IISpeed subscription
+// includes is on the migration page and in the terms, pinned below.
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +26,7 @@ const BUILT = existsSync(path.join(DIST, 'pricing/index.html'));
 const PORTAL = 'https://mpspro.onfastspring.com/account';
 const CHECKOUT = /onfastspring\.com/i;
 const TIER =
-  /\b(?:Standard|Priority|Enterprise)(?:-level)? support\b|\bBuy (?:Standard|Priority)\b|\bsupport (?:tiers?|plans?|pricing)\b/i;
+  /\bpaid support\b|\bwe sell\b|\b(?:Standard|Priority|Enterprise)(?:-level)? support\b|\bBuy (?:Standard|Priority)\b|\bsupport (?:tiers?|plans?|pricing)\b/i;
 // The amounts that were published: three yearly prices and the audit.
 const PRICE = /(?:€|&euro;)\s?(?:490|1,900|7,500|950)\b/;
 
@@ -51,6 +50,8 @@ describe('no support tiers: sources', () => {
   it('the matchers catch what they are for', () => {
     for (const bad of [
       'Standard support is a ticket channel',
+      'Paid support by email',
+      'We sell support',
       'Priority-level support for your team',
       'Support pricing',
       'See support plans',
@@ -59,7 +60,7 @@ describe('no support tiers: sources', () => {
     }
     expect(PRICE.test('from €7,500 a year')).toBe(true);
     expect(CHECKOUT.test('https://mpspro.onfastspring.com/support-standard-annual')).toBe(true);
-    for (const good of ['Enterprise Linux 9', 'paid support by email', 'priority hints']) {
+    for (const good of ['Enterprise Linux 9', 'priority hints']) {
       expect(TIER.test(good), good).toBe(false);
     }
   });
@@ -71,7 +72,7 @@ describe('no support tiers: sources', () => {
       ),
       path.join(ROOT, 'public/llms.txt'),
       path.join(ROOT, 'public/.well-known/ai-plugin.json'),
-    ].filter((f) => path.relative(ROOT, f) !== path.join('src', 'pages', 'terms.astro'));
+    ];
     expect(files.length).toBeGreaterThan(50);
     expect(files.flatMap((f) => hits(f, readFileSync(f, 'utf8').replace(PORTAL, '')))).toEqual([]);
   });
@@ -84,6 +85,34 @@ describe('existing IISpeed customers', () => {
       'A running IISpeed subscription includes help by email with the move and with mod_pagespeed, at no extra cost, for as long as it runs.',
     );
     expect(page).not.toMatch(/Standard support|first-response|business days?/i);
+  });
+
+  it('/terms/ says the same, and names no plan', () => {
+    const terms = readFileSync(path.join(ROOT, 'src/pages/terms.astro'), 'utf8').replace(
+      /\s+/g,
+      ' ',
+    );
+    expect(terms).toContain(
+      'A running IISpeed subscription includes help by email, with the move to mod_pagespeed and with mod_pagespeed itself, at no extra cost, for as long as it runs.',
+    );
+    expect(terms).toContain('We no longer sell support subscriptions.');
+    expect(terms).not.toMatch(
+      /\bStandard\b|\bPriority\b|\bEnterprise\b|\btiers?\b|first-response|severity 1|business days?/,
+    );
+  });
+
+  it('/terms/ promises no advance notice of security releases', () => {
+    const terms = readFileSync(path.join(ROOT, 'src/pages/terms.astro'), 'utf8').replace(
+      /\s+/g,
+      ' ',
+    );
+    expect(terms).not.toMatch(
+      /advance notices?|security contact|\bnotices? (?:is|are) confidential/i,
+    );
+    // Everyone gets a security fix at the same time.
+    expect(terms).toContain(
+      'Security fixes reach every user at the same time, through the public channels.',
+    );
   });
 
   it('the rate promise is about renewing an IISpeed subscription, wherever it stands', () => {

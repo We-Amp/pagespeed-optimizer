@@ -3,7 +3,7 @@
 // Copyright (c) 2024-2026 We-Amp B.V.
 //
 // /support/ — where to get help: the Google Groups, GitHub issues, the
-// security policy and the address for paid support; then the signed packages
+// security policy and our address; then the signed packages
 // and images (what ships today, with a verify recipe), a note for existing
 // customers, and the FAQ.
 //
@@ -26,6 +26,7 @@ import {
   RELEASE_KEY_PAGE_URL,
   RELEASE_VERIFY_URL,
   REPOSITORY_KEY,
+  SUPPORT_EMAIL,
   formatFingerprint,
 } from '../data/product-facts.mjs';
 import '../styles/product.css';
@@ -53,7 +54,7 @@ const verifyRecipe = [
 ].join('\n');
 
 const DESCRIPTION =
-  'Ask questions in the Google Groups, report bugs on GitHub, or email us for paid support. Also: what is signed and how to verify it.';
+  'Ask questions in the Google Groups, report bugs on GitHub, or write to us. Also: what is signed and how to verify it.';
 
 const jsonLd = [
   {
@@ -79,7 +80,7 @@ const jsonLd = [
 <BaseLayout
   breadcrumb
   breadcrumbLeafName="Support"
-  title={`${PRODUCT} support: groups, bug reports, paid help`}
+  title={`${PRODUCT} support: groups, bug reports, contact`}
   description={DESCRIPTION}
   jsonLd={jsonLd}
 >
@@ -102,6 +103,10 @@ const jsonLd = [
     <div class="site-frame">
       <SectionHeading id="where-to-get-help" class="pd-h2">Where to get help</SectionHeading>
       <HelpChannels surface="support" />
+      <p class="mt-6 max-w-2xl text-prose">
+        Need more than the community can offer?{' '}
+        <a href={`mailto:${SUPPORT_EMAIL}`} class="text-interactive hover:text-interactive-hover underline">Write to us</a>.
+      </p>
     </div>
   </section>
 

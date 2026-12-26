@@ -5,10 +5,10 @@
 // /packs/ — the rule-pack catalogue: what a pack is (a JSON file of head
 // rules, report first, enforce per site and per rule), one card per pack and
 // a "write your own" card. The edge-SEO pack is free and available now, as a
-// template in this repository's packs/ directory; the two planned packs (under their own sub-heading) reuse the framing of the /ai-readability/
-// script card verbatim ("We are building ...", "Tell us what you run.") and
-// its two wedges, through the same interest form /platform/ uses. No prices,
-// no dates. The #pack-format section summarises the format and links to the
+// template in this repository's packs/ directory; the two planned packs (under
+// their own sub-heading) say "Planned", not that they are being built, and use
+// the two wedges of the /ai-readability/ script card, through the same interest
+// form /platform/ uses. No prices, no dates. The #pack-format section summarises the format and links to the
 // full reference at /docs/rule-packs/#pack-format.
 import SectionHeading from '../../components/SectionHeading.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -158,8 +158,8 @@ const jsonLd = {
         <p class="mt-2 text-sm text-text-muted">
           PCI DSS 4.0 (requirement 6.4.3) asks payment pages to keep an inventory of the scripts
           they load and to authorise each one; requirement 11.6.1 asks for detection of unauthorised
-          changes to those pages. We are building a server module that keeps a list of approved
-          scripts at your origin.
+          changes to those pages. Planned: a server module that keeps a list of approved scripts at
+          your origin.
         </p>
         <p class="mt-3 text-sm text-text-body">Tell us what you run.</p>
         <PlatformInterestForm
@@ -183,8 +183,8 @@ const jsonLd = {
         </SectionHeading>
         <p class="mt-2 text-sm text-text-muted">
           A third-party script that loads without an integrity hash can change upstream without
-          notice. We are building a way to serve each one at a version you approved until you accept
-          the update.
+          notice. Planned: a way to serve each one at a version you approved until you accept the
+          update.
         </p>
         <p class="mt-3 text-sm text-text-body">Tell us what you run.</p>
         <PlatformInterestForm

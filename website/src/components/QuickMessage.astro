@@ -458,7 +458,9 @@
         form.reset();
         clearStatus();
         syncCount();
-        successSub.textContent = email ? "We'll reply to that address." : 'We read every message.';
+        successSub.textContent = email
+          ? 'We only use that address to reply.'
+          : 'We read every message.';
         // Fire on a successful POST only — never on click.
         const umami = (window as any).umami;
         umami?.track('quick_message_sent', { with_email: email !== '' });

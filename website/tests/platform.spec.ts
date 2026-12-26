@@ -107,7 +107,7 @@ test.describe('Transform packs interest forms', () => {
     await form.locator('input[name="email"]').fill('grace@example.com');
     await form.locator('textarea[name="message"]').fill('Does it handle hreflang clusters?');
     await form.getByRole('button', { name: 'Ask about the edge-SEO pack' }).click();
-    await expect(form.locator('[data-status]')).toContainText('We will reply by email');
+    await expect(form.locator('[data-status]')).toHaveText('Thanks, your message has been sent.');
     const events = await trackedEvents(page);
     expect(events).toContainEqual({
       name: 'lead_submit',
@@ -169,7 +169,7 @@ test.describe('Transform packs interest forms', () => {
     await form.locator('input[name="sites"]').fill('40');
     await form.locator('textarea[name="message"]').fill('Can it set hreflang per path?');
     await form.getByRole('button', { name: 'Ask about the edge-SEO pack' }).click();
-    await expect(form.locator('[data-status]')).toContainText('We will reply by email');
+    await expect(form.locator('[data-status]')).toHaveText('Thanks, your message has been sent.');
     expect(posted).toMatchObject({
       topic: 'platform',
       wedge: 'edge-seo',

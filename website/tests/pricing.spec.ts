@@ -26,7 +26,7 @@ test.describe('Pricing page', () => {
     await expect(page.locator('main form')).toHaveCount(0);
   });
 
-  test('names the groups, the issue tracker and the address for paid support', async ({ page }) => {
+  test('names the groups, the issue tracker and our address', async ({ page }) => {
     await page.goto('/pricing/');
     const help = page.locator('[data-help-channels]');
     for (const href of [
@@ -38,8 +38,8 @@ test.describe('Pricing page', () => {
     ]) {
       await expect(help.locator(`a[href="${href}"]`), href).toBeVisible();
     }
-    await expect(help.locator('#paid-support')).toContainText(
-      'For paid support, write to info@modpagespeed.com',
+    await expect(help.locator('#contact-us')).toContainText(
+      'Need help? Write to info@modpagespeed.com',
     );
     await expect(page.locator('#audit a[href="mailto:info@modpagespeed.com"]')).toBeVisible();
     await expect(page.locator('main a[href="/hosting-partners/"]')).toBeVisible();
