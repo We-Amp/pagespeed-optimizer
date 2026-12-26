@@ -7056,7 +7056,7 @@ else
   sudo dnf install nginx-module-pagespeed
 fi &&
 # remove your own load_module line from nginx.conf; the package loads the module
-sudo sed -i '/^[[:space:]]*load_module[[:space:]].*ngx_pagespeed_module\.so;/d' /etc/nginx/nginx.conf &&
+sudo sed -i '/^[[:space:]]*load_module[[:space:]].*ngx_pagespeed[^;]*\.so[^;]*;/d' /etc/nginx/nginx.conf &&
 sudo grep -Rns '^[[:space:]]*load_module.*pagespeed' /etc/nginx /usr/share/nginx/modules &&
 sudo nginx -t && sudo systemctl restart nginx
 ```
@@ -7065,7 +7065,7 @@ If `nginx -t` warns `pagespeed <Name> is deprecated and has no effect` for one o
 
 The package loads `ngx_pagespeed_module.so` itself, so the `sed` line removes
 the `load_module` line you added to `/etc/nginx/nginx.conf` for the old
-module. The `grep` must then show exactly one line, the package's; if it
+module, whether it names `ngx_pagespeed_module.so` or `ngx_pagespeed.so`. The `grep` must then show exactly one line, the package's; if it
 shows a second one in another file, delete that by hand and run the last line
 again. The package installs its module at the path a hand-installed
 `ngx_pagespeed_module.so` usually has, and overwrites that file, which is why
