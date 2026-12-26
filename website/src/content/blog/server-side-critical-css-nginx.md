@@ -2,7 +2,7 @@
 title: 'Server-side critical CSS for nginx, any backend'
 description: 'Extract and inline critical CSS at the nginx layer for any backend: PHP, Rails, Django, ASP.NET, Go. No WordPress plugin or Node build.'
 date: 2026-05-20
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 author: 'Otto van der Schaaf'
 tags: ['critical-css', 'nginx', 'core-web-vitals', 'lcp']
 draft: false
@@ -135,6 +135,8 @@ events { worker_connections 1024; }
 http {
     server {
         listen 80;
+        # The host name visitors use for your site; not _ or localhost
+        server_name www.example.com;
 
         pagespeed on;
         pagespeed_cache_path /var/lib/pagespeed/cache.vol;
@@ -151,6 +153,11 @@ http {
     }
 }
 ```
+
+Replace `www.example.com` with the host name of your site, and list every name if
+there are more. Without the real name, the worker does not use your stylesheets
+for critical CSS; see
+[The name of your site](/docs/browser-analysis/#site-name).
 
 The `proxy_set_header Accept-Encoding "";` line matters. If your origin
 gzips eagerly, the worker sees compressed bytes and the HTML pipeline

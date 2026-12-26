@@ -2920,6 +2920,29 @@ If you mount an nginx config of your own, set
 [`pagespeed_html_max_age`](https://modpagespeed.com/docs/worker-configuration/#pagespeed_html_max_age)
 there instead.
 
+## Many visitors at the same time
+
+While nginx gets a page from your site, it needs two open files: one for the
+visitor and one for your site. With Docker's usual limit of 1024 open files, and
+with `worker_connections 1024`, one nginx process can do this for about 500 visitors
+at the same time. Above that, visitors get an error or a closed connection, and the
+nginx log says `Too many open files` or `worker_connections are not enough`. With
+`worker_processes auto`, nginx starts one process for each CPU core.
+
+For a busy site, raise both limits in an nginx config of your own, as
+[above](https://modpagespeed.com/docs/installation-docker/#nginx-configuration):
+
+```nginx
+worker_rlimit_nofile 8192;
+
+events {
+    worker_connections 4096;
+}
+```
+
+Keep the first number well above the second: nginx has other files open too. Only
+nginx needs this. The worker does not take visitors' connections.
+
 ## Stopping and restarting
 
 ```bash
@@ -12206,6 +12229,11 @@ time without asking your server. With `0`, a page without a lifetime is used fro
 the cache only after the origin confirmed it by its `ETag` or `Last-Modified`, and
 it is then sent with `no-cache`. A page without these headers is not stored, and it
 is passed on without HTML optimization.
+
+When nginx gets your pages through a CDN or another cache, set a longer lifetime
+than the time that cache keeps a page. The `Age` it sends counts too: with
+`pagespeed_html_max_age 300;`, a page that arrives with `Age: 600` is checked with
+the site on every request. See [cache control](https://modpagespeed.com/docs/cache-control/#modpagespeed-directives).
 
 #### pagespeed_css_max_age
 
