@@ -13,10 +13,14 @@
 #    RTCPeerConnection with a STUN server and a TURN-over-TCP server on
 #    loopback ports this script listens on.  No datagram and no connection
 #    may arrive.
-# 3  Control: the same run without the WebRTC switch must reach the STUN
-#    listener, so a silent listener in 2 shows the switch at work, not a
-#    probe that never ran.  If the control sees nothing the run fails as
+# 3  Controls: the same run without the WebRTC switch must reach the STUN
+#    listener, and the same run without the host resolver rule must reach the
+#    TURN listener, so a silent listener in 2 shows the switches at work, not
+#    a probe that never ran.  If a control sees nothing the run fails as
 #    INCONCLUSIVE.
+#
+# WebRTC needs a network interface besides loopback: in a container use a
+# network (a closed one will do), not --network none.
 #
 # Linux only; needs python3 and curl.  Chrome runs without its sandbox here
 # (--browser-sandbox off), which does not change its network behaviour.
@@ -79,7 +83,7 @@ if [[ ! -s "$ARGV_FILE" ]]; then
 fi
 echo "captured $(wc -l <"$ARGV_FILE") switches from the worker"
 
-# 2 and 3. Probe with the captured switches, then without the WebRTC one.
+# 2 and 3. Probe with the captured switches, then without one of them.
 python3 - "$CHROME" "$ARGV_FILE" "$TMP" <<'PY'
 import socket, subprocess, sys, threading, time, urllib.parse
 
@@ -88,6 +92,7 @@ captured = [a for a in open(argv_file).read().splitlines()
             if a and a != "--remote-debugging-pipe" and a != "about:blank"
             and not a.startswith("--user-data-dir=")]
 WEBRTC = "--webrtc-ip-handling-policy=disable_non_proxied_udp"
+RULE = "--host-resolver-rules=MAP * ~NOTFOUND"
 
 
 def probe(switches, label):
@@ -144,9 +149,10 @@ def probe(switches, label):
 
 
 fails = 0
-if WEBRTC not in captured:
-    print("FAIL: the worker does not pass %s to Chrome" % WEBRTC)
-    fails += 1
+for switch in (WEBRTC, RULE):
+    if switch not in captured:
+        print("FAIL: the worker does not pass %s to Chrome" % switch)
+        fails += 1
 shipped = probe(captured, "shipped-switches")
 if shipped["udp"] or shipped["tcp"]:
     print("FAIL: WebRTC traffic reached loopback with the shipped switches")
@@ -155,6 +161,11 @@ control = probe([a for a in captured if a != WEBRTC], "control-without-switch")
 if not control["udp"]:
     print("FAIL: INCONCLUSIVE: the control run sent nothing, so the probe "
           "cannot tell blocked from broken")
+    fails += 1
+control = probe([a for a in captured if a != RULE], "control-without-resolver-rule")
+if not control["tcp"]:
+    print("FAIL: INCONCLUSIVE: the control run opened no TURN connection, so "
+          "the probe cannot tell blocked from broken")
     fails += 1
 print("PASS" if fails == 0 else "FAILED (%d)" % fails)
 sys.exit(1 if fails else 0)
