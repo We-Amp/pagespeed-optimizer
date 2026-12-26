@@ -883,6 +883,78 @@ TEST_F(WorkerTest, WarmupLeavesAnAvifOriginalAsItIs) {
   EXPECT_EQ(avif, ReadVariant(worker.cache(), url, CapabilityMask()));
 }
 
+// An animated PNG is served as it is: every variant would be a still image.
+// The same PNG without the animation shows that the job makes variants.
+TEST_F(WorkerTest, AnimatedPngIsServedAsItIs) {
+  std::vector<uint8_t> pixels;
+  for (int y = 0; y < 64; ++y) {
+    for (int x = 0; x < 96; ++x) {
+      // Noise, so that a variant is smaller than the PNG.
+      const int noise = (x * x * 7 + y * y * 13 + x * y * 5) % 23;
+      pixels.push_back(static_cast<uint8_t>(x * 2 + noise));
+      pixels.push_back(static_cast<uint8_t>(y * 2 + noise));
+      pixels.push_back(static_cast<uint8_t>(x + y + noise));
+      pixels.push_back(static_cast<uint8_t>(128 + x));
+    }
+  }
+  const std::vector<uint8_t> encoded = test::EncodePng(pixels, 96, 64);
+  const std::string still(encoded.begin(), encoded.end());
+  ASSERT_FALSE(still.empty());
+  const std::string animated = test::MakeAnimatedPng(still);
+
+  for (const bool warmup : {false, true}) {
+    SCOPED_TRACE(warmup);
+    WorkerConfig config;
+    config.socket_path = socket_path_;
+    config.cache_path = cache_path_ + (warmup ? "-warmup" : "");
+    config.cache_size_bytes = static_cast<uint64_t>(10 * 1024 * 1024);
+    config.enable_warmup = warmup;
+    config.proactive_image_variants = false;
+    config.proactive_viewport_variants = false;
+    config.proactive_savedata_variants = false;
+    config.proactive_density_variants = false;
+    config.avif_speed = 10;
+
+    NullMessageHandler handler;
+    Worker worker(config, &handler);
+    ASSERT_TRUE(worker.Initialize());
+    const std::string animated_url = "http://example.com/animated.png";
+    const std::string still_url = "http://example.com/still.png";
+    CacheOriginal(worker.cache(), animated_url, animated);
+    CacheOriginal(worker.cache(), still_url, still);
+
+    std::thread worker_thread([&worker]() { worker.Run(); });
+    WorkerStopper stopper(worker, worker_thread);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+    CacheNotification notification;
+    notification.scheme = "https";
+    notification.content_type = ContentType::kImage;
+    CapabilityMask mask;
+    mask.set_image_format(CapabilityMask::ImageFormat::kWebP);
+    notification.capability_mask = warmup ? kWarmupSentinel : mask.Encode();
+    notification.url = animated_url;
+    SendNotification(notification);
+    ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+        worker, 1, kWorkerStallBudget));
+    EXPECT_EQ(0u, worker.stats().variants_written.load());
+    EXPECT_EQ(0u, worker.stats().image_job_duration_ms_decoded.Count());
+    for (const auto format : {CapabilityMask::ImageFormat::kWebP,
+                              CapabilityMask::ImageFormat::kAvif}) {
+      mask.set_image_format(format);
+      EXPECT_EQ("", ReadVariant(worker.cache(), animated_url, mask));
+    }
+    EXPECT_EQ(animated,
+              ReadVariant(worker.cache(), animated_url, CapabilityMask()));
+
+    notification.url = still_url;
+    SendNotification(notification);
+    ASSERT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+        worker, 2, kWorkerStallBudget));
+    EXPECT_GT(worker.stats().variants_written.load(), 0u);
+  }
+}
+
 TEST_F(WorkerTest, ImageCacheNotInitializedSkips) {
   // When cache is not initialized, image notifications should be skipped.
   // Covers worker.cc ~1902-1908.

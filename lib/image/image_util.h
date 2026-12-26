@@ -46,6 +46,11 @@ const char* ImageTypeToString(ImageType image_type);
 // is decoded.
 ImageType ComputeImageType(std::string_view buf);
 
+// Whether `buf` is an animated PNG: a PNG with an "acTL" chunk before the image
+// data. The PNG reader sees only its default image, which need not even be part
+// of the animation. False if the chunks before it are broken.
+bool IsAnimatedPng(std::string_view buf);
+
 // Conservative, signature-only detection of a C2PA / Content-Credentials
 // provenance manifest in raw image bytes. These NEVER decode, validate, or re-emit
 // the manifest -- they only scan for well-known marker/box signatures so the worker

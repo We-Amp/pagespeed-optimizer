@@ -8665,9 +8665,13 @@ void Worker::HandleNotification(const CacheNotification& notification,
         image_data = origin_bytes;
       }
       // An AVIF original is served as it is, whatever content type it was
-      // stored with.
-      if (IsAvifOriginal(image_data) && !test_hook_process_avif_originals_) {
-        LogInfo("Serving the AVIF original as it is: %s",
+      // stored with.  So is an animated PNG: every variant, the vectorized one
+      // too, would be a still image.
+      const bool is_animated_png = net_instaweb::IsAnimatedPng(image_data);
+      if (is_animated_png ||
+          (IsAvifOriginal(image_data) && !test_hook_process_avif_originals_)) {
+        LogInfo("Serving the %s original as it is: %s",
+                is_animated_png ? "animated PNG" : "AVIF",
                 notification.url.c_str());
         mark_image_slot_decided(target_mask);
         return;
@@ -10404,7 +10408,8 @@ void Worker::HandleWarmupRequest(const CacheNotification& notification,
       img_read->release();
       image_data = origin_bytes;
       // As in the notification pass.
-      if (IsAvifOriginal(image_data) && !test_hook_process_avif_originals_) {
+      if (net_instaweb::IsAnimatedPng(image_data) ||
+          (IsAvifOriginal(image_data) && !test_hook_process_avif_originals_)) {
         return;
       }
       job_timer.MarkDecoded();

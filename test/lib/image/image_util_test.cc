@@ -336,6 +336,42 @@ TEST(ComputeImageTypeTest, DetectsAnimatedWebp) {
   EXPECT_EQ(IMAGE_WEBP_ANIMATED, ComputeImageType(webp));
 }
 
+TEST(IsAnimatedPngTest, LooksForTheChunkBeforeTheImageData) {
+  const std::string sig("\x89PNG\r\n\x1a\n", 8);
+  const std::string ihdr("\0\0\0\x0dIHDR0123456789abcCRC.", 25);
+  const std::string text("\0\0\0\x04tEXtacTLCRC.", 16);
+  const std::string actl(
+      "\0\0\0\x08"
+      "acTL"
+      "\0\0\0\x02\0\0\0\0"
+      "CRC.",
+      20);
+  const std::string idat("\0\0\0\x01IDATxCRC.", 13);
+  EXPECT_TRUE(IsAnimatedPng(sig + ihdr + actl + idat));
+  EXPECT_TRUE(IsAnimatedPng(sig + ihdr + text + actl + idat));
+  EXPECT_TRUE(IsAnimatedPng(sig + ihdr + actl));
+
+  // A still PNG, also with the letters inside another chunk, or with the chunk
+  // after the image data, where decoders ignore it.
+  EXPECT_FALSE(IsAnimatedPng(sig + ihdr + idat));
+  EXPECT_FALSE(IsAnimatedPng(sig + ihdr + text + idat));
+  EXPECT_FALSE(IsAnimatedPng(sig + ihdr + idat + actl));
+
+  // Not a PNG, cut off at any place, or with a length beyond the end.
+  EXPECT_FALSE(IsAnimatedPng(ihdr + actl + idat));
+  const std::string whole = sig + ihdr + actl;
+  for (size_t size = 0; size < whole.size(); ++size) {
+    EXPECT_FALSE(IsAnimatedPng(std::string_view(whole).substr(0, size)))
+        << size;
+  }
+  for (const char* length :
+       {"\xff\xff\xff\xff", "\xff\xff\xff\xf4", "\x7f\xff\xff\xff"}) {
+    std::string broken = sig + ihdr;
+    broken.append(length, 4).append("tEXtabcdCRC.").append(actl).append(idat);
+    EXPECT_FALSE(IsAnimatedPng(broken));
+  }
+}
+
 // =============================================================================
 // ExtractPngC2paChunks tests (net_instaweb namespace)
 //
