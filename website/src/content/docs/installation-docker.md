@@ -4,7 +4,7 @@ description: 'Run mod_pagespeed with Docker Compose: the nginx module, the worke
 order: 4
 group: 'Install'
 menu: true
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 ---
 
 Deploy mod_pagespeed with Docker Compose. You run three containers — nginx
@@ -39,6 +39,11 @@ nginx as separate services (below) so you can scale and update them
 independently — see [Run in production](/docs/deployment/) for the hardened
 setup. `:latest` is published only on the combined image — the worker
 and nginx images ship immutable version tags (for example `:X.Y.Z`).
+
+This command uses the nginx config inside the image, which does not name your
+site. Without the name, some optimizations leave your stylesheets and images out.
+Add it as shown under
+[The name of your site](/docs/browser-analysis/#site-name).
 
 To confirm the image is optimizing, follow [Verify It Works](#verify-it-works)
 below — use port 80 in those commands, since the single container publishes on 80.
@@ -157,7 +162,8 @@ http {
 
     server {
         listen 8080;
-        server_name _;
+        # The host name visitors use for your site; not _ or localhost
+        server_name www.example.com;
 
         # Enable PageSpeed
         pagespeed on;
@@ -182,6 +188,11 @@ The two `pagespeed_*` directives are all you need:
 
 - `pagespeed on` — enables the module for this server block
 - `pagespeed_cache_path` — path to the shared Cyclone Cache file
+
+Replace `www.example.com` in `server_name` with the host name of your site, and
+list every name if there are more. With `_`, some optimizations leave your
+stylesheets and images out; see
+[The name of your site](/docs/browser-analysis/#site-name).
 
 The worker socket path and other shared settings are read
 automatically from `pagespeed-shared.conf`, which the worker writes next to

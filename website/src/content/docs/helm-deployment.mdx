@@ -4,7 +4,7 @@ description: 'Install mod_pagespeed on Kubernetes with the official Helm chart: 
 order: 5
 group: 'Install'
 menu: true
-lastUpdated: 2026-10-22
+lastUpdated: 2026-12-26
 ---
 
 import ImageTag from '../../components/release/ImageTag.astro';
@@ -149,6 +149,27 @@ worker:
     - debug
     - --no-proactive-savedata-variants
 ```
+
+### The name of your site {#site-name}
+
+The nginx config in the chart does not name your site, and without the name
+[some optimizations](/docs/browser-analysis/#site-name) leave your stylesheets and
+images out. Pass the host name to the worker, in lower case and with the same name
+on both sides. Give only names of your own site, and only when they point to it.
+Repeat the two items for each name, and put them in the same `extraArgs` list as
+your other flags:
+
+```yaml
+worker:
+  extraArgs:
+    - --host-alias
+    - www.example.com=www.example.com
+```
+
+The worker requests your stylesheets and images over HTTP under that name, so the
+name must resolve in the pod and answer without a redirect. An Ingress that
+redirects HTTP to HTTPS does not meet this condition, and the chart has no setting
+for it.
 
 ### nginx
 

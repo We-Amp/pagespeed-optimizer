@@ -573,6 +573,10 @@ factory_worker --host-alias www.example.com=example.com
 Requests for the source host are treated as the destination host in cache
 lookups. Repeatable.
 
+With the same name on both sides it changes no lookup, but it tells the nginx
+module in the Docker images which host name belongs to your site. See
+[The name of your site](/docs/browser-analysis/#site-name).
+
 ## --svg-mode
 
 Start with `detect` to see which images qualify, move to `preview` to inspect
