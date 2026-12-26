@@ -272,8 +272,10 @@ sudo apt-get full-upgrade &&
 sudo systemctl enable nginx
 ```
 
-Then follow the steps under [nginx](#nginx). Your `pagespeed` lines can stay as
-they are. The site comes back at the restart in the last step.
+If a line stops, fix what it reports and run the remaining lines: the last one
+lets nginx start at boot again. Then follow the steps under [nginx](#nginx).
+Your `pagespeed` lines can stay as they are. The site comes back at the restart
+in the last step.
 
 ## nginx
 
