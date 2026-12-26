@@ -350,6 +350,7 @@ server {
 # Backend nginx (PageSpeed)
 server {
     listen 80;
+    server_name example.com;
     pagespeed on;
     pagespeed_trust_x_forwarded_proto on;
     pagespeed_cache_path /var/lib/pagespeed/cache.vol;
@@ -1754,6 +1755,10 @@ factory_worker --host-alias www.example.com=example.com
 
 Requests for the source host are treated as the destination host in cache
 lookups. Repeatable.
+
+With the same name on both sides it changes no lookup, but it tells the nginx
+module in the Docker images which host name belongs to your site. See
+[The name of your site](/docs/browser-analysis/#site-name).
 
 ### SVG auto-vectorization {#flags-svg-auto-vectorization}
 
@@ -3192,6 +3197,8 @@ You can enable PageSpeed at the server level and disable it for specific paths:
 
 ```nginx
 server {
+    server_name <your-domain>;
+
     pagespeed on;
     pagespeed_cache_path /var/lib/pagespeed/cache.vol;
 
@@ -3222,6 +3229,8 @@ the module active.
 
 ```nginx
 server {
+    server_name <your-domain>;
+
     pagespeed on;
     pagespeed_cache_path /var/lib/pagespeed/cache.vol;
 

@@ -204,6 +204,7 @@ server {
 # Backend nginx (PageSpeed)
 server {
     listen 80;
+    server_name example.com;
     pagespeed on;
     pagespeed_trust_x_forwarded_proto on;
     pagespeed_cache_path /var/lib/pagespeed/cache.vol;

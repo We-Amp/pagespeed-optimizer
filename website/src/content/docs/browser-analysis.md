@@ -3,7 +3,7 @@ title: 'Browser analysis with headless Chrome'
 description: 'How the optimizer worker renders pages in headless Chrome to extract critical CSS, find the LCP element, measure JS coverage and gate visual regressions.'
 order: 54
 group: 'Operate'
-lastUpdated: 2026-12-15
+lastUpdated: 2026-12-26
 ---
 
 The optimizer worker can render pages in headless Chrome instead of relying on
@@ -45,6 +45,47 @@ does not rely on the container's `/dev/shm`.
 Only pages with a lifetime above zero are analysed, stated by the site or set
 with [`pagespeed_html_max_age`](/docs/worker-configuration/#pagespeed_html_max_age) or
 [`HtmlMaxAgeSeconds`](/docs/aspnet-configuration/).
+
+### The name of your site {#site-name}
+
+In the Docker images and the Helm chart, the worker uses an external stylesheet
+for a page only after it has requested that file from your site. It does so under
+the host name of the page. Two things are needed:
+
+- **nginx knows the name.** `server_name` lists it as an exact name, as
+  `*.example.com` or as `.example.com`, or
+  [`pagespeed_vouch_hosts`](/docs/worker-configuration/#pagespeed_vouch_hosts)
+  does. The names `_` and `www.example.*`, a regular expression and an empty name
+  do not count. If visitors use a port in the address, nginx itself must listen on
+  that port.
+- **The worker can reach your site under that name.** The stylesheet must answer
+  with status 200, not with a redirect. If TLS ends at a proxy in front of nginx
+  and that proxy redirects HTTP to HTTPS, set
+  [`pagespeed_trust_x_forwarded_proto`](/docs/worker-configuration/#pagespeed_trust_x_forwarded_proto).
+
+Without them, external stylesheets stay render-blocking and the page gets no
+critical CSS from them. The page itself is served as usual.
+
+The nginx config inside the images has `server_name _;`. It is used when you
+mount no config of your own, and always in the Helm chart. There, give the name
+to the worker with [`--host-alias`](/docs/worker-configuration/#--host-alias),
+once for each name, with the same name on both sides:
+
+```bash
+# At the end of the docker run command, after the image name
+--host-alias www.example.com=www.example.com
+```
+
+```yaml
+# Docker Compose: in the worker service
+command: ['--host-alias', 'www.example.com=www.example.com']
+```
+
+For Helm, see [The name of your site](/docs/helm-deployment/#site-name) there.
+
+Test under the real name. With the worker and nginx in separate containers, a
+page opened on `localhost` gets no critical CSS from external stylesheets,
+because `localhost` in the worker's container is that container itself.
 
 ### On a host install (deb/rpm)
 
@@ -494,6 +535,12 @@ If `profiles_generated` stays at zero while traffic flows:
 2. Check `analysis_errors` -- errors during analysis prevent profile creation.
 3. Check `css_inlining_stylesheets_cached` -- if external CSS is not yet
    cached, the worker waits for it before running browser analysis.
+
+### No critical CSS, and the log says "not confirmed as served to anonymous clients"
+
+The worker could not request the stylesheet from your site. Check
+[the name of your site](#site-name): `server_name _;` in the nginx config is the
+usual cause.
 
 ### Visual regression gate false positives
 

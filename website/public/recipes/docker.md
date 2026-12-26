@@ -48,13 +48,15 @@ mkdir pagespeed && cd pagespeed
 ```
 
 Create `docker-compose.yml` and `nginx.conf` as given in the source document,
-which carries the current image tags, with two changes:
+which carries the current image tags, with three changes:
 
 - Leave out the placeholder `origin` service, and `origin` from the worker's
   `depends_on`.
 - Point `proxy_pass` at the real origin: `proxy_pass http://<origin-host>:<origin-port>;`.
   For an origin on the Docker host use `host.docker.internal` and add
   `extra_hosts: ['host.docker.internal:host-gateway']` to the `nginx` service.
+- Set `server_name` to the host name visitors use for the site. Ask the operator
+  if you do not know it.
 
 Never overwrite an existing `docker-compose.yml` or `nginx.conf`. Then:
 

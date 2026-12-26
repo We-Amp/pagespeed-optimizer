@@ -564,6 +564,12 @@ identical to heuristic-only mode.
    `--no-browser-image-sizing` flags are accepted but ignored, so they never
    explain missing output.
 
+4. **The site has no name in nginx (Docker and Helm).** With `server_name _;`, or
+   when the worker cannot reach your site under its name, the page gets no
+   critical CSS from external stylesheets. The worker log then has lines that end
+   in `not confirmed as served to anonymous clients`. See
+   [The name of your site](/docs/browser-analysis/#site-name).
+
 ## SVG vectorization issues
 
 SVG auto-vectorization converts suitable raster images (logos, icons, flat
