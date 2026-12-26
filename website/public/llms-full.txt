@@ -27589,6 +27589,59 @@ After that command the optimizer did not start. If you followed that advice, run
 `pagespeed-doctor` from 2.14.0 or later as root: it recognizes the wrong owner and
 prints the command that gives the directory back to the optimizer.
 
+### "cache reset refused: another process still has this cache open"
+
+The optimizer logs this in a line that starts with `Cache open failed at …`. Up to
+2.14.0 the line ends with `Restart the web server so the cache can be reset`. That
+alone is not enough.
+
+The cache file is damaged, for example because something emptied it or wrote over
+it, and the optimizer has to make it new. It does not do that while a web server
+process still has the file open. It then runs without its cache until you restart
+it: your site stays up, but the optimizer makes no new files, and its
+[health line](https://modpagespeed.com/docs/monitoring/) starts with `DEGRADED`.
+
+Stop the web server, restart the optimizer, then start the web server. A restart
+or reload of the web server alone does not help, because the optimizer opens the
+cache only when it starts. The cache starts empty and fills again by itself.
+
+- **Linux packages**, with `nginx`, `apache2` or `httpd` as the web server. Stop
+  every web server on the machine that uses this cache:
+
+  ```bash
+  sudo systemctl stop nginx
+  sudo systemctl restart pagespeed-optimizer
+  sudo systemctl start nginx
+  ```
+
+- **IIS**, in an elevated Command Prompt:
+
+  ```bat
+  iisreset /stop
+  net stop WeAmpPageSpeedOptimizer
+  net start WeAmpPageSpeedOptimizer
+  iisreset /start
+  ```
+
+- **Docker Compose**, with the service names of the example file:
+
+  ```bash
+  docker compose stop nginx
+  docker compose restart worker
+  docker compose start nginx
+  ```
+
+- **The combined image:** restart the container.
+- **Helm:** delete the pod. The web server and the optimizer run in the same pod,
+  and the new one starts both.
+
+If the line comes back, a process still has the file open: look for an old web
+server process, or for another container that uses the same volume.
+
+To empty the cache, [purge it](https://modpagespeed.com/docs/http-api/#post-v1cachepurge). Do not empty or
+overwrite the `cache-*` file yourself while the optimizer or a web server is
+running: that damages it.
+
 ### nginx: "failed to open cache at ..."
 
 The nginx module logs this line when the cache file is there and it cannot open
@@ -27600,7 +27653,7 @@ lasts.
 | Reason in the line | What to do |
 | --- | --- |
 | `another process is opening it` | Normal while the optimizer starts. If it lasts, look in the optimizer's log. |
-| `the cache file is damaged` | Restart the optimizer, which repairs the file when it starts. |
+| `the cache file is damaged` | Stop nginx, restart the optimizer, which repairs the file when it starts, and start nginx. See [the steps](https://modpagespeed.com/docs/troubleshooting/#cache-held-open). |
 | `the cache file has another cache format` | Install the same release of the optimizer and the module, and restart both. |
 | `the cache file cannot be used` | Check that the web-server user is in the cache directory's group (`pagespeed` in the packages), and that other users have no access to the file. The optimizer sets the permissions when it starts. |
 | `the cache file was created with settings this module does not use` | Install the same release of the optimizer and the module, and restart both. |
