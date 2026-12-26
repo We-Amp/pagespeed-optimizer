@@ -993,7 +993,7 @@ jobs:
             -e "COMPLIANCE_AGGRESSIVE_PORT=${COMPLIANCE_AGGRESSIVE_PORT:-8183}" \
             -e "COMPLIANCE_ORIGIN_PORT=${COMPLIANCE_ORIGIN_PORT:-8181}" \
             python:3.12-slim \
-            bash -c "export PATH=/tmp/.local/bin:\$PATH && pip install -q -r requirements.txt && pytest -v --tb=short --junitxml=results.xml"
+            bash -c "export PATH=/tmp/.local/bin:\$PATH && pip install -q -r requirements.txt && pytest -v --tb=short --durations=5 --junitxml=results.xml"
 
       # The tests run with COMPLIANCE_NO_LIFECYCLE=1, so the fixture never
       # prints the stack's logs; keep them for a failed run.
