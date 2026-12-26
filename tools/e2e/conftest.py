@@ -30,6 +30,17 @@ WORKER_API_TOKEN = os.environ.get("PAGESPEED_API_TOKEN", "e2e-harness-test-token
 STARTUP_TIMEOUT = 60  # seconds to wait for services
 
 
+def image_format_of(body: bytes) -> str:
+    """Name the image format from the first bytes of the file."""
+    if body[:4] == b"RIFF" and body[8:12] == b"WEBP":
+        return "webp"
+    if body[4:12] in (b"ftypavif", b"ftypavis"):
+        return "avif"
+    if body[:3] == b"\xff\xd8\xff":
+        return "jpeg"
+    return f"unknown format {body[:12]!r}"
+
+
 @dataclass
 class ServiceInfo:
     """Addresses of running E2E services."""
@@ -65,7 +76,8 @@ class PageSpeedClient:
 
         If expect_smaller_than > 0, keeps polling until the response
         body is smaller than this value (to wait for the optimized
-        variant rather than accepting the original from cache fallback).
+        variant rather than accepting the original from cache fallback),
+        and fails the test when that does not happen in time.
         """
         deadline = time.time() + timeout
         last_response = None
@@ -83,9 +95,58 @@ class PageSpeedClient:
             except requests.RequestException:
                 pass  # Transient network error, retry
             time.sleep(interval)
-        # Return last response even if not a HIT (test can assert on it)
         assert last_response is not None, f"No response received for {path}"
+        if expect_smaller_than > 0:
+            pytest.fail(
+                f"{path} was not optimized within {timeout:.0f} s: the last answer has "
+                f"{len(last_response.content)} bytes, expected fewer than "
+                f"{expect_smaller_than} (X-PageSpeed: "
+                f"{last_response.headers.get('X-PageSpeed', '<absent>')})"
+            )
+        # Return last response even if not a HIT (test can assert on it)
         return last_response
+
+    def poll_for_image(
+        self,
+        path: str,
+        image_format: str,
+        headers: dict[str, str],
+        timeout: float = 30.0,
+        smaller_than: int | None = None,
+    ) -> requests.Response:
+        """Poll until a HIT has this image format, by Content-Type and by
+        its first bytes, or fail the test.
+
+        A HIT alone proves nothing: until the worker is done, it is the
+        original.
+        """
+        deadline = time.time() + timeout
+        last = "no answer"
+        while time.time() < deadline:
+            try:
+                r = self.get(path, headers=headers, timeout=10)
+                x_pagespeed = r.headers.get("X-PageSpeed", "<absent>")
+                content_type = r.headers.get("Content-Type", "<absent>")
+                got = image_format_of(r.content)
+                last = (
+                    f"{got} of {len(r.content)} bytes, Content-Type: {content_type}, "
+                    f"X-PageSpeed: {x_pagespeed}"
+                )
+                if (
+                    x_pagespeed == "HIT"
+                    and got == image_format
+                    and content_type == f"image/{image_format}"
+                    and (smaller_than is None or len(r.content) < smaller_than)
+                ):
+                    return r
+            except requests.RequestException as e:
+                last = str(e)
+            time.sleep(0.5)
+        size = "" if smaller_than is None else f" of fewer than {smaller_than} bytes"
+        pytest.fail(
+            f"{path} with {headers}: no {image_format}{size} within {timeout:.0f} s; "
+            f"last answer: {last}"
+        )
 
     @staticmethod
     def assert_miss(response: requests.Response):

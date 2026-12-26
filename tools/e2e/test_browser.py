@@ -7,6 +7,11 @@ Headless browser tests verifying that optimized content renders correctly,
 JavaScript executes after minification, performance metrics are acceptable,
 and cross-browser content negotiation works.
 
+A page that loads is no proof that it was optimized: until the worker is
+done, nginx serves the original files.  Tests about optimized content use the
+optimized_page fixture or wait for the optimized file, and fail when only the
+original came.
+
 Requires Docker Compose services to be running (managed by conftest.py)
 and Playwright browsers installed (run_browser_tests.sh handles this).
 """
@@ -15,11 +20,106 @@ import time
 
 import pytest
 import requests
-from conftest import NGINX_URL, ORIGIN_URL
+from conftest import NGINX_URL, ORIGIN_URL, image_format_of
+
+PAGE_URL = f"{NGINX_URL}/browser-test.html"
+# The files of browser-test.html that the worker makes smaller.
+TEXT_FILES = ("style.css", "responsive.css", "app.js", "interactive.js")
+IMAGE_FILE = "photo.jpg"
+# Long enough for a small, busy runner; short enough that a run in which every
+# test waits in vain still ends inside the job's time limit.
+OPTIMIZE_TIMEOUT = 60.0
+
+
+def _load_files(browser, **context_options):
+    """Load the test page in a new context (so with an empty browser cache).
+
+    Returns {file name: (Content-Type, X-PageSpeed, Accept, body)}.
+    """
+    context = browser.new_context(**context_options)
+    try:
+        page = context.new_page()
+        responses = []
+        page.on("response", lambda r: responses.append(r))
+        page.goto(PAGE_URL, wait_until="networkidle")
+        files = {}
+        for r in responses:
+            name = r.url.rsplit("/", 1)[-1]
+            if name in (*TEXT_FILES, IMAGE_FILE):
+                files[name] = (
+                    r.headers.get("content-type", "<absent>"),
+                    r.headers.get("x-pagespeed", "<absent>"),
+                    r.request.all_headers().get("accept", "<absent>"),
+                    r.body(),
+                )
+        return files
+    finally:
+        context.close()
+
+
+def _why_not_optimized(files, name, limit):
+    """Say what is wrong when the browser did not get an optimized file.
+
+    An image must be a WebP or AVIF, by Content-Type and by its first bytes,
+    and every file must be smaller than limit.  Returns None when all is well.
+    """
+    if name not in files:
+        return f"{name}: the browser did not load it"
+    content_type, x_pagespeed, accept, body = files[name]
+    problem = None
+    if name == IMAGE_FILE:
+        got = image_format_of(body)
+        if got not in ("webp", "avif"):
+            problem = f"still {got}, not WebP or AVIF"
+        elif content_type != f"image/{got}":
+            problem = f"the file is {got} but its Content-Type says otherwise"
+    if problem is None and len(body) >= limit:
+        problem = "not smaller"
+    if problem is None:
+        return None
+    return (
+        f"{name}: {problem}: {len(body)} bytes, limit {limit}, "
+        f"Content-Type: {content_type}, X-PageSpeed: {x_pagespeed}, "
+        f"the browser sent Accept: {accept}"
+    )
+
+
+def _wait_until_optimized(browser, names, limits=None, **context_options):
+    """Load the page until the browser gets every named file optimized.
+
+    A file must be smaller than the origin's, or than its entry in limits.
+    Returns the files of the last load; fails the test after OPTIMIZE_TIMEOUT.
+    """
+    limits = dict(limits or {})
+    for name in names:
+        if name not in limits:
+            original = requests.get(f"{ORIGIN_URL}/{name}", timeout=5)
+            assert original.status_code == 200, f"The origin has no {name}"
+            limits[name] = len(original.content)
+    deadline = time.time() + OPTIMIZE_TIMEOUT
+    while True:
+        files = _load_files(browser, **context_options)
+        problems = [p for n in names if (p := _why_not_optimized(files, n, limits[n]))]
+        if not problems:
+            return files
+        if time.time() > deadline:
+            pytest.fail(
+                f"{browser.browser_type.name} got no optimized file within "
+                f"{OPTIMIZE_TIMEOUT:.0f} s:\n" + "\n".join(problems)
+            )
+        time.sleep(2)
+
+
+@pytest.fixture(scope="module")
+def optimized_page(chromium):
+    """Wait until Chromium gets all files of the test page optimized."""
+    return _wait_until_optimized(chromium, (*TEXT_FILES, IMAGE_FILE))
+
 
 # ── Group A: Rendering Correctness After Optimization ───────────────
 
 
+@pytest.mark.usefixtures("optimized_page")
 class TestRenderingCorrectness:
     """Verify optimized content renders correctly in a real browser."""
 
@@ -66,6 +166,7 @@ class TestRenderingCorrectness:
 # ── Group B: JavaScript Execution After Minification ────────────────
 
 
+@pytest.mark.usefixtures("optimized_page")
 class TestJavaScriptExecution:
     """Verify JS works correctly after minification pipeline."""
 
@@ -140,6 +241,7 @@ class TestJavaScriptExecution:
 # ── Group C: Performance Metrics ────────────────────────────────────
 
 
+@pytest.mark.usefixtures("optimized_page")
 class TestPerformanceMetrics:
     """Verify optimization doesn't degrade performance metrics."""
 
@@ -191,64 +293,9 @@ class TestPerformanceMetrics:
 
         assert cls < 0.1, f"CLS too high: {cls} (limit: 0.1)"
 
-    def test_optimized_resources_smaller(self, chromium, e2e_services):
-        """Optimized CSS/JS resources are smaller than origin.
-
-        Uses responsive.css and interactive.js (only loaded from
-        browser-test.html) to avoid capability-mask conflicts with
-        resources already cached by the HTTP-level tests.
-        """
-        # Get origin sizes for browser-test-specific resources
-        origin_css = requests.get(f"{ORIGIN_URL}/responsive.css", timeout=5)
-        origin_js = requests.get(f"{ORIGIN_URL}/interactive.js", timeout=5)
-
-        css_url = f"{NGINX_URL}/responsive.css"
-        js_url = f"{NGINX_URL}/interactive.js"
-
-        # Poll with fresh browser contexts (each has clean HTTP cache).
-        # The first load triggers cache recording + worker notification;
-        # subsequent loads check if the optimized variant has arrived.
-        deadline = time.time() + 25.0
-        response_sizes = {}
-        while time.time() < deadline:
-            response_sizes.clear()
-            context = chromium.new_context()
-            p = context.new_page()
-
-            def capture_response(response):
-                url = response.url
-                if "responsive.css" in url or "interactive.js" in url:
-                    try:
-                        body = response.body()
-                        response_sizes[url] = len(body)
-                    except Exception:
-                        pass
-
-            p.on("response", capture_response)
-            p.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
-            context.close()
-
-            css_ok = css_url not in response_sizes or response_sizes[css_url] < len(
-                origin_css.content
-            )
-            js_ok = js_url not in response_sizes or response_sizes[js_url] < len(
-                origin_js.content
-            )
-            if css_ok and js_ok:
-                break
-            time.sleep(2)
-
-        if css_url in response_sizes:
-            assert response_sizes[css_url] < len(origin_css.content), (
-                f"CSS not smaller: browser={response_sizes[css_url]}B "
-                f"vs origin={len(origin_css.content)}B"
-            )
-
-        if js_url in response_sizes:
-            assert response_sizes[js_url] < len(origin_js.content), (
-                f"JS not smaller: browser={response_sizes[js_url]}B "
-                f"vs origin={len(origin_js.content)}B"
-            )
+    def test_optimized_resources_smaller(self, chromium):
+        """CSS, JS and the image are smaller in the browser than at the origin."""
+        _wait_until_optimized(chromium, (*TEXT_FILES, IMAGE_FILE))
 
 
 # ── Group D: Cross-Browser Content Negotiation ─────────────────────
@@ -257,97 +304,33 @@ class TestPerformanceMetrics:
 class TestContentNegotiation:
     """Verify image format negotiation works across browser engines."""
 
-    @pytest.fixture(scope="class")
-    def _warm_cache(self, e2e_services):
-        """Ensure the image has been requested at least once."""
-        session = requests.Session()
-        session.get(f"{NGINX_URL}/photo.jpg", timeout=5)
-        # Give worker time to process
-        time.sleep(5)
+    def test_chromium_gets_modern_format(self, chromium):
+        """Chromium gets the photo as WebP or AVIF."""
+        _wait_until_optimized(chromium, [IMAGE_FILE])
 
-    def _get_image_bytes(self, browser, url):
-        """Navigate to a page with the image and capture response body."""
-        context = browser.new_context()
-        page = context.new_page()
-        image_body = None
+    def test_firefox_gets_modern_format(self, firefox):
+        """Firefox gets the photo as WebP or AVIF."""
+        _wait_until_optimized(firefox, [IMAGE_FILE])
 
-        def capture_image(response):
-            nonlocal image_body
-            if "photo.jpg" in response.url:
-                try:
-                    image_body = response.body()
-                except Exception:
-                    pass
+    def test_webkit_gets_modern_format(self, webkit):
+        """WebKit gets the photo as WebP or AVIF."""
+        _wait_until_optimized(webkit, [IMAGE_FILE])
 
-        page.on("response", capture_image)
-        page.goto(url, wait_until="networkidle")
-        context.close()
-        return image_body
-
-    def test_chromium_gets_modern_format(self, chromium, e2e_services, _warm_cache):
-        """Chromium's Accept header gets WebP or AVIF response."""
-        body = self._get_image_bytes(chromium, f"{NGINX_URL}/browser-test.html")
-        if body is None:
-            pytest.fail("Could not capture image response")
-        # Chromium sends Accept: image/avif,image/webp,...
-        # Expect WebP (RIFF....WEBP) or AVIF
-        is_webp = len(body) >= 12 and body[:4] == b"RIFF" and (body[8:12] == b"WEBP")
-        is_avif = len(body) >= 12 and (
-            body[4:12] == b"ftypavif" or body[4:12] == b"ftypavis"
+    def test_save_data_gets_smaller_image(self, chromium):
+        """With Save-Data: on, Chromium gets a smaller WebP or AVIF."""
+        normal = _wait_until_optimized(chromium, [IMAGE_FILE])[IMAGE_FILE][-1]
+        _wait_until_optimized(
+            chromium,
+            [IMAGE_FILE],
+            limits={IMAGE_FILE: len(normal)},
+            extra_http_headers={"Save-Data": "on"},
         )
-        is_jpeg = len(body) >= 3 and body[:3] == b"\xff\xd8\xff"
-        # Accept WebP, AVIF, or JPEG (if worker hasn't optimized yet)
-        assert is_webp or is_avif or is_jpeg, (
-            f"Unexpected format, first 12 bytes: {body[:12]!r}"
-        )
-
-    def test_firefox_gets_webp(self, firefox, e2e_services, _warm_cache):
-        """Firefox's Accept header gets WebP response."""
-        body = self._get_image_bytes(firefox, f"{NGINX_URL}/browser-test.html")
-        if body is None:
-            pytest.fail("Could not capture image response")
-        # Firefox sends Accept: image/avif,image/webp,...
-        is_webp = len(body) >= 12 and body[:4] == b"RIFF" and (body[8:12] == b"WEBP")
-        is_avif = len(body) >= 12 and (
-            body[4:12] == b"ftypavif" or body[4:12] == b"ftypavis"
-        )
-        is_jpeg = len(body) >= 3 and body[:3] == b"\xff\xd8\xff"
-        assert is_webp or is_avif or is_jpeg, (
-            f"Unexpected format, first 12 bytes: {body[:12]!r}"
-        )
-
-    def test_webkit_gets_valid_image(self, webkit, e2e_services, _warm_cache):
-        """WebKit gets a valid image format (JPEG, WebP, or AVIF)."""
-        body = self._get_image_bytes(webkit, f"{NGINX_URL}/browser-test.html")
-        if body is None:
-            pytest.fail("Could not capture image response")
-        # Modern WebKit supports AVIF and WebP; accept any valid format
-        is_jpeg = len(body) >= 3 and body[:3] == b"\xff\xd8\xff"
-        is_webp = len(body) >= 12 and body[:4] == b"RIFF" and (body[8:12] == b"WEBP")
-        is_avif = len(body) >= 12 and (
-            body[4:12] == b"ftypavif" or body[4:12] == b"ftypavis"
-        )
-        assert is_jpeg or is_webp or is_avif, (
-            f"Unexpected format, first 12 bytes: {body[:12]!r}"
-        )
-
-    def test_save_data_header_variant(self, chromium, e2e_services, _warm_cache):
-        """Save-Data: on header produces response with X-PageSpeed."""
-        context = chromium.new_context(extra_http_headers={"Save-Data": "on"})
-        page = context.new_page()
-
-        response = page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
-        x_pagespeed = response.headers.get("x-pagespeed")
-        # REVALIDATED: the origin states no lifetime for the page.
-        assert x_pagespeed in ("HIT", "MISS", "REVALIDATED"), (
-            f"Expected X-PageSpeed header, got: {x_pagespeed!r}"
-        )
-        context.close()
 
 
 # ── Group E: Viewport Emulation ─────────────────────────────────────
 
 
+@pytest.mark.usefixtures("optimized_page")
 class TestViewportEmulation:
     """Verify responsive behavior at different viewport sizes."""
 
@@ -394,6 +377,7 @@ class TestViewportEmulation:
 # ── Group F: Error Detection ────────────────────────────────────────
 
 
+@pytest.mark.usefixtures("optimized_page")
 class TestErrorDetection:
     """Verify no errors during page load."""
 

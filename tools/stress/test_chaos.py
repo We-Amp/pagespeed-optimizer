@@ -24,26 +24,34 @@ def cache_file():
 
 
 def restart_both():
-    """Restart the worker and nginx, and wait until the worker is healthy."""
+    """Restart the worker while nginx is stopped, and wait until it is healthy.
+
+    The worker does not make a damaged cache file new while another process has
+    it open.  These are the steps that its log line gives for that.
+    """
+    compose_check("stop", "nginx")
     compose_check("restart", "worker")
-    compose_check("restart", "nginx")
-    health = None
-    deadline = time.time() + 30
-    while time.time() < deadline:
-        try:
-            health = metrics_helpers.get_health_via_docker()
-            if "OK" in str(health):
-                return
-        except Exception as e:
-            health = e
-        time.sleep(1)
-    raise AssertionError(f"worker not healthy 30 s after the restart: {health!r}")
+    compose_check("start", "nginx")
+    metrics_helpers.wait_for_health("OK")
+
+
+def assert_optimizes_again(client, origin_url, marker):
+    """A stylesheet nobody asked for before is served optimized: nginx reaches
+    the worker, and the worker does its work."""
+    path = "/css/style-1k.css"
+    original = requests.get(origin_url + path, timeout=10)
+    assert original.status_code == 200
+    client.poll_for_hit(
+        f"{path}?{marker}",
+        timeout=60.0,
+        expect_smaller_than=len(original.content),
+    )
 
 
 class TestWorkerRecovery:
     """Worker kill and restart tests."""
 
-    def test_worker_kill9_recovery(self, stress_services):
+    def test_worker_kill9_recovery(self, stress_services, client):
         """SIGKILL worker, verify nginx still serves, restart worker."""
         base_url = stress_services.nginx_url
 
@@ -77,6 +85,7 @@ class TestWorkerRecovery:
 
         health = metrics_helpers.get_health_via_docker()
         assert "OK" in health, f"Worker unhealthy after recovery: {health}"
+        assert_optimizes_again(client, stress_services.origin_url, "kill9_recovery")
 
     def test_worker_restart_preserves_cache(self, stress_services, warm_cache):
         """Warm 5 URLs, restart worker, verify cache survives."""
@@ -173,11 +182,42 @@ class TestCacheCorruption:
         cache_file()
         client.assert_hit(client.poll_for_hit("/css/style-1k.css?truncated_cache"))
 
+    def test_damaged_cache_file_held_open(self, stress_services, client):
+        """The worker leaves a damaged file alone while nginx has it open, and
+        the steps in its log line bring the cache back."""
+        client.assert_hit(client.poll_for_hit("/css/style-1k.css?held_open"))
+
+        # Overwrite the header only: nginx then keeps the file open.
+        damaged = docker_exec(
+            "worker",
+            ["dd", "if=/dev/zero", f"of={cache_file()}"]
+            + ["bs=64", "count=1", "conv=notrunc"],
+        )
+        assert damaged.returncode == 0, damaged.stderr
+
+        since = time.time()
+        compose_check("restart", "worker")
+        metrics_helpers.wait_for_health("DEGRADED")
+        log = compose_run("logs", "--no-color", "--since", str(int(since)), "worker")
+        assert (
+            "stop the web server, restart the optimizer, then start the web server"
+            in log.stdout + log.stderr
+        ), f"The worker's log does not say what to do: {log.stdout[-2000:]}"
+
+        # Pages are still served meanwhile.
+        r = requests.get(
+            stress_services.nginx_url + "/css/style-1k.css?held_open2", timeout=10
+        )
+        assert r.status_code == 200
+
+        restart_both()
+        client.assert_hit(client.poll_for_hit("/css/style-1k.css?held_open3"))
+
 
 class TestSocketRecovery:
     """Unix socket failure tests."""
 
-    def test_worker_socket_missing(self, stress_services):
+    def test_worker_socket_missing(self, stress_services, client):
         """Remove worker socket, make requests -- nginx should proxy to origin."""
         base_url = stress_services.nginx_url
 
@@ -206,6 +246,7 @@ class TestSocketRecovery:
         # Verify recovery
         r = requests.get(base_url + "/images/img-100k.jpg?socket_restored", timeout=10)
         assert r.status_code == 200
+        assert_optimizes_again(client, stress_services.origin_url, "socket_restored")
 
 
 class TestNginxResilience:

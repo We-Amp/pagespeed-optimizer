@@ -34,6 +34,8 @@ STRESS_ORIGIN_PORT = os.environ.get("STRESS_ORIGIN_PORT", "8191")
 NGINX_URL = f"http://localhost:{STRESS_NGINX_PORT}"
 ORIGIN_URL = f"http://localhost:{STRESS_ORIGIN_PORT}"
 STARTUP_TIMEOUT = 90  # seconds to wait for services
+# Upper bound for waiting on variant generation. Small runners need longer.
+PROACTIVE_DEADLINE_SECONDS = int(os.environ.get("STRESS_PROACTIVE_DEADLINE", "90"))
 
 
 @dataclass
@@ -58,7 +60,11 @@ class PageSpeedClient:
     def poll_for_hit(
         self, path, timeout=15.0, interval=0.5, headers=None, expect_smaller_than=0
     ):
-        """Poll until X-PageSpeed: HIT is returned, or timeout."""
+        """Poll until X-PageSpeed: HIT is returned, or timeout.
+
+        With expect_smaller_than, the test fails when no HIT is smaller than
+        that in time: a HIT can still be the original.
+        """
         deadline = time.time() + timeout
         last_response = None
         while time.time() < deadline:
@@ -75,7 +81,42 @@ class PageSpeedClient:
                 pass
             time.sleep(interval)
         assert last_response is not None, f"No response received for {path}"
+        if expect_smaller_than > 0:
+            pytest.fail(
+                f"{path} was not optimized within {timeout:.0f} s: the last answer has "
+                f"{len(last_response.content)} bytes, expected fewer than "
+                f"{expect_smaller_than} (X-PageSpeed: "
+                f"{last_response.headers.get('X-PageSpeed', '<absent>')})"
+            )
         return last_response
+
+    def poll_for_image(self, path, image_format, headers):
+        """Poll until a HIT has this image format, by Content-Type and by its
+        first bytes, or fail the test. Until the worker is done, a HIT is the
+        original."""
+        magic = {"webp": (8, b"WEBP"), "avif": (4, b"ftypavif")}
+        offset, name = magic[image_format]
+        deadline = time.time() + PROACTIVE_DEADLINE_SECONDS
+        last = "no answer"
+        while time.time() < deadline:
+            try:
+                r = self.get(path, headers=headers, timeout=30)
+                x_pagespeed = r.headers.get("X-PageSpeed")
+                content_type = r.headers.get("Content-Type")
+                last = f"{content_type}, {len(r.content)} bytes, {x_pagespeed}"
+                if (
+                    x_pagespeed == "HIT"
+                    and content_type == f"image/{image_format}"
+                    and r.content[offset : offset + len(name)] == name
+                ):
+                    return r
+            except requests.RequestException as e:
+                last = str(e)
+            time.sleep(1)
+        pytest.fail(
+            f"{path} with {headers}: no {image_format} within "
+            f"{PROACTIVE_DEADLINE_SECONDS} s; last answer: {last}"
+        )
 
     @staticmethod
     def assert_miss(response):
@@ -212,6 +253,14 @@ def origin_client(stress_services):
 def stats_client(stress_services):
     """Metrics helper functions (uses docker exec for socket access)."""
     return metrics_helpers
+
+
+@pytest.fixture(scope="module")
+def idle_worker(stress_services):
+    """Empty the worker's queue: the load tests leave more images waiting than
+    it can do within the deadline of the next test."""
+    compose_check("restart", "worker")
+    metrics_helpers.wait_for_health("OK")
 
 
 @pytest.fixture

@@ -1830,11 +1830,14 @@ bool Worker::Initialize() {
         // Deleting the files here would split the two processes onto
         // different volumes with no reset signal: the peer would keep
         // writing an inode this process never reads, losing its writes
-        // until it restarts.  Degrade and name the operator's cure.
+        // until it restarts.  Degrade and name the operator's cure.  The order
+        // matters: this process opens the cache once, so a restart of the web
+        // server alone comes too late for it.
         LogError(
-            "Cache open failed at %s (%s): another process holds the cache "
-            "volume; starting degraded. Restart the web server so the cache "
-            "can be reset.",
+            "Cache open failed at %s (%s): the cache file cannot be used as it "
+            "is, and another process still has it open; starting degraded. To "
+            "repair it, stop the web server, restart the optimizer, then start "
+            "the web server.",
             config_.cache_path.c_str(),
             make_error_code(open_error).message().c_str());
         cache_degraded_ = true;

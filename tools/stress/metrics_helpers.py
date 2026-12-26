@@ -86,6 +86,21 @@ def get_health_via_docker(timeout=10):
     return _run_socket_script("/shared/pagespeed.sock.health", timeout=timeout)
 
 
+def wait_for_health(status):
+    """Wait until the first word of the worker's health line is status."""
+    health = None
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        try:
+            health = get_health_via_docker()
+            if str(health).startswith(status):
+                return
+        except Exception as e:
+            health = e
+        time.sleep(1)
+    raise AssertionError(f"worker not {status} 30 s after the restart: {health!r}")
+
+
 def get_metrics_via_docker(timeout=10):
     """Get METRICS (Prometheus format) by exec-ing into the worker container."""
     return _run_socket_script(

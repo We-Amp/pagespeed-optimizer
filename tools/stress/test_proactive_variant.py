@@ -8,24 +8,16 @@ Tests the worker's ability to handle concurrent proactive variant generation
 including large images and sustained throughput.
 
 Note: Notifications are sent by nginx on cache MISS, not manually.
-Nginx's r->uri excludes query strings, so the cache key is just the path.
+The query string is part of the cache key: it keeps these tests apart from the
+others, which ask for the same files.
 """
 
 import time
-from urllib.parse import urlparse
 
 import metrics_helpers
+import pytest
 import requests
-
-# The PURGE hostname must include the port when it's non-standard,
-# because the Cyclone cache key includes the full Host header value
-# (NormalizeHostname preserves non-default ports).  A bare "localhost"
-# won't match entries stored under "localhost:<port>".
-import os as _os
-PURGE_HOSTNAME = f"localhost:{_os.environ.get('STRESS_NGINX_PORT', '8190')}"
-
-# Upper bound for waiting on variant generation. Small runners need longer.
-PROACTIVE_DEADLINE_SECONDS = int(_os.environ.get("STRESS_PROACTIVE_DEADLINE", "90"))
+from conftest import PROACTIVE_DEADLINE_SECONDS
 
 
 def _poll_stats_safe():
@@ -37,125 +29,53 @@ def _poll_stats_safe():
         return None
 
 
-def _purge_images(image_paths):
-    """Purge all variants for the given image paths."""
-    for path in image_paths:
-        try:
-            metrics_helpers.purge_via_docker(
-                path, hostname=PURGE_HOSTNAME, timeout=10
-            )
-        except Exception:
-            pass
-
-
+@pytest.mark.usefixtures("idle_worker")
 class TestProactiveVariantGeneration:
     """Multi-variant generation stress tests."""
 
-    def test_concurrent_proactive_generation(self, stress_services):
-        """Fetch multiple different images, verify proactive variants."""
-        base_url = stress_services.nginx_url
-
-        image_paths = [
-            "/images/img-100k.jpg",
-            "/images/img-500k.jpg",
-            "/images/img-1m.jpg",
-            "/images/test.png",
-            "/images/static.gif",
-        ]
-
-        # Purge worker cache so earlier tests' entries don't cause HITs.
-        _purge_images(image_paths)
-        time.sleep(1)
-
-        before = _poll_stats_safe()
-        assert before is not None, "Cannot query STATS before test"
-        before_written = before.get("variants", {}).get("written", 0)
-
-        # Fetch images through nginx.  nginx-stress.conf sets
-        # pagespeed_hot_threshold 3, so each path needs 3+ hits before
-        # nginx sends a notification to the worker.
-        for path in image_paths:
-            for _ in range(4):
-                try:
-                    requests.get(base_url + path, timeout=15)
-                except Exception:
-                    pass
-
-        # Wait for proactive generation (multiple formats x viewports)
-        deadline = time.time() + PROACTIVE_DEADLINE_SECONDS
-        target_variants = before_written + 5  # At least 1 variant per image
-        current_written = before_written
-
-        while time.time() < deadline:
-            stats = _poll_stats_safe()
-            if stats is not None:
-                current_written = stats.get("variants", {}).get("written", 0)
-                if current_written >= target_variants:
-                    break
-            time.sleep(2)
-
-        total_written = current_written - before_written
-
-        assert total_written >= 3, (
-            f"Expected >= 3 variants from {len(image_paths)} images, "
-            f"got {total_written}"
+    @staticmethod
+    def _assert_gets_optimized(stress_services, client, path):
+        original = requests.get(stress_services.origin_url + path, timeout=30)
+        assert original.status_code == 200
+        client.poll_for_hit(
+            path,
+            timeout=PROACTIVE_DEADLINE_SECONDS,
+            headers={"Accept": "image/webp,*/*"},
+            expect_smaller_than=len(original.content),
         )
 
-        # Health should be responsive after processing completes
-        try:
-            health = metrics_helpers.get_health_via_docker(timeout=10)
-            assert "OK" in health, f"Worker unhealthy: {health}"
-        except Exception:
-            pass  # Health timeout is acceptable if worker is busy
+    def test_concurrent_proactive_generation(self, stress_services, client):
+        """Fetch multiple different images, verify that each gets optimized."""
+        paths = [
+            "/images/img-100k.jpg?proactive",
+            "/images/img-500k.jpg?proactive",
+            "/images/img-1m.jpg?proactive",
+            "/images/static.gif?proactive",
+        ]
 
-    def test_large_image_proactive(self, stress_services):
-        """Fetch 5MB image, verify variants are generated."""
-        base_url = stress_services.nginx_url
+        # nginx notifies the worker on every answer that is not the exact
+        # variant. The repeats also reach the pagespeed_hot_threshold of 3.
+        for path in paths:
+            client.assert_miss(client.get(path, timeout=15))
+            for _ in range(3):
+                assert client.get(path, timeout=15).status_code == 200
 
-        # Purge to ensure fresh notification
-        _purge_images(["/images/img-5m.jpg"])
-        time.sleep(1)
+        for path in paths:
+            self._assert_gets_optimized(stress_services, client, path)
 
-        before = _poll_stats_safe()
-        assert before is not None, "Cannot query STATS before test"
-        before_written = before.get("variants", {}).get("written", 0)
+    def test_large_image_proactive(self, stress_services, client):
+        """Fetch 5MB image, verify that it gets optimized."""
+        path = "/images/img-5m.jpg?proactive"
+        client.assert_miss(client.get(path, timeout=30))
+        for _ in range(3):
+            assert client.get(path, timeout=30).status_code == 200
 
-        # Fetch large image through nginx.  nginx-stress.conf sets
-        # pagespeed_hot_threshold 3, so we need 3+ hits.
-        for _ in range(4):
-            try:
-                requests.get(base_url + "/images/img-5m.jpg", timeout=30)
-            except Exception:
-                pass
-
-        # Large images take longer to process (AVIF encoding ~30s for 5MB)
-        deadline = time.time() + PROACTIVE_DEADLINE_SECONDS
-        target = before_written + 1
-        current = before_written
-
-        while time.time() < deadline:
-            stats = _poll_stats_safe()
-            if stats is not None:
-                current = stats.get("variants", {}).get("written", 0)
-                if current >= target:
-                    break
-            time.sleep(2)
-
-        delta = current - before_written
-
-        assert delta >= 1, f"Expected >= 1 variant from large image, got {delta}"
-
-        # Verify worker is alive after processing
-        try:
-            health = metrics_helpers.get_health_via_docker(timeout=10)
-            assert "OK" in health, "Worker unhealthy after large image"
-        except Exception:
-            pass
+        self._assert_gets_optimized(stress_services, client, path)
 
     def test_image_variant_throughput(self, stress_services):
-        """Verify overall image processing throughput across the session.
+        """Verify the image work since idle_worker restarted the worker.
 
-        Checks cumulative totals: that the worker has processed a healthy
+        Checks the totals since then: that the worker has processed a healthy
         number of images and generated variants across multiple formats.
         """
         # Wait for any in-progress work to finish, then check totals
