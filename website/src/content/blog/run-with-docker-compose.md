@@ -2,7 +2,7 @@
 title: 'Run mod_pagespeed with Docker Compose'
 description: 'A working docker-compose.yml for mod_pagespeed on nginx: worker + interceptor + shared Cyclone cache volume. Verify with curl, done.'
 date: 2026-05-20
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-26
 author: 'Otto van der Schaaf'
 tags: ['installation', 'docker', 'nginx']
 draft: false
@@ -211,6 +211,8 @@ http {
 
     server {
         listen 80;
+        # The host name visitors use for your site; not _ or localhost
+        server_name www.example.com;
 
         pagespeed on;
         pagespeed_cache_path /data/cache.vol;
@@ -235,8 +237,12 @@ http {
 }
 ```
 
-One non-obvious config item worth flagging:
+Two config items worth flagging:
 
+- `server_name` is the host name of your site; list every name if there are
+  more. Without the real name, a page gets no critical CSS from its external
+  stylesheets. The config inside the image needs the name too; see
+  [The name of your site](/docs/browser-analysis/#site-name).
 - `proxy_set_header Accept-Encoding "";` (the origin must return
   uncompressed bytes). PageSpeed caches raw HTML/CSS/JS and applies
   brotli/gzip at serve time. If your origin gzips eagerly, PageSpeed sees

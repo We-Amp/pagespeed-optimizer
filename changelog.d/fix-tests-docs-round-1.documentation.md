@@ -1,0 +1,1 @@
+Documentation: the site now says how to serve many visitors at the same time with nginx in Docker, and which `pagespeed_html_max_age` to choose when nginx gets your pages through a CDN. The nginx examples in two blog posts now have a `server_name`, which critical CSS needs.

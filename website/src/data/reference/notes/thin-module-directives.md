@@ -129,6 +129,11 @@ the cache only after the origin confirmed it by its `ETag` or `Last-Modified`, a
 it is then sent with `no-cache`. A page without these headers is not stored, and it
 is passed on without HTML optimization.
 
+When nginx gets your pages through a CDN or another cache, set a longer lifetime
+than the time that cache keeps a page. The `Age` it sends counts too: with
+`pagespeed_html_max_age 300;`, a page that arrives with `Age: 600` is checked with
+the site on every request. See [cache control](/docs/cache-control/#modpagespeed-directives).
+
 ## pagespeed_css_max_age
 
 Default `max-age` in seconds for CSS and JavaScript the origin serves without a
