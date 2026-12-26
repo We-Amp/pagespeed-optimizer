@@ -3261,6 +3261,10 @@ per thread plus 300Mi: 1700Mi for two threads, 3100Mi for four. That is enough f
 images. Browser analysis needs extra memory for
 the browser.
 
+> **From the next release**
+>
+> With a memory limit of 512Mi or less, the worker starts one thread.
+
 When you raise the CPU limit, raise the memory limit too, or set the number of
 threads with [`--num-threads`](https://modpagespeed.com/docs/worker-configuration/#--num-threads) in
 `worker.extraArgs`. Do the same when you remove the CPU limit: the worker then
@@ -12821,6 +12825,10 @@ Thread pool size for notification processing (default: auto)
 The limit is also followed when it is set on a systemd service, with
 `CPUQuota=`, or on a slice above it. The worker starts at least two threads.
 
+> **From the next release**
+>
+> With a memory limit of 512 MiB or less, it starts one.
+
 #### --max-connections
 
 - **Syntax:** `--max-connections N`
@@ -14839,6 +14847,10 @@ allowed to run on and the CPU limit of its container (for example
 `docker run --cpus=12`), so a container limited to 12 CPUs on a larger host
 starts 12 threads. The worker logs the chosen size and where it came from at
 startup. Setting `--num-threads` explicitly overrides this.
+
+> **From the next release**
+>
+> With a memory limit of 512 MiB or less, the worker starts one thread instead.
 
 On Linux, from 2.14.0, the worker clears the memory it requests before using it,
 which costs a little extra time for each stylesheet or script.
@@ -24028,7 +24040,14 @@ large images. A Docker memory limit does not
 change the number of threads, which follows the CPUs. So for 2 GB, limit the
 CPUs too (`docker run --memory=2g --cpus=2`, or `mem_limit: 2g` and `cpus: 2` in
 Compose), or pass `--num-threads 2` after the image name (in Compose:
-`command: ['--num-threads', '2']`).
+`command: ['--num-threads', '2']`). With 512 MiB or less, run one thread
+(`--num-threads 1`).
+
+> **From the next release**
+>
+> With a memory limit of 512 MiB or less, the worker starts one thread by itself. An
+> explicit `--num-threads` is used as given. The worker logs its memory limit at
+> startup, and a warning when that is low for the number of threads.
 
 When the limit is reached, the kernel stops one process. The packaged unit
 sets `OOMPolicy=continue`, so if that process belongs to the browser, the

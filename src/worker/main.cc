@@ -1592,16 +1592,20 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   }
 
   // Resolve auto thread count.
-  // Precedence: explicit --num-threads, then CPU affinity, then the container
-  // or service CPU quota (cgroup v2, then v1), then the hardware thread count.
-  const char* thread_source = "--num-threads";
-  if (config.num_threads == 0) {
-    pagespeed::CpuBudget budget = pagespeed::AvailableCpus();
-    config.num_threads = pagespeed::DefaultThreadCount(budget);
-    thread_source = budget.source;
-  }
-  handler->Info("Thread pool size: %d (from %s)", config.num_threads,
-                thread_source);
+  // Precedence: explicit --num-threads, then a small memory limit, then CPU
+  // affinity, then the container or service CPU quota (cgroup v2, then v1),
+  // then the hardware thread count.
+  const pagespeed::ThreadChoice threads =
+      pagespeed::ChooseThreads(config.num_threads);
+  config.num_threads = threads.threads;
+  const std::string memory_limit =
+      threads.memory_limit.has_value()
+          ? std::to_string(*threads.memory_limit / (1024 * 1024)) + " MiB"
+          : "none";
+  handler->Info("Thread pool size: %d (from %s), memory limit: %s",
+                config.num_threads, threads.source, memory_limit.c_str());
+  const std::string advice = pagespeed::LowMemoryAdvice(threads);
+  if (!advice.empty()) handler->Warning("%s", advice.c_str());
 
   // Set libuv thread pool size before any uv_queue_work calls.
   // UV_THREADPOOL_SIZE must be set before the first libuv loop starts.

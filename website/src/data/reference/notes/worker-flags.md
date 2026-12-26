@@ -109,6 +109,10 @@ back to copying.
 The limit is also followed when it is set on a systemd service, with
 `CPUQuota=`, or on a slice above it. The worker starts at least two threads.
 
+:::next-release{after="2.14.0"}
+With a memory limit of 512 MiB or less, it starts one.
+:::
+
 ## --max-connections
 
 ```bash

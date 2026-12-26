@@ -627,7 +627,8 @@ processed, allowing re-notification to fill gaps. Counter:
 
 ## CLI Flags Reference
 
-**Core**: `--num-threads N` (default: auto, clamped to [2, 128]),
+**Core**: `--num-threads N` (default: auto, clamped to [2, 128]; one with a
+memory limit of 512 MiB or less),
 `--cache-size BYTES` (default: 1GB). Every number and size is read through
 `setting_value.h`, which names the setting in its errors and warnings; `BYTES`
 takes K, M and G. `pagespeed-shared.conf` always holds the plain number.
