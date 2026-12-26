@@ -70,9 +70,9 @@ The console prints the worst element per session. Match it to one of the three f
 
 ## Insert img dimensions in-process via the WeAmp.PageSpeed middleware
 
-**Correction, 26 December 2026:** with version 2.14.0 of the package, `EnableImageDimensions` has no effect. Persist the dimensions to the view model, as described below.
+> **Update, 2026-12-26:** With version 2.14.0 of the package, `EnableImageDimensions` has no effect. Store the dimensions with the image, as described below. The rest of this section describes what the setting is meant to do.
 
-WeAmp.PageSpeed.AspNetCore — the NuGet middleware that wraps the same optimization pipeline as the nginx integration — handles the `<img>`-dimensions problem with one setting: `options.Html.EnableImageDimensions = true`. The middleware sits in the response pipeline, inspects the outbound HTML stream, reads the image's dimensions from its cached copy, and inserts `width` and `height` on every `<img>` missing them: once an image has been served through the middleware, every later page that references it gets `width`/`height`. Combined with the bootstrap CSS rule `img { max-width: 100%; height: auto; }` (or Tailwind's equivalent), the browser reserves the correct aspect-ratio box before pixels arrive. The "image jump" shift disappears across every Razor view, server-prerendered Blazor output and every Markdown-rendered article body.
+WeAmp.PageSpeed.AspNetCore — the NuGet middleware that wraps the same optimization pipeline as the nginx integration — was meant to handle the `<img>`-dimensions problem with one setting: `options.Html.EnableImageDimensions = true`. The middleware sits in the response pipeline, inspects the outbound HTML stream, reads the image's dimensions from its cached copy, and inserts `width` and `height` on every `<img>` missing them: once an image has been served through the middleware, every later page that references it gets `width`/`height`. Combined with the bootstrap CSS rule `img { max-width: 100%; height: auto; }` (or Tailwind's equivalent), the browser reserves the correct aspect-ratio box before pixels arrive. The "image jump" shift disappears across every Razor view, server-prerendered Blazor output and every Markdown-rendered article body.
 
 Set the option explicitly: up to 2.13 the transform was on by default, and later releases have it off until you switch it on. Writing fixed `width`/`height` onto markup that previously relied on CSS for sizing can interfere with some responsive layouts — the `img { max-width: 100%; height: auto; }` rule covers the standard case, but custom Razor components and CMS-imported article bodies vary, so test on your responsive templates before relying on it everywhere.
 
@@ -135,7 +135,6 @@ builder.Services.AddPageSpeed(options =>
 
     // These HTML transforms default to on; shown here for clarity.
     // There are no named filters — you tune the transforms via options.Html.
-    options.Html.EnableImageDimensions = true;
     options.Html.EnableLazyLoad = true;
     options.Html.EnableCriticalCss = true;
 });
@@ -149,7 +148,7 @@ If you front Kestrel with nginx or IIS instead of running the middleware in-proc
 ## When this doesn't work
 
 - If CLS attribution still names the async view component after the skeleton change, the component's populated height is highly variable (e.g., a "recently viewed" list with 0–10 items). Pick a fixed `min-height` that matches the empty state, not the populated one — an empty box is shift-free; a sometimes-empty, sometimes-full box always shifts.
-- If `<img>` shifts persist after the dimensions transform should have run, the middleware is not running on the response (check `app.UsePageSpeed()` ordering — it must run before any compression or response-caching middleware), the transform is gated off (`options.Html.EnableImageDimensions`), or the images are served from a CDN the middleware cannot fetch metadata from. Persist dimensions to the view model as the durable fix.
+- With version 2.14.0 the setting has no effect. If `<img>` shifts persist with another version after the dimensions transform should have run, the middleware is not running on the response (check `app.UsePageSpeed()` ordering — it must run before any compression or response-caching middleware), the transform is gated off (`options.Html.EnableImageDimensions`), or the images are served from a CDN the middleware cannot fetch metadata from. Persist dimensions to the view model as the durable fix.
 - Blazor WebAssembly: the rewriter sees only the initial app-shell HTML, not the components rendered client-side. CLS in Blazor WASM is a `min-height` problem on every component container — solve in CSS.
 - If CLS attribution names a cookie banner that you have already moved server-side, the JS that _hides_ the banner on accept fires after the initial paint, and that hide event records as a shift. Hide the banner with a server-set cookie + CSS `display: none` from the start of the page lifetime; no JS-driven visibility change.
 

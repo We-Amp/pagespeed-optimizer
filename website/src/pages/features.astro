@@ -22,7 +22,7 @@ import '../styles/product.css';
 import '../styles/features.css';
 import { getRelease } from '../lib/release';
 import { productWebPageJsonLd } from '../data/software-jsonld';
-import { FREE_TO_RUN_LINE } from '../data/product-facts.mjs';
+import { FREE_TO_RUN_LINE, NGINX_IMAGE_DIMENSIONS_NO_EFFECT } from '../data/product-facts.mjs';
 import Button from '../components/Button.astro';
 
 // Single source of truth for the NuGet install command — the 2.0 release
@@ -317,7 +317,7 @@ const mask = [
         </Fact>
         <Fact term="Width and height" step={3} of={9} state="Off by default">
           Images without dimensions get them, read from the cached image, so the page does not jump
-          while they load. Off by default, because it can stretch images that your stylesheet sizes in only one direction. Switch it on with <a href="/docs/worker-configuration/#image-dimensions" class="link-mark"><code>--enable-image-dimensions</code></a>; it has no effect on images that go through the pagespeed-optimizer nginx module.
+          while they load. Off by default, because it can stretch images that your stylesheet sizes in only one direction. Switch it on with <a href="/docs/worker-configuration/#image-dimensions" class="link-mark"><code>--enable-image-dimensions</code></a>; it has no effect on images that go through the pagespeed-optimizer nginx module {NGINX_IMAGE_DIMENSIONS_NO_EFFECT}.
         </Fact>
         <Fact term="Preconnect" step={4} of={9} state="On by default">
           <code>rel=preconnect</code> hints, in the page and in a <code>Link</code> header, for the other hosts a page uses.

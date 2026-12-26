@@ -5,11 +5,13 @@ date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'llms-txt', 'agent-optimize', 'content']
 product: '2.0'
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-26
 draft: false
 ---
 
 > **Status: experimental.** `agent_optimize` is an optimizer worker feature, off by default and enabled by an operator flag. Its flags and behavior may change in a future release.
+
+> **Update, 2026-12-26:** This does not work as described here with the pagespeed-optimizer nginx module, the Docker images, the Helm chart and the ASP.NET Core package, versions 2.10.0 through 2.14.0. See [what does not work and what you can do](/docs/agent-optimize/).
 
 An AI agent requests your page and wants the article. What it gets is your full HTML document: the nav, the cookie banner markup, the script tags, the footer, and the content buried in the middle. It parses all of it and burns tokens on all of it. The signal it wanted is maybe 10% of the bytes you sent.
 

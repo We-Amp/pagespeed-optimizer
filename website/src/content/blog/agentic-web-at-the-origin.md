@@ -5,9 +5,11 @@ date: 2026-06-22
 author: 'Otto van der Schaaf'
 tags: ['ai-agents', 'strategy', 'architecture', 'web-bot-auth']
 draft: false
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 tool: crawler-cost
 ---
+
+> **Update, 2026-12-26:** Serving Markdown and `/llms.txt` with `agent_optimize`, under "What to serve" below, does not work as described here with the pagespeed-optimizer nginx module, the Docker images, the Helm chart and the ASP.NET Core package, versions 2.10.0 through 2.14.0. See [what does not work and what you can do](/docs/agent-optimize/).
 
 ## The agentic web changed your traffic
 

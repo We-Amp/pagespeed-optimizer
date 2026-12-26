@@ -45,7 +45,8 @@ Docker images and the Helm chart:
 - **A page with `noai` is listed there too.** To prevent that, see
   [Keep a page out of /llms.txt](#keep-a-page-out).
 
-The ASP.NET Core package makes no Markdown copy in these versions either.
+The ASP.NET Core package makes no Markdown copy in these versions either, and in
+2.14.0 it does not serve `/llms.txt`.
 
 The Markdown copy that the mod_pagespeed module for Apache and nginx serves is
 not affected: see
