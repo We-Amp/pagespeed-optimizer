@@ -537,7 +537,9 @@ struct WorkerConfig {
   // without a RuntimeDirectory fail the bind loudly — pass --socket for
   // ad-hoc/dev use.
   std::string socket_path = "/run/pagespeed-optimizer/notify.sock";
-  int num_threads = 0;  // 0 = auto (CPU budget clamped to [2, 128])
+  // 0 = auto: the CPU budget clamped to [2, 128], or 1 with a memory limit of
+  // 512 MiB or less.
+  int num_threads = 0;
   size_t max_request_size = 10ULL * 1024 * 1024;  // 10MB
 
   // An error from before the worker existed, for its log.  Empty = none.

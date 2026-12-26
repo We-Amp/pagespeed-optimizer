@@ -15,7 +15,8 @@ worker:
   image:
     repository: ghcr.io/we-amp/pagespeed-worker
     pullPolicy: IfNotPresent
-  # The worker starts one thread per CPU of its limit, at least two, and each
+  # The worker starts one thread per CPU of its limit, at least two (one with a
+  # memory limit of 512Mi or less, from the release after 2.14.0), and each
   # thread can work on one large image at a time. Allow 700Mi per thread plus
   # 300Mi: 2 x 700Mi + 300Mi = 1700Mi, so 2Gi. That is enough for most large
   # images. If you raise the CPU limit, raise the

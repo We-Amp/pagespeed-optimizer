@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <fstream>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -21,6 +22,9 @@ namespace pagespeed {
 namespace {
 
 constexpr int64_t kUnlimited = std::numeric_limits<int64_t>::max();
+
+// Up to this limit two threads can need more memory than there is.
+constexpr int64_t kOneThreadMemoryLimit = int64_t{512} * 1024 * 1024;
 
 bool ReadFirstLine(const std::string& path, std::string* line) {
   std::ifstream in(path);
@@ -52,18 +56,19 @@ int64_t CeilCpus(int64_t quota, int64_t period) {
 // The deepest nesting that is followed.  Real hierarchies are a few levels.
 constexpr size_t kMaxCgroupDepth = 32;
 
-// The process's own path in the cgroup v2 hierarchy and in the hierarchy of
-// the v1 cpu controller; empty when the process has none.
+// The process's own path in the cgroup v2 hierarchy and in the hierarchies of
+// the v1 cpu and memory controllers; empty when the process has none.
 struct OwnCgroup {
   std::string v2;
   std::string v1_cpu;
+  std::string v1_memory;
 };
 
-bool HasCpuController(std::string_view controllers) {
+bool HasController(std::string_view controllers, std::string_view name) {
   while (!controllers.empty()) {
     const size_t comma = controllers.find(',');
-    // Exactly "cpu": cpuset and cpuacct carry no quota.
-    if (controllers.substr(0, comma) == "cpu") return true;
+    // The exact name: cpuset and cpuacct carry no CPU quota.
+    if (controllers.substr(0, comma) == name) return true;
     if (comma == std::string_view::npos) break;
     controllers.remove_prefix(comma + 1);
   }
@@ -86,8 +91,14 @@ OwnCgroup ReadOwnCgroup(const std::string& path) {
         view.substr(first + 1, second - first - 1);
     if (controllers.empty() && view.substr(0, first) == "0") {
       own.v2 = line.substr(second + 1);
-    } else if (HasCpuController(controllers)) {
-      own.v1_cpu = line.substr(second + 1);
+    } else {
+      // One hierarchy can carry both controllers.
+      if (HasController(controllers, "cpu")) {
+        own.v1_cpu = line.substr(second + 1);
+      }
+      if (HasController(controllers, "memory")) {
+        own.v1_memory = line.substr(second + 1);
+      }
     }
   }
   return own;
@@ -137,6 +148,16 @@ int64_t CgroupV1Cpus(const std::string& dir) {
     return kUnlimited;
   }
   return CeilCpus(quota, period);  // quota -1 -> unlimited
+}
+
+// Bytes, or kUnlimited for "max", a missing file or an unusable value.
+int64_t ReadMemoryLimit(const std::string& path) {
+  std::string line;
+  int64_t bytes = 0;
+  if (!ReadFirstLine(path, &line) || !ParseInt64(line, &bytes) || bytes <= 0) {
+    return kUnlimited;
+  }
+  return bytes;
 }
 
 CpuBudget QuerySystem() {
@@ -190,8 +211,42 @@ CpuBudget AvailableCpus(const CpuBudgetSources& sources) {
   return budget;
 }
 
+std::optional<int64_t> MemoryLimit(const CpuBudgetSources& sources) {
+  const OwnCgroup own = ReadOwnCgroup(sources.proc_self_cgroup);
+  int64_t limit = kUnlimited;
+  for (const std::string& dir : CgroupChain(sources.cgroup_v2_root, own.v2)) {
+    limit = std::min(limit, ReadMemoryLimit(dir + "/memory.max"));
+  }
+  for (const std::string& dir :
+       CgroupChain(sources.cgroup_v1_memory_root, own.v1_memory)) {
+    limit = std::min(limit, ReadMemoryLimit(dir + "/memory.limit_in_bytes"));
+  }
+  // Without a limit, cgroup v1 reports the largest multiple of the page size.
+  constexpr int64_t kLargestRealLimit = int64_t{1} << 60;
+  if (limit > kLargestRealLimit) return std::nullopt;
+  return limit;
+}
+
 int DefaultThreadCount(const CpuBudget& budget) {
   return std::clamp(budget.cpus, 2, 128);
+}
+
+ThreadChoice ChooseThreads(int configured, const CpuBudgetSources& sources) {
+  ThreadChoice choice;
+  choice.memory_limit = MemoryLimit(sources);
+  if (configured > 0) {
+    choice.threads = configured;
+    choice.source = "--num-threads";
+  } else if (choice.memory_limit.has_value() &&
+             *choice.memory_limit <= kOneThreadMemoryLimit) {
+    choice.threads = 1;
+    choice.source = "memory limit";
+  } else {
+    const CpuBudget budget = AvailableCpus(sources);
+    choice.threads = DefaultThreadCount(budget);
+    choice.source = budget.source;
+  }
+  return choice;
 }
 
 }  // namespace pagespeed

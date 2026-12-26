@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 
 #include "gtest/gtest.h"
@@ -26,6 +27,7 @@ class CpuBudgetTest : public ::testing::Test {
     sources_.cgroup_v2_root = (dir_ / "v2").string();
     sources_.cgroup_v1_roots = {(dir_ / "cpu").string(),
                                 (dir_ / "cpu,cpuacct").string()};
+    sources_.cgroup_v1_memory_root = (dir_ / "memory").string();
     sources_.cpu_count_override = 64;
   }
   void TearDown() override { std::filesystem::remove_all(dir_); }
@@ -45,6 +47,16 @@ class CpuBudgetTest : public ::testing::Test {
     std::filesystem::create_directories(dir);
     Write(dir + "/cpu.cfs_quota_us", quota);
     Write(dir + "/cpu.cfs_period_us", period);
+  }
+  void V2Memory(const std::string& text, const std::string& cgroup = "") {
+    const std::string dir = sources_.cgroup_v2_root + cgroup;
+    std::filesystem::create_directories(dir);
+    Write(dir + "/memory.max", text);
+  }
+  void V1Memory(const std::string& text, const std::string& cgroup = "") {
+    const std::string dir = sources_.cgroup_v1_memory_root + cgroup;
+    std::filesystem::create_directories(dir);
+    Write(dir + "/memory.limit_in_bytes", text);
   }
   void Self(const std::string& lines) {
     Write(sources_.proc_self_cgroup, lines);
@@ -188,8 +200,88 @@ TEST_F(CpuBudgetTest, DefaultThreadCountClamps) {
   EXPECT_EQ(DefaultThreadCount({512, "affinity"}), 128);
 }
 
+TEST_F(CpuBudgetTest, NoMemoryLimitKeepsTheCpuCount) {
+  EXPECT_EQ(MemoryLimit(sources_), std::nullopt);
+  EXPECT_EQ(ChooseThreads(0, sources_).threads, 64);
+  EXPECT_STREQ(ChooseThreads(0, sources_).source, "affinity");
+  V2Memory("max");
+  V1Memory("9223372036854771712");  // what cgroup v1 shows without a limit
+  EXPECT_EQ(MemoryLimit(sources_), std::nullopt);
+  EXPECT_EQ(ChooseThreads(0, sources_).threads, 64);
+  V2Memory("garbage");
+  V1Memory("-1");
+  EXPECT_EQ(MemoryLimit(sources_), std::nullopt);
+}
+
+TEST_F(CpuBudgetTest, OneThreadUpTo512MiB) {
+  struct Case {
+    const char* bytes;
+    int threads;
+    const char* source;
+  };
+  for (const Case& c : {Case{"536870911", 1, "memory limit"},
+                        Case{"536870912", 1, "memory limit"},
+                        Case{"536870913", 64, "affinity"}}) {
+    SCOPED_TRACE(c.bytes);
+    V2Memory(c.bytes);
+    V1Memory("9223372036854771712");
+    EXPECT_EQ(ChooseThreads(0, sources_).threads, c.threads);
+    EXPECT_STREQ(ChooseThreads(0, sources_).source, c.source);
+    V2Memory("max");
+    V1Memory(c.bytes);
+    EXPECT_EQ(ChooseThreads(0, sources_).threads, c.threads);
+    EXPECT_STREQ(ChooseThreads(0, sources_).source, c.source);
+  }
+}
+
+TEST_F(CpuBudgetTest, AboveThatOneCpuStillGetsTwoThreads) {
+  sources_.cpu_count_override = 1;
+  V2Memory("536870913");
+  EXPECT_EQ(ChooseThreads(0, sources_).threads, 2);
+}
+
+TEST_F(CpuBudgetTest, ConfiguredThreadsWinOverTheMemoryLimit) {
+  V2Memory("268435456");
+  const ThreadChoice choice = ChooseThreads(2, sources_);
+  EXPECT_EQ(choice.threads, 2);
+  EXPECT_STREQ(choice.source, "--num-threads");
+  EXPECT_EQ(choice.memory_limit, 268435456);
+}
+
+TEST_F(CpuBudgetTest, V2SmallestMemoryLimitOnTheWayUpWins) {
+  Self("0::/system.slice/pagespeed-optimizer.service");
+  V2Memory("400000000", "/system.slice");
+  V2Memory("800000000", "/system.slice/pagespeed-optimizer.service");
+  EXPECT_EQ(MemoryLimit(sources_), 400000000);
+  V2Memory("300000000", "/system.slice/pagespeed-optimizer.service");
+  EXPECT_EQ(MemoryLimit(sources_), 300000000);
+  V2Memory("100000000", "/system.slice/other.service");
+  EXPECT_EQ(MemoryLimit(sources_), 300000000);
+}
+
+TEST_F(CpuBudgetTest, V1SmallestMemoryLimitOnTheWayUpWins) {
+  Self(
+      "5:cpu,cpuacct:/cpu\n4:memory:/system.slice/a.service\n"
+      "1:name=systemd:/system.slice/a.service");
+  V1Memory("400000000", "/system.slice");
+  V1Memory("800000000", "/system.slice/a.service");
+  V1Memory("100000000", "/cpu");
+  EXPECT_EQ(MemoryLimit(sources_), 400000000);
+  V1Memory("300000000", "/system.slice/a.service");
+  EXPECT_EQ(MemoryLimit(sources_), 300000000);
+}
+
+TEST_F(CpuBudgetTest, V1HierarchyWithBothControllers) {
+  Self("4:cpu,memory:/a.service");
+  V1("300000", "100000", "/a.service");
+  V1Memory("800000000", "/a.service");
+  EXPECT_EQ(ChooseThreads(0, sources_).threads, 3);
+  EXPECT_EQ(MemoryLimit(sources_), 800000000);
+}
+
 TEST(CpuBudgetSystemTest, RealSystemIsAtLeastOne) {
   EXPECT_GE(AvailableCpus().cpus, 1);
+  EXPECT_GE(ChooseThreads(0).threads, 1);
 }
 
 }  // namespace
