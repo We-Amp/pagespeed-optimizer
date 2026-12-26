@@ -250,7 +250,10 @@ class WorkerSubresourceGateTest : public WorkerTest {
       CacheNotification seen = notification;
       seen.url = "http://" + host + "/seen.html";
       SendNotification(seen);
-      WaitForWorkerIdle(worker);
+      // Not WaitForWorkerIdle: the worker is also idle before it has read the
+      // notification, and the API then refuses the host.
+      EXPECT_TRUE(pagespeed::test::WaitForNotificationsRetired(
+          worker, 1, kWorkerStallBudget));
       SendReprocess(worker, page, host);
     } else {
       SendNotification(notification);
