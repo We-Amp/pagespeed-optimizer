@@ -616,13 +616,20 @@ Docker release images via `docker/build-release.sh`.
 
 ## Git Workflow Rules
 
+- **Before pushing, commit and run `tools/preflight.sh`.** It runs most of the
+  build-free CI guards (release note, formatting, hygiene, workflow shape, SBOM
+  and more) against `origin/main` and ends with `PREFLIGHT pass` or `PREFLIGHT fail`.
+  `NOT_RUN` is not a pass: CI may still fail on that check. `NOTE` is a reminder
+  to read, such as a test that pins a count your change may have outdated.
+  `--list` shows every check. It does not replace the tests in "What to Test
+  After Changes", nor clang-tidy.
 - **A change to `src/` or `lib/` needs a changelog fragment in the same PR:**
   `changelog.d/<branch-slug>.<category>.md` (see `changelog.d/README.md`).
   Do not edit `CHANGELOG.md` directly; the release cut folds the fragments in.
   Enforced by `tools/ci/check_release_note.sh` in CI. Where the change is
   genuinely invisible to users, record that instead — `Release-Note: none —
   <reason>` in a commit message — rather than leaving the question unanswered.
-  Check it before pushing:
+  `tools/preflight.sh` checks it; to run it alone:
   `bash tools/ci/check_release_note.sh --base origin/main --head HEAD`.
   Details in RELEASING.md.
 - Security fixes are not opened as public pull requests or issues; follow `SECURITY.md`.

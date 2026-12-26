@@ -269,6 +269,38 @@ sub is_own {
     is($a->{state}, 'MISS', "$label: MISS");
 }
 
+# A page that does not fit in the proxy's buffers goes through a temporary
+# file, so on a busy machine a visit can take more than the 50 ms an answer is
+# held for.  That visit gets the origin's page and the next one is only timed.
+# So any one visit may go without a comparison, but not all of them.
+sub compared_in_the_end {
+    my ($path, $size) = @_;
+    my $page = page_of_size($size);
+    my $visits = 50;
+    my $made = 0;
+    for my $visit (1 .. $visits) {
+        my $label = "$size bytes, visit $visit";
+        my $got = get($path, body => "big $size");
+        ok($got->{whole}, "$label: whole");
+        if ($made && $got->{body} eq $copy) {
+            return is_copy($got, $label);
+        }
+        is_own($got, $page, $label);
+        if (!$made) {
+            my $stored = stored($path);
+            ok($stored eq '' || ($visit > 1 && $stored eq $page),
+                "$label: stored whole or not, and not at once");
+            if ($stored ne '') {
+                worker_copy($path);
+                $made = 1;
+            }
+        }
+        sleep(0.1);
+    }
+    fail("$size bytes: compared in one of $visits visits"
+        . ($made ? '' : ' (never stored)'));
+}
+
 our %case;
 
 $case{basic} = sub {
@@ -334,15 +366,15 @@ $case{stamp} = sub {
 # The recorder and the comparison see the bytes the origin sent, however they
 # arrive: from memory, from a temporary file, in small pieces.
 $case{bytes} = sub {
-    for my $size (100, 127, 128, 5000, 300_000) {
+    for my $size (100, 127, 128, 5000) {
         for my $how ('', 'pieces') {
-            next if $how eq 'pieces' && $size > 5000;
             my $p = "/bytes/$size$how";
             my %o = (body => "big $size", how => $how);
             prepare($p, %o);
             is_copy(get($p, %o), "$size bytes $how");
         }
     }
+    compared_in_the_end('/bytes/300000', 300_000);
     # The largest page that is held.  A test build can need more than the 50 ms
     # an answer is held for just to hash it, so whether the page gets stored
     # differs per machine.  The visitor gets the whole page either way.

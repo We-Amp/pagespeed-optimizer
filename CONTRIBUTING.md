@@ -62,6 +62,10 @@ Website changes (`website/`) are ordinary pull requests too; see
 ## Pull requests
 
 - Branch from `main` and keep each pull request to one change.
+- Before pushing, commit and run `tools/preflight.sh`. It runs most of the CI
+  checks that need no build and must end with `PREFLIGHT pass`. In a fork, run it with
+  `--base upstream/main`, where `upstream` is this repository. A check marked
+  `NOT_RUN` (a tool is missing, for example) may still fail in CI.
 - Add or update tests for behaviour changes; `bazel test --config=libc++ //...`
   should pass locally.
 - **Release notes are required.** A pull request that touches `src/` or `lib/`
@@ -72,7 +76,7 @@ Website changes (`website/`) are ordinary pull requests too; see
   upgrade. If the change is invisible to users, put
   `Release-Note: none — <why>` in a commit message or the pull request
   description (editing the description does not re-run the check; re-run
-  the job). Check it locally with
+  the job). `tools/preflight.sh` includes this check; to run it alone:
   `bash tools/ci/check_release_note.sh --base origin/main --head HEAD`.
   Details in [RELEASING.md](RELEASING.md).
 - Describe the problem, the change and how you verified it.

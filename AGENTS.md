@@ -17,6 +17,9 @@ module), C#/.NET middleware (`samples/aspnetcore/`), and a pnpm workbench
   Checkout & Multi-Clone Safety".
 - **Stage files explicitly.** Use `git add <file>...`; never `git add .` or
   `git commit -a`. Pre-commit hooks will modify files — expect a two-pass commit.
+- **Before pushing, commit and run `tools/preflight.sh`.** It runs most of the
+  build-free CI guards and must end with `PREFLIGHT pass`; read its `NOT_RUN` and
+  `NOTE` lines too.
 - **Touched `src/` or `lib/`? Write the release note in the same PR.** CI blocks
   a pull request that changes product code without a changelog fragment
   (`changelog.d/<branch-slug>.<category>.md`, see `changelog.d/README.md`;
