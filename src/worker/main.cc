@@ -1598,8 +1598,14 @@ static int WorkerMain(int argc,  // NOLINT(bugprone-exception-escape)
   const pagespeed::ThreadChoice threads =
       pagespeed::ChooseThreads(config.num_threads);
   config.num_threads = threads.threads;
-  handler->Info("Thread pool size: %d (from %s)", config.num_threads,
-                threads.source);
+  const std::string memory_limit =
+      threads.memory_limit.has_value()
+          ? std::to_string(*threads.memory_limit / (1024 * 1024)) + " MiB"
+          : "none";
+  handler->Info("Thread pool size: %d (from %s), memory limit: %s",
+                config.num_threads, threads.source, memory_limit.c_str());
+  const std::string advice = pagespeed::LowMemoryAdvice(threads);
+  if (!advice.empty()) handler->Warning("%s", advice.c_str());
 
   // Set libuv thread pool size before any uv_queue_work calls.
   // UV_THREADPOOL_SIZE must be set before the first libuv loop starts.

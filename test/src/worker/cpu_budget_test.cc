@@ -3,6 +3,7 @@
 
 #include "src/worker/cpu_budget.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -277,6 +278,34 @@ TEST_F(CpuBudgetTest, V1HierarchyWithBothControllers) {
   V1Memory("800000000", "/a.service");
   EXPECT_EQ(ChooseThreads(0, sources_).threads, 3);
   EXPECT_EQ(MemoryLimit(sources_), 800000000);
+}
+
+TEST(LowMemoryAdviceTest, NothingWithoutALimitOrWithEnough) {
+  constexpr int64_t kMiB = 1024 * 1024;
+  EXPECT_EQ(LowMemoryAdvice({64, "affinity", std::nullopt}), "");
+  EXPECT_EQ(LowMemoryAdvice({1, "memory limit", 450 * kMiB}), "");
+  EXPECT_EQ(LowMemoryAdvice({2, "affinity", 750 * kMiB}), "");
+  EXPECT_EQ(LowMemoryAdvice({8, "affinity", 2550 * kMiB}), "");
+}
+
+TEST(LowMemoryAdviceTest, NamesALimitAndAThreadCountThatFit) {
+  constexpr int64_t kMiB = 1024 * 1024;
+  EXPECT_EQ(LowMemoryAdvice({8, "affinity", 1024 * kMiB}),
+            "The memory limit of 1024 MiB is low for 8 threads: the system can "
+            "stop the worker while it optimizes images. Raise the limit to at "
+            "least 2550 MiB, or start fewer threads with --num-threads 2.");
+  // The advice fits the limit, and does not lead to the next warning.
+  EXPECT_EQ(LowMemoryAdvice({2, "--num-threads", 1024 * kMiB}), "");
+  EXPECT_NE(LowMemoryAdvice({2, "--num-threads", 128 * kMiB})
+                .find("--num-threads 1."),
+            std::string::npos);
+}
+
+TEST(LowMemoryAdviceTest, OneThreadCanOnlyGetMoreMemory) {
+  EXPECT_EQ(LowMemoryAdvice({1, "memory limit", int64_t{384} * 1024 * 1024}),
+            "The memory limit of 384 MiB is low for 1 thread: the system can "
+            "stop the worker while it optimizes images. Raise the limit to at "
+            "least 450 MiB.");
 }
 
 TEST(CpuBudgetSystemTest, RealSystemIsAtLeastOne) {

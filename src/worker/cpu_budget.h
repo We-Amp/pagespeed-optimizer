@@ -75,6 +75,10 @@ struct ThreadChoice {
 ThreadChoice ChooseThreads(int configured,
                            const CpuBudgetSources& sources = {});
 
+// What to do when the memory limit is low for the number of threads; empty when
+// it is not, or when there is no limit.
+std::string LowMemoryAdvice(const ThreadChoice& choice);
+
 }  // namespace pagespeed
 
 #endif  // SRC_WORKER_CPU_BUDGET_H_

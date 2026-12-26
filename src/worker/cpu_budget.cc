@@ -24,7 +24,13 @@ namespace {
 constexpr int64_t kUnlimited = std::numeric_limits<int64_t>::max();
 
 // Up to this limit two threads can need more memory than there is.
-constexpr int64_t kOneThreadMemoryLimit = int64_t{512} * 1024 * 1024;
+constexpr int64_t kMiB = 1024 * 1024;
+constexpr int64_t kOneThreadMemoryLimit = 512 * kMiB;
+
+// What a worker needs with one large photo per thread.  The documentation
+// advises more, which leaves room for the largest images.
+constexpr int64_t kBaseMemoryMiB = 150;
+constexpr int64_t kThreadMemoryMiB = 300;
 
 bool ReadFirstLine(const std::string& path, std::string* line) {
   std::ifstream in(path);
@@ -247,6 +253,26 @@ ThreadChoice ChooseThreads(int configured, const CpuBudgetSources& sources) {
     choice.source = budget.source;
   }
   return choice;
+}
+
+std::string LowMemoryAdvice(const ThreadChoice& choice) {
+  if (!choice.memory_limit.has_value()) return "";
+  const int64_t limit = *choice.memory_limit / kMiB;
+  const int64_t needed = kBaseMemoryMiB + kThreadMemoryMiB * choice.threads;
+  if (limit >= needed) return "";
+  std::string advice = "The memory limit of " + std::to_string(limit) +
+                       " MiB is low for " + std::to_string(choice.threads) +
+                       (choice.threads == 1 ? " thread" : " threads") +
+                       ": the system can stop the worker while it optimizes "
+                       "images. Raise the limit to at least " +
+                       std::to_string(needed) + " MiB";
+  if (choice.threads > 1) {
+    const int64_t fitting =
+        std::max<int64_t>((limit - kBaseMemoryMiB) / kThreadMemoryMiB, 1);
+    advice += ", or start fewer threads with --num-threads " +
+              std::to_string(fitting);
+  }
+  return advice + ".";
 }
 
 }  // namespace pagespeed
