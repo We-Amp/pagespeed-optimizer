@@ -15,7 +15,9 @@ cached), then optimization tests follow.
 import gzip
 import os
 import re
+import socket
 import time
+from urllib.parse import urlsplit
 
 import pytest
 import requests
@@ -295,28 +297,59 @@ class TestHealthCheck:
             assert "/" in output, f"Health check expected 'OK N/M', got: {output!r}"
 
 
-# -- Early Hints on HTML miss --
+# -- Early Hints --
+
+
+def _raw_get(url: str) -> tuple[str, str]:
+    """GET over a plain socket. Returns the header blocks of the interim
+    answers and of the final one: requests drops the interim answers."""
+    target = urlsplit(url)
+    request = (
+        f"GET {target.path}?{target.query} HTTP/1.1\r\n"
+        f"Host: {target.netloc}\r\n"
+        "Accept: text/html\r\n"
+        "Connection: close\r\n\r\n"
+    )
+    with socket.create_connection((target.hostname, target.port), timeout=10) as s:
+        s.sendall(request.encode())
+        rest = b"".join(iter(lambda: s.recv(65536), b""))
+    interim = ""
+    while True:
+        head, _, rest = rest.partition(b"\r\n\r\n")
+        if not head.startswith(b"HTTP/1.1 1"):
+            return interim, head.decode("latin-1")
+        interim += head.decode("latin-1") + "\n"
 
 
 class TestEarlyHints:
-    def test_early_hints_on_html_miss(self, client: PageSpeedClient, e2e_services):
-        """After worker processes HTML, subsequent MISS gets Early Hints."""
-        # First, ensure the HTML has been processed by the worker
-        # (the cold miss tests should have triggered this)
-        # Wait for worker to process and store hints
-        time.sleep(5)
+    def test_early_hints_while_the_origin_is_asked(self, e2e_services):
+        """A page past its lifetime is asked for at the origin again. While
+        that runs, the visitor gets a 103 with the page's stylesheet.
 
-        # Clear the HTML from cache so the next request is a MISS
-        # (but hints at mask=0xFFFFFFFF should still be there)
-        # We can't easily clear just the HTML key, so instead we
-        # request a new HTML page that hasn't been cached yet.
-        # For now, just verify that HTML requests get 200
-        r = client.get("/index.html")
-        assert r.status_code == 200
-        # Note: Testing 103 Early Hints requires raw HTTP/1.1 socket
-        # because the requests library doesn't expose informational
-        # responses. This test verifies the flow doesn't break; full
-        # 103 testing requires a browser E2E test or raw socket test.
+        The page comes from the mutable origin, which states a lifetime (3 s).
+        A page without a stated lifetime gets no 103.
+        """
+        name = f"hints-{int(time.time() * 1000)}.html"
+        _write_mutable(
+            name,
+            '<!DOCTYPE html><html><head><title>Hints</title><link rel="stylesheet" '
+            'href="/style.css"></head><body><p>Hints</p></body></html>',
+        )
+        url = unique_url(f"{e2e_services.nginx_url}/mutable/{name}", "hints")
+
+        interim, final = _raw_get(url)
+        assert "X-PageSpeed: MISS" in final, final
+        assert not interim, f"no hints can be known on a first visit:\n{interim}"
+
+        # The worker stores the hints, and the page has to pass its lifetime.
+        deadline = time.time() + 30
+        while not interim and time.time() < deadline:
+            time.sleep(1)
+            interim, final = _raw_get(url)
+        assert interim.startswith("HTTP/1.1 103 "), f"no 103 within 30 s:\n{final}"
+        assert "</style.css>; rel=preload; as=style" in interim, interim
+        assert final.startswith("HTTP/1.1 200 "), final
+        assert "X-PageSpeed: HIT" not in final, final
 
 
 # -- No licensing apparatus (Apache-2.0 at GA) --
