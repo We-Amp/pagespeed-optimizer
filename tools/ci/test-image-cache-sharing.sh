@@ -1168,7 +1168,7 @@ http { server { listen 80; default_type text/html;
   location = /cookie { add_header Set-Cookie "session=1"; return 200 "<html><head><title>t</title></head><body><p>page</p></body></html>"; }
   location = /private { add_header Cache-Control "private"; return 200 "<html><head><title>t</title></head><body><p>page</p></body></html>"; }
 } }'
-docker network create "${RUN_ID}-net" >/dev/null
+CI_NET_REAP=0 bash "$(dirname "${BASH_SOURCE[0]}")/docker-net.sh" create "${RUN_ID}-net"
 docker run -d --name "${RUN_ID}-origin" --network "${RUN_ID}-net" -e ORIGIN_CONF="$origin_conf" \
   --entrypoint sh "$NGINX_IMAGE" \
   -c 'printf "%s" "$ORIGIN_CONF" > /tmp/origin.conf && exec nginx -c /tmp/origin.conf -g "daemon off;"' >/dev/null
