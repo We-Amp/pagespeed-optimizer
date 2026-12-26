@@ -1,0 +1,1 @@
+Documentation: the HTTPS page now says which certificate file to set for nginx on AlmaLinux, Rocky Linux and RHEL. The short ASP.NET Core examples in the quickstart and for the sidecar package now have the `using` line they need to compile.
