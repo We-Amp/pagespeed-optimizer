@@ -248,6 +248,10 @@ per thread plus 300Mi: 1700Mi for two threads, 3100Mi for four. That is enough f
 images. Browser analysis needs extra memory for
 the browser.
 
+:::next-release{after="2.14.0"}
+With a memory limit of 512Mi or less, the worker starts one thread.
+:::
+
 When you raise the CPU limit, raise the memory limit too, or set the number of
 threads with [`--num-threads`](/docs/worker-configuration/#--num-threads) in
 `worker.extraArgs`. Do the same when you remove the CPU limit: the worker then

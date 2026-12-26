@@ -544,7 +544,14 @@ large images. A Docker memory limit does not
 change the number of threads, which follows the CPUs. So for 2 GB, limit the
 CPUs too (`docker run --memory=2g --cpus=2`, or `mem_limit: 2g` and `cpus: 2` in
 Compose), or pass `--num-threads 2` after the image name (in Compose:
-`command: ['--num-threads', '2']`).
+`command: ['--num-threads', '2']`). With 512 MiB or less, run one thread
+(`--num-threads 1`).
+
+:::next-release{after="2.14.0"}
+With a memory limit of 512 MiB or less, the worker starts one thread by itself. An
+explicit `--num-threads` is used as given. The worker logs its memory limit at
+startup, and a warning when that is low for the number of threads.
+:::
 
 When the limit is reached, the kernel stops one process. The packaged unit
 sets `OOMPolicy=continue`, so if that process belongs to the browser, the

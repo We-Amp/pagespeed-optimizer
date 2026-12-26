@@ -775,6 +775,10 @@ Thread pool size for notification processing (default: auto)
 The limit is also followed when it is set on a systemd service, with
 `CPUQuota=`, or on a slice above it. The worker starts at least two threads.
 
+:::next-release{after="2.14.0"}
+With a memory limit of 512 MiB or less, it starts one.
+:::
+
 #### --max-connections {#--max-connections}
 
 - **Syntax:** `--max-connections N`
@@ -2793,6 +2797,10 @@ allowed to run on and the CPU limit of its container (for example
 `docker run --cpus=12`), so a container limited to 12 CPUs on a larger host
 starts 12 threads. The worker logs the chosen size and where it came from at
 startup. Setting `--num-threads` explicitly overrides this.
+
+:::next-release{after="2.14.0"}
+With a memory limit of 512 MiB or less, the worker starts one thread instead.
+:::
 
 On Linux, from 2.14.0, the worker clears the memory it requests before using it,
 which costs a little extra time for each stylesheet or script.
