@@ -18,8 +18,8 @@ Start with what you run:
   still the original while the worker has not written one. `MISS` means it came from
   your origin. Look for your symptom below.
 
-Flags referenced throughout are documented in
-the [configuration reference](/docs/configuration/).
+The worker's flags are in the [worker configuration](/docs/worker-configuration/);
+the module's settings are in the [configuration reference](/docs/configuration/).
 
 ## Cache miss on every request
 

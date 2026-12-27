@@ -185,7 +185,7 @@ The in-process module (Apache, nginx, IIS) and the reverse-proxy worker both
 build on Cyclone Cache, the memory-mapped cache backend (open source:
 [cyclone-cache on GitHub](https://github.com/We-Amp/cyclone-cache)). The worker's own
 cache path, sizing and threading flags are in the
-[configuration reference](/docs/configuration/); the rest of this page is the
+[worker configuration](/docs/worker-configuration/); the rest of this page is the
 in-process module's cache reference:
 [cache path and size](#native-module-file-cache),
 [memory usage](#memory-usage-and-monitoring), the
