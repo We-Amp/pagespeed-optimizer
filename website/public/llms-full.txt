@@ -10665,7 +10665,12 @@ _The module source carries no help text for this option._
 - **Default:** `-1`
 - **Context:** nginx: http, server, location · IIS: pagespeed.config, match rules
 
-_The module source carries no help text for this option._
+Accepted, but it changes no cache lifetime: the module applies the value only to a list of URLs that no setting can fill.
+
+You can remove the line; the module may then optimize your files once more. To give
+your files a lifetime, send a `Cache-Control` or `Expires` header with them; see
+[Set Cache-Control headers](https://modpagespeed.com/docs/cache-control/). For files that have neither,
+[`ImplicitCacheTtlMs`](https://modpagespeed.com/docs/configuration/#implicitcachettlms) sets how long the module keeps them.
 
 #### PubliclyCacheMismatchedHashesExperimental
 

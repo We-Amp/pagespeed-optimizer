@@ -9773,8 +9773,8 @@
         ]
       },
       "since": null,
-      "description": null,
-      "descriptionSource": null,
+      "description": "Accepted, but it changes no cache lifetime: the module applies the value only to a list of URLs that no setting can fill.",
+      "descriptionSource": "docs",
       "scope": "directory",
       "valueType": "int",
       "id": "octm",
