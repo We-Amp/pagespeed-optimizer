@@ -849,7 +849,7 @@ pagespeed AddResourceHeader "X-Custom" "value";
 - **Default:** `off`
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-Recognize Accept: text/markdown agent requests and add Vary: Accept on HTML. This flag is the only gate: no license or entitlement check sits behind it. 1.1 always serves optimized HTML (no markdown render).
+Recognize Accept: text/markdown agent requests and add Vary: Accept on HTML. The module serves a Markdown copy only when DaemonHtmlCache is serve-variants or serve-cached-html; otherwise the agent gets the optimized HTML.
 
 #### AllowAllRequestOptions {#allowallrequestoptions}
 
@@ -1584,7 +1584,7 @@ On nginx: Set the unix socket path of the optimizer worker's management API, bac
 - **Default:** `off`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.12); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.
+The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.14); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.
 
 If a page has parts that not every visitor may see, keep the whole page out of the
 HTML cache: see [Pages with restricted parts](/docs/html-cache/#restricted-parts).
@@ -1630,7 +1630,7 @@ How long, in seconds, 0 to 86400, a page stored by DaemonHtmlCache serve-cached-
 - **Default:** `(empty)`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-A cookie name, or a prefix ending in \*, that DaemonHtmlCache (experimental) also ignores; one per line, repeatable. An addition that is \* alone, too short a prefix, or a session cookie name is refused when the configuration is read (on IIS: logged as an error, and the site's HTML cache runs report-only). Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.
+A cookie name, or a prefix ending in \*, that DaemonHtmlCache (experimental) also ignores; one per line, repeatable. An addition that is \* alone, too short a prefix, or a well-known session cookie name such as PHPSESSID is refused when the configuration is read (on IIS: logged as an error, and the site's HTML cache runs report-only). Some other session cookie names, such as sid, are accepted with a warning and have no effect. Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.
 
 Never list a cookie that your site uses to recognize a visitor, such as a login
 or "remember me" cookie: the page made for one visitor can then go to others.
