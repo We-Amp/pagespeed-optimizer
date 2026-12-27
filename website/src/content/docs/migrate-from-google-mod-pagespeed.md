@@ -3,7 +3,7 @@ title: 'Migrate from the archived Google module'
 description: 'Move from the archived mod_pagespeed or ngx_pagespeed binaries to the current mod_pagespeed: package swap, what maps to what, cache, rollback.'
 order: 15
 group: 'Upgrade and migrate'
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 datePublished: 2026-10-08
 faq:
   - q: 'Is the current mod_pagespeed a drop-in replacement for the archived module?'
@@ -60,6 +60,9 @@ Do not re-import Google's key and do not mark the repository as trusted: that ke
 **Is it still maintained?** The Google and Apache releases are archived. mod_pagespeed continues the codebase; the [release notes](/docs/release-notes/) list each release and its security fixes.
 
 ## Before you start
+
+Debian 11 is end of life and no longer supported: upgrade to Debian 12 or later
+first, and for nginx read [before you upgrade the distribution](#nginx-distribution-upgrade).
 
 Record the version you have, and keep a copy of your configuration and of the
 archived package for a rollback. If you run the archived beta, write

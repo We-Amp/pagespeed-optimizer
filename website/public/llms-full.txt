@@ -6860,6 +6860,9 @@ Do not re-import Google's key and do not mark the repository as trusted: that ke
 
 ## Before you start
 
+Debian 11 is end of life and no longer supported: upgrade to Debian 12 or later
+first, and for nginx read [before you upgrade the distribution](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#nginx-distribution-upgrade).
+
 Record the version you have, and keep a copy of your configuration and of the
 archived package for a rollback. If you run the archived beta, write
 `mod-pagespeed-beta` wherever this page says `mod-pagespeed-stable`, in the
