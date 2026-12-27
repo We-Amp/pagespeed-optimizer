@@ -4255,8 +4255,9 @@ CDN), keep the following in mind:
   so that it generates `https://` URLs for optimized resources. See
   [HTTPS configuration](/docs/https-configuration/) for the details.
 - Ensure that `.pagespeed.` resource URLs are routed to the backend running
-  mod_pagespeed. The proxy must not cache these resources independently unless
-  you configure cache lifetimes carefully.
+  mod_pagespeed. A proxy or CDN may cache `.pagespeed.` files for as long as
+  their `Cache-Control` header says. You do not have to purge them when a file
+  changes: the changed file gets a new URL.
 - If the proxy strips or modifies response headers, verify that
   mod_pagespeed's `X-Mod-Pagespeed` or `X-Page-Speed` header and
   `Cache-Control` directives pass through intact.

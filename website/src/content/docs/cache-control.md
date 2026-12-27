@@ -3,7 +3,7 @@ title: 'Set Cache-Control headers'
 description: 'no-cache vs no-store vs must-revalidate, quoted from RFC 9111, and which Cache-Control headers to set on your origin for mod_pagespeed.'
 order: 21
 group: 'Configure'
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 ---
 
 :::note[Since 2.0]
@@ -239,7 +239,7 @@ lifetime on CSS, JS, and image URLs.
 
 [Full guide →](/docs/filters/extend_cache/)
 
-**Core filter.** `extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. Live demo: [extend_cache](/examples/extend_cache/).
+**Core filter.** `extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. A proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says. You do not have to purge them when a file changes: the changed file gets a new URL. Live demo: [extend_cache](/examples/extend_cache/).
 
 ```html
 <!-- before -->

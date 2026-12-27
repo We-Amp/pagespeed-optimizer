@@ -11736,8 +11736,9 @@ CDN), keep the following in mind:
   so that it generates `https://` URLs for optimized resources. See
   [HTTPS configuration](https://modpagespeed.com/docs/https-configuration/) for the details.
 - Ensure that `.pagespeed.` resource URLs are routed to the backend running
-  mod_pagespeed. The proxy must not cache these resources independently unless
-  you configure cache lifetimes carefully.
+  mod_pagespeed. A proxy or CDN may cache `.pagespeed.` files for as long as
+  their `Cache-Control` header says. You do not have to purge them when a file
+  changes: the changed file gets a new URL.
 - If the proxy strips or modifies response headers, verify that
   mod_pagespeed's `X-Mod-Pagespeed` or `X-Page-Speed` header and
   `Cache-Control` directives pass through intact.
@@ -12011,7 +12012,7 @@ lifetime on CSS, JS, and image URLs.
 
 [Full guide →](https://modpagespeed.com/docs/filters/extend_cache/)
 
-**Core filter.** `extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. Live demo: [extend_cache](https://modpagespeed.com/examples/extend_cache/).
+**Core filter.** `extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. A proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says. You do not have to purge them when a file changes: the changed file gets a new URL. Live demo: [extend_cache](https://modpagespeed.com/examples/extend_cache/).
 
 ```html
 <!-- before -->
@@ -17668,7 +17669,7 @@ sub vcl_deliver {
 
 Every subroutine above falls through to Varnish's built-in one, which passes on requests with a cookie or an `Authorization` header and does not store a page that is `private` or sets a cookie. Keep it that way: do not end `vcl_recv` with `return (hash)` or `vcl_backend_response` with `return (deliver)`. If you remove cookies in `vcl_recv` to get more hits, remove only those your site does not read, such as analytics cookies, and never one that it uses to recognize a visitor.
 
-Keep `.pagespeed.` files out of this cache: a cache that stores them duplicates the module's cache and has to be purged when a file changes, which nothing does. If you terminate TLS in front of Varnish, the page the module sees still has to be HTTPS; see [Behind a TLS terminator, load balancer or CDN](https://modpagespeed.com/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn).
+The example above keeps `.pagespeed.` files out of this cache, because storing them duplicates the module's cache. You can store them if you want: a proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says. You do not have to purge them when a file changes: the changed file gets a new URL. If you terminate TLS in front of Varnish, the page the module sees still has to be HTTPS; see [Behind a TLS terminator, load balancer or CDN](https://modpagespeed.com/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn).
 
 ## If the cache never gets a hit
 
@@ -18791,7 +18792,7 @@ ARR turns IIS into a reverse proxy with disk-based caching. When combined with m
 #### How it works with mod_pagespeed
 
 1. mod_pagespeed's [`extend_cache`](https://modpagespeed.com/docs/cache-control/#extend_cache) filter rewrites cacheable resource URLs to include content hashes, extending their cache lifetime to one year.
-2. ARR caches these long-lived resources. After the first request, subsequent requests are served directly from ARR's disk cache without reaching the backend.
+2. ARR caches these long-lived resources. After the first request, subsequent requests are served directly from ARR's disk cache without reaching the backend. A proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says. You do not have to purge them when a file changes: the changed file gets a new URL.
 3. The backend handles only dynamic HTML responses and cache misses.
 
 #### Setup
@@ -46372,7 +46373,7 @@ Canonical URL: https://modpagespeed.com/docs/filters/extend_cache/
 - OptimizeForBandwidth: No
 - Risk: Generally safe
 
-`extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. Live demo: [extend_cache](https://modpagespeed.com/examples/extend_cache/).
+`extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. A proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says.
 
 ## What it switches on
 
@@ -46383,6 +46384,8 @@ Canonical URL: https://modpagespeed.com/docs/filters/extend_cache/
 - [`extend_cache_scripts`](https://modpagespeed.com/docs/filters/extend_cache_scripts/): Extend cache for scripts
 
 ## How it works
+
+You do not have to purge them when a file changes: the changed file gets a new URL. Live demo: [extend_cache](https://modpagespeed.com/examples/extend_cache/).
 
 ### When it helps and when it does not
 
@@ -46471,7 +46474,7 @@ Also applied in: [Cache-extend images in CSS](https://modpagespeed.com/examples/
 
 **What does the extend_cache filter do?**
 
-`extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. Live demo: extend_cache.
+`extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. A proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says.
 
 **Is extend_cache enabled by default?**
 
