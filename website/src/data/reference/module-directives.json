@@ -3132,6 +3132,37 @@
       "safeToPrint": true
     },
     {
+      "name": "diagnose",
+      "kind": "directive",
+      "area": "Statistics, console and logging",
+      "platforms": [
+        "iis"
+      ],
+      "syntax": {
+        "apache": null,
+        "nginx": null,
+        "iis": "pagespeed diagnose"
+      },
+      "default": null,
+      "context": {
+        "apache": null,
+        "nginx": null,
+        "query": false,
+        "iis": [
+          "pagespeed.config (a match rule does not limit it)"
+        ]
+      },
+      "since": null,
+      "description": "Turn on debug output, which you can read with DebugView, for every site in the same worker process. Remove the line and recycle the application pool when you are done.",
+      "descriptionSource": "generator",
+      "scope": "directory",
+      "valueType": null,
+      "id": null,
+      "origin": "iis",
+      "deprecated": false,
+      "safeToPrint": null
+    },
+    {
       "name": "DisableBackgroundFetchesForBots",
       "kind": "option",
       "area": "Request handling and policy",
@@ -13355,6 +13386,37 @@
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": true
+    },
+    {
+      "name": "UseEventLog",
+      "kind": "directive",
+      "area": "Statistics, console and logging",
+      "platforms": [
+        "iis"
+      ],
+      "syntax": {
+        "apache": null,
+        "nginx": null,
+        "iis": "pagespeed UseEventLog on|off"
+      },
+      "default": "off",
+      "context": {
+        "apache": null,
+        "nginx": null,
+        "query": false,
+        "iis": [
+          "pagespeed.config (a match rule does not limit it)"
+        ]
+      },
+      "since": null,
+      "description": "Write the module's warnings and errors to the Windows Application event log, with the source PageSpeed. Fatal errors and problems with the optimizer service are written there regardless. The value applies to the whole IIS worker process, not to one site.",
+      "descriptionSource": "generator",
+      "scope": "directory",
+      "valueType": "bool",
+      "id": null,
+      "origin": "iis",
+      "deprecated": false,
+      "safeToPrint": null
     },
     {
       "name": "UseExperimentalJsMinifier",

@@ -637,9 +637,9 @@ values corrected when upgrading.
 
 <!-- generated:begin module-directives -->
 
-Generated from the mod_pagespeed source at tag [`v2.14.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.14.0): 358 directives.
+Generated from the mod_pagespeed source at tag [`v2.14.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.14.0): 360 directives.
 
-Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (15) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (20) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (48) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (50) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (5) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
+Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (15) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (20) · [Statistics, console and logging](#area-statistics-console-and-logging) (35) · [Images](#area-images) (48) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (50) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (5) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
 
 ### Enabling and filter selection {#area-enabling-and-filter-selection}
 
@@ -1948,7 +1948,7 @@ Verified-bot registry: comma-separated keyid=name pairs. With more than one key 
 
 ### Statistics, console and logging {#area-statistics-console-and-logging}
 
-[`AdminDomains`](#admindomains), [`AdminPath`](#adminpath), [`AutoCreateLogDir`](#autocreatelogdir), [`ConsoleDomains`](#consoledomains), [`ConsolePath`](#consolepath), [`GlobalAdminDomains`](#globaladmindomains), [`GlobalAdminPath`](#globaladminpath), [`GlobalStatisticsDomains`](#globalstatisticsdomains), [`GlobalStatisticsPath`](#globalstatisticspath), [`InfoUrlsLocalOnly`](#infourlslocalonly), [`InstallCrashHandler`](#installcrashhandler), [`ListOutstandingUrlsOnError`](#listoutstandingurlsonerror), [`LogBackgroundRewrite`](#logbackgroundrewrite), [`LogDir`](#logdir), [`LogRewriteTiming`](#logrewritetiming), [`LogUrlIndices`](#logurlindices), [`MaxRewriteInfoLogSize`](#maxrewriteinfologsize), [`MessageBufferSize`](#messagebuffersize), [`MessagesDomains`](#messagesdomains), [`MessagesPath`](#messagespath), [`ReportUnloadTime`](#reportunloadtime), [`SlowFileLatencyUs`](#slowfilelatencyus), [`Statistics`](#statistics), [`StatisticsDomains`](#statisticsdomains), [`StatisticsLogging`](#statisticslogging), [`StatisticsLoggingChartsCSS`](#statisticsloggingchartscss), [`StatisticsLoggingChartsJS`](#statisticsloggingchartsjs), [`StatisticsLoggingIntervalMs`](#statisticsloggingintervalms), [`StatisticsLoggingMaxFileSizeKb`](#statisticsloggingmaxfilesizekb), [`StatisticsPath`](#statisticspath), [`StrictAdminAccess`](#strictadminaccess), [`TreatProxiedRequestsAsLocal`](#treatproxiedrequestsaslocal), [`UsePerVHostStatistics`](#usepervhoststatistics)
+[`AdminDomains`](#admindomains), [`AdminPath`](#adminpath), [`AutoCreateLogDir`](#autocreatelogdir), [`ConsoleDomains`](#consoledomains), [`ConsolePath`](#consolepath), [`diagnose`](#diagnose), [`GlobalAdminDomains`](#globaladmindomains), [`GlobalAdminPath`](#globaladminpath), [`GlobalStatisticsDomains`](#globalstatisticsdomains), [`GlobalStatisticsPath`](#globalstatisticspath), [`InfoUrlsLocalOnly`](#infourlslocalonly), [`InstallCrashHandler`](#installcrashhandler), [`ListOutstandingUrlsOnError`](#listoutstandingurlsonerror), [`LogBackgroundRewrite`](#logbackgroundrewrite), [`LogDir`](#logdir), [`LogRewriteTiming`](#logrewritetiming), [`LogUrlIndices`](#logurlindices), [`MaxRewriteInfoLogSize`](#maxrewriteinfologsize), [`MessageBufferSize`](#messagebuffersize), [`MessagesDomains`](#messagesdomains), [`MessagesPath`](#messagespath), [`ReportUnloadTime`](#reportunloadtime), [`SlowFileLatencyUs`](#slowfilelatencyus), [`Statistics`](#statistics), [`StatisticsDomains`](#statisticsdomains), [`StatisticsLogging`](#statisticslogging), [`StatisticsLoggingChartsCSS`](#statisticsloggingchartscss), [`StatisticsLoggingChartsJS`](#statisticsloggingchartsjs), [`StatisticsLoggingIntervalMs`](#statisticsloggingintervalms), [`StatisticsLoggingMaxFileSizeKb`](#statisticsloggingmaxfilesizekb), [`StatisticsPath`](#statisticspath), [`StrictAdminAccess`](#strictadminaccess), [`TreatProxiedRequestsAsLocal`](#treatproxiedrequestsaslocal), [`UseEventLog`](#useeventlog), [`UsePerVHostStatistics`](#usepervhoststatistics)
 
 #### AdminDomains {#admindomains}
 
@@ -1995,6 +1995,15 @@ Access control for the console page: Allow or Disallow a domain wildcard. Defaul
 - **Context:** nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Set the console path. Ex: /pagespeed_console
+
+#### diagnose {#diagnose}
+
+- **Syntax:** `pagespeed diagnose` (IIS)
+- **Default:** —
+- **Context:** IIS: pagespeed.config (a match rule does not limit it)
+- **Platform:** IIS only
+
+Turn on debug output, which you can read with DebugView, for every site in the same worker process. Remove the line and recycle the application pool when you are done.
 
 #### GlobalAdminDomains {#globaladmindomains}
 
@@ -2224,6 +2233,15 @@ Turning it on serves these pages to anyone who reaches the site through that
 proxy or tunnel; prefer the `*Domains` allowlists. Do not turn it on together
 with a module that takes the client address from a forwarding header: the pages
 could then be open to other visitors too.
+
+#### UseEventLog {#useeventlog}
+
+- **Syntax:** `pagespeed UseEventLog on|off` (IIS)
+- **Default:** `off`
+- **Context:** IIS: pagespeed.config (a match rule does not limit it)
+- **Platform:** IIS only
+
+Write the module's warnings and errors to the Windows Application event log, with the source PageSpeed. Fatal errors and problems with the optimizer service are written there regardless. The value applies to the whole IIS worker process, not to one site.
 
 #### UsePerVHostStatistics {#usepervhoststatistics}
 

@@ -126,6 +126,19 @@ RewriteOptions::OptionSettingResult IisRewriteOptions::ParseAndSetOptions0(
   });
 });
 
+describe('IIS directives outside the option table', () => {
+  it('lists UseEventLog and diagnose for IIS only', () => {
+    const eventLog = directives.find((d) => d.name === 'UseEventLog');
+    expect(eventLog?.syntax.iis).toBe('pagespeed UseEventLog on|off');
+    expect(eventLog?.default).toBe('off');
+    expect(eventLog?.platforms).toEqual(['iis']);
+    const diagnose = directives.find((d) => d.name === 'diagnose');
+    expect(diagnose?.syntax.iis).toBe('pagespeed diagnose');
+    expect(diagnose?.default).toBeNull();
+    expect(diagnose?.platforms).toEqual(['iis']);
+  });
+});
+
 describe('IIS scope lists', () => {
   it('reads server_only_options and main_only_options', () => {
     expect(parseStringArray(IIS_SRC, 'server_only_options')).toEqual([

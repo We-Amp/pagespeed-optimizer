@@ -303,12 +303,16 @@ const NGINX_ONLY_DIRECTIVES = [
   },
 ];
 
-// IIS-only directives handled by name in IisRewriteOptions::ParseAndSetOptions
-// (iis_rewrite_options.cpp). They set a process global, not a RewriteOptions
-// property, so the source carries no help string; the description summarizes
-// the handler and IisAdminAccessAllowed (iis_local_request.h). `global` names
-// the bool the handler sets, whose initializer is the default. The scope is
-// what GetOptionScope returns for a name on none of its lists.
+// IIS-only directives handled by name in iis_rewrite_options.cpp, in
+// IisRewriteOptions::ParseAndSetOptions or a function it calls. They set a
+// process global, not a RewriteOptions property, so the source carries no help
+// string; the description summarizes the handler and the code that reads the
+// global (IisAdminAccessAllowed in iis_local_request.h, WriteModuleEvent in
+// iis_event_log.cc). `global` names the bool the handler sets, whose
+// initializer (in `globalFile`, or else in iis_rewrite_options.cpp) is the
+// default; a word without a value has none. `test` is the comparison that
+// handles the name, where it is not `IsDirective(directive, "<name>")`. The
+// scope is what GetOptionScope returns for a name on none of its lists.
 const IIS_ONLY_DIRECTIVES = [
   {
     name: 'InfoUrlsLocalOnly',
@@ -319,6 +323,24 @@ const IIS_ONLY_DIRECTIVES = [
     contextIis: ['pagespeed.config (a match rule does not limit it)'],
     description:
       "Serve the admin (including cache purge), statistics, console and message pages to local requests only. With off, they are served to every request, unless an allowlist (AdminDomains, StatisticsDomains, ConsoleDomains, MessagesDomains, GlobalAdminDomains and GlobalStatisticsDomains) is set for that page; the request's host name (its Host header) must then match it. A request whose host name is on a configured allowlist is served even when it is not local. The value applies to the whole IIS process, not to one site.",
+  },
+  {
+    name: 'UseEventLog',
+    test: 'StringCaseEqual(name, "UseEventLog")',
+    global: 'logToEventLog',
+    globalFile: 'pagespeed/iis/iis_message_handler.cpp',
+    scope: 'directory',
+    contextIis: ['pagespeed.config (a match rule does not limit it)'],
+    description:
+      "Write the module's warnings and errors to the Windows Application event log, with the source PageSpeed. Fatal errors and problems with the optimizer service are written there regardless. The value applies to the whole IIS worker process, not to one site.",
+  },
+  {
+    name: 'diagnose',
+    noValue: true,
+    scope: 'directory',
+    contextIis: ['pagespeed.config (a match rule does not limit it)'],
+    description:
+      'Turn on debug output, which you can read with DebugView, for every site in the same worker process. Remove the line and recycle the application pool when you are done.',
   },
 ];
 
@@ -473,7 +495,7 @@ const AREA_RULES = [
   ['Bot authentication and licensing', /^(WebBotAuth|RslCap)/],
   [
     'Statistics, console and logging',
-    /(Statistics|AdminDomains|AdminPath|ConsoleDomains|ConsolePath|MessagesDomains|MessagesPath|MessageBufferSize|^Log|ListOutstandingUrlsOnError|InstallCrashHandler|ReportUnloadTime|SlowFileLatencyUs|StrictAdminAccess|UsePerVHostStatistics|MaxRewriteInfoLogSize|InfoUrlsLocalOnly|TreatProxiedRequestsAsLocal|AutoCreateLogDir)/,
+    /(Statistics|AdminDomains|AdminPath|ConsoleDomains|ConsolePath|MessagesDomains|MessagesPath|MessageBufferSize|^Log|ListOutstandingUrlsOnError|InstallCrashHandler|ReportUnloadTime|SlowFileLatencyUs|StrictAdminAccess|UsePerVHostStatistics|MaxRewriteInfoLogSize|InfoUrlsLocalOnly|TreatProxiedRequestsAsLocal|AutoCreateLogDir|^UseEventLog$|^diagnose$)/,
   ],
   [
     'Images',
@@ -680,6 +702,10 @@ export function buildModuleDirectives(moduleSrc, warnings) {
     if (def === null && !keywords) {
       warnings.push(`unresolved default for ${name}: ${r.defaultTok}`);
     }
+    const unwritable = UNWRITABLE_DEFAULTS.get(name);
+    if (unwritable && String(def) !== unwritable.registered) {
+      warnings.push(`${name} is no longer registered with ${unwritable.registered}: ${def}`);
+    }
     const help = normalizeHelp(r.help);
     // mod_instaweb.cc registers an Apache directive only for options that
     // carry help text; nginx accepts every registered option by name.
@@ -702,10 +728,6 @@ export function buildModuleDirectives(moduleSrc, warnings) {
     }
     byName.set(name, {
       name,
-    const unwritable = UNWRITABLE_DEFAULTS.get(name);
-    if (unwritable && String(def) !== unwritable.registered) {
-      warnings.push(`${name} is no longer registered with ${unwritable.registered}: ${def}`);
-    }
       kind: 'option',
       origin: r.origin,
       id:
@@ -1052,22 +1074,30 @@ export function buildModuleDirectives(moduleSrc, warnings) {
   for (const name of iisHandled) {
     if (!iisKnown.has(name)) warnings.push(`IIS handles directive ${name} by name; classify it`);
   }
+  for (const word of iisWords) {
+    if (!enabledValues.includes(word) && !iisKnown.has(word)) {
+      warnings.push(`IIS handles the single word ${word}; classify it`);
+    }
+  }
   for (const d of IIS_ONLY_DIRECTIVES) {
     if (byName.has(d.name)) continue;
-    if (!iisClean.includes(`IsDirective(directive, "${d.name}")`)) {
+    if (!iisClean.includes(d.test ?? `IsDirective(directive, "${d.name}")`)) {
       warnings.push(`IIS directive ${d.name} is no longer handled in iis_rewrite_options.cpp`);
       continue;
     }
-    const init = new RegExp(`\\bbool ${d.global} = (true|false);`).exec(iisClean);
-    if (!init) warnings.push(`unresolved default for ${d.name}: ${d.global}`);
+    const globalSrc = d.globalFile ? stripComments(p(d.globalFile)) : iisClean;
+    const init = d.noValue
+      ? null
+      : new RegExp(`\\bbool ${d.global}\\s*=\\s*(true|false);`).exec(globalSrc);
+    if (!init && !d.noValue) warnings.push(`unresolved default for ${d.name}: ${d.global}`);
     byName.set(d.name, {
       name: d.name,
       kind: 'directive',
       origin: 'iis',
       id: null,
       scope: d.scope,
-      valueType: 'bool',
-      args: 'on|off',
+      valueType: d.noValue ? null : 'bool',
+      args: d.noValue ? '' : 'on|off',
       default: init ? (init[1] === 'true' ? 'on' : 'off') : null,
       description: d.description,
       descriptionSource: 'generator',
@@ -1204,6 +1234,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
         platforms: [...d.platforms].sort(),
         syntax,
         default: d.default,
+        defaultNote: d.defaultNote,
         defaultApache: d.defaultApache,
         defaultIis: d.defaultIis,
         context,
@@ -1234,7 +1265,6 @@ export function buildModuleDirectives(moduleSrc, warnings) {
 
 const CANONICAL_SPELLING = ['trim_urls', 'insert_image_dimensions'];
 
-        defaultNote: d.defaultNote,
 export function buildFilters(moduleSrc, warnings) {
   const p = (rel) => read(join(moduleSrc, rel));
   const rewriteOptionsCc = p('net/instaweb/rewriter/rewrite_options.cc');

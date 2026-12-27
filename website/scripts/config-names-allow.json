@@ -8,18 +8,6 @@
       "reason": "Placeholder in the syntax explanation (`ModPagespeedName value`, `pagespeed Name value;`), not a directive."
     },
     {
-      "file": "src/content/docs/admin-console.md",
-      "kind": "module",
-      "name": "UseEventLog",
-      "reason": "A real IIS directive (on or off). The module parses it outside its option table, so the generated reference does not list it."
-    },
-    {
-      "file": "src/content/docs/troubleshooting.md",
-      "kind": "module",
-      "name": "UseEventLog",
-      "reason": "A real IIS directive (on or off). The module parses it outside its option table, so the generated reference does not list it."
-    },
-    {
       "file": "src/content/docs/release-notes-2-14.mdx",
       "kind": "aspnet",
       "name": "Cache.FileCachePath",
