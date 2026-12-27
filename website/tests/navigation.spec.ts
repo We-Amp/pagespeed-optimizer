@@ -517,9 +517,12 @@ test.describe('Navigation', () => {
   });
 
   test('footer contains copyright notice with current year', async ({ page }) => {
+    // The server writes the year into the page, so read the clock on both sides
+    // of the request: the year can change in between.
+    const before = new Date().getFullYear();
     await page.goto('/');
-    const year = new Date().getFullYear().toString();
-    await expect(page.locator('footer')).toContainText(year);
+    const after = new Date().getFullYear();
+    await expect(page.locator('footer')).toContainText(new RegExp(`© (${before}|${after}) We-Amp`));
     await expect(page.locator('footer')).toContainText('We-Amp B.V.');
   });
 

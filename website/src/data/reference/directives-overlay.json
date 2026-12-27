@@ -1,5 +1,5 @@
 {
-  "_comment": "Hand-maintained descriptions for the directives whose only text in the module source is an argument-shape hint (the Apache command table's help string, e.g. \"name size_kb\") or no text at all. Names, arity, scope and defaults come from the source; see generate-references.mjs. Every entry here is rendered with descriptionSource: docs.",
+  "_comment": "Hand-maintained descriptions for the directives whose only text in the module source is an argument-shape hint (the Apache command table's help string, e.g. \"name size_kb\") or no text at all. Names, arity, scope and defaults come from the source; see generate-references.mjs. Every entry under directives is rendered with descriptionSource: docs. An entry under corrections replaces one passage (from) of a help text that is wrong in the module source at the pinned tag, with descriptionSource: corrected; the generator stops when the source no longer has that passage.",
   "directives": {
     "AddResourceHeader": "Adds a custom HTTP header to every optimized resource the module serves. Repeatable, up to 20 headers.",
     "CustomFetchHeader": "Adds a request header to every fetch the module makes to an origin.",
@@ -29,7 +29,22 @@
     "NumRewriteThreads": "Threads per process for short, latency-sensitive optimization work. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.",
     "NumExpensiveRewriteThreads": "Threads per process for heavy optimization work such as image transcoding. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.",
     "ForceCaching": "Accepted, but it has no effect: the module reads the value and does not use it.",
+    "OverrideCachingTtlMs": "Accepted, but it changes no cache lifetime: the module applies the value only to a list of URLs that no setting can fill.",
     "MessageBufferSize": "Size in bytes of the in-memory message history shown on the messages page; 0 disables it.",
     "ClearInheritedScripts": "Drops the script-variable directive lines inherited from the enclosing block, so this block starts from the non-scripted configuration."
+  },
+  "corrections": {
+    "AgentOptimize": {
+      "from": "This flag is the only gate: no license or entitlement check sits behind it. 1.1 always serves optimized HTML (no markdown render).",
+      "to": "The module serves a Markdown copy only when DaemonHtmlCache is serve-variants or serve-cached-html; otherwise the agent gets the optimized HTML."
+    },
+    "DaemonHtmlCache": {
+      "from": "(C API 1.12)",
+      "to": "(C API 1.14)"
+    },
+    "DaemonHtmlCacheIgnoreCookie": {
+      "from": "or a session cookie name is refused when the configuration is read (on IIS: logged as an error, and the site's HTML cache runs report-only).",
+      "to": "or a well-known session cookie name such as PHPSESSID is refused when the configuration is read (on IIS: logged as an error, and the site's HTML cache runs report-only). Some other session cookie names, such as sid, are accepted with a warning and have no effect."
+    }
   }
 }

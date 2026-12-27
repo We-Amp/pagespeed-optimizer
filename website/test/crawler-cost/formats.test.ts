@@ -8,6 +8,7 @@ import {
   parseCombinedLine,
   splitRequest,
 } from '../../src/lib/crawler-cost/formats';
+import { fastestRunMs } from '../lib/fastest-run';
 
 const NGINX =
   '203.0.113.6 - - [10/Oct/2026:13:56:01 +0000] "GET /guide/?x=1 HTTP/1.1" 200 5120 "https://chatgpt.com/" "Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)"';
@@ -94,17 +95,15 @@ describe('parseCombinedLine', () => {
 
 describe('parseCombinedLine hostile input', () => {
   it('stays linear on a flood of opening brackets', () => {
-    const t0 = performance.now();
-    expect(parseCombinedLine('['.repeat(65_536))).toBeNull();
-    const ms = performance.now() - t0;
-    expect(ms).toBeLessThan(50);
+    const line = '['.repeat(65_536);
+    expect(parseCombinedLine(line)).toBeNull();
+    expect(fastestRunMs(() => parseCombinedLine(line), 50)).toBeLessThan(50);
   });
   it('stays linear on an escaped-quote line followed by a bracket flood', () => {
-    const line = 'x - - [' + '['.repeat(8_000) + '] "GET /a\\" HTTP/1.1" 200 1';
-    const t0 = performance.now();
+    // Long enough that quadratic work takes far more than 50 ms.
+    const line = 'x - - [' + '['.repeat(65_536) + '] "GET /a\\" HTTP/1.1" 200 1';
     expect(parseCombinedLine(line)).toBeNull();
-    const ms = performance.now() - t0;
-    expect(ms).toBeLessThan(50);
+    expect(fastestRunMs(() => parseCombinedLine(line), 50)).toBeLessThan(50);
   });
 });
 

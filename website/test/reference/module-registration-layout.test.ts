@@ -25,6 +25,7 @@ import {
   KEYWORD_LIST_DEFAULTS,
   SCOPE_BY_TOKEN,
   UNWRITABLE_DEFAULTS,
+  applyHelpCorrections,
   argsFor,
   checkDirectiveCount,
   requireEntries,
@@ -109,6 +110,33 @@ describe('options of mod_pagespeed 2.14.0', () => {
   it('leaves the options the module sets itself out of the reference', () => {
     expect(INTERNAL_OPTIONS.has('DaemonHtmlCachePolicyRefused')).toBe(true);
     for (const d of directives) expect(INTERNAL_OPTIONS.has(d.name), d.name).toBe(false);
+  });
+});
+
+describe('corrections to the help text of the module', () => {
+  const entry = (description: string | null, descriptionSource: string | null = 'source') =>
+    new Map([['Option', { name: 'Option', description, descriptionSource }]]);
+  const fix = { Option: { from: 'needs 1', to: 'needs 2' } };
+
+  it('replaces the wrong passage and keeps the rest', () => {
+    const byName = entry('A cache; needs 1; off by default.');
+    applyHelpCorrections(byName, fix);
+    expect(byName.get('Option')).toMatchObject({
+      description: 'A cache; needs 2; off by default.',
+      descriptionSource: 'corrected',
+    });
+  });
+
+  it('stops when the source does not have the passage exactly once', () => {
+    for (const byName of [
+      entry('A cache; needs 2.'),
+      entry('needs 1, needs 1'),
+      entry('needs 1', 'docs'),
+      entry(null, null),
+      new Map(),
+    ]) {
+      expect(() => applyHelpCorrections(byName, fix)).toThrow(/correction for Option/);
+    }
   });
 });
 

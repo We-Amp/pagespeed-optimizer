@@ -6860,6 +6860,9 @@ Do not re-import Google's key and do not mark the repository as trusted: that ke
 
 ## Before you start
 
+Debian 11 is end of life and no longer supported: upgrade to Debian 12 or later
+first, and for nginx read [before you upgrade the distribution](https://modpagespeed.com/docs/migrate-from-google-mod-pagespeed/#nginx-distribution-upgrade).
+
 Record the version you have, and keep a copy of your configuration and of the
 archived package for a rollback. If you run the archived beta, write
 `mod-pagespeed-beta` wherever this page says `mod-pagespeed-stable`, in the
@@ -8346,7 +8349,7 @@ pagespeed AddResourceHeader "X-Custom" "value";
 - **Default:** `off`
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-Recognize Accept: text/markdown agent requests and add Vary: Accept on HTML. This flag is the only gate: no license or entitlement check sits behind it. 1.1 always serves optimized HTML (no markdown render).
+Recognize Accept: text/markdown agent requests and add Vary: Accept on HTML. The module serves a Markdown copy only when DaemonHtmlCache is serve-variants or serve-cached-html; otherwise the agent gets the optimized HTML.
 
 #### AllowAllRequestOptions
 
@@ -9081,7 +9084,7 @@ On nginx: Set the unix socket path of the optimizer worker's management API, bac
 - **Default:** `off`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.12); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.
+The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.14); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.
 
 If a page has parts that not every visitor may see, keep the whole page out of the
 HTML cache: see [Pages with restricted parts](https://modpagespeed.com/docs/html-cache/#restricted-parts).
@@ -9127,7 +9130,7 @@ How long, in seconds, 0 to 86400, a page stored by DaemonHtmlCache serve-cached-
 - **Default:** `(empty)`
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
-A cookie name, or a prefix ending in \*, that DaemonHtmlCache (experimental) also ignores; one per line, repeatable. An addition that is \* alone, too short a prefix, or a session cookie name is refused when the configuration is read (on IIS: logged as an error, and the site's HTML cache runs report-only). Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.
+A cookie name, or a prefix ending in \*, that DaemonHtmlCache (experimental) also ignores; one per line, repeatable. An addition that is \* alone, too short a prefix, or a well-known session cookie name such as PHPSESSID is refused when the configuration is read (on IIS: logged as an error, and the site's HTML cache runs report-only). Some other session cookie names, such as sid, are accepted with a warning and have no effect. Needs optimizer C API 1.15; with an older library every cookie counts as a cookie.
 
 Never list a cookie that your site uses to recognize a visitor, such as a login
 or "remember me" cookie: the page made for one visitor can then go to others.
@@ -10665,7 +10668,12 @@ _The module source carries no help text for this option._
 - **Default:** `-1`
 - **Context:** nginx: http, server, location · IIS: pagespeed.config, match rules
 
-_The module source carries no help text for this option._
+Accepted, but it changes no cache lifetime: the module applies the value only to a list of URLs that no setting can fill.
+
+You can remove the line; the module may then optimize your files once more. To give
+your files a lifetime, send a `Cache-Control` or `Expires` header with them; see
+[Set Cache-Control headers](https://modpagespeed.com/docs/cache-control/). For files that have neither,
+[`ImplicitCacheTtlMs`](https://modpagespeed.com/docs/configuration/#implicitcachettlms) sets how long the module keeps them.
 
 #### PubliclyCacheMismatchedHashesExperimental
 
@@ -17366,6 +17374,8 @@ pagespeed RespectXForwardedProto on
 Have the proxy overwrite the header rather than append to it, and do not expose the module's port to clients: with the option on, a client that can reach the module directly can choose the scheme of the URLs it generates. With the option on, the module also picks the `https` address of [`BeaconUrl`](https://modpagespeed.com/docs/configuration/#beaconurl) for pages it sees as HTTPS; the default is one relative path for both schemes, which needs no change. `BeaconUrl` accepts one address or two separated by a space (the second is the `https` one); a single absolute `http:` address gets the same address with `https:` for HTTPS pages.
 
 **2. Check how the module fetches your resources.** The module downloads each CSS, JavaScript and image file it optimizes by its URL. For a host your configuration does not name, which is usually the case for the host a page was requested on, it sends that fetch to itself, on the port and scheme the request arrived on, with the public name kept in the `Host` header. The fetch therefore does not go back out through the load balancer, and needs no setup, as long as this server answers requests for that name on that port. A hostname you name in the configuration (with `Domain`, `MapOriginDomain` or `MapRewriteDomain`) is fetched by that name instead, through DNS and the network, so a CDN hostname is fetched from the CDN. Use [`MapOriginDomain`](https://modpagespeed.com/docs/domain-configuration/#maporigindomain) when the originals must come from somewhere other than that name, for example `pagespeed MapOriginDomain 127.0.0.1:8080 static.example.com;` (Apache: `ModPagespeedMapOriginDomain`) to fetch `static.example.com` from a local server. Rewritten URLs in the HTML still name `static.example.com`; only the fetch target changes. [`LoadFromFile`](https://modpagespeed.com/docs/configuration/#loadfromfile) reads files from disk and needs no fetch. For `https` origins see [HTTPS configuration](https://modpagespeed.com/docs/https-configuration/).
+
+On Apache, nginx and IIS, the access log and rules by client address show a request that the module sends to its own server as coming from `224.0.0.0`; under a rule that admits only your CDN's addresses, the module therefore cannot fetch the files to optimize them. Do not add `224.0.0.0` to the rule: there is no supported way to admit these requests. Files under such a rule are served as they are, without optimization.
 
 **3. Send `.pagespeed.` requests to the server that runs the module.** When you serve resources from a CDN hostname with [`MapRewriteDomain`](https://modpagespeed.com/docs/domain-configuration/#maprewritedomain), that hostname's origin must be the server that runs the module, because only the module can answer a `.pagespeed.` request. A CDN that pulls from a separate storage bucket gets a 404 for them (see [Why does a `.pagespeed.` URL return 404?](https://modpagespeed.com/docs/troubleshooting/#optimized-resources-return-404)). Authorize the CDN hostname with [`Domain`](https://modpagespeed.com/docs/configuration/#domain) so that the module may fetch and rewrite the resources named under it.
 

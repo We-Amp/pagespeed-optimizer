@@ -597,6 +597,29 @@ function loadOverlay(name, key) {
 // Module directives
 // ---------------------------------------------------------------------------
 
+/**
+ * Replaces one passage of a directive's help text that is wrong in the module
+ * source at the pinned tag. `corrections` is { name: { from, to } }; the rest of
+ * the text stays the source's own. Throws when `from` is not in the help text
+ * exactly once: the source changed, so its new text has to be read. The check
+ * covers that passage only, so read every correction again at each new module
+ * tag: the behaviour it describes can change while the help text does not.
+ */
+export function applyHelpCorrections(byName, corrections) {
+  for (const [name, { from, to }] of Object.entries(corrections)) {
+    const d = byName.get(name);
+    const parts = d?.descriptionSource === 'source' ? d.description.split(from) : [];
+    if (parts.length !== 2) {
+      throw new Error(
+        `the correction for ${name} in directives-overlay.json no longer matches the module's ` +
+          'help text: read the new text, then remove or update the correction',
+      );
+    }
+    d.description = parts.join(to);
+    d.descriptionSource = 'corrected';
+  }
+}
+
 export function buildModuleDirectives(moduleSrc, warnings) {
   const p = (rel) => read(join(moduleSrc, rel));
   const rewriteOptionsCc = p('net/instaweb/rewriter/rewrite_options.cc');
@@ -1194,6 +1217,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
       d.descriptionSource = 'docs';
     }
   }
+  applyHelpCorrections(byName, loadOverlay('directives-overlay.json', 'corrections'));
 
   const directives = [...byName.values()]
     .map((d) => {
