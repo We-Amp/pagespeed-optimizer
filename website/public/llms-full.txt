@@ -10522,7 +10522,12 @@ _The module source carries no help text for this option._
 - **Default:** `off`
 - **Context:** Apache: server config · nginx: http
 
-Ignore HTTP cache headers and TTLs
+Accepted, but it has no effect: the module reads the value and does not use it.
+
+You can remove the line; nothing else changes. To give your files a lifetime, send
+a `Cache-Control` or `Expires` header with them; see
+[Set Cache-Control headers](https://modpagespeed.com/docs/cache-control/). For files that have neither,
+[`ImplicitCacheTtlMs`](https://modpagespeed.com/docs/configuration/#implicitcachettlms) sets how long the module keeps them.
 
 #### HttpCacheCompressionLevel
 

@@ -28,6 +28,7 @@
     "ExperimentalMeasurementProxy": "Experimental measurement proxy mode (Apache only).",
     "NumRewriteThreads": "Threads per process for short, latency-sensitive optimization work. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.",
     "NumExpensiveRewriteThreads": "Threads per process for heavy optimization work such as image transcoding. auto (or 0) sizes the pool from the CPUs the process may use; a positive integer sets it exactly.",
+    "ForceCaching": "Accepted, but it has no effect: the module reads the value and does not use it.",
     "MessageBufferSize": "Size in bytes of the in-memory message history shown on the messages page; 0 disables it.",
     "ClearInheritedScripts": "Drops the script-variable directive lines inherited from the enclosing block, so this block starts from the non-scripted configuration."
   }

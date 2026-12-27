@@ -159,6 +159,13 @@ be set on a single request: a `PageSpeedCssFlattenMaxBytes` query parameter,
 request or response header, or cookie has no effect. In 2.7.0 and earlier it
 could also be set per request.
 
+## ForceCaching
+
+You can remove the line; nothing else changes. To give your files a lifetime, send
+a `Cache-Control` or `Expires` header with them; see
+[Set Cache-Control headers](/docs/cache-control/). For files that have neither,
+[`ImplicitCacheTtlMs`](#implicitcachettlms) sets how long the module keeps them.
+
 ## ListOutstandingUrlsOnError
 
 Enable it only while debugging fetch problems; it is noisy in production.

@@ -6,7 +6,7 @@ order: 20
 group: 'Configure'
 menu: true
 navLabel: 'Apache and nginx directives'
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 faq:
   - q: 'Where is the mod_pagespeed configuration file?'
     a: 'Apache reads `pagespeed.conf` from `/etc/apache2/mods-available/` (Debian, Ubuntu) or `/etc/httpd/conf.d/` (RHEL, AlmaLinux, Rocky); nginx reads `pagespeed` directives from `nginx.conf`, in the `http`, `server` or `location` block; IIS reads `pagespeed.config` from the site root or `%ProgramData%\We-Amp\PageSpeed\`.'
@@ -3025,7 +3025,12 @@ _The module source carries no help text for this option._
 - **Default:** `off`
 - **Context:** Apache: server config · nginx: http
 
-Ignore HTTP cache headers and TTLs
+Accepted, but it has no effect: the module reads the value and does not use it.
+
+You can remove the line; nothing else changes. To give your files a lifetime, send
+a `Cache-Control` or `Expires` header with them; see
+[Set Cache-Control headers](/docs/cache-control/). For files that have neither,
+[`ImplicitCacheTtlMs`](#implicitcachettlms) sets how long the module keeps them.
 
 #### HttpCacheCompressionLevel {#httpcachecompressionlevel}
 

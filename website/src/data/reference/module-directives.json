@@ -5335,8 +5335,8 @@
         "query": false
       },
       "since": null,
-      "description": "Ignore HTTP cache headers and TTLs",
-      "descriptionSource": "source",
+      "description": "Accepted, but it has no effect: the module reads the value and does not use it.",
+      "descriptionSource": "docs",
       "scope": "process",
       "scopeNginx": "process",
       "valueType": null,
