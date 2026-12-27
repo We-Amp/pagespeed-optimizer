@@ -601,7 +601,9 @@ function loadOverlay(name, key) {
  * Replaces one passage of a directive's help text that is wrong in the module
  * source at the pinned tag. `corrections` is { name: { from, to } }; the rest of
  * the text stays the source's own. Throws when `from` is not in the help text
- * exactly once: the source changed, so its new text has to be read.
+ * exactly once: the source changed, so its new text has to be read. The check
+ * covers that passage only, so read every correction again at each new module
+ * tag: the behaviour it describes can change while the help text does not.
  */
 export function applyHelpCorrections(byName, corrections) {
   for (const [name, { from, to }] of Object.entries(corrections)) {
