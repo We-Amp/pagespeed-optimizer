@@ -188,6 +188,12 @@ export const KEYWORD_LIST_DEFAULTS = new Map([
   ['IgnoreClientDirectives', 'reload-files'],
 ]);
 
+// Options the module registers for its own use. nginx and IIS look a name up in
+// the option table and so accept a line with one, but no configuration should:
+// DaemonHtmlCachePolicyRefused records a refused DaemonHtmlCachePolicy line,
+// and any value keeps the site's HTML cache from storing and serving.
+export const INTERNAL_OPTIONS = new Set(['DaemonHtmlCachePolicyRefused']);
+
 // Options whose accepted values are parsed by a dedicated function; the
 // generator reads the literals that function compares against.
 const ENUM_PARSERS = [
@@ -651,7 +657,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
   const byName = new Map();
   for (const r of registrations) {
     const name = resolveName(r.nameTok);
-    if (!name) continue;
+    if (!name || INTERNAL_OPTIONS.has(name)) continue;
     const scope = SCOPE_BY_TOKEN[r.scopeTok?.trim().replace(/^(?:\w+::)+/, '')] ?? null;
     if (!scope) warnings.push(`unresolved scope ${r.scopeTok} for ${name}`);
     const keywords = KEYWORD_LIST_DEFAULTS.has(name);

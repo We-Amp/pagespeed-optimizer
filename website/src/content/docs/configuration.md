@@ -637,9 +637,9 @@ values corrected when upgrading.
 
 <!-- generated:begin module-directives -->
 
-Generated from the mod_pagespeed source at tag [`v2.14.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.14.0): 359 directives.
+Generated from the mod_pagespeed source at tag [`v2.14.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.14.0): 358 directives.
 
-Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (16) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (20) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (48) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (50) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (5) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
+Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (15) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (20) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (48) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (50) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (5) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
 
 ### Enabling and filter selection {#area-enabling-and-filter-selection}
 
@@ -1566,7 +1566,7 @@ See [URLs in other attributes](/docs/domain-configuration/#urlvaluedattribute).
 
 ### Optimizer worker {#area-optimizer-worker}
 
-[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlCacheAgentDefaultMaxAge`](#daemonhtmlcacheagentdefaultmaxage), [`DaemonHtmlCacheCredentialed`](#daemonhtmlcachecredentialed), [`DaemonHtmlCacheGrace`](#daemonhtmlcachegrace), [`DaemonHtmlCacheIgnoreCookie`](#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](#daemonhtmlcachemaxage), [`DaemonHtmlCachePolicy`](#daemonhtmlcachepolicy), [`DaemonHtmlCachePolicyRefused`](#daemonhtmlcachepolicyrefused), [`DaemonHtmlCacheServeScope`](#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
+[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlCacheAgentDefaultMaxAge`](#daemonhtmlcacheagentdefaultmaxage), [`DaemonHtmlCacheCredentialed`](#daemonhtmlcachecredentialed), [`DaemonHtmlCacheGrace`](#daemonhtmlcachegrace), [`DaemonHtmlCacheIgnoreCookie`](#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](#daemonhtmlcachemaxage), [`DaemonHtmlCachePolicy`](#daemonhtmlcachepolicy), [`DaemonHtmlCacheServeScope`](#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
 
 #### DaemonApiSocketPath {#daemonapisocketpath}
 
@@ -1660,14 +1660,6 @@ The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 &lt;pattern&gt; &lt;key&gt;[,&lt;key&gt;]\*: a path rule for DaemonHtmlCache (experimental). The pattern starts with / (or is \*, every path), \* matching any run of characters; it is matched against the path without its query string, ignoring ASCII case, and the first rule that matches decides. Keys, comma-separated: off keeps the path out of the HTML cache (neither looked up nor stored, and a page stored for it earlier is removed at the next plain request); default-max-age=N stores the path's pages with that lifetime in seconds when the origin sent no caching header, capped by DaemonHtmlCacheMaxAge (0: no default lifetime here, DaemonHtmlCacheAgentDefaultMaxAge's included; it does not turn caching off), and such a page is answered to every visitor only when the same rule says scope=all; a lifetime a rule fills is safe only when such pages are the same for every anonymous visitor; grace=N sets the path's grace window in seconds in place of DaemonHtmlCacheGrace, within its limits; scope=agents|all sets who the path's stored page is answered to in place of DaemonHtmlCacheServeScope (a rule that opens a path of an agents virtual host to all does not take that host's grace: its own grace=, else none). Repeatable; a virtual host that sets any rule replaces the rules it would inherit. With optimizer C API 1.19 or later the decision log names the rule that matched.
-
-#### DaemonHtmlCachePolicyRefused {#daemonhtmlcachepolicyrefused}
-
-- **Syntax:** `pagespeed DaemonHtmlCachePolicyRefused value;` (nginx) · `pagespeed DaemonHtmlCachePolicyRefused value` (IIS)
-- **Default:** `(empty)`
-- **Context:** nginx: http, server · IIS: pagespeed.config, outside match rules
-
-_The module source carries no help text for this option._
 
 #### DaemonHtmlCacheServeScope {#daemonhtmlcacheservescope}
 

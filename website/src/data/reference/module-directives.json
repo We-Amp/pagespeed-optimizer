@@ -2704,41 +2704,6 @@
       "safeToPrint": false
     },
     {
-      "name": "DaemonHtmlCachePolicyRefused",
-      "kind": "option",
-      "area": "Optimizer worker",
-      "platforms": [
-        "iis",
-        "nginx"
-      ],
-      "syntax": {
-        "apache": null,
-        "nginx": "pagespeed DaemonHtmlCachePolicyRefused value;",
-        "iis": "pagespeed DaemonHtmlCachePolicyRefused value"
-      },
-      "default": "",
-      "context": {
-        "apache": null,
-        "nginx": [
-          "http",
-          "server"
-        ],
-        "query": false,
-        "iis": [
-          "pagespeed.config, outside match rules"
-        ]
-      },
-      "since": null,
-      "description": null,
-      "descriptionSource": null,
-      "scope": "server",
-      "valueType": "empty",
-      "id": "dhcpr",
-      "origin": "rewrite_options",
-      "deprecated": false,
-      "safeToPrint": false
-    },
-    {
       "name": "DaemonHtmlCacheServeScope",
       "kind": "option",
       "area": "Optimizer worker",
