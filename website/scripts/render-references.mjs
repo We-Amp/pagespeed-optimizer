@@ -263,7 +263,7 @@ function directiveBlock(d) {
   if (d.syntax.iis) syn.push(`\`${d.syntax.iis}\` (IIS)`);
   lines.push(`- **Syntax:** ${syn.join(' · ')}`);
   lines.push(
-    `- **Default:** ${fmtDefault(d.default)}${
+    `- **Default:** ${d.defaultNote ?? fmtDefault(d.default)}${
       d.defaultApache !== undefined ? `; Apache: ${fmtDefault(d.defaultApache)}` : ''
     }${d.defaultIis !== undefined ? `; IIS: ${fmtDefault(d.defaultIis)}` : ''}`,
   );

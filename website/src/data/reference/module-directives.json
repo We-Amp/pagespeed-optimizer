@@ -2522,7 +2522,8 @@
         "nginx": "pagespeed DaemonHtmlCacheGrace number;",
         "iis": "pagespeed DaemonHtmlCacheGrace number"
       },
-      "default": "-1",
+      "default": null,
+      "defaultNote": "not set: 3600 under `DaemonHtmlCacheServeScope agents`, 0 under `all`. `-1` is not a value you can write.",
       "context": {
         "apache": [
           "server config",

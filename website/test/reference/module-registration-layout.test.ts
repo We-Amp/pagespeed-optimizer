@@ -24,6 +24,7 @@ import {
   INTERNAL_OPTIONS,
   KEYWORD_LIST_DEFAULTS,
   SCOPE_BY_TOKEN,
+  UNWRITABLE_DEFAULTS,
   argsFor,
   checkDirectiveCount,
   requireEntries,
@@ -95,6 +96,14 @@ describe('options of mod_pagespeed 2.14.0', () => {
     expect(KEYWORD_LIST_DEFAULTS.get('IgnoreClientDirectives')).toBe('reload-files');
     // Not set is not `none`: they differ on a console with PublicAdminAccess.
     expect(KEYWORD_LIST_DEFAULTS.get('BlockPurges')).toBeNull();
+  });
+
+  it('does not give a default that a configuration line refuses', () => {
+    for (const [name, { note }] of UNWRITABLE_DEFAULTS) {
+      const d = directives.find((x) => x.name === name);
+      expect(d?.default, name).toBeNull();
+      expect(d?.defaultNote, name).toBe(note);
+    }
   });
 
   it('leaves the options the module sets itself out of the reference', () => {

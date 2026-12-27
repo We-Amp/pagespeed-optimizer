@@ -188,6 +188,19 @@ export const KEYWORD_LIST_DEFAULTS = new Map([
   ['IgnoreClientDirectives', 'reload-files'],
 ]);
 
+// Options whose registered default stands for "not set" and is refused in a
+// configuration line: the registered value, and what the module does without
+// a line.
+export const UNWRITABLE_DEFAULTS = new Map([
+  [
+    'DaemonHtmlCacheGrace',
+    {
+      registered: '-1',
+      note: 'not set: 3600 under `DaemonHtmlCacheServeScope agents`, 0 under `all`. `-1` is not a value you can write.',
+    },
+  ],
+]);
+
 // Options the module registers for its own use. nginx and IIS look a name up in
 // the option table and so accept a line with one, but no configuration should:
 // DaemonHtmlCachePolicyRefused records a refused DaemonHtmlCachePolicy line,
@@ -689,6 +702,10 @@ export function buildModuleDirectives(moduleSrc, warnings) {
     }
     byName.set(name, {
       name,
+    const unwritable = UNWRITABLE_DEFAULTS.get(name);
+    if (unwritable && String(def) !== unwritable.registered) {
+      warnings.push(`${name} is no longer registered with ${unwritable.registered}: ${def}`);
+    }
       kind: 'option',
       origin: r.origin,
       id:
@@ -698,7 +715,8 @@ export function buildModuleDirectives(moduleSrc, warnings) {
       scope,
       valueType,
       args: argsFor(valueType, enumValues),
-      default: def,
+      default: unwritable ? null : def,
+      defaultNote: unwritable?.note,
       description: help,
       descriptionSource: help === null ? null : 'source',
       descriptionByPlatform: {},
@@ -1216,6 +1234,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
 
 const CANONICAL_SPELLING = ['trim_urls', 'insert_image_dimensions'];
 
+        defaultNote: d.defaultNote,
 export function buildFilters(moduleSrc, warnings) {
   const p = (rel) => read(join(moduleSrc, rel));
   const rewriteOptionsCc = p('net/instaweb/rewriter/rewrite_options.cc');

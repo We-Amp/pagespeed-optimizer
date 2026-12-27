@@ -1619,7 +1619,7 @@ Whether DaemonHtmlCache (experimental) stores and serves a page for a request wi
 #### DaemonHtmlCacheGrace {#daemonhtmlcachegrace}
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheGrace number` (Apache) · `pagespeed DaemonHtmlCacheGrace number;` (nginx) · `pagespeed DaemonHtmlCacheGrace number` (IIS)
-- **Default:** `-1`
+- **Default:** not set: 3600 under `DaemonHtmlCacheServeScope agents`, 0 under `all`. `-1` is not a value you can write.
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 How long, in seconds, 0 to 86400, a page stored by DaemonHtmlCache serve-cached-html (experimental) may still be answered past its lifetime while a later request refreshes it from the origin; no effect in another mode. On IIS, which answers Markdown copies only, the grace window also applies under serve-variants. Never past DaemonHtmlCacheMaxAge, never for a page whose origin says must-revalidate, proxy-revalidate or no-cache, never past the origin's own stale-while-revalidate, and never for a request that sends max-age or min-fresh. Default: 3600 under DaemonHtmlCacheServeScope agents, 0 under all, and 0 for pages stored under DaemonHtmlCacheAgentDefaultMaxAge. 0 turns it off. Needs optimizer C API 1.18; with an older library only fresh pages are answered.
