@@ -282,7 +282,7 @@ const NGINX_ONLY_DIRECTIVES = [
     name: 'UseNativeFetcher',
     scope: 'process',
     description:
-      "Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in serf fetcher.",
+      "Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in fetcher, which uses libcurl.",
   },
   {
     name: 'NativeFetcherMaxKeepaliveRequests',

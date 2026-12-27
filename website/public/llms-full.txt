@@ -10933,7 +10933,7 @@ If set, the fetcher used by the TestProxy mode will be a readonly slurp fetcher 
 - **Context:** nginx: http
 - **Platform:** nginx only
 
-Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in serf fetcher.
+Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in fetcher, which uses libcurl.
 
 Settable in the `http` block only. The native fetcher handles HTTP and HTTPS
 fetches.

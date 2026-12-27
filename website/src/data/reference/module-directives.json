@@ -13520,7 +13520,7 @@
         "query": false
       },
       "since": null,
-      "description": "Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in serf fetcher.",
+      "description": "Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in fetcher, which uses libcurl.",
       "descriptionSource": "generator",
       "scope": "process",
       "valueType": null,
