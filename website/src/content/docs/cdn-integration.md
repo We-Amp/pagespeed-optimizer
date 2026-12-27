@@ -456,3 +456,50 @@ Have the proxy overwrite the header rather than append to it, and do not expose 
 **3. Send `.pagespeed.` requests to the server that runs the module.** When you serve resources from a CDN hostname with [`MapRewriteDomain`](/docs/domain-configuration/#maprewritedomain), that hostname's origin must be the server that runs the module, because only the module can answer a `.pagespeed.` request. A CDN that pulls from a separate storage bucket gets a 404 for them (see [Why does a `.pagespeed.` URL return 404?](/docs/troubleshooting/#optimized-resources-return-404)). Authorize the CDN hostname with [`Domain`](/docs/configuration/#domain) so that the module may fetch and rewrite the resources named under it.
 
 **Caching the HTML in front of the module.** The module sends HTML so that shared caches do not keep it. If a CDN or cache in front is meant to store rewritten HTML, read [Downstream caching with nginx proxy_cache and Varnish](/docs/downstream-caching/) first: it explains how to key the cache and how the module purges stale pages. For images behind a CDN, key on the normalized `Accept` header as described [above](#image-format-negotiation). While you run an [A/B experiment](/docs/experiments/#shared-cache), do not store HTML in the CDN, or make the group part of the cache key.
+
+## Purge the CDN first, then the module {#purging-behind-a-cdn}
+
+A purge of the module does not reach the CDN. This matters most when your
+configuration names the public name of your own site, in a `Domain` line or a
+mapping directive such as `MapRewriteDomain`, and that name leads to the CDN. The
+module then downloads your CSS, JavaScript and images through the CDN (see
+[point 2 above](#behind-a-tls-terminator-load-balancer-or-cdn)). If you change a
+file and purge only the module, the module can get the old file back from the CDN.
+It then keeps that old file for the file's full lifetime again, counted from the
+new download. Purging the module's entire cache does not help either.
+
+After you change a file, purge in this order:
+
+1. Purge the file in the CDN.
+2. Right after that, purge the file in the module. In between, a visitor's request
+   can bring the old file back from the module into the CDN. Use the address your
+   pages use, such as `https://www.example.com/style.css`. Send the purge to the server itself, not
+   through the CDN. See [Flush and purge](/docs/cache-configuration/#flush-and-purge).
+3. If the CDN stores your HTML, purge the pages in the CDN as well. Until then
+   they can name the old optimized files.
+
+If the old file still comes back, repeat steps 1 and 2. Or let the module fetch
+from the server itself, so that the CDN's copy plays no part in it:
+
+- **Leave your own name out of the configuration.** You do not need a `Domain`
+  line for the host your pages are on. The module then asks its own server.
+- **If the name has to be there, map it to the server** with
+  [`MapOriginDomain`](/docs/domain-configuration/#maporigindomain). In nginx:
+
+  ```nginx
+  pagespeed MapOriginDomain http://localhost "http://www.example.com";
+  pagespeed MapOriginDomain http://localhost "https://www.example.com";
+  ```
+
+  Each line covers one scheme. The server must answer requests for
+  `www.example.com` on port 80 with the files themselves, not with a redirect to
+  HTTPS. The section on `MapOriginDomain` has the lines for Apache and IIS.
+
+The CDN still needs its own purge for the files it sends to visitors.
+
+We tried this with the nginx module 2.14.0 over plain HTTP, with a second nginx
+as the CDN and the name in a `Domain` line. The old file came back after a purge
+of the module only, and not when the CDN was purged first. Without the name in
+the configuration, or with the `http` line above, the module fetched the new file
+from the server. We have not tried it over HTTPS, on Apache or IIS, with
+`MapRewriteDomain`, or with a commercial CDN.

@@ -16672,6 +16672,9 @@ through the admin page, as described under
 [Purge with EnableCachePurge on](https://modpagespeed.com/docs/cache-configuration/#purge-with-enablecachepurge-on). From 2.14.0
 you can also touch `cache.flush`.
 
+After you add an access rule, or remove a file that was public, purge the
+affected addresses, or the whole cache.
+
 ### What a purge clears
 
 - Purging a URL clears everything the cache holds for that URL: its rewritten
@@ -16685,8 +16688,9 @@ you can also touch `cache.flush`.
   default 5 seconds).
 - After a purge, a file is served without its optimized copy until the
   optimizer has checked it again and made a new one. When the origin is behind
-  a cache that sends `Age`, a file is optimized again once that cache's copy is
-  newer than the purge.
+  a cache that sends `Age`, a file that visitors request is optimized again once
+  that cache's copy is newer than the purge. The module does not look at `Age`
+  for the files it downloads itself to rewrite a page.
 - The module keeps the most recent few hundred URL purges. After more than
   that, optimized files stored before the oldest purge it still keeps are
   refreshed once, as after a purge of the entire cache.
@@ -16694,9 +16698,10 @@ you can also touch `cache.flush`.
   no stored pages or optimized files.
 - A purge from a console reaches the hosts that share its cache path. For a
   host on another cache path, purge from that host's console.
-- A purge does not reach a CDN or a browser, and it takes one URL, not a
-  pattern. From the whole-server console, a URL ending in `*` purges the entire
-  cache.
+- A purge does not reach a CDN or a browser. Behind a CDN,
+  [purge the CDN first, then the module](https://modpagespeed.com/docs/cdn-integration/#purging-behind-a-cdn).
+- A purge takes one URL, not a pattern. From the whole-server console, a URL
+  ending in `*` purges the entire cache.
 - A purged URL can stay in the console's URL list for a while after the purge.
 
 The admin console's purge result says what each part did. For a URL: its
@@ -17341,6 +17346,53 @@ Have the proxy overwrite the header rather than append to it, and do not expose 
 **3. Send `.pagespeed.` requests to the server that runs the module.** When you serve resources from a CDN hostname with [`MapRewriteDomain`](https://modpagespeed.com/docs/domain-configuration/#maprewritedomain), that hostname's origin must be the server that runs the module, because only the module can answer a `.pagespeed.` request. A CDN that pulls from a separate storage bucket gets a 404 for them (see [Why does a `.pagespeed.` URL return 404?](https://modpagespeed.com/docs/troubleshooting/#optimized-resources-return-404)). Authorize the CDN hostname with [`Domain`](https://modpagespeed.com/docs/configuration/#domain) so that the module may fetch and rewrite the resources named under it.
 
 **Caching the HTML in front of the module.** The module sends HTML so that shared caches do not keep it. If a CDN or cache in front is meant to store rewritten HTML, read [Downstream caching with nginx proxy_cache and Varnish](https://modpagespeed.com/docs/downstream-caching/) first: it explains how to key the cache and how the module purges stale pages. For images behind a CDN, key on the normalized `Accept` header as described [above](https://modpagespeed.com/docs/cdn-integration/#image-format-negotiation). While you run an [A/B experiment](https://modpagespeed.com/docs/experiments/#shared-cache), do not store HTML in the CDN, or make the group part of the cache key.
+
+## Purge the CDN first, then the module
+
+A purge of the module does not reach the CDN. This matters most when your
+configuration names the public name of your own site, in a `Domain` line or a
+mapping directive such as `MapRewriteDomain`, and that name leads to the CDN. The
+module then downloads your CSS, JavaScript and images through the CDN (see
+[point 2 above](https://modpagespeed.com/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn)). If you change a
+file and purge only the module, the module can get the old file back from the CDN.
+It then keeps that old file for the file's full lifetime again, counted from the
+new download. Purging the module's entire cache does not help either.
+
+After you change a file, purge in this order:
+
+1. Purge the file in the CDN.
+2. Right after that, purge the file in the module. In between, a visitor's request
+   can bring the old file back from the module into the CDN. Use the address your
+   pages use, such as `https://www.example.com/style.css`. Send the purge to the server itself, not
+   through the CDN. See [Flush and purge](https://modpagespeed.com/docs/cache-configuration/#flush-and-purge).
+3. If the CDN stores your HTML, purge the pages in the CDN as well. Until then
+   they can name the old optimized files.
+
+If the old file still comes back, repeat steps 1 and 2. Or let the module fetch
+from the server itself, so that the CDN's copy plays no part in it:
+
+- **Leave your own name out of the configuration.** You do not need a `Domain`
+  line for the host your pages are on. The module then asks its own server.
+- **If the name has to be there, map it to the server** with
+  [`MapOriginDomain`](https://modpagespeed.com/docs/domain-configuration/#maporigindomain). In nginx:
+
+  ```nginx
+  pagespeed MapOriginDomain http://localhost "http://www.example.com";
+  pagespeed MapOriginDomain http://localhost "https://www.example.com";
+  ```
+
+  Each line covers one scheme. The server must answer requests for
+  `www.example.com` on port 80 with the files themselves, not with a redirect to
+  HTTPS. The section on `MapOriginDomain` has the lines for Apache and IIS.
+
+The CDN still needs its own purge for the files it sends to visitors.
+
+We tried this with the nginx module 2.14.0 over plain HTTP, with a second nginx
+as the CDN and the name in a `Domain` line. The old file came back after a purge
+of the module only, and not when the CDN was purged first. Without the name in
+the configuration, or with the `http` line above, the module fetched the new file
+from the server. We have not tried it over HTTPS, on Apache or IIS, with
+`MapRewriteDomain`, or with a commercial CDN.
 
 ---
 
@@ -28253,6 +28305,19 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 **The beacon returns 404.** The beacon endpoint (`/mod_pagespeed_beacon` on Apache, `/ngx_pagespeed_beacon` on nginx, or the path set by `BeaconUrl`) is answered by the module, so the request has to reach it: on nginx a `return` or `limit_except` rule can stop it (see [the table above](https://modpagespeed.com/docs/troubleshooting/#pagespeed-404-routing)), and on Apache the module answers the path itself, so a 404 there usually comes from a rule that sends the path elsewhere first, such as a `ProxyPass` or a redirect. The module matches the beacon path without its query string; check that the `BeaconUrl` in the page source is the path your server actually routes to the module. A beacon 404 costs the beacon-driven filters their data but does not affect the page. Without those filters, set `pagespeed CriticalImagesBeaconEnabled false;` (nginx) or `ModPagespeedCriticalImagesBeaconEnabled false` (Apache).
 
+### IIS logs status 500 with sub-status 61
+
+**Symptom:** The IIS log shows status `500`, sub-status `61`, for requests from AI
+agents. Failed request tracing may write a file for each of them.
+
+**Cause:** In versions 2.11.0 through 2.14.0, IIS logs every Markdown answer from
+the HTML cache this way. The client normally received the right answer.
+
+**Fix:** Leave sub-status `61` out of your reports and alerts, and ignore the trace
+files with that sub-status.
+[Markdown answers in the IIS log](https://modpagespeed.com/docs/html-cache/#iis-markdown-log) says more,
+and how to recognize the rare request that really failed.
+
 ### mod_pagespeed broke my page layout or JavaScript
 
 **Cause:** A filter is incompatible with your site's CSS or JavaScript.
@@ -29741,6 +29806,9 @@ From 2.14.0, a touch of `cache.flush` is a global purge with `EnableCachePurge o
 unless `CacheFlushFilename` names that same file. See
 [Flush the entire cache](https://modpagespeed.com/docs/cache-modes/#flush-the-entire-cache).
 
+After you add an access rule, or remove a file that was public, purge the
+affected addresses, or the whole cache.
+
 - A purge takes effect in other server processes within one poll interval
   (`CacheFlushPollIntervalSec`, default 5 seconds).
 - A global purge is kept in a per-site file beside the cache volume, named
@@ -29916,6 +29984,38 @@ Rewrite carries `X-Original-URL` with the request target as the client sent it;
 the HTML cache accepts it because it equals the target the page is keyed on. A
 request whose `X-Original-URL` differs from its target is neither stored nor
 answered, and the site logs one warning saying so.
+
+### Markdown answers in the IIS log
+
+In versions 2.11.0 through 2.14.0, IIS logs every Markdown answer from the HTML
+cache as status `500`, sub-status `61`, although the client received the right
+answer, a `200` or a `304`. HTML answers are logged with their own status. Two
+other places count the logged status:
+
+- Failed request tracing with a rule for status `500` writes a file for each
+  Markdown answer.
+- The ASP.NET performance counter "Requests Failed" goes up with each one.
+
+What you can do:
+
+- In log reports and alerts, leave out requests with `sc-status` 500 and
+  `sc-substatus` 61.
+- Ignore the trace files with sub-status 61. A tracing rule for `500` cannot tell
+  a Markdown answer from an error of your application. A rule with other
+  sub-statuses, such as `500.19`, skips the Markdown answers, but also your
+  application's own 500 errors. Do not write `500.0` in the rule: IIS does not
+  accept it there and answers requests with an error.
+
+There is one exception: a Markdown answer that the module could not send. The
+client then really gets an error. This happens, for example, when the
+[`PageSpeedFinalView` module entry](https://modpagespeed.com/docs/release-notes-2-11/#v2-11-0) is removed
+from `web.config` while the site is running. After that, the site answers with
+HTML until the application pool restarts. The failed answer is logged with
+sub-status 61 too, so look for it in the
+[message history](https://modpagespeed.com/docs/admin-console/#message-history): the module writes the
+warning "a Markdown answer could not be sent on this site" there. If the entry is
+missing from the start, the site sends no Markdown copies: those requests get the
+HTML page.
 
 ---
 
