@@ -637,9 +637,9 @@ values corrected when upgrading.
 
 <!-- generated:begin module-directives -->
 
-Generated from the mod_pagespeed source at tag [`v2.14.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.14.0): 359 directives.
+Generated from the mod_pagespeed source at tag [`v2.14.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.14.0): 360 directives.
 
-Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (16) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (20) · [Statistics, console and logging](#area-statistics-console-and-logging) (33) · [Images](#area-images) (48) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (50) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (5) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
+Areas: [Enabling and filter selection](#area-enabling-and-filter-selection) (13) · [Request handling and policy](#area-request-handling-and-policy) (34) · [In-place resource optimization](#area-in-place-resource-optimization) (15) · [Domains and URLs](#area-domains-and-urls) (26) · [Optimizer worker](#area-optimizer-worker) (15) · [Rule packs](#area-rule-packs) (4) · [Bot authentication and licensing](#area-bot-authentication-and-licensing) (20) · [Statistics, console and logging](#area-statistics-console-and-logging) (35) · [Images](#area-images) (48) · [CSS](#area-css) (10) · [JavaScript](#area-javascript) (9) · [Caching](#area-caching) (50) · [Fetching and origins](#area-fetching-and-origins) (20) · [HTML rewriting and page hints](#area-html-rewriting-and-page-hints) (11) · [Threads and limits](#area-threads-and-limits) (4) · [Experiments and analytics](#area-experiments-and-analytics) (6) · [Other](#area-other) (5) · [Deprecated and ignored](#area-deprecated-and-ignored) (35).
 
 ### Enabling and filter selection {#area-enabling-and-filter-selection}
 
@@ -734,11 +734,11 @@ parameter. See [Filter selection](/docs/filter-selection/#forbidfilters).
 
 #### pagespeed / ModPagespeed {#modpagespeed}
 
-- **Syntax:** `ModPagespeed on|off|unplugged|standby` (Apache) · `pagespeed on|off|unplugged|standby;` (nginx) · `pagespeed on|off|unplugged|standby` (IIS)
+- **Syntax:** `ModPagespeed on|off|unplugged|standby` (Apache) · `pagespeed on|off|unplugged|standby;` (nginx) · `pagespeed on|off|unplugged` (IIS)
 - **Default:** —
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.
+The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block. On IIS, set standby with `pagespeed EnableRewriting standby`.
 
 #### RewriteDeadlinePerFlushMs {#rewritedeadlineperflushms}
 
@@ -1566,7 +1566,7 @@ See [URLs in other attributes](/docs/domain-configuration/#urlvaluedattribute).
 
 ### Optimizer worker {#area-optimizer-worker}
 
-[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlCacheAgentDefaultMaxAge`](#daemonhtmlcacheagentdefaultmaxage), [`DaemonHtmlCacheCredentialed`](#daemonhtmlcachecredentialed), [`DaemonHtmlCacheGrace`](#daemonhtmlcachegrace), [`DaemonHtmlCacheIgnoreCookie`](#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](#daemonhtmlcachemaxage), [`DaemonHtmlCachePolicy`](#daemonhtmlcachepolicy), [`DaemonHtmlCachePolicyRefused`](#daemonhtmlcachepolicyrefused), [`DaemonHtmlCacheServeScope`](#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
+[`DaemonApiSocketPath`](#daemonapisocketpath), [`DaemonHtmlCache`](#daemonhtmlcache), [`DaemonHtmlCacheAgentDefaultMaxAge`](#daemonhtmlcacheagentdefaultmaxage), [`DaemonHtmlCacheCredentialed`](#daemonhtmlcachecredentialed), [`DaemonHtmlCacheGrace`](#daemonhtmlcachegrace), [`DaemonHtmlCacheIgnoreCookie`](#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](#daemonhtmlcachemaxage), [`DaemonHtmlCachePolicy`](#daemonhtmlcachepolicy), [`DaemonHtmlCacheServeScope`](#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](#daemonservestoredencodings), [`DaemonSocketPath`](#daemonsocketpath), [`DaemonVolumePath`](#daemonvolumepath)
 
 #### DaemonApiSocketPath {#daemonapisocketpath}
 
@@ -1619,7 +1619,7 @@ Whether DaemonHtmlCache (experimental) stores and serves a page for a request wi
 #### DaemonHtmlCacheGrace {#daemonhtmlcachegrace}
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheGrace number` (Apache) · `pagespeed DaemonHtmlCacheGrace number;` (nginx) · `pagespeed DaemonHtmlCacheGrace number` (IIS)
-- **Default:** `-1`
+- **Default:** not set: 3600 under `DaemonHtmlCacheServeScope agents`, 0 under `all`. `-1` is not a value you can write.
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 How long, in seconds, 0 to 86400, a page stored by DaemonHtmlCache serve-cached-html (experimental) may still be answered past its lifetime while a later request refreshes it from the origin; no effect in another mode. On IIS, which answers Markdown copies only, the grace window also applies under serve-variants. Never past DaemonHtmlCacheMaxAge, never for a page whose origin says must-revalidate, proxy-revalidate or no-cache, never past the origin's own stale-while-revalidate, and never for a request that sends max-age or min-fresh. Default: 3600 under DaemonHtmlCacheServeScope agents, 0 under all, and 0 for pages stored under DaemonHtmlCacheAgentDefaultMaxAge. 0 turns it off. Needs optimizer C API 1.18; with an older library only fresh pages are answered.
@@ -1660,14 +1660,6 @@ The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 &lt;pattern&gt; &lt;key&gt;[,&lt;key&gt;]\*: a path rule for DaemonHtmlCache (experimental). The pattern starts with / (or is \*, every path), \* matching any run of characters; it is matched against the path without its query string, ignoring ASCII case, and the first rule that matches decides. Keys, comma-separated: off keeps the path out of the HTML cache (neither looked up nor stored, and a page stored for it earlier is removed at the next plain request); default-max-age=N stores the path's pages with that lifetime in seconds when the origin sent no caching header, capped by DaemonHtmlCacheMaxAge (0: no default lifetime here, DaemonHtmlCacheAgentDefaultMaxAge's included; it does not turn caching off), and such a page is answered to every visitor only when the same rule says scope=all; a lifetime a rule fills is safe only when such pages are the same for every anonymous visitor; grace=N sets the path's grace window in seconds in place of DaemonHtmlCacheGrace, within its limits; scope=agents|all sets who the path's stored page is answered to in place of DaemonHtmlCacheServeScope (a rule that opens a path of an agents virtual host to all does not take that host's grace: its own grace=, else none). Repeatable; a virtual host that sets any rule replaces the rules it would inherit. With optimizer C API 1.19 or later the decision log names the rule that matched.
-
-#### DaemonHtmlCachePolicyRefused {#daemonhtmlcachepolicyrefused}
-
-- **Syntax:** `pagespeed DaemonHtmlCachePolicyRefused value;` (nginx) · `pagespeed DaemonHtmlCachePolicyRefused value` (IIS)
-- **Default:** `(empty)`
-- **Context:** nginx: http, server · IIS: pagespeed.config, outside match rules
-
-_The module source carries no help text for this option._
 
 #### DaemonHtmlCacheServeScope {#daemonhtmlcacheservescope}
 
@@ -1956,7 +1948,7 @@ Verified-bot registry: comma-separated keyid=name pairs. With more than one key 
 
 ### Statistics, console and logging {#area-statistics-console-and-logging}
 
-[`AdminDomains`](#admindomains), [`AdminPath`](#adminpath), [`AutoCreateLogDir`](#autocreatelogdir), [`ConsoleDomains`](#consoledomains), [`ConsolePath`](#consolepath), [`GlobalAdminDomains`](#globaladmindomains), [`GlobalAdminPath`](#globaladminpath), [`GlobalStatisticsDomains`](#globalstatisticsdomains), [`GlobalStatisticsPath`](#globalstatisticspath), [`InfoUrlsLocalOnly`](#infourlslocalonly), [`InstallCrashHandler`](#installcrashhandler), [`ListOutstandingUrlsOnError`](#listoutstandingurlsonerror), [`LogBackgroundRewrite`](#logbackgroundrewrite), [`LogDir`](#logdir), [`LogRewriteTiming`](#logrewritetiming), [`LogUrlIndices`](#logurlindices), [`MaxRewriteInfoLogSize`](#maxrewriteinfologsize), [`MessageBufferSize`](#messagebuffersize), [`MessagesDomains`](#messagesdomains), [`MessagesPath`](#messagespath), [`ReportUnloadTime`](#reportunloadtime), [`SlowFileLatencyUs`](#slowfilelatencyus), [`Statistics`](#statistics), [`StatisticsDomains`](#statisticsdomains), [`StatisticsLogging`](#statisticslogging), [`StatisticsLoggingChartsCSS`](#statisticsloggingchartscss), [`StatisticsLoggingChartsJS`](#statisticsloggingchartsjs), [`StatisticsLoggingIntervalMs`](#statisticsloggingintervalms), [`StatisticsLoggingMaxFileSizeKb`](#statisticsloggingmaxfilesizekb), [`StatisticsPath`](#statisticspath), [`StrictAdminAccess`](#strictadminaccess), [`TreatProxiedRequestsAsLocal`](#treatproxiedrequestsaslocal), [`UsePerVHostStatistics`](#usepervhoststatistics)
+[`AdminDomains`](#admindomains), [`AdminPath`](#adminpath), [`AutoCreateLogDir`](#autocreatelogdir), [`ConsoleDomains`](#consoledomains), [`ConsolePath`](#consolepath), [`diagnose`](#diagnose), [`GlobalAdminDomains`](#globaladmindomains), [`GlobalAdminPath`](#globaladminpath), [`GlobalStatisticsDomains`](#globalstatisticsdomains), [`GlobalStatisticsPath`](#globalstatisticspath), [`InfoUrlsLocalOnly`](#infourlslocalonly), [`InstallCrashHandler`](#installcrashhandler), [`ListOutstandingUrlsOnError`](#listoutstandingurlsonerror), [`LogBackgroundRewrite`](#logbackgroundrewrite), [`LogDir`](#logdir), [`LogRewriteTiming`](#logrewritetiming), [`LogUrlIndices`](#logurlindices), [`MaxRewriteInfoLogSize`](#maxrewriteinfologsize), [`MessageBufferSize`](#messagebuffersize), [`MessagesDomains`](#messagesdomains), [`MessagesPath`](#messagespath), [`ReportUnloadTime`](#reportunloadtime), [`SlowFileLatencyUs`](#slowfilelatencyus), [`Statistics`](#statistics), [`StatisticsDomains`](#statisticsdomains), [`StatisticsLogging`](#statisticslogging), [`StatisticsLoggingChartsCSS`](#statisticsloggingchartscss), [`StatisticsLoggingChartsJS`](#statisticsloggingchartsjs), [`StatisticsLoggingIntervalMs`](#statisticsloggingintervalms), [`StatisticsLoggingMaxFileSizeKb`](#statisticsloggingmaxfilesizekb), [`StatisticsPath`](#statisticspath), [`StrictAdminAccess`](#strictadminaccess), [`TreatProxiedRequestsAsLocal`](#treatproxiedrequestsaslocal), [`UseEventLog`](#useeventlog), [`UsePerVHostStatistics`](#usepervhoststatistics)
 
 #### AdminDomains {#admindomains}
 
@@ -2003,6 +1995,15 @@ Access control for the console page: Allow or Disallow a domain wildcard. Defaul
 - **Context:** nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Set the console path. Ex: /pagespeed_console
+
+#### diagnose {#diagnose}
+
+- **Syntax:** `pagespeed diagnose` (IIS)
+- **Default:** —
+- **Context:** IIS: pagespeed.config (a match rule does not limit it)
+- **Platform:** IIS only
+
+Turn on debug output, which you can read with DebugView, for every site in the same worker process. Remove the line and recycle the application pool when you are done.
 
 #### GlobalAdminDomains {#globaladmindomains}
 
@@ -2232,6 +2233,15 @@ Turning it on serves these pages to anyone who reaches the site through that
 proxy or tunnel; prefer the `*Domains` allowlists. Do not turn it on together
 with a module that takes the client address from a forwarding header: the pages
 could then be open to other visitors too.
+
+#### UseEventLog {#useeventlog}
+
+- **Syntax:** `pagespeed UseEventLog on|off` (IIS)
+- **Default:** `off`
+- **Context:** IIS: pagespeed.config (a match rule does not limit it)
+- **Platform:** IIS only
+
+Write the module's warnings and errors to the Windows Application event log, with the source PageSpeed. Fatal errors and problems with the optimizer service are written there regardless. The value applies to the whole IIS worker process, not to one site.
 
 #### UsePerVHostStatistics {#usepervhoststatistics}
 
@@ -2900,6 +2910,10 @@ Number of seconds to wait between polling for cache-flush requests
 
 Set a cache fragment to allow servers with different hostnames to share a cache. Allowed: letters, numbers, underscores, and hyphens.
 
+When it is empty, the module derives a separate one for each site on nginx,
+Apache and IIS. On Envoy it is derived from the domain name. Set the same value
+on sites that should share a cache, and only on sites you run together.
+
 #### CompressMetadataCache {#compressmetadatacache}
 
 - **Syntax:** `ModPagespeedCompressMetadataCache on|off` (Apache) · `pagespeed CompressMetadataCache on|off;` (nginx) · `pagespeed CompressMetadataCache on|off` (IIS)
@@ -3426,7 +3440,7 @@ If set, the fetcher used by the TestProxy mode will be a readonly slurp fetcher 
 - **Context:** nginx: http
 - **Platform:** nginx only
 
-Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in serf fetcher.
+Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in fetcher, which uses libcurl.
 
 Settable in the `http` block only. The native fetcher handles HTTP and HTTPS
 fetches.
@@ -4242,8 +4256,9 @@ CDN), keep the following in mind:
   so that it generates `https://` URLs for optimized resources. See
   [HTTPS configuration](/docs/https-configuration/) for the details.
 - Ensure that `.pagespeed.` resource URLs are routed to the backend running
-  mod_pagespeed. The proxy must not cache these resources independently unless
-  you configure cache lifetimes carefully.
+  mod_pagespeed. A proxy or CDN may cache `.pagespeed.` files for as long as
+  their `Cache-Control` header says. You do not have to purge them when a file
+  changes: the changed file gets a new URL.
 - If the proxy strips or modifies response headers, verify that
   mod_pagespeed's `X-Mod-Pagespeed` or `X-Page-Speed` header and
   `Cache-Control` directives pass through intact.

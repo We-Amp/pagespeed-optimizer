@@ -2522,7 +2522,8 @@
         "nginx": "pagespeed DaemonHtmlCacheGrace number;",
         "iis": "pagespeed DaemonHtmlCacheGrace number"
       },
-      "default": "-1",
+      "default": null,
+      "defaultNote": "not set: 3600 under `DaemonHtmlCacheServeScope agents`, 0 under `all`. `-1` is not a value you can write.",
       "context": {
         "apache": [
           "server config",
@@ -2699,41 +2700,6 @@
       "scope": "server",
       "valueType": "empty",
       "id": "dhcp",
-      "origin": "rewrite_options",
-      "deprecated": false,
-      "safeToPrint": false
-    },
-    {
-      "name": "DaemonHtmlCachePolicyRefused",
-      "kind": "option",
-      "area": "Optimizer worker",
-      "platforms": [
-        "iis",
-        "nginx"
-      ],
-      "syntax": {
-        "apache": null,
-        "nginx": "pagespeed DaemonHtmlCachePolicyRefused value;",
-        "iis": "pagespeed DaemonHtmlCachePolicyRefused value"
-      },
-      "default": "",
-      "context": {
-        "apache": null,
-        "nginx": [
-          "http",
-          "server"
-        ],
-        "query": false,
-        "iis": [
-          "pagespeed.config, outside match rules"
-        ]
-      },
-      "since": null,
-      "description": null,
-      "descriptionSource": null,
-      "scope": "server",
-      "valueType": "empty",
-      "id": "dhcpr",
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": false
@@ -3164,6 +3130,37 @@
       "origin": "rewrite_options",
       "deprecated": false,
       "safeToPrint": true
+    },
+    {
+      "name": "diagnose",
+      "kind": "directive",
+      "area": "Statistics, console and logging",
+      "platforms": [
+        "iis"
+      ],
+      "syntax": {
+        "apache": null,
+        "nginx": null,
+        "iis": "pagespeed diagnose"
+      },
+      "default": null,
+      "context": {
+        "apache": null,
+        "nginx": null,
+        "query": false,
+        "iis": [
+          "pagespeed.config (a match rule does not limit it)"
+        ]
+      },
+      "since": null,
+      "description": "Turn on debug output, which you can read with DebugView, for every site in the same worker process. Remove the line and recycle the application pool when you are done.",
+      "descriptionSource": "generator",
+      "scope": "directory",
+      "valueType": null,
+      "id": null,
+      "origin": "iis",
+      "deprecated": false,
+      "safeToPrint": null
     },
     {
       "name": "DisableBackgroundFetchesForBots",
@@ -9340,7 +9337,7 @@
       "syntax": {
         "apache": "ModPagespeed on|off|unplugged|standby",
         "nginx": "pagespeed on|off|unplugged|standby;",
-        "iis": "pagespeed on|off|unplugged|standby"
+        "iis": "pagespeed on|off|unplugged"
       },
       "default": null,
       "context": {
@@ -9362,7 +9359,7 @@
         ]
       },
       "since": null,
-      "description": "The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.",
+      "description": "The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block. On IIS, set standby with `pagespeed EnableRewriting standby`.",
       "descriptionSource": "generator",
       "scope": "directory",
       "valueType": "enum",
@@ -13391,6 +13388,37 @@
       "safeToPrint": true
     },
     {
+      "name": "UseEventLog",
+      "kind": "directive",
+      "area": "Statistics, console and logging",
+      "platforms": [
+        "iis"
+      ],
+      "syntax": {
+        "apache": null,
+        "nginx": null,
+        "iis": "pagespeed UseEventLog on|off"
+      },
+      "default": "off",
+      "context": {
+        "apache": null,
+        "nginx": null,
+        "query": false,
+        "iis": [
+          "pagespeed.config (a match rule does not limit it)"
+        ]
+      },
+      "since": null,
+      "description": "Write the module's warnings and errors to the Windows Application event log, with the source PageSpeed. Fatal errors and problems with the optimizer service are written there regardless. The value applies to the whole IIS worker process, not to one site.",
+      "descriptionSource": "generator",
+      "scope": "directory",
+      "valueType": "bool",
+      "id": null,
+      "origin": "iis",
+      "deprecated": false,
+      "safeToPrint": null
+    },
+    {
       "name": "UseExperimentalJsMinifier",
       "kind": "option",
       "area": "Deprecated and ignored",
@@ -13492,7 +13520,7 @@
         "query": false
       },
       "since": null,
-      "description": "Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in serf fetcher.",
+      "description": "Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in fetcher, which uses libcurl.",
       "descriptionSource": "generator",
       "scope": "process",
       "valueType": null,

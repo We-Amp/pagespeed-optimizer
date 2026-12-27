@@ -122,7 +122,7 @@ The module's HTML cache path (below) derives the Markdown copy without a
 browser and does not need `--enable-browser-analysis`. That HTML cache is off
 by default too. Its first step is `report-only`: it only counts and logs what it
 would store, stores and serves nothing, and stays quiet without an optimizer
-library that publishes the HTML store policy (C API minor version 12 or later).
+library that publishes the HTML store policy (C API minor version 14 or later).
 
 A page whose Markdown copy would have fewer than 200 non-whitespace bytes gets none, and agents
 receive the HTML.
@@ -181,7 +181,7 @@ The module's HTML cache is experimental: its behaviour, counters and decision
 log may change between releases. It is off by default. The first step is
 `report-only`, which never stores or serves anything and never changes a
 response. It reports only with an optimizer library that publishes the HTML
-store policy (C API minor version 12 or later); without one it does nothing at all. The
+store policy (C API minor version 14 or later); without one it does nothing at all. The
 serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns it off again.
 
 1. Install the optimizer and restart it before you reload the web server. A
@@ -238,7 +238,8 @@ keep optimizing its HTML in `full`. `off` still turns the copies off.
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
 or `Expires`), and that a shared cache may keep, are stored, unless you set
-`DaemonHtmlCacheAgentDefaultMaxAge` (see the table below). A `no-cache` page,
+`DaemonHtmlCacheAgentDefaultMaxAge` (see the table below) or a path rule with
+`default-max-age=`. A `no-cache` page,
 or a static file nginx serves without an upstream `Cache-Control` while that
 setting is 0, gains nothing. On nginx, an `add_header Cache-Control` beside the origin's own line
 also leaves the page with no lifetime, so set the lifetime at the origin. The
@@ -302,10 +303,11 @@ same place. nginx spells each one `pagespeed <setting> <value>;` (for example
 If a page has parts that not every visitor may see, keep the whole page out of the
 HTML cache: see [Pages with restricted parts](/docs/html-cache/#restricted-parts).
 
-A stored page is served only while it is fresh: only pages the origin marks
-cacheable, never past the origin's own lifetime, and never longer than
-`DaemonHtmlCacheMaxAge`. Nothing stale is served, and a conditional request
-goes to the origin. Pages that a front controller serves, such as WordPress,
+Only pages that the origin marks cacheable are stored, unless you set
+`DaemonHtmlCacheAgentDefaultMaxAge` or a path rule with `default-max-age=`. A stored page is served while it is fresh,
+and after its lifetime only inside the grace window described below, never longer
+than `DaemonHtmlCacheMaxAge` in total. A conditional request for HTML goes to the
+origin; one for a Markdown copy can get a `304`. Pages that a front controller serves, such as WordPress,
 Drupal or Laravel pretty URLs that a `RewriteRule` or `try_files` sends to
 `index.php`, are stored and served under the URL the visitor asked for, with
 one internal redirect only.

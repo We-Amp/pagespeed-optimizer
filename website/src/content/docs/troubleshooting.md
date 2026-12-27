@@ -4,7 +4,7 @@ description: 'Fix common mod_pagespeed issues: cache misses, images not converti
 order: 58
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 ---
 
 Start with what you run:
@@ -18,8 +18,8 @@ Start with what you run:
   still the original while the worker has not written one. `MISS` means it came from
   your origin. Look for your symptom below.
 
-Flags referenced throughout are documented in
-the [configuration reference](/docs/configuration/).
+The worker's flags are in the [worker configuration](/docs/worker-configuration/);
+the module's settings are in the [configuration reference](/docs/configuration/).
 
 ## Cache miss on every request
 
@@ -1293,7 +1293,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 
 ### Beacons causing unexpected POST requests
 
-**Cause:** Filters like [`lazyload_images`](/docs/image-filters/#lazyload_images), `defer_javascript`, and `prioritize_critical_css` use a [JavaScript beacon](/pagespeed-markers/#pagespeed-beacon) to report client-side data. The beacon sends POST requests to the beacon URL.
+**Cause:** Filters like [`lazyload_images`](/docs/image-filters/#lazyload_images), `prioritize_critical_css`, and `add_instrumentation` use a [JavaScript beacon](/pagespeed-markers/#pagespeed-beacon) to report client-side data. The beacon sends POST requests to the beacon URL.
 
 **Fix:**
 
@@ -1308,7 +1308,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 <div data-platform="nginx" data-platform-label="nginx">
 
 - Check the admin page at `/pagespeed_global_admin/` for statistics, active filters, and cache status.
-- Enable message history: set `MessageBufferSize` to a non-zero value, then view messages at `/pagespeed_global_admin/message_history`.
+- Enable message history: set `MessageBufferSize` to a non-zero value, then view the messages on the Logs page, `/pagespeed_global_admin/#/logs`.
 - Add the `debug` filter temporarily to see detailed rewriting information in HTML comments: `pagespeed EnableFilters debug;`
 - Check nginx error logs for mod_pagespeed messages.
 
@@ -1319,7 +1319,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 <div data-platform="apache" data-platform-label="Apache">
 
 - Check the admin page at `/pagespeed_admin/` for statistics, active filters, and cache status.
-- Enable message history: set `MessageBufferSize` to a non-zero value, then view messages at `/pagespeed_admin/message_history`.
+- Enable message history: set `MessageBufferSize` to a non-zero value, then view the messages on the Logs page, `/pagespeed_admin/#/logs`.
 - Add the `debug` filter temporarily: `ModPagespeedEnableFilters debug`
 - Check Apache error logs for mod_pagespeed messages.
 
@@ -1331,7 +1331,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 
 - **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for entries from the source **PageSpeed**. Fatal errors and problems with the optimizer service are written here by default. For other warnings and errors, set `pagespeed UseEventLog on` in `pagespeed.config`. Look for mistakes in `pagespeed.config` itself in the message history.
 - **Admin pages:** Navigate to `/pagespeed_admin/` for statistics, active filters, and cache status.
-- **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. They are the messages of that application in the worker process that answers; see [Statistics and messages per worker process](/docs/iis-configuration/#per-worker-process).
+- **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view the messages on the Logs page, `/pagespeed_global_admin/#/logs`. They are the messages of that application in the worker process that answers; see [Statistics and messages per worker process](/docs/iis-configuration/#per-worker-process).
 - **Start-up status:** If the module cannot start for a site, a request from the server itself gets a page with the reason and an `X-Pagespeed-Init-Status` header; see [When a site does not start](/docs/iis-configuration/#init-status).
 - **Error 500.19 after you edit `web.config`:** The installer registers the module for the whole server. Remove a second registration from the site's `web.config`.
 - **DebugView:** Use the [Sysinternals DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) tool for real-time debug output. Enable debug logging by adding `pagespeed diagnose` to your server-level `pagespeed.config`. In DebugView, enable **Capture > Capture Global Win32** to see the output.

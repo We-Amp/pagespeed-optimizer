@@ -3755,8 +3755,8 @@ request it again:
 ```
 
 An answer with optimized content from the optimizer's cache has an `ETag` that
-starts with `W/"ps-`, and an `Age` header. On the statistics page
-(`/pagespeed_admin/statistics`, opened on the server itself),
+starts with `W/"ps-`, and an `Age` header. On the Statistics page
+(`/pagespeed_admin/#/statistics`, opened on the server itself),
 `ipro_daemon_served` counts these answers. `ipro_daemon_served_original` counts
 answers with the stored original, for example because there is no optimized copy, and
 `ipro_daemon_fallthrough` counts requests that the optimizer's cache could not
@@ -8136,9 +8136,9 @@ values corrected when upgrading.
 
 <!-- generated:begin module-directives -->
 
-Generated from the mod_pagespeed source at tag [`v2.14.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.14.0): 359 directives.
+Generated from the mod_pagespeed source at tag [`v2.14.0`](https://github.com/We-Amp/mod_pagespeed/tree/v2.14.0): 360 directives.
 
-Areas: [Enabling and filter selection](https://modpagespeed.com/docs/configuration/#area-enabling-and-filter-selection) (13) · [Request handling and policy](https://modpagespeed.com/docs/configuration/#area-request-handling-and-policy) (34) · [In-place resource optimization](https://modpagespeed.com/docs/configuration/#area-in-place-resource-optimization) (15) · [Domains and URLs](https://modpagespeed.com/docs/configuration/#area-domains-and-urls) (26) · [Optimizer worker](https://modpagespeed.com/docs/configuration/#area-optimizer-worker) (16) · [Rule packs](https://modpagespeed.com/docs/configuration/#area-rule-packs) (4) · [Bot authentication and licensing](https://modpagespeed.com/docs/configuration/#area-bot-authentication-and-licensing) (20) · [Statistics, console and logging](https://modpagespeed.com/docs/configuration/#area-statistics-console-and-logging) (33) · [Images](https://modpagespeed.com/docs/configuration/#area-images) (48) · [CSS](https://modpagespeed.com/docs/configuration/#area-css) (10) · [JavaScript](https://modpagespeed.com/docs/configuration/#area-javascript) (9) · [Caching](https://modpagespeed.com/docs/configuration/#area-caching) (50) · [Fetching and origins](https://modpagespeed.com/docs/configuration/#area-fetching-and-origins) (20) · [HTML rewriting and page hints](https://modpagespeed.com/docs/configuration/#area-html-rewriting-and-page-hints) (11) · [Threads and limits](https://modpagespeed.com/docs/configuration/#area-threads-and-limits) (4) · [Experiments and analytics](https://modpagespeed.com/docs/configuration/#area-experiments-and-analytics) (6) · [Other](https://modpagespeed.com/docs/configuration/#area-other) (5) · [Deprecated and ignored](https://modpagespeed.com/docs/configuration/#area-deprecated-and-ignored) (35).
+Areas: [Enabling and filter selection](https://modpagespeed.com/docs/configuration/#area-enabling-and-filter-selection) (13) · [Request handling and policy](https://modpagespeed.com/docs/configuration/#area-request-handling-and-policy) (34) · [In-place resource optimization](https://modpagespeed.com/docs/configuration/#area-in-place-resource-optimization) (15) · [Domains and URLs](https://modpagespeed.com/docs/configuration/#area-domains-and-urls) (26) · [Optimizer worker](https://modpagespeed.com/docs/configuration/#area-optimizer-worker) (15) · [Rule packs](https://modpagespeed.com/docs/configuration/#area-rule-packs) (4) · [Bot authentication and licensing](https://modpagespeed.com/docs/configuration/#area-bot-authentication-and-licensing) (20) · [Statistics, console and logging](https://modpagespeed.com/docs/configuration/#area-statistics-console-and-logging) (35) · [Images](https://modpagespeed.com/docs/configuration/#area-images) (48) · [CSS](https://modpagespeed.com/docs/configuration/#area-css) (10) · [JavaScript](https://modpagespeed.com/docs/configuration/#area-javascript) (9) · [Caching](https://modpagespeed.com/docs/configuration/#area-caching) (50) · [Fetching and origins](https://modpagespeed.com/docs/configuration/#area-fetching-and-origins) (20) · [HTML rewriting and page hints](https://modpagespeed.com/docs/configuration/#area-html-rewriting-and-page-hints) (11) · [Threads and limits](https://modpagespeed.com/docs/configuration/#area-threads-and-limits) (4) · [Experiments and analytics](https://modpagespeed.com/docs/configuration/#area-experiments-and-analytics) (6) · [Other](https://modpagespeed.com/docs/configuration/#area-other) (5) · [Deprecated and ignored](https://modpagespeed.com/docs/configuration/#area-deprecated-and-ignored) (35).
 
 ### Enabling and filter selection
 
@@ -8231,11 +8231,11 @@ parameter. See [Filter selection](https://modpagespeed.com/docs/filter-selection
 
 #### pagespeed / ModPagespeed
 
-- **Syntax:** `ModPagespeed on|off|unplugged|standby` (Apache) · `pagespeed on|off|unplugged|standby;` (nginx) · `pagespeed on|off|unplugged|standby` (IIS)
+- **Syntax:** `ModPagespeed on|off|unplugged|standby` (Apache) · `pagespeed on|off|unplugged|standby;` (nginx) · `pagespeed on|off|unplugged` (IIS)
 - **Default:** —
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.
+The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block. On IIS, set standby with `pagespeed EnableRewriting standby`.
 
 #### RewriteDeadlinePerFlushMs
 
@@ -9063,7 +9063,7 @@ See [URLs in other attributes](https://modpagespeed.com/docs/domain-configuratio
 
 ### Optimizer worker
 
-[`DaemonApiSocketPath`](https://modpagespeed.com/docs/configuration/#daemonapisocketpath), [`DaemonHtmlCache`](https://modpagespeed.com/docs/configuration/#daemonhtmlcache), [`DaemonHtmlCacheAgentDefaultMaxAge`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheagentdefaultmaxage), [`DaemonHtmlCacheCredentialed`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachecredentialed), [`DaemonHtmlCacheGrace`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachegrace), [`DaemonHtmlCacheIgnoreCookie`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachemaxage), [`DaemonHtmlCachePolicy`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachepolicy), [`DaemonHtmlCachePolicyRefused`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachepolicyrefused), [`DaemonHtmlCacheServeScope`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](https://modpagespeed.com/docs/configuration/#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](https://modpagespeed.com/docs/configuration/#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](https://modpagespeed.com/docs/configuration/#daemonservestoredencodings), [`DaemonSocketPath`](https://modpagespeed.com/docs/configuration/#daemonsocketpath), [`DaemonVolumePath`](https://modpagespeed.com/docs/configuration/#daemonvolumepath)
+[`DaemonApiSocketPath`](https://modpagespeed.com/docs/configuration/#daemonapisocketpath), [`DaemonHtmlCache`](https://modpagespeed.com/docs/configuration/#daemonhtmlcache), [`DaemonHtmlCacheAgentDefaultMaxAge`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheagentdefaultmaxage), [`DaemonHtmlCacheCredentialed`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachecredentialed), [`DaemonHtmlCacheGrace`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachegrace), [`DaemonHtmlCacheIgnoreCookie`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheignorecookie), [`DaemonHtmlCacheIgnoreCookies`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheignorecookies), [`DaemonHtmlCacheMaxAge`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachemaxage), [`DaemonHtmlCachePolicy`](https://modpagespeed.com/docs/configuration/#daemonhtmlcachepolicy), [`DaemonHtmlCacheServeScope`](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheservescope), [`DaemonHtmlMaxBytes`](https://modpagespeed.com/docs/configuration/#daemonhtmlmaxbytes), [`DaemonServeHonorRequestFreshness`](https://modpagespeed.com/docs/configuration/#daemonservehonorrequestfreshness), [`DaemonServeStoredEncodings`](https://modpagespeed.com/docs/configuration/#daemonservestoredencodings), [`DaemonSocketPath`](https://modpagespeed.com/docs/configuration/#daemonsocketpath), [`DaemonVolumePath`](https://modpagespeed.com/docs/configuration/#daemonvolumepath)
 
 #### DaemonApiSocketPath
 
@@ -9116,7 +9116,7 @@ Whether DaemonHtmlCache (experimental) stores and serves a page for a request wi
 #### DaemonHtmlCacheGrace
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheGrace number` (Apache) · `pagespeed DaemonHtmlCacheGrace number;` (nginx) · `pagespeed DaemonHtmlCacheGrace number` (IIS)
-- **Default:** `-1`
+- **Default:** not set: 3600 under `DaemonHtmlCacheServeScope agents`, 0 under `all`. `-1` is not a value you can write.
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 How long, in seconds, 0 to 86400, a page stored by DaemonHtmlCache serve-cached-html (experimental) may still be answered past its lifetime while a later request refreshes it from the origin; no effect in another mode. On IIS, which answers Markdown copies only, the grace window also applies under serve-variants. Never past DaemonHtmlCacheMaxAge, never for a page whose origin says must-revalidate, proxy-revalidate or no-cache, never past the origin's own stale-while-revalidate, and never for a request that sends max-age or min-fresh. Default: 3600 under DaemonHtmlCacheServeScope agents, 0 under all, and 0 for pages stored under DaemonHtmlCacheAgentDefaultMaxAge. 0 turns it off. Needs optimizer C API 1.18; with an older library only fresh pages are answered.
@@ -9157,14 +9157,6 @@ The longest a page stored by DaemonHtmlCache serve-cached-html (experimental) is
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 <pattern> <key>[,<key>]\*: a path rule for DaemonHtmlCache (experimental). The pattern starts with / (or is \*, every path), \* matching any run of characters; it is matched against the path without its query string, ignoring ASCII case, and the first rule that matches decides. Keys, comma-separated: off keeps the path out of the HTML cache (neither looked up nor stored, and a page stored for it earlier is removed at the next plain request); default-max-age=N stores the path's pages with that lifetime in seconds when the origin sent no caching header, capped by DaemonHtmlCacheMaxAge (0: no default lifetime here, DaemonHtmlCacheAgentDefaultMaxAge's included; it does not turn caching off), and such a page is answered to every visitor only when the same rule says scope=all; a lifetime a rule fills is safe only when such pages are the same for every anonymous visitor; grace=N sets the path's grace window in seconds in place of DaemonHtmlCacheGrace, within its limits; scope=agents|all sets who the path's stored page is answered to in place of DaemonHtmlCacheServeScope (a rule that opens a path of an agents virtual host to all does not take that host's grace: its own grace=, else none). Repeatable; a virtual host that sets any rule replaces the rules it would inherit. With optimizer C API 1.19 or later the decision log names the rule that matched.
-
-#### DaemonHtmlCachePolicyRefused
-
-- **Syntax:** `pagespeed DaemonHtmlCachePolicyRefused value;` (nginx) · `pagespeed DaemonHtmlCachePolicyRefused value` (IIS)
-- **Default:** `(empty)`
-- **Context:** nginx: http, server · IIS: pagespeed.config, outside match rules
-
-_The module source carries no help text for this option._
 
 #### DaemonHtmlCacheServeScope
 
@@ -9453,7 +9445,7 @@ Verified-bot registry: comma-separated keyid=name pairs. With more than one key 
 
 ### Statistics, console and logging
 
-[`AdminDomains`](https://modpagespeed.com/docs/configuration/#admindomains), [`AdminPath`](https://modpagespeed.com/docs/configuration/#adminpath), [`AutoCreateLogDir`](https://modpagespeed.com/docs/configuration/#autocreatelogdir), [`ConsoleDomains`](https://modpagespeed.com/docs/configuration/#consoledomains), [`ConsolePath`](https://modpagespeed.com/docs/configuration/#consolepath), [`GlobalAdminDomains`](https://modpagespeed.com/docs/configuration/#globaladmindomains), [`GlobalAdminPath`](https://modpagespeed.com/docs/configuration/#globaladminpath), [`GlobalStatisticsDomains`](https://modpagespeed.com/docs/configuration/#globalstatisticsdomains), [`GlobalStatisticsPath`](https://modpagespeed.com/docs/configuration/#globalstatisticspath), [`InfoUrlsLocalOnly`](https://modpagespeed.com/docs/configuration/#infourlslocalonly), [`InstallCrashHandler`](https://modpagespeed.com/docs/configuration/#installcrashhandler), [`ListOutstandingUrlsOnError`](https://modpagespeed.com/docs/configuration/#listoutstandingurlsonerror), [`LogBackgroundRewrite`](https://modpagespeed.com/docs/configuration/#logbackgroundrewrite), [`LogDir`](https://modpagespeed.com/docs/configuration/#logdir), [`LogRewriteTiming`](https://modpagespeed.com/docs/configuration/#logrewritetiming), [`LogUrlIndices`](https://modpagespeed.com/docs/configuration/#logurlindices), [`MaxRewriteInfoLogSize`](https://modpagespeed.com/docs/configuration/#maxrewriteinfologsize), [`MessageBufferSize`](https://modpagespeed.com/docs/configuration/#messagebuffersize), [`MessagesDomains`](https://modpagespeed.com/docs/configuration/#messagesdomains), [`MessagesPath`](https://modpagespeed.com/docs/configuration/#messagespath), [`ReportUnloadTime`](https://modpagespeed.com/docs/configuration/#reportunloadtime), [`SlowFileLatencyUs`](https://modpagespeed.com/docs/configuration/#slowfilelatencyus), [`Statistics`](https://modpagespeed.com/docs/configuration/#statistics), [`StatisticsDomains`](https://modpagespeed.com/docs/configuration/#statisticsdomains), [`StatisticsLogging`](https://modpagespeed.com/docs/configuration/#statisticslogging), [`StatisticsLoggingChartsCSS`](https://modpagespeed.com/docs/configuration/#statisticsloggingchartscss), [`StatisticsLoggingChartsJS`](https://modpagespeed.com/docs/configuration/#statisticsloggingchartsjs), [`StatisticsLoggingIntervalMs`](https://modpagespeed.com/docs/configuration/#statisticsloggingintervalms), [`StatisticsLoggingMaxFileSizeKb`](https://modpagespeed.com/docs/configuration/#statisticsloggingmaxfilesizekb), [`StatisticsPath`](https://modpagespeed.com/docs/configuration/#statisticspath), [`StrictAdminAccess`](https://modpagespeed.com/docs/configuration/#strictadminaccess), [`TreatProxiedRequestsAsLocal`](https://modpagespeed.com/docs/configuration/#treatproxiedrequestsaslocal), [`UsePerVHostStatistics`](https://modpagespeed.com/docs/configuration/#usepervhoststatistics)
+[`AdminDomains`](https://modpagespeed.com/docs/configuration/#admindomains), [`AdminPath`](https://modpagespeed.com/docs/configuration/#adminpath), [`AutoCreateLogDir`](https://modpagespeed.com/docs/configuration/#autocreatelogdir), [`ConsoleDomains`](https://modpagespeed.com/docs/configuration/#consoledomains), [`ConsolePath`](https://modpagespeed.com/docs/configuration/#consolepath), [`diagnose`](https://modpagespeed.com/docs/configuration/#diagnose), [`GlobalAdminDomains`](https://modpagespeed.com/docs/configuration/#globaladmindomains), [`GlobalAdminPath`](https://modpagespeed.com/docs/configuration/#globaladminpath), [`GlobalStatisticsDomains`](https://modpagespeed.com/docs/configuration/#globalstatisticsdomains), [`GlobalStatisticsPath`](https://modpagespeed.com/docs/configuration/#globalstatisticspath), [`InfoUrlsLocalOnly`](https://modpagespeed.com/docs/configuration/#infourlslocalonly), [`InstallCrashHandler`](https://modpagespeed.com/docs/configuration/#installcrashhandler), [`ListOutstandingUrlsOnError`](https://modpagespeed.com/docs/configuration/#listoutstandingurlsonerror), [`LogBackgroundRewrite`](https://modpagespeed.com/docs/configuration/#logbackgroundrewrite), [`LogDir`](https://modpagespeed.com/docs/configuration/#logdir), [`LogRewriteTiming`](https://modpagespeed.com/docs/configuration/#logrewritetiming), [`LogUrlIndices`](https://modpagespeed.com/docs/configuration/#logurlindices), [`MaxRewriteInfoLogSize`](https://modpagespeed.com/docs/configuration/#maxrewriteinfologsize), [`MessageBufferSize`](https://modpagespeed.com/docs/configuration/#messagebuffersize), [`MessagesDomains`](https://modpagespeed.com/docs/configuration/#messagesdomains), [`MessagesPath`](https://modpagespeed.com/docs/configuration/#messagespath), [`ReportUnloadTime`](https://modpagespeed.com/docs/configuration/#reportunloadtime), [`SlowFileLatencyUs`](https://modpagespeed.com/docs/configuration/#slowfilelatencyus), [`Statistics`](https://modpagespeed.com/docs/configuration/#statistics), [`StatisticsDomains`](https://modpagespeed.com/docs/configuration/#statisticsdomains), [`StatisticsLogging`](https://modpagespeed.com/docs/configuration/#statisticslogging), [`StatisticsLoggingChartsCSS`](https://modpagespeed.com/docs/configuration/#statisticsloggingchartscss), [`StatisticsLoggingChartsJS`](https://modpagespeed.com/docs/configuration/#statisticsloggingchartsjs), [`StatisticsLoggingIntervalMs`](https://modpagespeed.com/docs/configuration/#statisticsloggingintervalms), [`StatisticsLoggingMaxFileSizeKb`](https://modpagespeed.com/docs/configuration/#statisticsloggingmaxfilesizekb), [`StatisticsPath`](https://modpagespeed.com/docs/configuration/#statisticspath), [`StrictAdminAccess`](https://modpagespeed.com/docs/configuration/#strictadminaccess), [`TreatProxiedRequestsAsLocal`](https://modpagespeed.com/docs/configuration/#treatproxiedrequestsaslocal), [`UseEventLog`](https://modpagespeed.com/docs/configuration/#useeventlog), [`UsePerVHostStatistics`](https://modpagespeed.com/docs/configuration/#usepervhoststatistics)
 
 #### AdminDomains
 
@@ -9500,6 +9492,15 @@ Access control for the console page: Allow or Disallow a domain wildcard. Defaul
 - **Context:** nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Set the console path. Ex: /pagespeed_console
+
+#### diagnose
+
+- **Syntax:** `pagespeed diagnose` (IIS)
+- **Default:** —
+- **Context:** IIS: pagespeed.config (a match rule does not limit it)
+- **Platform:** IIS only
+
+Turn on debug output, which you can read with DebugView, for every site in the same worker process. Remove the line and recycle the application pool when you are done.
 
 #### GlobalAdminDomains
 
@@ -9729,6 +9730,15 @@ Turning it on serves these pages to anyone who reaches the site through that
 proxy or tunnel; prefer the `*Domains` allowlists. Do not turn it on together
 with a module that takes the client address from a forwarding header: the pages
 could then be open to other visitors too.
+
+#### UseEventLog
+
+- **Syntax:** `pagespeed UseEventLog on|off` (IIS)
+- **Default:** `off`
+- **Context:** IIS: pagespeed.config (a match rule does not limit it)
+- **Platform:** IIS only
+
+Write the module's warnings and errors to the Windows Application event log, with the source PageSpeed. Fatal errors and problems with the optimizer service are written there regardless. The value applies to the whole IIS worker process, not to one site.
 
 #### UsePerVHostStatistics
 
@@ -10397,6 +10407,10 @@ Number of seconds to wait between polling for cache-flush requests
 
 Set a cache fragment to allow servers with different hostnames to share a cache. Allowed: letters, numbers, underscores, and hyphens.
 
+When it is empty, the module derives a separate one for each site on nginx,
+Apache and IIS. On Envoy it is derived from the domain name. Set the same value
+on sites that should share a cache, and only on sites you run together.
+
 #### CompressMetadataCache
 
 - **Syntax:** `ModPagespeedCompressMetadataCache on|off` (Apache) · `pagespeed CompressMetadataCache on|off;` (nginx) · `pagespeed CompressMetadataCache on|off` (IIS)
@@ -10923,7 +10937,7 @@ If set, the fetcher used by the TestProxy mode will be a readonly slurp fetcher 
 - **Context:** nginx: http
 - **Platform:** nginx only
 
-Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in serf fetcher.
+Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in fetcher, which uses libcurl.
 
 Settable in the `http` block only. The native fetcher handles HTTP and HTTPS
 fetches.
@@ -11723,8 +11737,9 @@ CDN), keep the following in mind:
   so that it generates `https://` URLs for optimized resources. See
   [HTTPS configuration](https://modpagespeed.com/docs/https-configuration/) for the details.
 - Ensure that `.pagespeed.` resource URLs are routed to the backend running
-  mod_pagespeed. The proxy must not cache these resources independently unless
-  you configure cache lifetimes carefully.
+  mod_pagespeed. A proxy or CDN may cache `.pagespeed.` files for as long as
+  their `Cache-Control` header says. You do not have to purge them when a file
+  changes: the changed file gets a new URL.
 - If the proxy strips or modifies response headers, verify that
   mod_pagespeed's `X-Mod-Pagespeed` or `X-Page-Speed` header and
   `Cache-Control` directives pass through intact.
@@ -11998,7 +12013,7 @@ lifetime on CSS, JS, and image URLs.
 
 [Full guide →](https://modpagespeed.com/docs/filters/extend_cache/)
 
-**Core filter.** `extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. Live demo: [extend_cache](https://modpagespeed.com/examples/extend_cache/).
+**Core filter.** `extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. A proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says. You do not have to purge them when a file changes: the changed file gets a new URL. Live demo: [extend_cache](https://modpagespeed.com/examples/extend_cache/).
 
 ```html
 <!-- before -->
@@ -15607,7 +15622,7 @@ The in-process module (Apache, nginx, IIS) and the reverse-proxy worker both
 build on Cyclone Cache, the memory-mapped cache backend (open source:
 [cyclone-cache on GitHub](https://github.com/We-Amp/cyclone-cache)). The worker's own
 cache path, sizing and threading flags are in the
-[configuration reference](https://modpagespeed.com/docs/configuration/); the rest of this page is the
+[worker configuration](https://modpagespeed.com/docs/worker-configuration/); the rest of this page is the
 in-process module's cache reference:
 [cache path and size](https://modpagespeed.com/docs/cache-modes/#native-module-file-cache),
 [memory usage](https://modpagespeed.com/docs/cache-modes/#memory-usage-and-monitoring), the
@@ -15632,9 +15647,9 @@ Key properties:
 
 ### Cache path and size
 
-The `FileCachePath` directive is accepted for compatibility, but Cyclone
-Cache uses its own storage location within that directory. Set the path and
-size:
+`FileCachePath` sets the directory of the cache. On nginx it is required wherever
+the module is on or in standby. Cyclone Cache keeps its own file inside that
+directory. Set the path and size:
 
 <!-- platform: nginx -->
 
@@ -16244,7 +16259,10 @@ The IIS module uses WinHTTP for resource fetching. WinHTTP handles SSL certifica
 
 A few more cache-related directives are covered by their one-line summary in
 the [configuration reference](https://modpagespeed.com/docs/configuration/): `CacheFragment` (default:
-auto) sets the cache partition key; `PurgeMethod` (default: none) sets the
+empty) sets the cache partition key. When it is empty, the module derives a
+separate one for each site on nginx, Apache and IIS. On Envoy it is derived
+from the domain name. Set the same value on sites that should share a
+cache, and only on sites you run together. `PurgeMethod` (default: none) sets the
 HTTP method used for cache purge; `RateLimitBackgroundFetches` (default: on)
 rate-limits background fetches; `RedisReconnectionDelayMs` (default: 1000)
 sets the Redis reconnection delay. `InPlaceRewriteDeadlineMs` (default: 10)
@@ -17653,7 +17671,7 @@ sub vcl_deliver {
 
 Every subroutine above falls through to Varnish's built-in one, which passes on requests with a cookie or an `Authorization` header and does not store a page that is `private` or sets a cookie. Keep it that way: do not end `vcl_recv` with `return (hash)` or `vcl_backend_response` with `return (deliver)`. If you remove cookies in `vcl_recv` to get more hits, remove only those your site does not read, such as analytics cookies, and never one that it uses to recognize a visitor.
 
-Keep `.pagespeed.` files out of this cache: a cache that stores them duplicates the module's cache and has to be purged when a file changes, which nothing does. If you terminate TLS in front of Varnish, the page the module sees still has to be HTTPS; see [Behind a TLS terminator, load balancer or CDN](https://modpagespeed.com/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn).
+The example above keeps `.pagespeed.` files out of this cache, because storing them duplicates the module's cache. You can store them if you want: a proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says. You do not have to purge them when a file changes: the changed file gets a new URL. If you terminate TLS in front of Varnish, the page the module sees still has to be HTTPS; see [Behind a TLS terminator, load balancer or CDN](https://modpagespeed.com/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn).
 
 ## If the cache never gets a hit
 
@@ -18776,7 +18794,7 @@ ARR turns IIS into a reverse proxy with disk-based caching. When combined with m
 #### How it works with mod_pagespeed
 
 1. mod_pagespeed's [`extend_cache`](https://modpagespeed.com/docs/cache-control/#extend_cache) filter rewrites cacheable resource URLs to include content hashes, extending their cache lifetime to one year.
-2. ARR caches these long-lived resources. After the first request, subsequent requests are served directly from ARR's disk cache without reaching the backend.
+2. ARR caches these long-lived resources. After the first request, subsequent requests are served directly from ARR's disk cache without reaching the backend. A proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says. You do not have to purge them when a file changes: the changed file gets a new URL.
 3. The backend handles only dynamic HTML responses and cache misses.
 
 #### Setup
@@ -24961,7 +24979,7 @@ Some other counters on that page look like failures but also count normal events
 
 ## Savings statistics
 
-Since 2.11.0 the statistics page (`/pagespeed_admin/statistics`) and the Statistics and Savings pages of the console report byte savings for images, CSS and JavaScript as two kinds of numbers. They answer different questions and are never added together.
+Since 2.11.0 the Statistics page (`/pagespeed_admin/#/statistics`) and the Savings page of the console report byte savings for images, CSS and JavaScript as two kinds of numbers. They answer different questions and are never added together.
 
 **Rewrite-time savings** grow once per resource, when it is optimized. Serving the optimized file afterwards, a thousand times or from the cache after a restart, adds nothing, so on a site with a warm cache these figures stand still. They measure optimization work, not what visitors received.
 
@@ -26108,9 +26126,9 @@ every page.
 
 ## Savings numbers
 
-The statistics page (`/pagespeed_admin/statistics`, and the Statistics and
-Savings pages of the admin console) reports byte savings for images, CSS and
-JavaScript in two kinds of numbers. They answer different questions and are
+The Statistics page (`/pagespeed_admin/#/statistics`) and the Savings page of the
+admin console report byte savings for images, CSS and JavaScript in two kinds of
+numbers. They answer different questions and are
 never added together.
 
 ### Rewrite-time savings
@@ -26248,7 +26266,7 @@ instead.
 2.11.0, the version that introduces the delivered counters, starts with the module's
 cache empty: entries written by earlier versions are not used. This applies to
 whichever cache the module uses, the file cache as well as memcached or Redis.
-The optimizer's cache is not affected. Every resource is fetched and optimized
+The optimizer's cache starts empty too. Every resource is fetched and optimized
 again once, the first time it is needed, so expect more origin fetches and more
 optimization work for a while after the upgrade, and unoptimized responses
 until then. Nothing needs to be done. The old entries are no longer read and
@@ -26417,7 +26435,8 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
   dashboard, metrics and bandwidth-savings pages; see
   [Use the web console](https://modpagespeed.com/docs/workbench/).
 - **The module's own statistics** are on the admin console's Statistics page
-  and, on nginx, at `StatisticsPath`; `StatisticsLogging` feeds the console's
+  and at the statistics address of your server (see the
+  [table below](https://modpagespeed.com/docs/monitoring/#module-prometheus-metrics)); `StatisticsLogging` feeds the console's
   historical graphs. Since 2.14.0 the module also gives them as
   [Prometheus metrics](https://modpagespeed.com/docs/monitoring/#module-prometheus-metrics).
 
@@ -27374,8 +27393,8 @@ Start with what you run:
   still the original while the worker has not written one. `MISS` means it came from
   your origin. Look for your symptom below.
 
-Flags referenced throughout are documented in
-the [configuration reference](https://modpagespeed.com/docs/configuration/).
+The worker's flags are in the [worker configuration](https://modpagespeed.com/docs/worker-configuration/);
+the module's settings are in the [configuration reference](https://modpagespeed.com/docs/configuration/).
 
 ## Cache miss on every request
 
@@ -28603,7 +28622,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 
 ### Beacons causing unexpected POST requests
 
-**Cause:** Filters like [`lazyload_images`](https://modpagespeed.com/docs/image-filters/#lazyload_images), `defer_javascript`, and `prioritize_critical_css` use a [JavaScript beacon](https://modpagespeed.com/pagespeed-markers/#pagespeed-beacon) to report client-side data. The beacon sends POST requests to the beacon URL.
+**Cause:** Filters like [`lazyload_images`](https://modpagespeed.com/docs/image-filters/#lazyload_images), `prioritize_critical_css`, and `add_instrumentation` use a [JavaScript beacon](https://modpagespeed.com/pagespeed-markers/#pagespeed-beacon) to report client-side data. The beacon sends POST requests to the beacon URL.
 
 **Fix:**
 
@@ -28618,7 +28637,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 **nginx**
 
 - Check the admin page at `/pagespeed_global_admin/` for statistics, active filters, and cache status.
-- Enable message history: set `MessageBufferSize` to a non-zero value, then view messages at `/pagespeed_global_admin/message_history`.
+- Enable message history: set `MessageBufferSize` to a non-zero value, then view the messages on the Logs page, `/pagespeed_global_admin/#/logs`.
 - Add the `debug` filter temporarily to see detailed rewriting information in HTML comments: `pagespeed EnableFilters debug;`
 - Check nginx error logs for mod_pagespeed messages.
 
@@ -28627,7 +28646,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 **Apache**
 
 - Check the admin page at `/pagespeed_admin/` for statistics, active filters, and cache status.
-- Enable message history: set `MessageBufferSize` to a non-zero value, then view messages at `/pagespeed_admin/message_history`.
+- Enable message history: set `MessageBufferSize` to a non-zero value, then view the messages on the Logs page, `/pagespeed_admin/#/logs`.
 - Add the `debug` filter temporarily: `ModPagespeedEnableFilters debug`
 - Check Apache error logs for mod_pagespeed messages.
 
@@ -28637,7 +28656,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 
 - **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for entries from the source **PageSpeed**. Fatal errors and problems with the optimizer service are written here by default. For other warnings and errors, set `pagespeed UseEventLog on` in `pagespeed.config`. Look for mistakes in `pagespeed.config` itself in the message history.
 - **Admin pages:** Navigate to `/pagespeed_admin/` for statistics, active filters, and cache status.
-- **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. They are the messages of that application in the worker process that answers; see [Statistics and messages per worker process](https://modpagespeed.com/docs/iis-configuration/#per-worker-process).
+- **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view the messages on the Logs page, `/pagespeed_global_admin/#/logs`. They are the messages of that application in the worker process that answers; see [Statistics and messages per worker process](https://modpagespeed.com/docs/iis-configuration/#per-worker-process).
 - **Start-up status:** If the module cannot start for a site, a request from the server itself gets a page with the reason and an `X-Pagespeed-Init-Status` header; see [When a site does not start](https://modpagespeed.com/docs/iis-configuration/#init-status).
 - **Error 500.19 after you edit `web.config`:** The installer registers the module for the whole server. Remove a second registration from the site's `web.config`.
 - **DebugView:** Use the [Sysinternals DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) tool for real-time debug output. Enable debug logging by adding `pagespeed diagnose` to your server-level `pagespeed.config`. In DebugView, enable **Capture > Capture Global Win32** to see the output.
@@ -28770,7 +28789,7 @@ The module's HTML cache path (below) derives the Markdown copy without a
 browser and does not need `--enable-browser-analysis`. That HTML cache is off
 by default too. Its first step is `report-only`: it only counts and logs what it
 would store, stores and serves nothing, and stays quiet without an optimizer
-library that publishes the HTML store policy (C API minor version 12 or later).
+library that publishes the HTML store policy (C API minor version 14 or later).
 
 A page whose Markdown copy would have fewer than 200 non-whitespace bytes gets none, and agents
 receive the HTML.
@@ -28829,7 +28848,7 @@ The module's HTML cache is experimental: its behaviour, counters and decision
 log may change between releases. It is off by default. The first step is
 `report-only`, which never stores or serves anything and never changes a
 response. It reports only with an optimizer library that publishes the HTML
-store policy (C API minor version 12 or later); without one it does nothing at all. The
+store policy (C API minor version 14 or later); without one it does nothing at all. The
 serving modes need C API minor version 15 or later. `DaemonHtmlCache off` turns it off again.
 
 1. Install the optimizer and restart it before you reload the web server. A
@@ -28886,7 +28905,8 @@ keep optimizing its HTML in `full`. `off` still turns the copies off.
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
 or `Expires`), and that a shared cache may keep, are stored, unless you set
-`DaemonHtmlCacheAgentDefaultMaxAge` (see the table below). A `no-cache` page,
+`DaemonHtmlCacheAgentDefaultMaxAge` (see the table below) or a path rule with
+`default-max-age=`. A `no-cache` page,
 or a static file nginx serves without an upstream `Cache-Control` while that
 setting is 0, gains nothing. On nginx, an `add_header Cache-Control` beside the origin's own line
 also leaves the page with no lifetime, so set the lifetime at the origin. The
@@ -28950,10 +28970,11 @@ same place. nginx spells each one `pagespeed <setting> <value>;` (for example
 If a page has parts that not every visitor may see, keep the whole page out of the
 HTML cache: see [Pages with restricted parts](https://modpagespeed.com/docs/html-cache/#restricted-parts).
 
-A stored page is served only while it is fresh: only pages the origin marks
-cacheable, never past the origin's own lifetime, and never longer than
-`DaemonHtmlCacheMaxAge`. Nothing stale is served, and a conditional request
-goes to the origin. Pages that a front controller serves, such as WordPress,
+Only pages that the origin marks cacheable are stored, unless you set
+`DaemonHtmlCacheAgentDefaultMaxAge` or a path rule with `default-max-age=`. A stored page is served while it is fresh,
+and after its lifetime only inside the grace window described below, never longer
+than `DaemonHtmlCacheMaxAge` in total. A conditional request for HTML goes to the
+origin; one for a Markdown copy can get a `304`. Pages that a front controller serves, such as WordPress,
 Drupal or Laravel pretty URLs that a `RewriteRule` or `try_files` sends to
 `index.php`, are stored and served under the URL the visitor asked for, with
 one internal redirect only.
@@ -46356,7 +46377,7 @@ Canonical URL: https://modpagespeed.com/docs/filters/extend_cache/
 - OptimizeForBandwidth: No
 - Risk: Generally safe
 
-`extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. Live demo: [extend_cache](https://modpagespeed.com/examples/extend_cache/).
+`extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. A proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says.
 
 ## What it switches on
 
@@ -46367,6 +46388,8 @@ Canonical URL: https://modpagespeed.com/docs/filters/extend_cache/
 - [`extend_cache_scripts`](https://modpagespeed.com/docs/filters/extend_cache_scripts/): Extend cache for scripts
 
 ## How it works
+
+You do not have to purge them when a file changes: the changed file gets a new URL. Live demo: [extend_cache](https://modpagespeed.com/examples/extend_cache/).
 
 ### When it helps and when it does not
 
@@ -46455,7 +46478,7 @@ Also applied in: [Cache-extend images in CSS](https://modpagespeed.com/examples/
 
 **What does the extend_cache filter do?**
 
-`extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. Live demo: extend_cache.
+`extend_cache` rewrites the URLs of stylesheets, scripts, and images to carry a content hash, giving each resource a `.pagespeed.ce.` URL, and serves those resources with a one-year `Cache-Control: max-age`. When the original file changes, its hash changes too: once the module's cached copy of the original expires (origin lifetime, or `ImplicitCacheTtlMs` when none is set), the page points at a new URL. A proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says.
 
 **Is extend_cache enabled by default?**
 

@@ -4,7 +4,7 @@ description: 'Monitor mod_pagespeed: the admin console, the worker health checks
 order: 55
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 datePublished: 2026-10-08
 faq:
   - q: 'What is the one probe to wire into a load balancer or Kubernetes?'
@@ -56,9 +56,9 @@ every page.
 
 ## Savings numbers {#savings}
 
-The statistics page (`/pagespeed_admin/statistics`, and the Statistics and
-Savings pages of the admin console) reports byte savings for images, CSS and
-JavaScript in two kinds of numbers. They answer different questions and are
+The Statistics page (`/pagespeed_admin/#/statistics`) and the Savings page of the
+admin console report byte savings for images, CSS and JavaScript in two kinds of
+numbers. They answer different questions and are
 never added together.
 
 ### Rewrite-time savings {#saved-at-rewrite-time}
@@ -196,7 +196,7 @@ instead.
 2.11.0, the version that introduces the delivered counters, starts with the module's
 cache empty: entries written by earlier versions are not used. This applies to
 whichever cache the module uses, the file cache as well as memcached or Redis.
-The optimizer's cache is not affected. Every resource is fetched and optimized
+The optimizer's cache starts empty too. Every resource is fetched and optimized
 again once, the first time it is needed, so expect more origin fetches and more
 optimization work for a while after the upgrade, and unoptimized responses
 until then. Nothing needs to be done. The old entries are no longer read and
@@ -365,7 +365,8 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
   dashboard, metrics and bandwidth-savings pages; see
   [Use the web console](/docs/workbench/).
 - **The module's own statistics** are on the admin console's Statistics page
-  and, on nginx, at `StatisticsPath`; `StatisticsLogging` feeds the console's
+  and at the statistics address of your server (see the
+  [table below](#module-prometheus-metrics)); `StatisticsLogging` feeds the console's
   historical graphs. Since 2.14.0 the module also gives them as
   [Prometheus metrics](#module-prometheus-metrics).
 

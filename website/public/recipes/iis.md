@@ -14,7 +14,6 @@ handler, so uninstall IISpeed first and run `iisreset`.
 ```powershell
 (Get-CimInstance Win32_OperatingSystem).Caption
 (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\InetStp').MajorVersion   # 10 or later
-(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64' -ErrorAction SilentlyContinue).Installed   # 1
 $uninstall = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
 Get-ItemProperty $uninstall -ErrorAction SilentlyContinue | Where-Object DisplayName -like 'IISpeed*' | Select-Object DisplayName           # nothing
 Get-ItemProperty $uninstall -ErrorAction SilentlyContinue | Where-Object DisplayName -like '*PageSpeed for IIS*' | Select-Object DisplayName   # nothing

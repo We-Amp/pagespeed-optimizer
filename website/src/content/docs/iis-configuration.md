@@ -3,7 +3,7 @@ title: 'IIS configuration'
 description: 'mod_pagespeed on IIS via pagespeed.config, the native IIS module and successor to IISpeed: directive syntax, path matching, server and site-level config.'
 order: 27
 group: 'Configure'
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 ---
 
 mod_pagespeed runs on IIS as a native, in-process module — the successor to IISpeed. This page documents the `pagespeed.config` file format it reads. For the directives that apply across every platform (Apache, nginx, IIS), see [Configuration](/docs/configuration/); to install the module first, see [Install on IIS](/docs/install-iis/).
@@ -459,7 +459,7 @@ ARR turns IIS into a reverse proxy with disk-based caching. When combined with m
 #### How it works with mod_pagespeed
 
 1. mod_pagespeed's [`extend_cache`](/docs/cache-control/#extend_cache) filter rewrites cacheable resource URLs to include content hashes, extending their cache lifetime to one year.
-2. ARR caches these long-lived resources. After the first request, subsequent requests are served directly from ARR's disk cache without reaching the backend.
+2. ARR caches these long-lived resources. After the first request, subsequent requests are served directly from ARR's disk cache without reaching the backend. A proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says. You do not have to purge them when a file changes: the changed file gets a new URL.
 3. The backend handles only dynamic HTML responses and cache misses.
 
 #### Setup

@@ -57,6 +57,7 @@ import {
   parseApacheCommandTable,
   parseStringArray,
   parseIisHandledDirectives,
+  parseIisSingleWords,
   parseNamedStrings,
   parseProcessOptionNames,
   parseAcceptedValues,
@@ -187,6 +188,25 @@ export const KEYWORD_LIST_DEFAULTS = new Map([
   ['IgnoreClientDirectives', 'reload-files'],
 ]);
 
+// Options whose registered default stands for "not set" and is refused in a
+// configuration line: the registered value, and what the module does without
+// a line.
+export const UNWRITABLE_DEFAULTS = new Map([
+  [
+    'DaemonHtmlCacheGrace',
+    {
+      registered: '-1',
+      note: 'not set: 3600 under `DaemonHtmlCacheServeScope agents`, 0 under `all`. `-1` is not a value you can write.',
+    },
+  ],
+]);
+
+// Options the module registers for its own use. nginx and IIS look a name up in
+// the option table and so accept a line with one, but no configuration should:
+// DaemonHtmlCachePolicyRefused records a refused DaemonHtmlCachePolicy line,
+// and any value keeps the site's HTML cache from storing and serving.
+export const INTERNAL_OPTIONS = new Set(['DaemonHtmlCachePolicyRefused']);
+
 // Options whose accepted values are parsed by a dedicated function; the
 // generator reads the literals that function compares against.
 const ENUM_PARSERS = [
@@ -262,7 +282,7 @@ const NGINX_ONLY_DIRECTIVES = [
     name: 'UseNativeFetcher',
     scope: 'process',
     description:
-      "Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in serf fetcher.",
+      "Use nginx's own event-driven fetcher for the resource fetches the module makes, instead of the built-in fetcher, which uses libcurl.",
   },
   {
     name: 'NativeFetcherMaxKeepaliveRequests',
@@ -283,12 +303,16 @@ const NGINX_ONLY_DIRECTIVES = [
   },
 ];
 
-// IIS-only directives handled by name in IisRewriteOptions::ParseAndSetOptions
-// (iis_rewrite_options.cpp). They set a process global, not a RewriteOptions
-// property, so the source carries no help string; the description summarizes
-// the handler and IisAdminAccessAllowed (iis_local_request.h). `global` names
-// the bool the handler sets, whose initializer is the default. The scope is
-// what GetOptionScope returns for a name on none of its lists.
+// IIS-only directives handled by name in iis_rewrite_options.cpp, in
+// IisRewriteOptions::ParseAndSetOptions or a function it calls. They set a
+// process global, not a RewriteOptions property, so the source carries no help
+// string; the description summarizes the handler and the code that reads the
+// global (IisAdminAccessAllowed in iis_local_request.h, WriteModuleEvent in
+// iis_event_log.cc). `global` names the bool the handler sets, whose
+// initializer (in `globalFile`, or else in iis_rewrite_options.cpp) is the
+// default; a word without a value has none. `test` is the comparison that
+// handles the name, where it is not `IsDirective(directive, "<name>")`. The
+// scope is what GetOptionScope returns for a name on none of its lists.
 const IIS_ONLY_DIRECTIVES = [
   {
     name: 'InfoUrlsLocalOnly',
@@ -299,6 +323,24 @@ const IIS_ONLY_DIRECTIVES = [
     contextIis: ['pagespeed.config (a match rule does not limit it)'],
     description:
       "Serve the admin (including cache purge), statistics, console and message pages to local requests only. With off, they are served to every request, unless an allowlist (AdminDomains, StatisticsDomains, ConsoleDomains, MessagesDomains, GlobalAdminDomains and GlobalStatisticsDomains) is set for that page; the request's host name (its Host header) must then match it. A request whose host name is on a configured allowlist is served even when it is not local. The value applies to the whole IIS process, not to one site.",
+  },
+  {
+    name: 'UseEventLog',
+    test: 'StringCaseEqual(name, "UseEventLog")',
+    global: 'logToEventLog',
+    globalFile: 'pagespeed/iis/iis_message_handler.cpp',
+    scope: 'directory',
+    contextIis: ['pagespeed.config (a match rule does not limit it)'],
+    description:
+      "Write the module's warnings and errors to the Windows Application event log, with the source PageSpeed. Fatal errors and problems with the optimizer service are written there regardless. The value applies to the whole IIS worker process, not to one site.",
+  },
+  {
+    name: 'diagnose',
+    noValue: true,
+    scope: 'directory',
+    contextIis: ['pagespeed.config (a match rule does not limit it)'],
+    description:
+      'Turn on debug output, which you can read with DebugView, for every site in the same worker process. Remove the line and recycle the application pool when you are done.',
   },
 ];
 
@@ -453,7 +495,7 @@ const AREA_RULES = [
   ['Bot authentication and licensing', /^(WebBotAuth|RslCap)/],
   [
     'Statistics, console and logging',
-    /(Statistics|AdminDomains|AdminPath|ConsoleDomains|ConsolePath|MessagesDomains|MessagesPath|MessageBufferSize|^Log|ListOutstandingUrlsOnError|InstallCrashHandler|ReportUnloadTime|SlowFileLatencyUs|StrictAdminAccess|UsePerVHostStatistics|MaxRewriteInfoLogSize|InfoUrlsLocalOnly|TreatProxiedRequestsAsLocal|AutoCreateLogDir)/,
+    /(Statistics|AdminDomains|AdminPath|ConsoleDomains|ConsolePath|MessagesDomains|MessagesPath|MessageBufferSize|^Log|ListOutstandingUrlsOnError|InstallCrashHandler|ReportUnloadTime|SlowFileLatencyUs|StrictAdminAccess|UsePerVHostStatistics|MaxRewriteInfoLogSize|InfoUrlsLocalOnly|TreatProxiedRequestsAsLocal|AutoCreateLogDir|^UseEventLog$|^diagnose$)/,
   ],
   [
     'Images',
@@ -521,7 +563,7 @@ export function argsFor(type, enumValues) {
   }
 }
 
-function syntaxFor(name, args, platforms, master = false) {
+function syntaxFor(name, args, platforms, master = false, argsIis = args) {
   const apache = master ? 'ModPagespeed' : `ModPagespeed${name}`;
   const nginx = master ? 'pagespeed' : `pagespeed ${name}`;
   const tail = args ? ` ${args}` : '';
@@ -531,7 +573,7 @@ function syntaxFor(name, args, platforms, master = false) {
   };
   // IIS spells a directive like nginx, without the semicolon. Only the
   // IIS-only entries carry the key (see buildModuleDirectives).
-  if (platforms.includes('iis')) syntax.iis = `${nginx}${tail}`;
+  if (platforms.includes('iis')) syntax.iis = `${nginx}${argsIis ? ` ${argsIis}` : ''}`;
   return syntax;
 }
 
@@ -650,7 +692,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
   const byName = new Map();
   for (const r of registrations) {
     const name = resolveName(r.nameTok);
-    if (!name) continue;
+    if (!name || INTERNAL_OPTIONS.has(name)) continue;
     const scope = SCOPE_BY_TOKEN[r.scopeTok?.trim().replace(/^(?:\w+::)+/, '')] ?? null;
     if (!scope) warnings.push(`unresolved scope ${r.scopeTok} for ${name}`);
     const keywords = KEYWORD_LIST_DEFAULTS.has(name);
@@ -659,6 +701,10 @@ export function buildModuleDirectives(moduleSrc, warnings) {
       : resolveDefaultTok(r.defaultTok, r.src);
     if (def === null && !keywords) {
       warnings.push(`unresolved default for ${name}: ${r.defaultTok}`);
+    }
+    const unwritable = UNWRITABLE_DEFAULTS.get(name);
+    if (unwritable && String(def) !== unwritable.registered) {
+      warnings.push(`${name} is no longer registered with ${unwritable.registered}: ${def}`);
     }
     const help = normalizeHelp(r.help);
     // mod_instaweb.cc registers an Apache directive only for options that
@@ -691,7 +737,8 @@ export function buildModuleDirectives(moduleSrc, warnings) {
       scope,
       valueType,
       args: argsFor(valueType, enumValues),
-      default: def,
+      default: unwritable ? null : def,
+      defaultNote: unwritable?.note,
       description: help,
       descriptionSource: help === null ? null : 'source',
       descriptionByPlatform: {},
@@ -842,6 +889,9 @@ export function buildModuleDirectives(moduleSrc, warnings) {
     'pagespeed/iis/iis_rewrite_options.cpp',
     'IIS server_only_options',
   );
+  // The one-word switches IIS reads: on, off and unplugged, but not standby.
+  const iisWords = parseIisSingleWords(iisCc);
+  requireEntries(iisWords, 'pagespeed/iis/iis_rewrite_options.cpp', 'IIS one-word switches');
   const nginxScopeFor = (name) =>
     inList(mainOnly, name) ? 'process' : inList(serverOnly, name) ? 'server' : 'directory';
 
@@ -877,9 +927,10 @@ export function buildModuleDirectives(moduleSrc, warnings) {
         scope: 'directory',
         valueType: 'enum',
         args: (enabledValues ?? ['on', 'off']).join('|'),
+        argsIis: enabledValues.filter((v) => iisWords.includes(v)).join('|'),
         default: null,
         description:
-          'The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.',
+          'The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block. On IIS, set standby with `pagespeed EnableRewriting standby`.',
         descriptionSource: 'generator',
         descriptionByPlatform: {},
         platforms: ['apache', 'nginx'],
@@ -1023,22 +1074,30 @@ export function buildModuleDirectives(moduleSrc, warnings) {
   for (const name of iisHandled) {
     if (!iisKnown.has(name)) warnings.push(`IIS handles directive ${name} by name; classify it`);
   }
+  for (const word of iisWords) {
+    if (!enabledValues.includes(word) && !iisKnown.has(word)) {
+      warnings.push(`IIS handles the single word ${word}; classify it`);
+    }
+  }
   for (const d of IIS_ONLY_DIRECTIVES) {
     if (byName.has(d.name)) continue;
-    if (!iisClean.includes(`IsDirective(directive, "${d.name}")`)) {
+    if (!iisClean.includes(d.test ?? `IsDirective(directive, "${d.name}")`)) {
       warnings.push(`IIS directive ${d.name} is no longer handled in iis_rewrite_options.cpp`);
       continue;
     }
-    const init = new RegExp(`\\bbool ${d.global} = (true|false);`).exec(iisClean);
-    if (!init) warnings.push(`unresolved default for ${d.name}: ${d.global}`);
+    const globalSrc = d.globalFile ? stripComments(p(d.globalFile)) : iisClean;
+    const init = d.noValue
+      ? null
+      : new RegExp(`\\bbool ${d.global}\\s*=\\s*(true|false);`).exec(globalSrc);
+    if (!init && !d.noValue) warnings.push(`unresolved default for ${d.name}: ${d.global}`);
     byName.set(d.name, {
       name: d.name,
       kind: 'directive',
       origin: 'iis',
       id: null,
       scope: d.scope,
-      valueType: 'bool',
-      args: 'on|off',
+      valueType: d.noValue ? null : 'bool',
+      args: d.noValue ? '' : 'on|off',
       default: init ? (init[1] === 'true' ? 'on' : 'off') : null,
       description: d.description,
       descriptionSource: 'generator',
@@ -1166,7 +1225,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
             : (d.scopeIis ?? d.scope);
         context.iis = d.contextIis ?? IIS_CONTEXT_BY_SCOPE[iisScope] ?? null;
       }
-      const syntax = syntaxFor(d.name, d.args, d.platforms, d.master === true);
+      const syntax = syntaxFor(d.name, d.args, d.platforms, d.master === true, d.argsIis);
       if (d.apacheName) syntax.apache = `${d.apacheName} ${d.args}>`;
       return {
         name: d.name,
@@ -1175,6 +1234,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
         platforms: [...d.platforms].sort(),
         syntax,
         default: d.default,
+        defaultNote: d.defaultNote,
         defaultApache: d.defaultApache,
         defaultIis: d.defaultIis,
         context,

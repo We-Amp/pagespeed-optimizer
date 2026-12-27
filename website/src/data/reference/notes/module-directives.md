@@ -220,6 +220,12 @@ Keep this on a different path from `FileCachePath`. The worker creates the
 volume under its `--cache-dir`; see
 [Worker and reverse-proxy configuration](/docs/worker-configuration/#--cache-dir).
 
+## CacheFragment
+
+When it is empty, the module derives a separate one for each site on nginx,
+Apache and IIS. On Envoy it is derived from the domain name. Set the same value
+on sites that should share a cache, and only on sites you run together.
+
 ## UseExperimentalJsMinifier
 
 Deprecated since v1.15.0+r21: the tokenizer-based minifier is the only

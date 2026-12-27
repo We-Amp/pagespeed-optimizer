@@ -231,9 +231,10 @@ A 403 or 404 means the pages are restricted, on another path or not set. On
 IIS, `InfoUrlsLocalOnly` (on by default) admits only the local machine; on
 Apache and nginx, `AdminDomains` and the `location` blocks decide. Stop and
 ask. Never widen `AdminDomains`, `InfoUrlsLocalOnly` or the `location` blocks to
-reach the pages. If the grep prints nothing, do not read that as zero: the page
-may only render in a browser. Open `$A/statistics` in a browser on the server,
-read the counters there, or write "not readable with curl" in the report.
+reach the pages. If the grep prints nothing, do not read that as zero.
+`$A/statistics` answers with JSON: look at the whole answer, or open
+`$A/#/statistics` in a browser on the server. If neither works, write "not
+readable with curl" in the report.
 
 Read the counters:
 
@@ -246,8 +247,8 @@ Read the counters:
   because of a `Disallow` or a domain mismatch.
 - `rule_pack_load_errors` above 0: a rule pack did not load.
 
-The Overview page raises alerts such as "Optimizer unreachable" and "Optimizer
-health check failing"; either means the module serves without the worker.
+The Overview page raises alerts such as "Optimizer not answering" and
+"Optimizer health check failing"; either means the module serves without the worker.
 
 Rule packs, only when the page exists (it ships with the `rule_packs` filter):
 

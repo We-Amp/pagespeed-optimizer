@@ -3,7 +3,7 @@ title: 'Downstream caching with nginx proxy_cache and Varnish'
 description: 'Cache mod_pagespeed HTML in nginx proxy_cache or Varnish: key it on PS-CapabilityList, let the module purge stale pages, and keep beacons flowing.'
 order: 24.5
 group: 'Configure'
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 ---
 
 Put a cache such as nginx `proxy_cache` or Varnish in front of the server that runs mod_pagespeed and it can serve the optimized HTML without involving the module. Out of the box that does not work, for two reasons. The module marks rewritten HTML as uncacheable, and the HTML it produces depends on the client: the first request for a page is served before the images are optimized, and the markup differs for browsers that accept WebP or AVIF. This page sets up the cache so that it stores one correct copy per client class, and is told when a copy has been superseded.
@@ -251,7 +251,7 @@ sub vcl_deliver {
 
 Every subroutine above falls through to Varnish's built-in one, which passes on requests with a cookie or an `Authorization` header and does not store a page that is `private` or sets a cookie. Keep it that way: do not end `vcl_recv` with `return (hash)` or `vcl_backend_response` with `return (deliver)`. If you remove cookies in `vcl_recv` to get more hits, remove only those your site does not read, such as analytics cookies, and never one that it uses to recognize a visitor.
 
-Keep `.pagespeed.` files out of this cache: a cache that stores them duplicates the module's cache and has to be purged when a file changes, which nothing does. If you terminate TLS in front of Varnish, the page the module sees still has to be HTTPS; see [Behind a TLS terminator, load balancer or CDN](/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn).
+The example above keeps `.pagespeed.` files out of this cache, because storing them duplicates the module's cache. You can store them if you want: a proxy or CDN may cache `.pagespeed.` files for as long as their `Cache-Control` header says. You do not have to purge them when a file changes: the changed file gets a new URL. If you terminate TLS in front of Varnish, the page the module sees still has to be HTTPS; see [Behind a TLS terminator, load balancer or CDN](/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn).
 
 ## If the cache never gets a hit
 

@@ -13,6 +13,7 @@
 // layouts must parse to the same entries, and a layout the parsers do not know
 // must fail the generator loudly instead of silently dropping directives.
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   parseApacheCommandTable,
@@ -20,13 +21,19 @@ import {
 } from '../../scripts/lib/reference-parsers.mjs';
 import {
   CONTEXT_BY_SCOPE,
+  INTERNAL_OPTIONS,
   KEYWORD_LIST_DEFAULTS,
   SCOPE_BY_TOKEN,
+  UNWRITABLE_DEFAULTS,
   argsFor,
   checkDirectiveCount,
   requireEntries,
   requireNoProblems,
 } from '../../scripts/generate-references.mjs';
+
+const { directives } = JSON.parse(
+  readFileSync(new URL('../../src/data/reference/module-directives.json', import.meta.url), 'utf8'),
+) as { directives: { name: string; default: string | null; defaultNote?: string }[] };
 
 // The 2.9.2 layout: the table and its constants in mod_instaweb.cc.
 const OLD_MOD_INSTAWEB = `
@@ -89,6 +96,19 @@ describe('options of mod_pagespeed 2.14.0', () => {
     expect(KEYWORD_LIST_DEFAULTS.get('IgnoreClientDirectives')).toBe('reload-files');
     // Not set is not `none`: they differ on a console with PublicAdminAccess.
     expect(KEYWORD_LIST_DEFAULTS.get('BlockPurges')).toBeNull();
+  });
+
+  it('does not give a default that a configuration line refuses', () => {
+    for (const [name, { note }] of UNWRITABLE_DEFAULTS) {
+      const d = directives.find((x) => x.name === name);
+      expect(d?.default, name).toBeNull();
+      expect(d?.defaultNote, name).toBe(note);
+    }
+  });
+
+  it('leaves the options the module sets itself out of the reference', () => {
+    expect(INTERNAL_OPTIONS.has('DaemonHtmlCachePolicyRefused')).toBe(true);
+    for (const d of directives) expect(INTERNAL_OPTIONS.has(d.name), d.name).toBe(false);
   });
 });
 
