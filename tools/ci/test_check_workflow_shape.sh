@@ -227,6 +227,26 @@ expect_bad bad-ip 'rule e'
 expect_bad bad-home 'rule e'
 expect_bad bad-port 'rule e'
 expect_bad bad-cache-host-bare 'cache-auth'
+# release-cache: release packages are built without the shared cache.
+expect_good good-release-cache
+expect_bad bad-release-cache-host 'names the shared cache'
+expect_bad bad-release-cache-value '--remote_cache with a value'
+expect_bad bad-release-cache-config 'config without --remote_cache='
+expect_bad bad-release-cache-order 'config without --remote_cache='
+expect_bad bad-release-cache-uploads 'config without --remote_cache='
+expect_bad bad-release-cache-win-root 'uses the shared output root'
+expect_bad bad-release-cache-cache-root 'a cache directory that is not release-only'
+expect_bad bad-release-cache-mount 'mounts a cache directory that is not release-only'
+expect_bad bad-release-cache-disk '--disk_cache is not release-only'
+expect_bad bad-release-cache-win-literal-root '--output_user_root is not release-only'
+expect_bad bad-release-cache-win-root-variable 'the Windows output root is not release-only'
+expect_bad bad-release-cache-win-no-root 'a Windows Bazel command without the release output root'
+expect_bad bad-release-cache-vendor-base 'without an output base of its own'
+expect_bad bad-release-cache-vendor-fixed-base 'the vendor output base is not a new temporary directory'
+expect_bad bad-release-cache-vendor-repo '--repository_cache is not release-only'
+expect_bad bad-release-cache-vendor-repo-variable 'REPO_CACHE is not release-only'
+expect_bad bad-release-cache-two-commands 'config without --remote_cache='
+expect_bad bad-release-cache-missing 'listed in RELEASE_BUILD_FILES but missing'
 
 # ci-dev-full-input: the good tree's ci-dev caller has a full job that uses
 # pipeline-full.yml@ci-dev (accepted by the good-tree case above); the same

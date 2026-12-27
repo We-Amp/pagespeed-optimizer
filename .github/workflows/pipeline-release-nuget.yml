@@ -297,14 +297,24 @@ jobs:
         if: ${{ runner.environment == 'github-hosted' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/optimizer-bazel-repo
-          key: optimizer-repo-cache-${{ hashFiles('MODULE.bazel', '.bazelversion', 'bazel/**', 'third_party/**') }}
+          path: ${{ runner.temp }}/release-bazel-repo
+          key: optimizer-release-repo-cache-${{ hashFiles('MODULE.bazel', '.bazelversion', 'bazel/**', 'third_party/**') }}
           restore-keys: |
-            optimizer-repo-cache-
+            optimizer-release-repo-cache-
 
       - name: Vendor all dependencies
         run: |
-          bazel vendor --vendor_dir=vendor "--repository_cache=${HOME}/.cache/optimizer-bazel-repo" //...
+          set -euo pipefail
+          # The vendored tree goes into the packages' source: fetch it with a
+          # fresh output base and a repository cache of this lane
+          # (tools/ci/check-workflow-shape.sh, rule release-cache). A hosted
+          # runner restores that cache above.
+          REPO_CACHE="${RUNNER_TEMP}/release-bazel-repo"
+          [ "$RUNNER_ENVIRONMENT" = github-hosted ] || rm -rf "$REPO_CACHE"
+          OUTPUT_BASE="$(mktemp -d "${RUNNER_TEMP}/release-vendor.XXXXXX")"
+          echo "VENDOR_OUTPUT_BASE=${OUTPUT_BASE}" >> "$GITHUB_ENV"
+          bazel --output_base="$OUTPUT_BASE" vendor --vendor_dir=vendor \
+            "--repository_cache=${REPO_CACHE}" //...
           if [ -d vendor/cyclone ]; then
             echo "Cyclone commit: $(git -C vendor/cyclone rev-parse HEAD 2>/dev/null || echo 'not a git repo')"
           fi
@@ -325,6 +335,17 @@ jobs:
             .
           zstd -t "$TARBALL"
           echo "Tarball: $(basename "$TARBALL") ($(du -h "$TARBALL" | cut -f1))"
+
+      # After the tarball: vendor/ can hold links into the output base, which
+      # the tarball resolves.
+      - name: Remove the vendor step's output base and repository cache
+        if: ${{ always() && runner.environment != 'github-hosted' }}
+        run: |
+          [ -n "${VENDOR_OUTPUT_BASE:-}" ] || exit 0
+          bazel --output_base="$VENDOR_OUTPUT_BASE" shutdown || true
+          chmod -R u+w "$VENDOR_OUTPUT_BASE" 2>/dev/null || true
+          rm -rf "$VENDOR_OUTPUT_BASE" "${RUNNER_TEMP}/release-bazel-repo" ||
+            echo "::warning::the vendor step's output base or repository cache could not be removed"
 
       # Already zstd-compressed: no second compression pass.
       - name: Upload the source tarball
@@ -475,31 +496,10 @@ jobs:
           CONTENT_IMAGE=$(bash tools/ci/ensure-dev-image.sh "$IMAGE_ARCH" docker)
           echo "DOCKER_IMAGE=${CONTENT_IMAGE}" >> "$GITHUB_ENV"
 
-      # The remote cache is used only when the runner environment names it;
-      # otherwise the trailing empty --remote_cache= disables the cache the
-      # release config chains.
-      - name: Remote cache settings
-        run: |
-          if [ -n "${BAZEL_CACHE_HOST:-}" ]; then
-            # The cache alias plus the optional credentials mount; every flag is one
-            # word, so the joined string is expanded unquoted by the docker run steps.
-            # A tag cut before the helper existed has no such file: the cache alias alone.
-            CACHE_ARGS=()
-            if [ -f "${GITHUB_WORKSPACE}/tools/ci/remote-cache-docker-args.sh" ]; then
-              source "${GITHUB_WORKSPACE}/tools/ci/remote-cache-docker-args.sh"
-              remote_cache_docker_args CACHE_ARGS
-            else
-              CACHE_ARGS+=(--add-host="bazel-remote-cache:${BAZEL_CACHE_HOST}")  # predates remote-cache-docker-args.sh
-            fi
-            echo "DOCKER_CACHE_HOST_ARG=${CACHE_ARGS[*]}" >> "$GITHUB_ENV"
-            echo "BAZEL_CACHE_FLAG=" >> "$GITHUB_ENV"
-            echo "using the remote Bazel cache from the runner environment"
-          else
-            echo "DOCKER_CACHE_HOST_ARG=" >> "$GITHUB_ENV"
-            echo "BAZEL_CACHE_FLAG=--remote_cache=" >> "$GITHUB_ENV"
-            echo "::notice::BAZEL_CACHE_HOST not set: building without the remote cache (docs/ci/runner-environment.md)"
-          fi
-
+      # The packages are built without the shared build cache: every Bazel
+      # command of this lane turns off the one the configs chain
+      # (tools/ci/check-workflow-shape.sh, rule release-cache).
+      #
       # The NuGet flavour: telemetry attribution copts, the same as
       # build-native.sh. libc++/libc++abi/libunwind are statically linked
       # into both binaries; there are no separate shared libraries to ship.
@@ -515,11 +515,11 @@ jobs:
           fi
           set -euo pipefail
           mkdir -p "${GITHUB_WORKSPACE}/release-artifacts"
-          docker run --rm --init ${DOCKER_CACHE_HOST_ARG} \
+          docker run --rm --init \
             --memory="${SLOT_MEM}" --memory-swap="${SLOT_MEM}" \
             --user "$(id -u):$(id -g)" \
             -e HOME=/workspace \
-            -e BAZEL_RELEASE_CONFIG -e BAZEL_CACHE_FLAG \
+            -e BAZEL_RELEASE_CONFIG \
             -v "${GITHUB_WORKSPACE}:/workspace" \
             -w /workspace \
             "${DOCKER_IMAGE}" \
@@ -531,9 +531,9 @@ jobs:
                 "--copt=-DPAGESPEED_DISTRIBUTION=\"nuget\""
               )
               BAZEL="bazel --output_user_root=/tmp/bazel-out"
-              $BAZEL build --vendor_dir=vendor "--config=${BAZEL_RELEASE_CONFIG}" ${BAZEL_CACHE_FLAG:+"$BAZEL_CACHE_FLAG"} \
+              $BAZEL build --vendor_dir=vendor "--config=${BAZEL_RELEASE_CONFIG}" --remote_cache= --remote_upload_local_results=false \
                 "${WORKER_COPTS[@]}" //...
-              $BAZEL build --vendor_dir=vendor "--config=${BAZEL_RELEASE_CONFIG}" ${BAZEL_CACHE_FLAG:+"$BAZEL_CACHE_FLAG"} \
+              $BAZEL build --vendor_dir=vendor "--config=${BAZEL_RELEASE_CONFIG}" --remote_cache= --remote_upload_local_results=false \
                 "${WORKER_COPTS[@]}" \
                 //lib/pagespeed:libpagespeed.so //src/worker:factory_worker
               bash tools/assert-binary-hardening.sh bazel-bin/lib/pagespeed/libpagespeed.so
@@ -559,11 +559,11 @@ jobs:
           fi
           set -euo pipefail
           mkdir -p "${GITHUB_WORKSPACE}/docker-artifacts"
-          docker run --rm --init ${DOCKER_CACHE_HOST_ARG} \
+          docker run --rm --init \
             --memory="${SLOT_MEM}" --memory-swap="${SLOT_MEM}" \
             --user "$(id -u):$(id -g)" \
             -e HOME=/workspace \
-            -e BAZEL_RELEASE_CONFIG -e BAZEL_CACHE_FLAG \
+            -e BAZEL_RELEASE_CONFIG \
             -v "${GITHUB_WORKSPACE}:/workspace" \
             -w /workspace \
             "${DOCKER_IMAGE}" \
@@ -571,7 +571,7 @@ jobs:
               set -e
               OUT=/workspace/docker-artifacts
               bazel --output_user_root=/tmp/bazel-out \
-                build --vendor_dir=vendor "--config=${BAZEL_RELEASE_CONFIG}" ${BAZEL_CACHE_FLAG:+"$BAZEL_CACHE_FLAG"} \
+                build --vendor_dir=vendor "--config=${BAZEL_RELEASE_CONFIG}" --remote_cache= --remote_upload_local_results=false \
                 //src/worker:factory_worker //src/nginx:ngx_pagespeed_module.so
               bash tools/assert-binary-hardening.sh bazel-bin/src/nginx/ngx_pagespeed_module.so
               cp -L bazel-bin/src/worker/factory_worker "$OUT/"
@@ -672,19 +672,7 @@ jobs:
             SLOT_JOBS='HOST_CPUS*.75' SLOT_CPUS='' SLOT_MEM=55g
           fi
           set -euo pipefail
-          EXTRA_DOCKER=()
-          CACHE_FLAG="--remote_cache="
-          if [ -n "${BAZEL_CACHE_HOST:-}" ]; then
-            # A tag cut before the helper existed has no such file: the cache alias alone.
-            if [ -f "${GITHUB_WORKSPACE}/tools/ci/remote-cache-docker-args.sh" ]; then
-              source "${GITHUB_WORKSPACE}/tools/ci/remote-cache-docker-args.sh"
-              remote_cache_docker_args EXTRA_DOCKER
-            else
-              EXTRA_DOCKER+=(--add-host="bazel-remote-cache:${BAZEL_CACHE_HOST}")  # predates remote-cache-docker-args.sh
-            fi
-            CACHE_FLAG=""
-          fi
-          docker run --rm --init ${EXTRA_DOCKER[@]+"${EXTRA_DOCKER[@]}"} \
+          docker run --rm --init \
             --memory="${SLOT_MEM}" --memory-swap="${SLOT_MEM}" \
             --user "$(id -u):$(id -g)" \
             -e HOME=/workspace \
@@ -692,7 +680,7 @@ jobs:
             -w /workspace \
             "${DOCKER_IMAGE}" \
             bazel --output_user_root=/tmp/bazel-out \
-              test --vendor_dir=vendor "--config=${BAZEL_RELEASE_CONFIG}" ${CACHE_FLAG:+"$CACHE_FLAG"} --nocache_test_results \
+              test --vendor_dir=vendor "--config=${BAZEL_RELEASE_CONFIG}" --remote_cache= --remote_upload_local_results=false --nocache_test_results \
               //test/... //lib/pagespeed:pagespeed_test \
               //lib/image/vtracer_ffi:vtracer_ffi_test 2>&1 | tee "${RUNNER_TEMP}/bazel-test.log"
       - name: Report flaky tests
@@ -850,15 +838,12 @@ jobs:
           $env:PATH = "C:\msys64\usr\bin;C:\Program Files\NASM;$env:PATH"
           # A short output root keeps Windows paths under the length limit;
           # CI_WIN_BAZEL_OUTPUT_ROOT in the runner environment overrides it.
-          $outRoot = $(if ($env:CI_WIN_BAZEL_OUTPUT_ROOT) { $env:CI_WIN_BAZEL_OUTPUT_ROOT } else { Join-Path $env:SystemDrive 'b' }) -replace '\\', '/'
+          # The release lane has a directory of its own under that root.
+          $outRoot = ($(if ($env:CI_WIN_BAZEL_OUTPUT_ROOT) { $env:CI_WIN_BAZEL_OUTPUT_ROOT } else { Join-Path $env:SystemDrive 'b' }) -replace '\\', '/').TrimEnd('/') + '/r'
           $startup = @("--output_user_root=$outRoot")
           $cacheArgs = @()
           if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') { $cacheArgs += '--disk_cache=C:/bazel-disk' }
-          if ($env:BAZEL_REMOTE_CACHE_URL) {
-            Write-Host 'using the remote Bazel cache from the runner environment'
-            $cacheArgs += "--remote_cache=$env:BAZEL_REMOTE_CACHE_URL"
-          }
-          $common = @('--vendor_dir=vendor', '--config=windows', '--config=opt', '--stamp') + $cacheArgs + @(
+          $common = @('--vendor_dir=vendor', '--config=windows', '--config=opt', '--stamp', '--remote_cache=', '--remote_upload_local_results=false') + $cacheArgs + @(
             '--copt=-DPAGESPEED_SERVER=\"aspnetcore\"',
             '--copt=-DPAGESPEED_DISTRIBUTION=\"nuget\"')
           bazelisk @startup build @common -- //lib/... //src/... //test/...
@@ -888,6 +873,18 @@ jobs:
           path: unsigned-output/*
           retention-days: 7
           if-no-files-found: error
+
+      # The output root above belongs to the release lane; its output base does
+      # not stay on the runner.
+      - name: Remove the output base of this build
+        if: ${{ always() && runner.environment != 'github-hosted' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $outRoot = ($(if ($env:CI_WIN_BAZEL_OUTPUT_ROOT) { $env:CI_WIN_BAZEL_OUTPUT_ROOT } else { Join-Path $env:SystemDrive 'b' }) -replace '\\', '/').TrimEnd('/') + '/r'
+          bazelisk "--output_user_root=$outRoot" clean --expunge
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning::the output base of the release build could not be removed (exit $LASTEXITCODE)" }
+          exit 0
 
   windows-release-build-hosted:
     name: Windows Release Build (hosted)
@@ -1111,13 +1108,25 @@ jobs:
           $env:PATH = "C:\msys64\usr\bin;C:\Program Files\NASM;$env:PATH"
           # A short output root keeps Windows paths under the length limit;
           # CI_WIN_BAZEL_OUTPUT_ROOT in the runner environment overrides it.
-          $outRoot = $(if ($env:CI_WIN_BAZEL_OUTPUT_ROOT) { $env:CI_WIN_BAZEL_OUTPUT_ROOT } else { Join-Path $env:SystemDrive 'b' }) -replace '\\', '/'
+          # The release lane has a directory of its own under that root.
+          $outRoot = ($(if ($env:CI_WIN_BAZEL_OUTPUT_ROOT) { $env:CI_WIN_BAZEL_OUTPUT_ROOT } else { Join-Path $env:SystemDrive 'b' }) -replace '\\', '/').TrimEnd('/') + '/r'
           $startup = @("--output_user_root=$outRoot")
           $cacheArgs = @()
           if ($env:RUNNER_ENVIRONMENT -eq 'github-hosted') { $cacheArgs += '--disk_cache=C:/bazel-disk' }
-          if ($env:BAZEL_REMOTE_CACHE_URL) { $cacheArgs += "--remote_cache=$env:BAZEL_REMOTE_CACHE_URL" }
-          bazelisk @startup test --vendor_dir=vendor --config=windows --config=opt --stamp --nocache_test_results @cacheArgs //test/...
+          bazelisk @startup test --vendor_dir=vendor --config=windows --config=opt --stamp '--remote_cache=' --remote_upload_local_results=false --nocache_test_results @cacheArgs //test/...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The output root above belongs to the release lane; its output base does
+      # not stay on the runner.
+      - name: Remove the output base of this build
+        if: ${{ always() && runner.environment != 'github-hosted' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $outRoot = ($(if ($env:CI_WIN_BAZEL_OUTPUT_ROOT) { $env:CI_WIN_BAZEL_OUTPUT_ROOT } else { Join-Path $env:SystemDrive 'b' }) -replace '\\', '/').TrimEnd('/') + '/r'
+          bazelisk "--output_user_root=$outRoot" clean --expunge
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning::the output base of the release build could not be removed (exit $LASTEXITCODE)" }
+          exit 0
 
   windows-release-tests-hosted:
     name: Windows Release Tests (hosted)
@@ -1173,8 +1182,7 @@ jobs:
       - name: Build all targets + the NuGet binaries (release)
         run: |
           set -euo pipefail
-          CACHE_FLAG="--remote_cache=${BAZEL_REMOTE_CACHE_URL:-}"
-          COMMON=(--vendor_dir=vendor --config=ci-macos --config=opt --stamp "$CACHE_FLAG"
+          COMMON=(--vendor_dir=vendor --config=ci-macos --config=opt --stamp --remote_cache= --remote_upload_local_results=false
             '--copt=-DPAGESPEED_SERVER="aspnetcore"'
             '--copt=-DPAGESPEED_DISTRIBUTION="nuget"')
           bazel build "${COMMON[@]}" //...
@@ -1212,7 +1220,7 @@ jobs:
         run: |
           set -o pipefail
           bazel test --vendor_dir=vendor --config=ci-macos --config=opt --stamp --nocache_test_results \
-            "--remote_cache=${BAZEL_REMOTE_CACHE_URL:-}" //test/... 2>&1 | tee "${RUNNER_TEMP}/bazel-test.log"
+            --remote_cache= --remote_upload_local_results=false //test/... 2>&1 | tee "${RUNNER_TEMP}/bazel-test.log"
       - name: Report flaky tests
         if: ${{ !cancelled() }}
         run: |

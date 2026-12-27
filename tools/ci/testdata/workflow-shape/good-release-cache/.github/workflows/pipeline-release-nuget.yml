@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2024-2026 We-Amp B.V.
+# Fixture: release builds with the shared cache turned off.
+name: pipeline-release-nuget
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          # A comment may name it: BAZEL_CACHE_HOST.
+          bazel build --vendor_dir=vendor "--config=${BAZEL_RELEASE_CONFIG}" \
+            --remote_cache= --remote_upload_local_results=false //src/worker:factory_worker
+          COMMON=(--config=ci-macos --config=opt --remote_cache= --remote_upload_local_results=false)
+          bazel build "${COMMON[@]}" //...
+          OUTPUT_BASE="$(mktemp -d "${RUNNER_TEMP}/release-vendor.XXXXXX")"
+          REPO_CACHE="${RUNNER_TEMP}/release-bazel-repo"
+          bazel --output_base="$OUTPUT_BASE" vendor --vendor_dir=vendor "--repository_cache=${REPO_CACHE}" //...
+          bazelisk "--output_user_root=$outRoot" shutdown
