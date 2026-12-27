@@ -1293,7 +1293,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 
 ### Beacons causing unexpected POST requests
 
-**Cause:** Filters like [`lazyload_images`](/docs/image-filters/#lazyload_images), `defer_javascript`, and `prioritize_critical_css` use a [JavaScript beacon](/pagespeed-markers/#pagespeed-beacon) to report client-side data. The beacon sends POST requests to the beacon URL.
+**Cause:** Filters like [`lazyload_images`](/docs/image-filters/#lazyload_images), `prioritize_critical_css`, and `add_instrumentation` use a [JavaScript beacon](/pagespeed-markers/#pagespeed-beacon) to report client-side data. The beacon sends POST requests to the beacon URL.
 
 **Fix:**
 
