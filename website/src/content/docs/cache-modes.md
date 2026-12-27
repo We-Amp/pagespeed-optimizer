@@ -5,7 +5,7 @@ order: 23
 group: 'Configure'
 menu: true
 navLabel: 'Cache modes'
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 ---
 
 mod_pagespeed transforms your origin's content — optimizing images, minifying
@@ -210,9 +210,9 @@ Key properties:
 
 ### Cache path and size {#native-module-file-cache}
 
-The `FileCachePath` directive is accepted for compatibility, but Cyclone
-Cache uses its own storage location within that directory. Set the path and
-size:
+`FileCachePath` sets the directory of the cache. On nginx it is required wherever
+the module is on or in standby. Cyclone Cache keeps its own file inside that
+directory. Set the path and size:
 
 <!-- platform: nginx -->
 
@@ -880,7 +880,9 @@ The IIS module uses WinHTTP for resource fetching. WinHTTP handles SSL certifica
 
 A few more cache-related directives are covered by their one-line summary in
 the [configuration reference](/docs/configuration/): `CacheFragment` (default:
-auto) sets the cache partition key; `PurgeMethod` (default: none) sets the
+empty) sets the cache partition key. When it is empty, the module derives a
+separate one for each site. Set the same value on sites that should share a
+cache, and only on sites you run together. `PurgeMethod` (default: none) sets the
 HTTP method used for cache purge; `RateLimitBackgroundFetches` (default: on)
 rate-limits background fetches; `RedisReconnectionDelayMs` (default: 1000)
 sets the Redis reconnection delay. `InPlaceRewriteDeadlineMs` (default: 10)
