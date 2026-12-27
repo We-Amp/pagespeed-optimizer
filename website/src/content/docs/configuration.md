@@ -6,7 +6,7 @@ order: 20
 group: 'Configure'
 menu: true
 navLabel: 'Apache and nginx directives'
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 faq:
   - q: 'Where is the mod_pagespeed configuration file?'
     a: 'Apache reads `pagespeed.conf` from `/etc/apache2/mods-available/` (Debian, Ubuntu) or `/etc/httpd/conf.d/` (RHEL, AlmaLinux, Rocky); nginx reads `pagespeed` directives from `nginx.conf`, in the `http`, `server` or `location` block; IIS reads `pagespeed.config` from the site root or `%ProgramData%\We-Amp\PageSpeed\`.'
@@ -1594,6 +1594,17 @@ The HTML cache (experimental): off (default); report-only, the safe first step, 
 
 The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (experimental) stores a page with when neither the origin nor the server configuration sent any caching header (no Cache-Control or targeted Cache-Control such as CDN-Cache-Control, Edge-Control, Expires, Pragma, Surrogate-Control or X-Accel-Expires; an ETag or Last-Modified alone counts as none), for a request without credentials or a blocking cookie. Such a page is answered only to agents under DaemonHtmlCacheServeScope agents, never under all, and never past DaemonHtmlCacheMaxAge, grace included. Every other refusal still applies. Safe only when such pages are the same for every anonymous visitor. Needs optimizer C API 1.15.
 
+**Only safe when every page without caching headers is the same for every
+anonymous visitor.** Without this setting, the origin's own explicit lifetime is
+what says a page may be shared; with it, the module decides that for every page
+that says nothing. A page that differs by client IP address, country or region,
+`Accept-Language`, or a server-side A/B test, without a `Vary` naming it or a
+cookie that sets it apart, is stored for the first anonymous request for it and
+answered to every agent for the whole lifetime. Turn it on only for a site where
+that cannot happen, or give those pages `Cache-Control: private` or `no-store`.
+
+See [Pages without caching headers](/docs/html-cache/#pages-without-caching-headers).
+
 #### DaemonHtmlCacheCredentialed {#daemonhtmlcachecredentialed}
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheCredentialed value` (Apache) · `pagespeed DaemonHtmlCacheCredentialed value;` (nginx) · `pagespeed DaemonHtmlCacheCredentialed value` (IIS)
@@ -3025,7 +3036,12 @@ _The module source carries no help text for this option._
 - **Default:** `off`
 - **Context:** Apache: server config · nginx: http
 
-Ignore HTTP cache headers and TTLs
+Accepted, but it has no effect: the module reads the value and does not use it.
+
+You can remove the line; nothing else changes. To give your files a lifetime, send
+a `Cache-Control` or `Expires` header with them; see
+[Set Cache-Control headers](/docs/cache-control/). For files that have neither,
+[`ImplicitCacheTtlMs`](#implicitcachettlms) sets how long the module keeps them.
 
 #### HttpCacheCompressionLevel {#httpcachecompressionlevel}
 

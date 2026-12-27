@@ -8656,4 +8656,160 @@ TEST_F(HtmlParseTest, ElementAtTheNestingCapIsWrittenAsText) {
 // under Restart) is unreachable through the public API. The guard itself is
 // canonical code, exercised by every parse in this file.
 
+// Whether browsers would read what is written after the input as more of its
+// last tag or comment.
+TEST_F(HtmlParseTest, EndedInsideMarkup) {
+  // Parses input in one piece, and in two with a flush between them.
+  auto check = [this](std::string_view input, bool expected) {
+    for (size_t i = 0; i <= input.size(); ++i) {
+      html_parse_->StartParse("http://test.com/end.html");
+      EXPECT_FALSE(html_parse_->ended_inside_markup());
+      html_parse_->ParseText(input.substr(0, i));
+      html_parse_->Flush();
+      html_parse_->ParseText(input.substr(i));
+      html_parse_->FinishParse();
+      EXPECT_EQ(expected, html_parse_->ended_inside_markup())
+          << input << " flush at " << i;
+    }
+  };
+  for (const char* input :
+       {"<p>text<script src=x", "<p>text<script src=x ",
+        "<p>text<script src=\"x", "<p>text<script src='x y", "<p>text<b",
+        "<p>text<br /", "<p>text</p ", "<p>text</", "<p>text<", "<p>text<!-",
+        "<p>text<!-- c", "<p>text<!-- c -", "<p>text<!DOCTYPE", "<p>text<?x",
+        "<style>a</style ", "<body>text</body><img alt='"}) {
+    check(input, true);
+  }
+  for (const char* input :
+       {"", "text", "<p>text", "<p>text</p>", "<p>a < b", "<!-- c -->",
+        "<script>if (a < b)", "<style>a", "<textarea><b", "<title>a</title>"}) {
+    check(input, false);
+  }
+}
+
+namespace {
+
+// Records the names of the elements that start.
+class StartRecorder : public EmptyHtmlFilter {
+ public:
+  void StartDocument() override { starts_.clear(); }
+  void StartElement(HtmlElement* element) override {
+    if (!starts_.empty()) {
+      starts_ += " ";
+    }
+    starts_.append(element->name_str().data(), element->name_str().size());
+  }
+  [[nodiscard]] const char* Name() const override { return "StartRecorder"; }
+  [[nodiscard]] const std::string& starts() const { return starts_; }
+
+ private:
+  std::string starts_;
+};
+
+}  // namespace
+
+// Parses inputs as XHTML, CE-HTML and HTML.
+class HtmlXhtmlSectionTest : public HtmlParseTest {
+ protected:
+  struct Case {
+    const char* input;
+    const char* xhtml_starts;
+    const char* html_starts;
+    // If it is not the input.
+    const char* html_output = nullptr;
+  };
+
+  void SetUp() override {
+    HtmlParseTest::SetUp();
+    html_parse_->AddFilter(&recorder_);
+  }
+
+  // Checks which elements are seen, and that the output is as expected, with a
+  // flush at every position.
+  void Check(const Case& test) {
+    const struct {
+      const ContentType& type;
+      const char* starts;
+      const char* output;
+    } kTypes[] = {
+        {kContentTypeXhtml, test.xhtml_starts, test.input},
+        {kContentTypeCeHtml, test.xhtml_starts, test.input},
+        {kContentTypeHtml, test.html_starts,
+         test.html_output != nullptr ? test.html_output : test.input}};
+    const std::string_view input(test.input);
+    for (const auto& type : kTypes) {
+      for (size_t i = 0; i < input.size(); ++i) {
+        output_.clear();
+        html_parse_->StartParseWithType("http://test.com/", type.type);
+        html_parse_->ParseText(input.substr(0, i));
+        html_parse_->Flush();
+        html_parse_->ParseText(input.substr(i));
+        html_parse_->FinishParse();
+        EXPECT_EQ(type.output, output_)
+            << type.type.mime_type() << " flush at " << i;
+        EXPECT_EQ(type.starts, recorder_.starts())
+            << input << " " << type.type.mime_type() << " flush at " << i;
+      }
+    }
+  }
+
+  StartRecorder recorder_;
+};
+
+// In XHTML a comment, CDATA section or processing instruction in a <script> or
+// <style> hides an end tag, as in the rest of the document. In HTML it does
+// not.
+TEST_F(HtmlXhtmlSectionTest, EndTagInSectionOfLiteralElement) {
+  const Case kCases[] = {
+      {"<script><![CDATA[</script><i>]]></script><b></b>", "script b",
+       "script i b"},
+      {"<style><![CDATA[</style><i>]]></style><b></b>", "style b", "style i b"},
+      {"<script>/*<![CDATA[*/ x /*]]>*/</script><b></b>", "script b",
+       "script b"},
+      {"<style><!-- </style><i> --></style><b></b>", "style b", "style i b"},
+      {"<script><!-- </script><i> --></script><b></b>", "script b",
+       "script i b"},
+      {"<script><?x </script><i> ?></script><b></b>", "script b", "script i b"},
+      {"<script><![CDATA[]]]></script><b></b>", "script b", "script b"},
+      {"<script><!--> </script><i> --></script><b></b>", "script b",
+       "script i b"},
+      // HTML's rule for a <script> in a comment is not one of XML.
+      {"<script><!--<script>--></script><b></b>", "script b", "script b"},
+      {"<script>a</script><b></b>", "script b", "script b"},
+      {"<title><!-- </title><i> --></title><b></b>", "title b", "title i b"},
+      {"<textarea><![CDATA[</textarea><i>]]></textarea><b></b>", "textarea b",
+       "textarea i b"},
+      // Not closed.
+      {"<style><!-- </style><i>", "style", "style i"},
+      {"<script><![CDATA[</script><i>", "script", "script i"},
+  };
+  for (const Case& test : kCases) {
+    Check(test);
+  }
+}
+
+// Outside such elements, a comment ends only at "-->" in XHTML, and a
+// processing instruction only at "?>".
+TEST_F(HtmlXhtmlSectionTest, CommentsAndInstructions) {
+  const Case kCases[] = {
+      {"<!--><i> --><b></b>", "b", "i b", "<!----><i> --><b></b>"},
+      {"<!---><i> --><b></b>", "b", "i b", "<!----><i> --><b></b>"},
+      {"<!-- x --!><i> --><b></b>", "b", "i b", "<!-- x --><i> --><b></b>"},
+      {"<p><?x ><i> ?></p><b></b>", "p b", "p i b"},
+      {"<?><i> ?><b></b>", "b", "i b"},
+      {"<?x ?><i></i><?y ><u> ?"
+       "?><b></b>",
+       "i b", "i u b"},
+      {"<!----><b></b>", "b", "b"},
+      {"<!-- x --><b></b>", "b", "b"},
+      {"<?x?><b></b>", "b", "b"},
+      // Not closed.
+      {"<b></b><!--><i>", "b", "b i", "<b></b><!----><i>"},
+      {"<b></b><?x ><i>", "b", "b i"},
+  };
+  for (const Case& test : kCases) {
+    Check(test);
+  }
+}
+
 }  // namespace net_instaweb

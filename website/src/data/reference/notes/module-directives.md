@@ -159,6 +159,26 @@ be set on a single request: a `PageSpeedCssFlattenMaxBytes` query parameter,
 request or response header, or cookie has no effect. In 2.7.0 and earlier it
 could also be set per request.
 
+## DaemonHtmlCacheAgentDefaultMaxAge
+
+**Only safe when every page without caching headers is the same for every
+anonymous visitor.** Without this setting, the origin's own explicit lifetime is
+what says a page may be shared; with it, the module decides that for every page
+that says nothing. A page that differs by client IP address, country or region,
+`Accept-Language`, or a server-side A/B test, without a `Vary` naming it or a
+cookie that sets it apart, is stored for the first anonymous request for it and
+answered to every agent for the whole lifetime. Turn it on only for a site where
+that cannot happen, or give those pages `Cache-Control: private` or `no-store`.
+
+See [Pages without caching headers](/docs/html-cache/#pages-without-caching-headers).
+
+## ForceCaching
+
+You can remove the line; nothing else changes. To give your files a lifetime, send
+a `Cache-Control` or `Expires` header with them; see
+[Set Cache-Control headers](/docs/cache-control/). For files that have neither,
+[`ImplicitCacheTtlMs`](#implicitcachettlms) sets how long the module keeps them.
+
 ## ListOutstandingUrlsOnError
 
 Enable it only while debugging fetch problems; it is noisy in production.

@@ -14,5 +14,5 @@
 # floor — for changes arriving via PR, the floor only moves forward.
 # Convention: on a routine pin bump, move the floor to the new pin in the
 # same commit. See lib/html/CLAUDE.md.
-3a90e116950d1e03fd8f00d18a90c1559a5cb3ab  feat(html): report when a token passes the lexer's 10 MB ceiling (#1286)
-floor 3a90e116950d1e03fd8f00d18a90c1559a5cb3ab
+d0ea3eb01b9f8f93c9525399c284c2d285b6673d  Rewriting: scripts that use their own address, regexes after async functions, shard host headers, animated PNGs, short frames in animated WebP (#1366)
+floor d0ea3eb01b9f8f93c9525399c284c2d285b6673d

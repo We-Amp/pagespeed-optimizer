@@ -218,6 +218,11 @@ HTTP header: Cache-Control:public, max-age=31536000
         <dd><pre class="prettyprint">pagespeed ForceCaching on;</pre></dd>
       </dl>
       <p>
+        <strong>Correction, December 2026:</strong> this setting is accepted but has no effect in
+        release 1.14 or in the current mod_pagespeed. Send a <code>Cache-Control</code> header that
+        allows public caching instead.
+      </p>
+      <p>
         This switch is intended for experimental purposes only, to help evaluate the benefit of
         cache extension against the effort of adding cache-control headers to resources. Live
         traffic should not be served this way.
