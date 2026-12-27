@@ -299,6 +299,9 @@ same place. nginx spells each one `pagespeed <setting> <value>;` (for example
 | `DaemonHtmlCacheAgentDefaultMaxAge` | Seconds, 0 to 86400. The lifetime given to a page that arrives with no caching header; such a page is answered to agents (`DaemonHtmlCacheServeScope agents`), and to any client that asks for Markdown. 0 means off. Only safe when every page without caching headers is the same for every anonymous visitor: see [the reference](/docs/configuration/#daemonhtmlcacheagentdefaultmaxage). | `0` |
 | `DaemonHtmlCacheIgnoreCookie` | One cookie name, or a prefix ending in `*`, per line; repeat it for more. Never list a cookie that your site uses to recognize a visitor, such as a login or "remember me" cookie: the page made for one visitor can then go to others. The server recognizes only well-known session names and does not let you turn those off. It cannot know the names your own site uses. | none |
 
+If a page has parts that not every visitor may see, keep the whole page out of the
+HTML cache: see [Pages with restricted parts](/docs/html-cache/#restricted-parts).
+
 A stored page is served only while it is fresh: only pages the origin marks
 cacheable, never past the origin's own lifetime, and never longer than
 `DaemonHtmlCacheMaxAge`. Nothing stale is served, and a conditional request

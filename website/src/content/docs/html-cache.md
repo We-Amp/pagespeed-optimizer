@@ -4,7 +4,7 @@ description: 'Operator guide to the experimental HTML cache: report-only first, 
 order: 60.5
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 ---
 
 This page is the operator guide to the module's HTML cache in `serve-variants`
@@ -252,6 +252,39 @@ You can also turn `AgentOptimize` off for a location or directory. Then the
 location where the request **ends** decides. If your site sends `/account/` to
 `/index.php`, as WordPress, Drupal and Laravel do, turning it off for `/account/`
 does **not** keep the page out.
+
+### Pages with restricted parts {#restricted-parts}
+
+:::warning[Keep the whole page out if not every visitor may see all of it]
+If a page contains a part that not every visitor may see, for example a
+server-side include with its own access rule, keep the whole page out of the HTML
+cache. A setting on the part alone does not keep the page out. The same goes for a
+CDN or another shared cache in front of your server.
+:::
+
+Do one of these:
+
+- **Add a [path rule](/docs/html-cache-path-rules/#where-rules-go) with `off`** (from
+  2.13.0), in the Apache virtual host or the nginx `server` block. Put it before
+  other rules that match these pages, because the first rule that matches decides.
+  Use the path the visitor sees, also when your site sends every page to
+  `index.php`:
+
+  ```apache
+  ModPagespeedDaemonHtmlCachePolicy /members* off
+  ```
+
+  ```nginx
+  pagespeed DaemonHtmlCachePolicy /members* off;
+  ```
+
+  If you want to remove the rule later, [purge](#purging) these pages first.
+- **Let the page itself send `Cache-Control: private` or `no-store`**, and then
+  [purge](#purging) the page. A copy stored before is otherwise served until it
+  expires.
+
+The path rule covers only the module's HTML cache. For a CDN or another cache in
+front, send the header or leave the pages out there as well, and purge them there.
 
 ## What is stored and what is served
 

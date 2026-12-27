@@ -159,6 +159,16 @@ be set on a single request: a `PageSpeedCssFlattenMaxBytes` query parameter,
 request or response header, or cookie has no effect. In 2.7.0 and earlier it
 could also be set per request.
 
+## DaemonHtmlCache
+
+If a page has parts that not every visitor may see, keep the whole page out of the
+HTML cache: see [Pages with restricted parts](/docs/html-cache/#restricted-parts).
+
+## DaemonHtmlCacheServeScope
+
+If a page has parts that not every visitor may see, keep the whole page out of the
+HTML cache: see [Pages with restricted parts](/docs/html-cache/#restricted-parts).
+
 ## DaemonHtmlCacheAgentDefaultMaxAge
 
 **Only safe when every page without caching headers is the same for every
