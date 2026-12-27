@@ -4,7 +4,7 @@ description: 'DaemonHtmlCachePolicy: keep paths out of the HTML cache, or set wh
 order: 60.6
 group: 'Agents'
 menu: true
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 datePublished: 2026-12-26
 ---
 
@@ -129,8 +129,10 @@ Such pages are answered to any client that asks for Markdown and, with
 with a cookie that is not [ignored](#ignored-cookies).
 
 > **Use it only where every anonymous visitor gets the same page.** If a page
-> differs by country, language or A/B test, everyone gets the copy made for the
-> first visitor.
+> differs by client IP address, country or region, `Accept-Language`, or a
+> server-side A/B test, without a `Vary` naming it or a cookie that sets it apart,
+> everyone gets the copy made for the first visitor. Give such pages
+> `Cache-Control: private` or `no-store`.
 
 - `default-max-age=0` means no default lifetime on these paths. It does not stop
   pages that the origin gives a lifetime; use `off` for that.
