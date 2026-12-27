@@ -9091,6 +9091,17 @@ The HTML cache (experimental): off (default); report-only, the safe first step, 
 
 The lifetime, in seconds, 0 to 86400 (default 0, off), that DaemonHtmlCache (experimental) stores a page with when neither the origin nor the server configuration sent any caching header (no Cache-Control or targeted Cache-Control such as CDN-Cache-Control, Edge-Control, Expires, Pragma, Surrogate-Control or X-Accel-Expires; an ETag or Last-Modified alone counts as none), for a request without credentials or a blocking cookie. Such a page is answered only to agents under DaemonHtmlCacheServeScope agents, never under all, and never past DaemonHtmlCacheMaxAge, grace included. Every other refusal still applies. Safe only when such pages are the same for every anonymous visitor. Needs optimizer C API 1.15.
 
+**Only safe when every page without caching headers is the same for every
+anonymous visitor.** Without this setting, the origin's own explicit lifetime is
+what says a page may be shared; with it, the module decides that for every page
+that says nothing. A page that differs by client IP address, country or region,
+`Accept-Language`, or a server-side A/B test, without a `Vary` naming it or a
+cookie that sets it apart, is stored for the first anonymous request for it and
+answered to every agent for the whole lifetime. Turn it on only for a site where
+that cannot happen, or give those pages `Cache-Control: private` or `no-store`.
+
+See [Pages without caching headers](https://modpagespeed.com/docs/html-cache/#pages-without-caching-headers).
+
 #### DaemonHtmlCacheCredentialed
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheCredentialed value` (Apache) · `pagespeed DaemonHtmlCacheCredentialed value;` (nginx) · `pagespeed DaemonHtmlCacheCredentialed value` (IIS)
@@ -28862,7 +28873,7 @@ same place. nginx spells each one `pagespeed <setting> <value>;` (for example
 | `DaemonHtmlCacheMaxAge` | Seconds, 0 to 86400. It only shortens the lifetime the origin gives a page; 0 means no cap. | `3600` |
 | `DaemonHtmlCacheCredentialed` | `anonymous-only` or `explicit-public` | `anonymous-only` |
 | `DaemonHtmlCacheIgnoreCookies` | `on` or `off`: whether the built-in list of analytics cookies is ignored | `on` |
-| `DaemonHtmlCacheAgentDefaultMaxAge` | Seconds, 0 to 86400. The lifetime given to a page that arrives with no caching header; such a page is answered to agents (`DaemonHtmlCacheServeScope agents`), and to any client that asks for Markdown. 0 means off. See [the reference](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheagentdefaultmaxage). | `0` |
+| `DaemonHtmlCacheAgentDefaultMaxAge` | Seconds, 0 to 86400. The lifetime given to a page that arrives with no caching header; such a page is answered to agents (`DaemonHtmlCacheServeScope agents`), and to any client that asks for Markdown. 0 means off. Only safe when every page without caching headers is the same for every anonymous visitor: see [the reference](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheagentdefaultmaxage). | `0` |
 | `DaemonHtmlCacheIgnoreCookie` | One cookie name, or a prefix ending in `*`, per line; repeat it for more. Never list a cookie that your site uses to recognize a visitor, such as a login or "remember me" cookie: the page made for one visitor can then go to others. The server recognizes only well-known session names and does not let you turn those off. It cannot know the names your own site uses. | none |
 
 A stored page is served only while it is fresh: only pages the origin marks
@@ -30035,8 +30046,10 @@ Such pages are answered to any client that asks for Markdown and, with
 with a cookie that is not [ignored](https://modpagespeed.com/docs/html-cache-path-rules/#ignored-cookies).
 
 > **Use it only where every anonymous visitor gets the same page.** If a page
-> differs by country, language or A/B test, everyone gets the copy made for the
-> first visitor.
+> differs by client IP address, country or region, `Accept-Language`, or a
+> server-side A/B test, without a `Vary` naming it or a cookie that sets it apart,
+> everyone gets the copy made for the first visitor. Give such pages
+> `Cache-Control: private` or `no-store`.
 
 - `default-max-age=0` means no default lifetime on these paths. It does not stop
   pages that the origin gives a lifetime; use `off` for that.
