@@ -2910,8 +2910,9 @@ Number of seconds to wait between polling for cache-flush requests
 
 Set a cache fragment to allow servers with different hostnames to share a cache. Allowed: letters, numbers, underscores, and hyphens.
 
-When it is empty, the module derives a separate one for each site. Set the same
-value on sites that should share a cache, and only on sites you run together.
+When it is empty, the module derives a separate one for each site on nginx,
+Apache and IIS. On Envoy it is derived from the domain name. Set the same value
+on sites that should share a cache, and only on sites you run together.
 
 #### CompressMetadataCache {#compressmetadatacache}
 

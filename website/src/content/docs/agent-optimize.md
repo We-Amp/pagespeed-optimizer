@@ -238,7 +238,8 @@ keep optimizing its HTML in `full`. `off` still turns the copies off.
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
 or `Expires`), and that a shared cache may keep, are stored, unless you set
-`DaemonHtmlCacheAgentDefaultMaxAge` (see the table below). A `no-cache` page,
+`DaemonHtmlCacheAgentDefaultMaxAge` (see the table below) or a path rule with
+`default-max-age=`. A `no-cache` page,
 or a static file nginx serves without an upstream `Cache-Control` while that
 setting is 0, gains nothing. On nginx, an `add_header Cache-Control` beside the origin's own line
 also leaves the page with no lifetime, so set the lifetime at the origin. The
@@ -303,7 +304,7 @@ If a page has parts that not every visitor may see, keep the whole page out of t
 HTML cache: see [Pages with restricted parts](/docs/html-cache/#restricted-parts).
 
 Only pages that the origin marks cacheable are stored, unless you set
-`DaemonHtmlCacheAgentDefaultMaxAge`. A stored page is served while it is fresh,
+`DaemonHtmlCacheAgentDefaultMaxAge` or a path rule with `default-max-age=`. A stored page is served while it is fresh,
 and after its lifetime only inside the grace window described below, never longer
 than `DaemonHtmlCacheMaxAge` in total. A conditional request for HTML goes to the
 origin; one for a Markdown copy can get a `304`. Pages that a front controller serves, such as WordPress,

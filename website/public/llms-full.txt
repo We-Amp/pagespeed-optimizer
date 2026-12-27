@@ -10407,8 +10407,9 @@ Number of seconds to wait between polling for cache-flush requests
 
 Set a cache fragment to allow servers with different hostnames to share a cache. Allowed: letters, numbers, underscores, and hyphens.
 
-When it is empty, the module derives a separate one for each site. Set the same
-value on sites that should share a cache, and only on sites you run together.
+When it is empty, the module derives a separate one for each site on nginx,
+Apache and IIS. On Envoy it is derived from the domain name. Set the same value
+on sites that should share a cache, and only on sites you run together.
 
 #### CompressMetadataCache
 
@@ -16259,7 +16260,8 @@ The IIS module uses WinHTTP for resource fetching. WinHTTP handles SSL certifica
 A few more cache-related directives are covered by their one-line summary in
 the [configuration reference](https://modpagespeed.com/docs/configuration/): `CacheFragment` (default:
 empty) sets the cache partition key. When it is empty, the module derives a
-separate one for each site. Set the same value on sites that should share a
+separate one for each site on nginx, Apache and IIS. On Envoy it is derived
+from the domain name. Set the same value on sites that should share a
 cache, and only on sites you run together. `PurgeMethod` (default: none) sets the
 HTTP method used for cache purge; `RateLimitBackgroundFetches` (default: on)
 rate-limits background fetches; `RedisReconnectionDelayMs` (default: 1000)
@@ -28903,7 +28905,8 @@ keep optimizing its HTML in `full`. `off` still turns the copies off.
 
 Only pages that your origin gives an explicit lifetime (`max-age`, `s-maxage`
 or `Expires`), and that a shared cache may keep, are stored, unless you set
-`DaemonHtmlCacheAgentDefaultMaxAge` (see the table below). A `no-cache` page,
+`DaemonHtmlCacheAgentDefaultMaxAge` (see the table below) or a path rule with
+`default-max-age=`. A `no-cache` page,
 or a static file nginx serves without an upstream `Cache-Control` while that
 setting is 0, gains nothing. On nginx, an `add_header Cache-Control` beside the origin's own line
 also leaves the page with no lifetime, so set the lifetime at the origin. The
@@ -28968,7 +28971,7 @@ If a page has parts that not every visitor may see, keep the whole page out of t
 HTML cache: see [Pages with restricted parts](https://modpagespeed.com/docs/html-cache/#restricted-parts).
 
 Only pages that the origin marks cacheable are stored, unless you set
-`DaemonHtmlCacheAgentDefaultMaxAge`. A stored page is served while it is fresh,
+`DaemonHtmlCacheAgentDefaultMaxAge` or a path rule with `default-max-age=`. A stored page is served while it is fresh,
 and after its lifetime only inside the grace window described below, never longer
 than `DaemonHtmlCacheMaxAge` in total. A conditional request for HTML goes to the
 origin; one for a Markdown copy can get a `304`. Pages that a front controller serves, such as WordPress,

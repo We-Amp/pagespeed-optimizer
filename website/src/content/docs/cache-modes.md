@@ -881,7 +881,8 @@ The IIS module uses WinHTTP for resource fetching. WinHTTP handles SSL certifica
 A few more cache-related directives are covered by their one-line summary in
 the [configuration reference](/docs/configuration/): `CacheFragment` (default:
 empty) sets the cache partition key. When it is empty, the module derives a
-separate one for each site. Set the same value on sites that should share a
+separate one for each site on nginx, Apache and IIS. On Envoy it is derived
+from the domain name. Set the same value on sites that should share a
 cache, and only on sites you run together. `PurgeMethod` (default: none) sets the
 HTTP method used for cache purge; `RateLimitBackgroundFetches` (default: on)
 rate-limits background fetches; `RedisReconnectionDelayMs` (default: 1000)

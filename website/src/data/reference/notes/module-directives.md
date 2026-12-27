@@ -222,8 +222,9 @@ volume under its `--cache-dir`; see
 
 ## CacheFragment
 
-When it is empty, the module derives a separate one for each site. Set the same
-value on sites that should share a cache, and only on sites you run together.
+When it is empty, the module derives a separate one for each site on nginx,
+Apache and IIS. On Envoy it is derived from the domain name. Set the same value
+on sites that should share a cache, and only on sites you run together.
 
 ## UseExperimentalJsMinifier
 
