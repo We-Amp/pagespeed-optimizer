@@ -20,6 +20,7 @@ import time
 
 import pytest
 import requests
+from common.page_load import load_page
 from conftest import NGINX_URL, ORIGIN_URL, image_format_of
 
 PAGE_URL = f"{NGINX_URL}/browser-test.html"
@@ -41,7 +42,7 @@ def _load_files(browser, **context_options):
         page = context.new_page()
         responses = []
         page.on("response", lambda r: responses.append(r))
-        page.goto(PAGE_URL, wait_until="networkidle")
+        load_page(page, PAGE_URL, wait_until="networkidle")
         files = {}
         for r in responses:
             name = r.url.rsplit("/", 1)[-1]
@@ -125,7 +126,7 @@ class TestRenderingCorrectness:
 
     def test_css_preserves_visual_rendering(self, page):
         """Computed styles match expectations after CSS minification."""
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         # Check that external CSS is applied (font-family from style.css)
         body_font = page.evaluate("window.getComputedStyle(document.body).fontFamily")
@@ -145,7 +146,7 @@ class TestRenderingCorrectness:
     def test_images_display_after_transcoding(self, page):
         """Images load and display with correct dimensions after
         transcoding."""
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         # JPEG image loaded
         jpeg_complete = page.evaluate("document.getElementById('img-jpeg').complete")
@@ -155,7 +156,7 @@ class TestRenderingCorrectness:
 
     def test_animated_gif_loads(self, page):
         """Animated GIF element loads with correct dimensions."""
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         gif_complete = page.evaluate("document.getElementById('img-gif').complete")
         gif_width = page.evaluate("document.getElementById('img-gif').naturalWidth")
@@ -176,7 +177,7 @@ class TestJavaScriptExecution:
         errors = []
         page.on("console", lambda msg: messages.append(msg))
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
         return messages, errors
 
     def test_no_console_errors(self, page):
@@ -198,7 +199,7 @@ class TestJavaScriptExecution:
 
     def test_dom_manipulation_works(self, page):
         """interactive.js updated #js-output text content."""
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         output_text = page.text_content("#js-output")
         assert output_text == "JavaScript executed successfully", (
@@ -210,7 +211,7 @@ class TestJavaScriptExecution:
 
     def test_event_handlers_work(self, page):
         """Clicking #test-button triggers handler that updates text."""
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         page.click("#test-button")
 
@@ -224,7 +225,7 @@ class TestJavaScriptExecution:
 
     def test_dynamic_dom_creation(self, page):
         """interactive.js creates 3 <li> children in #dynamic-list."""
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         count = page.evaluate("document.querySelectorAll('#dynamic-list > li').length")
         assert count == 3, f"Expected 3 dynamic list items, got {count}"
@@ -247,7 +248,7 @@ class TestPerformanceMetrics:
 
     def test_fcp_within_bounds(self, page):
         """First Contentful Paint < 5000ms (generous for Docker)."""
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         fcp = page.evaluate("""() => {
             const entries = performance.getEntriesByType('paint');
@@ -263,7 +264,7 @@ class TestPerformanceMetrics:
     def test_no_layout_shifts(self, page):
         """CLS < 0.1 (optimization didn't introduce layout shifts)."""
         # Inject PerformanceObserver before navigation
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         cls = page.evaluate("""() => {
             return new Promise(resolve => {
@@ -345,7 +346,7 @@ class TestViewportEmulation:
             ),
         )
         page = context.new_page()
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         scroll_width = page.evaluate("document.documentElement.scrollWidth")
         inner_width = page.evaluate("window.innerWidth")
@@ -363,7 +364,7 @@ class TestViewportEmulation:
         """
         context = chromium.new_context(viewport={"width": 1920, "height": 1080})
         page = context.new_page()
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         main_width = page.evaluate(
             "document.querySelector('main').getBoundingClientRect().width"
@@ -390,7 +391,7 @@ class TestErrorDetection:
                 failed_requests.append(f"{response.status} {response.url}")
 
         page.on("response", check_response)
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         assert len(failed_requests) == 0, f"Failed resource loads: {failed_requests}"
 
@@ -398,6 +399,6 @@ class TestErrorDetection:
         """Zero uncaught exceptions during page load."""
         page_errors = []
         page.on("pageerror", lambda exc: page_errors.append(str(exc)))
-        page.goto(f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
+        load_page(page, f"{NGINX_URL}/browser-test.html", wait_until="networkidle")
 
         assert len(page_errors) == 0, f"Uncaught exceptions: {page_errors}"

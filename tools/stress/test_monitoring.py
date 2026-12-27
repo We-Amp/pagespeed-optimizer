@@ -175,50 +175,45 @@ class TestPrometheusMetrics:
 
     def test_metrics_stats_agree(self, stress_services):
         """STATS and METRICS should report consistent values."""
-        stats_raw = metrics_helpers.get_stats_via_docker()
-        stats = metrics_helpers.parse_stats(stats_raw)
-
-        metrics_raw = metrics_helpers.get_metrics_via_docker()
-        metrics = metrics_helpers.parse_prometheus_metrics(metrics_raw)
-
-        # Compare key counters. STATS and METRICS come from two separate HTTP
-        # reads, so under active load the busier counters drift by ~the
-        # throughput in the gap between reads (non-atomic sampling). Allow a
-        # small proportional slack (~2%) with an absolute floor: large enough to
-        # absorb that sampling skew, small enough to still catch a real
-        # divergence (a genuine bug shows order-of-magnitude disagreement).
-        def _tol(a, b, floor):
-            return max(floor, round(0.02 * max(a, b)))
-
-        stats_received = stats.get("notifications", {}).get("received", 0)
-        metrics_received = metrics.get("pagespeed_notifications_total", 0)
-        assert abs(stats_received - metrics_received) <= _tol(
-            stats_received, metrics_received, 5
-        ), (
-            f"notifications mismatch: STATS={stats_received}, "
-            f"METRICS={metrics_received}"
+        # The worker is at work while this runs, and each reading takes its own
+        # moment. So METRICS is read between two readings of STATS: a counter
+        # only goes up, and its value in METRICS must lie between the two.
+        before = metrics_helpers.parse_stats(metrics_helpers.get_stats_via_docker())
+        metrics = metrics_helpers.parse_prometheus_metrics(
+            metrics_helpers.get_metrics_via_docker()
         )
+        after = metrics_helpers.parse_stats(metrics_helpers.get_stats_via_docker())
 
-        stats_written = stats.get("variants", {}).get("written", 0)
-        metrics_written = metrics.get("pagespeed_variants_written_total", 0)
-        assert abs(stats_written - metrics_written) <= _tol(
-            stats_written, metrics_written, 5
-        ), (
-            f"variants mismatch: STATS={stats_written}, METRICS={metrics_written}"
+        def check(name, low, value, high, slack=0):
+            low, high = min(low, high), max(low, high)
+            assert low - slack <= value <= high + slack, (
+                f"{name} mismatch: METRICS={value}, STATS before={low}, after={high}"
+            )
+
+        check(
+            "notifications",
+            before.get("notifications", {}).get("received", 0),
+            metrics.get("pagespeed_notifications_total", 0),
+            after.get("notifications", {}).get("received", 0),
         )
-
-        stats_errors = stats.get("errors", 0)
-        metrics_errors = metrics.get("pagespeed_errors_total", 0)
-        assert abs(stats_errors - metrics_errors) <= _tol(
-            stats_errors, metrics_errors, 5
-        ), (
-            f"errors mismatch: STATS={stats_errors}, METRICS={metrics_errors}"
+        check(
+            "variants",
+            before.get("variants", {}).get("written", 0),
+            metrics.get("pagespeed_variants_written_total", 0),
+            after.get("variants", {}).get("written", 0),
         )
-
-        stats_entries = stats.get("cache", {}).get("entries", 0)
-        metrics_entries = metrics.get("pagespeed_cache_entries", 0)
-        assert abs(stats_entries - metrics_entries) <= _tol(
-            stats_entries, metrics_entries, 20
-        ), (
-            f"cache entries mismatch: STATS={stats_entries}, METRICS={metrics_entries}"
+        check(
+            "errors",
+            before.get("errors", 0),
+            metrics.get("pagespeed_errors_total", 0),
+            after.get("errors", 0),
+        )
+        # The number of cache entries can also go down, and is itself an
+        # estimate that the worker renews from time to time.
+        check(
+            "cache entries",
+            before.get("cache", {}).get("entries", 0),
+            metrics.get("pagespeed_cache_entries", 0),
+            after.get("cache", {}).get("entries", 0),
+            slack=20,
         )

@@ -31,15 +31,23 @@ from conftest import (
 
 
 def ask_worker_socket(name: str, command: str = "") -> str:
-    """Send a command to a socket of the worker and return the whole answer."""
+    """Send a command to a socket of the worker and return the whole answer.
+
+    Without a command nothing is sent: the health socket answers and closes
+    without reading, so by the time of a send it can be gone.
+    """
+    send = (
+        f" s.sendall({command.encode()!r}); s.shutdown(socket.SHUT_WR);"
+        if command
+        else ""
+    )
     result = docker_exec(
         "worker",
         [
             "python3",
             "-c",
             "import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(10);"
-            f" s.connect('/shared/{name}'); s.sendall({command.encode()!r});"
-            " s.shutdown(socket.SHUT_WR);"
+            f" s.connect('/shared/{name}');{send}"
             " print(b''.join(iter(lambda: s.recv(65536), b'')).decode())",
         ],
     )
