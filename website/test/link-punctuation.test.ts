@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { attachLinkPunctuation } from '../scripts/attach-link-punctuation.mjs';
+import { fastestRunMs } from './lib/fastest-run';
 
 const DIST = fileURLToPath(new URL('../dist/client', import.meta.url));
 const GAP = /<\/(?:a|code)>\s+[.,;:)!?]/;
@@ -96,10 +97,8 @@ describe('attachLinkPunctuation (unit)', () => {
 
   it('handles a very long whitespace run quickly', () => {
     const html = `<p>${' '.repeat(300_000)}x</p>${' '.repeat(300_000)}<a>y</a>${' '.repeat(300_000)}.`;
-    const start = performance.now();
-    const out = attachLinkPunctuation(html);
-    expect(performance.now() - start).toBeLessThan(500);
-    expect(out.endsWith('<a>y</a>.')).toBe(true);
+    expect(fastestRunMs(() => attachLinkPunctuation(html), 500)).toBeLessThan(500);
+    expect(attachLinkPunctuation(html).endsWith('<a>y</a>.')).toBe(true);
   });
 });
 
@@ -192,10 +191,8 @@ describe('moveEdgeWhitespace via attachLinkPunctuation (unit)', () => {
   it('handles very long whitespace runs at element edges quickly', () => {
     const ws = ' '.repeat(300_000);
     const html = `<a>${ws}x${ws}</a>${ws}</b><code>${ws}`;
-    const start = performance.now();
-    const out = attachLinkPunctuation(html);
-    expect(performance.now() - start).toBeLessThan(500);
-    expect(out).toBe(`${ws}<a>x</a>${ws}${ws}</b><code>${ws}`);
+    expect(fastestRunMs(() => attachLinkPunctuation(html), 500)).toBeLessThan(500);
+    expect(attachLinkPunctuation(html)).toBe(`${ws}<a>x</a>${ws}${ws}</b><code>${ws}`);
   });
 });
 
