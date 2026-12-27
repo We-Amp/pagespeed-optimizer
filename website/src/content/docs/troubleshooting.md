@@ -979,6 +979,19 @@ Verify that the configuration options match between the HTML-serving VHost and t
 
 **The beacon returns 404.** The beacon endpoint (`/mod_pagespeed_beacon` on Apache, `/ngx_pagespeed_beacon` on nginx, or the path set by `BeaconUrl`) is answered by the module, so the request has to reach it: on nginx a `return` or `limit_except` rule can stop it (see [the table above](#pagespeed-404-routing)), and on Apache the module answers the path itself, so a 404 there usually comes from a rule that sends the path elsewhere first, such as a `ProxyPass` or a redirect. The module matches the beacon path without its query string; check that the `BeaconUrl` in the page source is the path your server actually routes to the module. A beacon 404 costs the beacon-driven filters their data but does not affect the page. Without those filters, set `pagespeed CriticalImagesBeaconEnabled false;` (nginx) or `ModPagespeedCriticalImagesBeaconEnabled false` (Apache).
 
+### IIS logs status 500 with sub-status 61 {#iis-500-61}
+
+**Symptom:** The IIS log shows status `500`, sub-status `61`, for requests from AI
+agents. Failed request tracing may write a file for each of them.
+
+**Cause:** In versions 2.11.0 through 2.14.0, IIS logs every Markdown answer from
+the HTML cache this way. The client normally received the right answer.
+
+**Fix:** Leave sub-status `61` out of your reports and alerts, and ignore the trace
+files with that sub-status.
+[Markdown answers in the IIS log](/docs/html-cache/#iis-markdown-log) says more,
+and how to recognize the rare request that really failed.
+
 ### mod_pagespeed broke my page layout or JavaScript
 
 **Cause:** A filter is incompatible with your site's CSS or JavaScript.

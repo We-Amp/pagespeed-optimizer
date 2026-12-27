@@ -749,3 +749,35 @@ Rewrite carries `X-Original-URL` with the request target as the client sent it;
 the HTML cache accepts it because it equals the target the page is keyed on. A
 request whose `X-Original-URL` differs from its target is neither stored nor
 answered, and the site logs one warning saying so.
+
+### Markdown answers in the IIS log {#iis-markdown-log}
+
+In versions 2.11.0 through 2.14.0, IIS logs every Markdown answer from the HTML
+cache as status `500`, sub-status `61`, although the client received the right
+answer, a `200` or a `304`. HTML answers are logged with their own status. Two
+other places count the logged status:
+
+- Failed request tracing with a rule for status `500` writes a file for each
+  Markdown answer.
+- The ASP.NET performance counter "Requests Failed" goes up with each one.
+
+What you can do:
+
+- In log reports and alerts, leave out requests with `sc-status` 500 and
+  `sc-substatus` 61.
+- Ignore the trace files with sub-status 61. A tracing rule for `500` cannot tell
+  a Markdown answer from an error of your application. A rule with other
+  sub-statuses, such as `500.19`, skips the Markdown answers, but also your
+  application's own 500 errors. Do not write `500.0` in the rule: IIS does not
+  accept it there and answers requests with an error.
+
+There is one exception: a Markdown answer that the module could not send. The
+client then really gets an error. This happens, for example, when the
+[`PageSpeedFinalView` module entry](/docs/release-notes-2-11/#v2-11-0) is removed
+from `web.config` while the site is running. After that, the site answers with
+HTML until the application pool restarts. The failed answer is logged with
+sub-status 61 too, so look for it in the
+[message history](/docs/admin-console/#message-history): the module writes the
+warning "a Markdown answer could not be sent on this site" there. If the entry is
+missing from the start, the site sends no Markdown copies: those requests get the
+HTML page.
