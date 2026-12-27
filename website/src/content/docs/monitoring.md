@@ -4,7 +4,7 @@ description: 'Monitor mod_pagespeed: the admin console, the worker health checks
 order: 55
 group: 'Operate'
 menu: true
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 datePublished: 2026-10-08
 faq:
   - q: 'What is the one probe to wire into a load balancer or Kubernetes?'
@@ -196,7 +196,7 @@ instead.
 2.11.0, the version that introduces the delivered counters, starts with the module's
 cache empty: entries written by earlier versions are not used. This applies to
 whichever cache the module uses, the file cache as well as memcached or Redis.
-The optimizer's cache is not affected. Every resource is fetched and optimized
+The optimizer's cache starts empty too. Every resource is fetched and optimized
 again once, the first time it is needed, so expect more origin fetches and more
 optimization work for a while after the upgrade, and unoptimized responses
 until then. Nothing needs to be done. The old entries are no longer read and
