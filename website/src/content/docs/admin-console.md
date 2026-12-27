@@ -3,7 +3,7 @@ title: 'mod_pagespeed admin console'
 description: 'mod_pagespeed admin console: alerts, statistics, cache inspection, message history and config, with setup and access control for nginx, Apache and IIS.'
 order: 52
 group: 'Operate'
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 ---
 
 :::tip[Live console]
@@ -401,7 +401,7 @@ Some other counters on that page look like failures but also count normal events
 
 ## Savings statistics {#savings-statistics}
 
-Since 2.11.0 the statistics page (`/pagespeed_admin/statistics`) and the Statistics and Savings pages of the console report byte savings for images, CSS and JavaScript as two kinds of numbers. They answer different questions and are never added together.
+Since 2.11.0 the Statistics page (`/pagespeed_admin/#/statistics`) and the Savings page of the console report byte savings for images, CSS and JavaScript as two kinds of numbers. They answer different questions and are never added together.
 
 **Rewrite-time savings** grow once per resource, when it is optimized. Serving the optimized file afterwards, a thousand times or from the cache after a restart, adds nothing, so on a site with a warm cache these figures stand still. They measure optimization work, not what visitors received.
 

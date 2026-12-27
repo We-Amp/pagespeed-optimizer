@@ -3755,8 +3755,8 @@ request it again:
 ```
 
 An answer with optimized content from the optimizer's cache has an `ETag` that
-starts with `W/"ps-`, and an `Age` header. On the statistics page
-(`/pagespeed_admin/statistics`, opened on the server itself),
+starts with `W/"ps-`, and an `Age` header. On the Statistics page
+(`/pagespeed_admin/#/statistics`, opened on the server itself),
 `ipro_daemon_served` counts these answers. `ipro_daemon_served_original` counts
 answers with the stored original, for example because there is no optimized copy, and
 `ipro_daemon_fallthrough` counts requests that the optimizer's cache could not
@@ -24977,7 +24977,7 @@ Some other counters on that page look like failures but also count normal events
 
 ## Savings statistics
 
-Since 2.11.0 the statistics page (`/pagespeed_admin/statistics`) and the Statistics and Savings pages of the console report byte savings for images, CSS and JavaScript as two kinds of numbers. They answer different questions and are never added together.
+Since 2.11.0 the Statistics page (`/pagespeed_admin/#/statistics`) and the Savings page of the console report byte savings for images, CSS and JavaScript as two kinds of numbers. They answer different questions and are never added together.
 
 **Rewrite-time savings** grow once per resource, when it is optimized. Serving the optimized file afterwards, a thousand times or from the cache after a restart, adds nothing, so on a site with a warm cache these figures stand still. They measure optimization work, not what visitors received.
 
@@ -26124,9 +26124,9 @@ every page.
 
 ## Savings numbers
 
-The statistics page (`/pagespeed_admin/statistics`, and the Statistics and
-Savings pages of the admin console) reports byte savings for images, CSS and
-JavaScript in two kinds of numbers. They answer different questions and are
+The Statistics page (`/pagespeed_admin/#/statistics`) and the Savings page of the
+admin console report byte savings for images, CSS and JavaScript in two kinds of
+numbers. They answer different questions and are
 never added together.
 
 ### Rewrite-time savings
@@ -26433,7 +26433,8 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
   dashboard, metrics and bandwidth-savings pages; see
   [Use the web console](https://modpagespeed.com/docs/workbench/).
 - **The module's own statistics** are on the admin console's Statistics page
-  and, on nginx, at `StatisticsPath`; `StatisticsLogging` feeds the console's
+  and at the statistics address of your server (see the
+  [table below](https://modpagespeed.com/docs/monitoring/#module-prometheus-metrics)); `StatisticsLogging` feeds the console's
   historical graphs. Since 2.14.0 the module also gives them as
   [Prometheus metrics](https://modpagespeed.com/docs/monitoring/#module-prometheus-metrics).
 
@@ -28634,7 +28635,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 **nginx**
 
 - Check the admin page at `/pagespeed_global_admin/` for statistics, active filters, and cache status.
-- Enable message history: set `MessageBufferSize` to a non-zero value, then view messages at `/pagespeed_global_admin/message_history`.
+- Enable message history: set `MessageBufferSize` to a non-zero value, then view the messages on the Logs page, `/pagespeed_global_admin/#/logs`.
 - Add the `debug` filter temporarily to see detailed rewriting information in HTML comments: `pagespeed EnableFilters debug;`
 - Check nginx error logs for mod_pagespeed messages.
 
@@ -28643,7 +28644,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 **Apache**
 
 - Check the admin page at `/pagespeed_admin/` for statistics, active filters, and cache status.
-- Enable message history: set `MessageBufferSize` to a non-zero value, then view messages at `/pagespeed_admin/message_history`.
+- Enable message history: set `MessageBufferSize` to a non-zero value, then view the messages on the Logs page, `/pagespeed_admin/#/logs`.
 - Add the `debug` filter temporarily: `ModPagespeedEnableFilters debug`
 - Check Apache error logs for mod_pagespeed messages.
 
@@ -28653,7 +28654,7 @@ From 2.14.0, touching `cache.flush` also empties the cache with `EnableCachePurg
 
 - **Windows Event Viewer:** Open Event Viewer and check **Windows Logs > Application** for entries from the source **PageSpeed**. Fatal errors and problems with the optimizer service are written here by default. For other warnings and errors, set `pagespeed UseEventLog on` in `pagespeed.config`. Look for mistakes in `pagespeed.config` itself in the message history.
 - **Admin pages:** Navigate to `/pagespeed_admin/` for statistics, active filters, and cache status.
-- **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view messages at `/pagespeed_global_admin/message_history`. They are the messages of that application in the worker process that answers; see [Statistics and messages per worker process](https://modpagespeed.com/docs/iis-configuration/#per-worker-process).
+- **Message history:** Set `pagespeed MessageBufferSize 100000` in your config, then view the messages on the Logs page, `/pagespeed_global_admin/#/logs`. They are the messages of that application in the worker process that answers; see [Statistics and messages per worker process](https://modpagespeed.com/docs/iis-configuration/#per-worker-process).
 - **Start-up status:** If the module cannot start for a site, a request from the server itself gets a page with the reason and an `X-Pagespeed-Init-Status` header; see [When a site does not start](https://modpagespeed.com/docs/iis-configuration/#init-status).
 - **Error 500.19 after you edit `web.config`:** The installer registers the module for the whole server. Remove a second registration from the site's `web.config`.
 - **DebugView:** Use the [Sysinternals DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) tool for real-time debug output. Enable debug logging by adding `pagespeed diagnose` to your server-level `pagespeed.config`. In DebugView, enable **Capture > Capture Global Win32** to see the output.

@@ -56,9 +56,9 @@ every page.
 
 ## Savings numbers {#savings}
 
-The statistics page (`/pagespeed_admin/statistics`, and the Statistics and
-Savings pages of the admin console) reports byte savings for images, CSS and
-JavaScript in two kinds of numbers. They answer different questions and are
+The Statistics page (`/pagespeed_admin/#/statistics`) and the Savings page of the
+admin console report byte savings for images, CSS and JavaScript in two kinds of
+numbers. They answer different questions and are
 never added together.
 
 ### Rewrite-time savings {#saved-at-rewrite-time}
@@ -365,7 +365,8 @@ when `DaemonApiSocketPath` is set, so a console that shows the worker as
   dashboard, metrics and bandwidth-savings pages; see
   [Use the web console](/docs/workbench/).
 - **The module's own statistics** are on the admin console's Statistics page
-  and, on nginx, at `StatisticsPath`; `StatisticsLogging` feeds the console's
+  and at the statistics address of your server (see the
+  [table below](#module-prometheus-metrics)); `StatisticsLogging` feeds the console's
   historical graphs. Since 2.14.0 the module also gives them as
   [Prometheus metrics](#module-prometheus-metrics).
 

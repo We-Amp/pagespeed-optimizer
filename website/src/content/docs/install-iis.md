@@ -4,7 +4,7 @@ description: 'Install the mod_pagespeed IIS module on Windows Server: requiremen
 order: 7
 group: 'Install'
 menu: true
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-27
 datePublished: 2026-10-08
 faq:
   - q: 'Can the IIS module and IISpeed run on the same host?'
@@ -157,8 +157,8 @@ request it again:
 ```
 
 An answer with optimized content from the optimizer's cache has an `ETag` that
-starts with `W/"ps-`, and an `Age` header. On the statistics page
-(`/pagespeed_admin/statistics`, opened on the server itself),
+starts with `W/"ps-`, and an `Age` header. On the Statistics page
+(`/pagespeed_admin/#/statistics`, opened on the server itself),
 `ipro_daemon_served` counts these answers. `ipro_daemon_served_original` counts
 answers with the stored original, for example because there is no optimized copy, and
 `ipro_daemon_fallthrough` counts requests that the optimizer's cache could not
