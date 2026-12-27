@@ -1586,6 +1586,9 @@ On nginx: Set the unix socket path of the optimizer worker's management API, bac
 
 The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.12); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.
 
+If a page has parts that not every visitor may see, keep the whole page out of the
+HTML cache: see [Pages with restricted parts](/docs/html-cache/#restricted-parts).
+
 #### DaemonHtmlCacheAgentDefaultMaxAge {#daemonhtmlcacheagentdefaultmaxage}
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheAgentDefaultMaxAge number` (Apache) · `pagespeed DaemonHtmlCacheAgentDefaultMaxAge number;` (nginx) · `pagespeed DaemonHtmlCacheAgentDefaultMaxAge number` (IIS)
@@ -1673,6 +1676,9 @@ _The module source carries no help text for this option._
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Which requests DaemonHtmlCache serve-cached-html (experimental) serves a stored page to: agents (default) or all. Applies to the stored-page answer, which Apache and nginx give.
+
+If a page has parts that not every visitor may see, keep the whole page out of the
+HTML cache: see [Pages with restricted parts](/docs/html-cache/#restricted-parts).
 
 #### DaemonHtmlMaxBytes {#daemonhtmlmaxbytes}
 

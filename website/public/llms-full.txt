@@ -9083,6 +9083,9 @@ On nginx: Set the unix socket path of the optimizer worker's management API, bac
 
 The HTML cache (experimental): off (default); report-only, the safe first step, which counts and logs whether each HTML response could be stored and changes nothing else, and does nothing at all unless the optimizer library publishes the HTML store policy (C API 1.12); serve-variants, which stores HTML pages to serve their Markdown copies; or serve-cached-html, which also answers HTML requests from the stored page on Apache and nginx (on IIS it serves the Markdown copies as serve-variants does). Both serving modes need an optimizer library with C API 1.15 and run as report-only with an older one. Envoy has no HTML cache: no mode stores, serves or changes a response there; the serving modes only count daemon_html_unavailable.
 
+If a page has parts that not every visitor may see, keep the whole page out of the
+HTML cache: see [Pages with restricted parts](https://modpagespeed.com/docs/html-cache/#restricted-parts).
+
 #### DaemonHtmlCacheAgentDefaultMaxAge
 
 - **Syntax:** `ModPagespeedDaemonHtmlCacheAgentDefaultMaxAge number` (Apache) · `pagespeed DaemonHtmlCacheAgentDefaultMaxAge number;` (nginx) · `pagespeed DaemonHtmlCacheAgentDefaultMaxAge number` (IIS)
@@ -9170,6 +9173,9 @@ _The module source carries no help text for this option._
 - **Context:** Apache: server config, virtual host · nginx: http, server · IIS: pagespeed.config, outside match rules
 
 Which requests DaemonHtmlCache serve-cached-html (experimental) serves a stored page to: agents (default) or all. Applies to the stored-page answer, which Apache and nginx give.
+
+If a page has parts that not every visitor may see, keep the whole page out of the
+HTML cache: see [Pages with restricted parts](https://modpagespeed.com/docs/html-cache/#restricted-parts).
 
 #### DaemonHtmlMaxBytes
 
@@ -28941,6 +28947,9 @@ same place. nginx spells each one `pagespeed <setting> <value>;` (for example
 | `DaemonHtmlCacheAgentDefaultMaxAge` | Seconds, 0 to 86400. The lifetime given to a page that arrives with no caching header; such a page is answered to agents (`DaemonHtmlCacheServeScope agents`), and to any client that asks for Markdown. 0 means off. Only safe when every page without caching headers is the same for every anonymous visitor: see [the reference](https://modpagespeed.com/docs/configuration/#daemonhtmlcacheagentdefaultmaxage). | `0` |
 | `DaemonHtmlCacheIgnoreCookie` | One cookie name, or a prefix ending in `*`, per line; repeat it for more. Never list a cookie that your site uses to recognize a visitor, such as a login or "remember me" cookie: the page made for one visitor can then go to others. The server recognizes only well-known session names and does not let you turn those off. It cannot know the names your own site uses. | none |
 
+If a page has parts that not every visitor may see, keep the whole page out of the
+HTML cache: see [Pages with restricted parts](https://modpagespeed.com/docs/html-cache/#restricted-parts).
+
 A stored page is served only while it is fresh: only pages the origin marks
 cacheable, never past the origin's own lifetime, and never longer than
 `DaemonHtmlCacheMaxAge`. Nothing stale is served, and a conditional request
@@ -29484,6 +29493,39 @@ You can also turn `AgentOptimize` off for a location or directory. Then the
 location where the request **ends** decides. If your site sends `/account/` to
 `/index.php`, as WordPress, Drupal and Laravel do, turning it off for `/account/`
 does **not** keep the page out.
+
+### Pages with restricted parts
+
+> **Keep the whole page out if not every visitor may see all of it**
+>
+> If a page contains a part that not every visitor may see, for example a
+> server-side include with its own access rule, keep the whole page out of the HTML
+> cache. A setting on the part alone does not keep the page out. The same goes for a
+> CDN or another shared cache in front of your server.
+
+Do one of these:
+
+- **Add a [path rule](https://modpagespeed.com/docs/html-cache-path-rules/#where-rules-go) with `off`** (from
+  2.13.0), in the Apache virtual host or the nginx `server` block. Put it before
+  other rules that match these pages, because the first rule that matches decides.
+  Use the path the visitor sees, also when your site sends every page to
+  `index.php`:
+
+  ```apache
+  ModPagespeedDaemonHtmlCachePolicy /members* off
+  ```
+
+  ```nginx
+  pagespeed DaemonHtmlCachePolicy /members* off;
+  ```
+
+  If you want to remove the rule later, [purge](https://modpagespeed.com/docs/html-cache/#purging) these pages first.
+- **Let the page itself send `Cache-Control: private` or `no-store`**, and then
+  [purge](https://modpagespeed.com/docs/html-cache/#purging) the page. A copy stored before is otherwise served until it
+  expires.
+
+The path rule covers only the module's HTML cache. For a CDN or another cache in
+front, send the header or leave the pages out there as well, and purge them there.
 
 ## What is stored and what is served
 
