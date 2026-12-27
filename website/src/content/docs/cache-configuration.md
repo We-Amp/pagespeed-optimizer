@@ -453,8 +453,9 @@ you can also touch `cache.flush`.
   default 5 seconds).
 - After a purge, a file is served without its optimized copy until the
   optimizer has checked it again and made a new one. When the origin is behind
-  a cache that sends `Age`, a file is optimized again once that cache's copy is
-  newer than the purge.
+  a cache that sends `Age`, a file that visitors request is optimized again once
+  that cache's copy is newer than the purge. The module does not look at `Age`
+  for the files it downloads itself to rewrite a page.
 - The module keeps the most recent few hundred URL purges. After more than
   that, optimized files stored before the oldest purge it still keeps are
   refreshed once, as after a purge of the entire cache.
@@ -462,9 +463,10 @@ you can also touch `cache.flush`.
   no stored pages or optimized files.
 - A purge from a console reaches the hosts that share its cache path. For a
   host on another cache path, purge from that host's console.
-- A purge does not reach a CDN or a browser, and it takes one URL, not a
-  pattern. From the whole-server console, a URL ending in `*` purges the entire
-  cache.
+- A purge does not reach a CDN or a browser. Behind a CDN,
+  [purge the CDN first, then the module](/docs/cdn-integration/#purging-behind-a-cdn).
+- A purge takes one URL, not a pattern. From the whole-server console, a URL
+  ending in `*` purges the entire cache.
 - A purged URL can stay in the console's URL list for a while after the purge.
 
 The admin console's purge result says what each part did. For a URL: its
