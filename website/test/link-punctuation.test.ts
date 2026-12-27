@@ -96,7 +96,10 @@ describe('attachLinkPunctuation (unit)', () => {
   });
 
   it('handles a very long whitespace run quickly', () => {
-    const html = `<p>${' '.repeat(300_000)}x</p>${' '.repeat(300_000)}<a>y</a>${' '.repeat(300_000)}.`;
+    // Long enough that quadratic work takes far more than 500 ms, short enough
+    // that the test then fails in seconds.
+    const ws = ' '.repeat(60_000);
+    const html = `<p>${ws}x</p>${ws}<a>y</a>${ws}.`;
     expect(fastestRunMs(() => attachLinkPunctuation(html), 500)).toBeLessThan(500);
     expect(attachLinkPunctuation(html).endsWith('<a>y</a>.')).toBe(true);
   });
@@ -189,7 +192,7 @@ describe('moveEdgeWhitespace via attachLinkPunctuation (unit)', () => {
   });
 
   it('handles very long whitespace runs at element edges quickly', () => {
-    const ws = ' '.repeat(300_000);
+    const ws = ' '.repeat(60_000);
     const html = `<a>${ws}x${ws}</a>${ws}</b><code>${ws}`;
     expect(fastestRunMs(() => attachLinkPunctuation(html), 500)).toBeLessThan(500);
     expect(attachLinkPunctuation(html)).toBe(`${ws}<a>x</a>${ws}${ws}</b><code>${ws}`);
