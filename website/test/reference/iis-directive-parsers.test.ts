@@ -7,10 +7,24 @@
 // IisRewriteOptions::GetOptionScope consults.
 
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   parseIisHandledDirectives,
+  parseIisSingleWords,
   parseStringArray,
 } from '../../scripts/lib/reference-parsers.mjs';
+
+const { directives } = JSON.parse(
+  readFileSync(new URL('../../src/data/reference/module-directives.json', import.meta.url), 'utf8'),
+) as {
+  directives: {
+    name: string;
+    default: string | null;
+    defaultNote?: string;
+    platforms: string[];
+    syntax: Record<string, string | null>;
+  }[];
+};
 
 // The shape of pagespeed/iis/iis_rewrite_options.cpp, trimmed.
 const IIS_SRC = `
@@ -84,6 +98,31 @@ describe('parseIisHandledDirectives', () => {
 
   it('returns nothing when the handler is gone', () => {
     expect(parseIisHandledDirectives('int main() {}\n')).toEqual([]);
+  });
+});
+
+describe('parseIisSingleWords', () => {
+  it('lists the one-word lines, which do not include standby', () => {
+    const src = `
+RewriteOptions::OptionSettingResult IisRewriteOptions::ParseAndSetOptions0(
+    StringPiece directive, GoogleString* msg, MessageHandler* handler) {
+  if (IsDirective(directive, "diagnose")) {
+    REDUCE_LOG=false;
+  } else if (IsDirective(directive, "on")) {
+  } else if (IsDirective(directive, "off")) {
+  } else if (IsDirective(directive, "unplugged")) {
+  }
+  return RewriteOptions::kOptionOk;
+}
+`;
+    expect(parseIisSingleWords(src)).toEqual(['diagnose', 'on', 'off', 'unplugged']);
+    expect(parseIisSingleWords('int main() {}\n')).toEqual([]);
+  });
+
+  it('gives the switch on IIS without standby in the generated data', () => {
+    const master = directives.find((d) => d.name === 'ModPagespeed');
+    expect(master?.syntax.iis).toBe('pagespeed on|off|unplugged');
+    expect(master?.syntax.nginx).toBe('pagespeed on|off|unplugged|standby;');
   });
 });
 

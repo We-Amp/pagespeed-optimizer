@@ -734,11 +734,11 @@ parameter. See [Filter selection](/docs/filter-selection/#forbidfilters).
 
 #### pagespeed / ModPagespeed {#modpagespeed}
 
-- **Syntax:** `ModPagespeed on|off|unplugged|standby` (Apache) · `pagespeed on|off|unplugged|standby;` (nginx) · `pagespeed on|off|unplugged|standby` (IIS)
+- **Syntax:** `ModPagespeed on|off|unplugged|standby` (Apache) · `pagespeed on|off|unplugged|standby;` (nginx) · `pagespeed on|off|unplugged` (IIS)
 - **Default:** —
 - **Context:** Apache: server config, virtual host, directory, .htaccess · nginx: http, server, location · IIS: pagespeed.config, match rules
 
-The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.
+The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block. On IIS, set standby with `pagespeed EnableRewriting standby`.
 
 #### RewriteDeadlinePerFlushMs {#rewritedeadlineperflushms}
 

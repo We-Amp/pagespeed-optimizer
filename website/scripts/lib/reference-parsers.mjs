@@ -813,8 +813,22 @@ export function localInitializer(src, varName) {
  * count. Returns [] when the definition is not found.
  */
 export function parseIisHandledDirectives(iisCc) {
+  return directiveNamesIn(iisCc, 'IisRewriteOptions::ParseAndSetOptions(');
+}
+
+/**
+ * The one-word lines IIS accepts (`pagespeed on`, `pagespeed diagnose`), from
+ * IisRewriteOptions::ParseAndSetOptions0. Any other single word is an unknown
+ * option there.
+ */
+export function parseIisSingleWords(iisCc) {
+  return directiveNamesIn(iisCc, 'IisRewriteOptions::ParseAndSetOptions0(');
+}
+
+/** The names the function starting at `signature` compares `directive` with. */
+function directiveNamesIn(iisCc, signature) {
   const clean = stripComments(iisCc);
-  const start = clean.indexOf('IisRewriteOptions::ParseAndSetOptions(');
+  const start = clean.indexOf(signature);
   if (start === -1) return [];
   const end = clean.indexOf('\n}', start);
   const body = clean.slice(start, end === -1 ? undefined : end);

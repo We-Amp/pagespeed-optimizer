@@ -9340,7 +9340,7 @@
       "syntax": {
         "apache": "ModPagespeed on|off|unplugged|standby",
         "nginx": "pagespeed on|off|unplugged|standby;",
-        "iis": "pagespeed on|off|unplugged|standby"
+        "iis": "pagespeed on|off|unplugged"
       },
       "default": null,
       "context": {
@@ -9362,7 +9362,7 @@
         ]
       },
       "since": null,
-      "description": "The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.",
+      "description": "The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block. On IIS, set standby with `pagespeed EnableRewriting standby`.",
       "descriptionSource": "generator",
       "scope": "directory",
       "valueType": "enum",

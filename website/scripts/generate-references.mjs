@@ -57,6 +57,7 @@ import {
   parseApacheCommandTable,
   parseStringArray,
   parseIisHandledDirectives,
+  parseIisSingleWords,
   parseNamedStrings,
   parseProcessOptionNames,
   parseAcceptedValues,
@@ -521,7 +522,7 @@ export function argsFor(type, enumValues) {
   }
 }
 
-function syntaxFor(name, args, platforms, master = false) {
+function syntaxFor(name, args, platforms, master = false, argsIis = args) {
   const apache = master ? 'ModPagespeed' : `ModPagespeed${name}`;
   const nginx = master ? 'pagespeed' : `pagespeed ${name}`;
   const tail = args ? ` ${args}` : '';
@@ -531,7 +532,7 @@ function syntaxFor(name, args, platforms, master = false) {
   };
   // IIS spells a directive like nginx, without the semicolon. Only the
   // IIS-only entries carry the key (see buildModuleDirectives).
-  if (platforms.includes('iis')) syntax.iis = `${nginx}${tail}`;
+  if (platforms.includes('iis')) syntax.iis = `${nginx}${argsIis ? ` ${argsIis}` : ''}`;
   return syntax;
 }
 
@@ -842,6 +843,9 @@ export function buildModuleDirectives(moduleSrc, warnings) {
     'pagespeed/iis/iis_rewrite_options.cpp',
     'IIS server_only_options',
   );
+  // The one-word switches IIS reads: on, off and unplugged, but not standby.
+  const iisWords = parseIisSingleWords(iisCc);
+  requireEntries(iisWords, 'pagespeed/iis/iis_rewrite_options.cpp', 'IIS one-word switches');
   const nginxScopeFor = (name) =>
     inList(mainOnly, name) ? 'process' : inList(serverOnly, name) ? 'server' : 'directory';
 
@@ -877,9 +881,10 @@ export function buildModuleDirectives(moduleSrc, warnings) {
         scope: 'directory',
         valueType: 'enum',
         args: (enabledValues ?? ['on', 'off']).join('|'),
+        argsIis: enabledValues.filter((v) => iisWords.includes(v)).join('|'),
         default: null,
         description:
-          'The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block.',
+          'The module switch. on optimizes; standby serves already-optimized .pagespeed. resources and answers query-parameter requests but optimizes no new traffic; unplugged intercepts nothing (on nginx, off is an alias for unplugged). On nginx, pagespeed off; (or unplugged) also works in a location block. On Apache, unplugged takes full effect only in the server config or a virtual host; in a directory it is accepted but acts like off. nginx needs an explicit pagespeed on; in the server block. On IIS, set standby with `pagespeed EnableRewriting standby`.',
         descriptionSource: 'generator',
         descriptionByPlatform: {},
         platforms: ['apache', 'nginx'],
@@ -1166,7 +1171,7 @@ export function buildModuleDirectives(moduleSrc, warnings) {
             : (d.scopeIis ?? d.scope);
         context.iis = d.contextIis ?? IIS_CONTEXT_BY_SCOPE[iisScope] ?? null;
       }
-      const syntax = syntaxFor(d.name, d.args, d.platforms, d.master === true);
+      const syntax = syntaxFor(d.name, d.args, d.platforms, d.master === true, d.argsIis);
       if (d.apacheName) syntax.apache = `${d.apacheName} ${d.args}>`;
       return {
         name: d.name,
