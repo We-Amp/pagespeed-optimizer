@@ -574,6 +574,9 @@ From 2.14.0, a touch of `cache.flush` is a global purge with `EnableCachePurge o
 unless `CacheFlushFilename` names that same file. See
 [Flush the entire cache](/docs/cache-modes/#flush-the-entire-cache).
 
+After you add an access rule, or remove a file that was public, purge the
+affected addresses, or the whole cache.
+
 - A purge takes effect in other server processes within one poll interval
   (`CacheFlushPollIntervalSec`, default 5 seconds).
 - A global purge is kept in a per-site file beside the cache volume, named

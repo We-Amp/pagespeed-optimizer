@@ -440,6 +440,9 @@ through the admin page, as described under
 [Purge with EnableCachePurge on](#purge-with-enablecachepurge-on). From 2.14.0
 you can also touch `cache.flush`.
 
+After you add an access rule, or remove a file that was public, purge the
+affected addresses, or the whole cache.
+
 ### What a purge clears
 
 - Purging a URL clears everything the cache holds for that URL: its rewritten

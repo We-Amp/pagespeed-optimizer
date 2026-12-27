@@ -16672,6 +16672,9 @@ through the admin page, as described under
 [Purge with EnableCachePurge on](https://modpagespeed.com/docs/cache-configuration/#purge-with-enablecachepurge-on). From 2.14.0
 you can also touch `cache.flush`.
 
+After you add an access rule, or remove a file that was public, purge the
+affected addresses, or the whole cache.
+
 ### What a purge clears
 
 - Purging a URL clears everything the cache holds for that URL: its rewritten
@@ -29802,6 +29805,9 @@ scheme does not match. A global purge, from the admin page or a touch of
 From 2.14.0, a touch of `cache.flush` is a global purge with `EnableCachePurge on` as well,
 unless `CacheFlushFilename` names that same file. See
 [Flush the entire cache](https://modpagespeed.com/docs/cache-modes/#flush-the-entire-cache).
+
+After you add an access rule, or remove a file that was public, purge the
+affected addresses, or the whole cache.
 
 - A purge takes effect in other server processes within one poll interval
   (`CacheFlushPollIntervalSec`, default 5 seconds).
