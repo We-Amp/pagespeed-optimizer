@@ -353,11 +353,12 @@ jobs:
       ARCH: amd64
       BAZEL_RELEASE_CONFIG: release
     steps: &linux-package-steps
-      # A prior run's `bazel vendor` can leave read-only toolchain files in a
-      # persistent workspace that checkout's cleanup cannot remove.
-      - name: Unlock stale vendored files
+      # A prior run's `bazel vendor` or a build that was cut off can leave
+      # read-only files in a persistent workspace that checkout's cleanup cannot remove.
+      - name: Unlock stale vendored files and build output
         run: |
           [ -d "${GITHUB_WORKSPACE}/vendor" ] && chmod -R u+w "${GITHUB_WORKSPACE}/vendor" 2>/dev/null || true
+          [ -d "${GITHUB_WORKSPACE}/.ci-cache" ] && chmod -R u+w "${GITHUB_WORKSPACE}/.ci-cache" 2>/dev/null || true
 
       - name: Unlock a previous run's vendored toolchain files
         # bazel vendor leaves read-only toolchain directories under vendor/;
@@ -520,6 +521,17 @@ jobs:
           name: optimizer-linux-${{ env.ARCH }}
           path: dist/*
           if-no-files-found: error
+
+      # Bazel leaves read-only directories in the output base. The checkout of
+      # the next job on this runner could not remove them and would fail. A
+      # hosted runner saves the directory in the cache step above.
+      - name: Remove the output base of this build
+        if: ${{ always() && runner.environment != 'github-hosted' }}
+        run: |
+          [ -d "${GITHUB_WORKSPACE}/.ci-cache" ] || exit 0
+          chmod -R u+w "${GITHUB_WORKSPACE}/.ci-cache" || true
+          rm -rf "${GITHUB_WORKSPACE}/.ci-cache" ||
+            echo "::warning::the output base of the release build could not be removed"
 
   build-amd64-hosted:
     name: Build + package (linux amd64, hosted)
