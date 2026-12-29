@@ -41,9 +41,7 @@ test.describe('Pricing page', () => {
     await expect(help.locator('#contact-us')).toContainText(
       'Need help? Write to info@modpagespeed.com',
     );
-    await expect(page.locator('#audit a[href="mailto:info@modpagespeed.com"]')).toBeVisible();
     await expect(page.locator('main a[href="/hosting-partners/"]')).toBeVisible();
-    await expect(page.locator('main a[href="https://we-amp.com/consulting/"]')).toBeVisible();
   });
 
   test('FAQPage JSON-LD mirrors the visible FAQ; the only offer is the free software', async ({

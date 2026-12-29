@@ -60,7 +60,7 @@
     <h2 class="section-title">Support</h2>
     <p class="support-text">
       mod_pagespeed is licensed under the Apache License 2.0.
-      Questions, bugs and paid support:
+      Questions, bugs and help:
       <a href={SUPPORT_URL} target="_blank" rel="noopener" class="support-link">{SUPPORT_URL}</a>
     </p>
   </section>

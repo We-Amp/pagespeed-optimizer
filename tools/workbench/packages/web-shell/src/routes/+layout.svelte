@@ -352,7 +352,7 @@
         <div class="support-notice" role="status" data-testid="support-notice">
           <span class="support-notice-text">
             mod_pagespeed is licensed under the Apache License 2.0.
-            Questions, bugs and paid support:
+            Questions, bugs and help:
             <a href={SUPPORT_URL} target="_blank" rel="noopener" class="support-notice-link">{SUPPORT_URL}</a>
           </span>
           <button
