@@ -942,7 +942,7 @@ Put them above every other regular-expression `location` (`location ~`) that mat
 
 <a id="pagespeed-location-access"></a>
 
-Access rules on a location, such as a password or an address list, also have to cover the optimized files below it. If your configuration has a separate location for `.pagespeed.` addresses, use `location ^~` for the protected path, or put the same rules in both locations. `pagespeed off` is not an access rule. If a path must stay private, also exclude it with `Disallow`.
+Access rules, such as a password or an address list, also have to cover the optimized copies of a file. A copy has an address of its own, so a rule in `location = /path/file.css` does not apply to it. Keep such files in a directory of their own, put the rule on `location /that-directory/`, and exclude the directory from optimization with `pagespeed Disallow "*/that-directory/*";` in the `server` block. If a regular-expression location matches those files, such as one for `\.(css|js)$` or for `.pagespeed.` addresses, use `location ^~` for the protected directory, or put the same rules in that location too. `location ^~` also switches off the regular-expression locations for that directory, such as one for PHP. `pagespeed off` is not an access rule. After you add or change a rule, [purge the cache](/docs/cache-configuration/).
 
 If the same `if … rewrite` stands directly in the `server` block, the scripts under `/pagespeed_static/` do not load and these blocks do not help. Move the rule into `location /` and add block 2.
 
