@@ -9,7 +9,7 @@
 // a label; every result string is written by the scan controller at run time
 // with textContent. The section is hidden until a scan starts and is kept out
 // of the search index.
-import { FREE_TO_RUN_LINE, SUPPORT_EMAIL } from '../../data/product-facts.mjs';
+import { FREE_TO_RUN_LINE } from '../../data/product-facts.mjs';
 import Button from '../Button.astro';
 import SectionHeading from '../SectionHeading.astro';
 import { HEADINGS, type Tool } from '../../lib/scan/lens';
@@ -97,21 +97,6 @@ const alsoCheck = AI_READABILITY_TOOLS.filter((t) => t.tool !== tool);
       <span class="tabular-nums" data-scan-elapsed></span>
     </p>
     <p class="mt-1 min-h-5 text-sm text-text-muted" data-scan-hint></p>
-    <p class="scan-audit-line mt-2 text-sm text-text-muted" data-server-offer>
-      <span class="invisible" data-scan-audit>
-        An agent-readiness audit of your site is available by email:
-        <a
-          href={`mailto:${SUPPORT_EMAIL}`}
-          class="font-medium text-interactive underline"
-          data-scan-cta="audit"
-          data-umami-event="cta_commercial"
-          data-umami-event-offer="audit"
-          data-umami-event-position="scan_result"
-        >
-          {SUPPORT_EMAIL}
-        </a>
-      </span>
-    </p>
   </div>
 
   {tool && (

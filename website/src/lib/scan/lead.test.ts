@@ -62,7 +62,7 @@ const without: Record<string, (r: Record<string, unknown>) => void> = {
 describe('chipsFor', () => {
   it('offers every gated chip in display order, then the ungated ones, on the full report', () => {
     const chips = chipsFor(full, 'good');
-    expect(chips.map((c) => c.id)).toEqual([...GATED_ORDER, 'consulting', 'agents', 'audit']);
+    expect(chips.map((c) => c.id)).toEqual([...GATED_ORDER, 'consulting', 'agents']);
     expect(chips.filter((c) => c.gated).every((c) => c.wedge === c.id)).toBe(true);
     expect(chips.filter((c) => !c.gated).every((c) => c.wedge === '')).toBe(true);
   });
@@ -76,7 +76,7 @@ describe('chipsFor', () => {
     expect(chipsFor(hosted, null).map((c) => c.id)).toEqual(['agents']);
     // The same result without the platform reading offers all of them.
     delete hosted.platform;
-    expect(chipsFor(hosted, null).map((c) => c.id)).toEqual([...GATED_ORDER, 'agents', 'audit']);
+    expect(chipsFor(hosted, null).map((c) => c.id)).toEqual([...GATED_ORDER, 'agents']);
   });
 
   it('offers the same chips for an unknown platform as for no platform reading', () => {
@@ -103,7 +103,7 @@ describe('chipsFor', () => {
 
   it('offers only the ungated chips on a clean report', () => {
     const chips = chipsFor(clean, 'good');
-    expect(chips.map((c) => c.id)).toEqual(['consulting', 'agents', 'audit']);
+    expect(chips.map((c) => c.id)).toEqual(['consulting', 'agents']);
     expect(chips.some((c) => c.selected)).toBe(false);
   });
 
@@ -189,9 +189,8 @@ describe('chipsFor', () => {
       'response-firewall',
       'consulting',
       'agents',
-      'audit',
     ]);
-    expect(chips.map((c) => c.gated)).toEqual([true, true, false, false, false]);
+    expect(chips.map((c) => c.gated)).toEqual([true, true, false, false]);
     expect(chips.filter((c) => c.selected).map((c) => c.id)).toEqual(['consulting']);
   });
 
@@ -207,16 +206,17 @@ describe('chipsFor', () => {
   });
 
   it('adds the speed-help chip only once Speed has settled; the agents chip is always there', () => {
-    expect(chipsFor(clean, null).map((c) => c.id)).toEqual(['agents', 'audit']);
+    expect(chipsFor(clean, null).map((c) => c.id)).toEqual(['agents']);
     expect(chipsFor(null, null).map((c) => c.id)).toEqual(['agents']);
     expect(chipsFor(null, 'poor').map((c) => c.id)).toEqual(['consulting', 'agents']);
   });
 
-  it('never pre-selects the audit chip and labels it without a price', () => {
-    const audit = chipsFor(full, 'poor').find((c) => c.id === 'audit')!;
-    expect(audit.selected).toBe(false);
-    expect(audit.gated).toBe(false);
-    expect(audit.label).toBe('Agent-readiness audit');
+  it('does not offer an audit, with or without a report', () => {
+    for (const report of [full, clean, fixture('hosted'), null]) {
+      const chips = chipsFor(report, 'poor');
+      expect(chips.map((c) => c.id)).not.toContain('audit');
+      expect(chips.filter((c) => /audit/i.test(c.label))).toEqual([]);
+    }
   });
 
   describe('markdown-origin chip', () => {
@@ -313,18 +313,18 @@ describe('payloadForSubmission', () => {
       GATED_ORDER.slice(0, 5).map((id) => [id, false]),
     );
     // Four ticked chips leave room for two found ones; no ticked chip is dropped.
-    const four = topicsFor(chips, ['audit', 'agents', 'consulting', 'response-firewall']);
+    const four = topicsFor(chips, ['markdown-origin', 'agents', 'consulting', 'response-firewall']);
     expect(four.map((t) => [t.id, t.wedge, t.chosen])).toEqual([
       ['response-firewall', 'response-firewall', true],
+      ['markdown-origin', 'markdown-origin', true],
       ['consulting', null, true],
       ['agents', null, true],
-      ['audit', null, true],
       ['tollbooth', 'tollbooth', false],
       ['agentpass', 'agentpass', false],
     ]);
     // An ungated chip that is not ticked is never listed.
-    expect(topicsFor(chipsFor(clean, 'good'), ['audit'])).toEqual([
-      { id: 'audit', wedge: null, chosen: true },
+    expect(topicsFor(chipsFor(clean, 'good'), ['agents'])).toEqual([
+      { id: 'agents', wedge: null, chosen: true },
     ]);
   });
 
@@ -352,7 +352,7 @@ describe('payloadForSubmission', () => {
   it('scalar topic and wedge mirror the first chosen topic', () => {
     const gated = payloadForSubmission(chips, ['agents', 'edge-seo'], form, full);
     expect([gated.topic, gated.wedge]).toEqual(['edge-seo', 'edge-seo']);
-    const ungated = payloadForSubmission(chips, ['audit', 'consulting'], form, full);
+    const ungated = payloadForSubmission(chips, ['agents', 'consulting'], form, full);
     expect([ungated.topic, ungated.wedge]).toEqual(['consulting', '']);
     expect(ungated.topics[0]).toEqual({ id: 'consulting', wedge: null, chosen: true });
   });
@@ -671,7 +671,6 @@ describe('topic labels', () => {
       ['markdown-origin', 'Serving AI agents a Markdown version of the page (experimental)'],
       ['consulting', 'Help applying the speed fixes'],
       ['agents', 'AI agents and crawlers'],
-      ['audit', 'Agent-readiness audit'],
     ]);
     // The wedge of a gated chip is still its id.
     for (const c of chipsFor(full, 'poor')) if (c.gated) expect(c.wedge).toBe(c.id);

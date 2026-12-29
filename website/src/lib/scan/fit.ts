@@ -22,7 +22,7 @@ function platformOf(report: Report): Platform | null {
 
 /**
  * The one test for everything that needs a web server the visitor runs: the
- * gated topics, the audit, the download row, the "planned" sentences and the
+ * gated topics, the download row, the "planned" sentences and the
  * configuration. False only when the scan found a hosted platform whose
  * owners have no control of the server.
  */
@@ -63,8 +63,8 @@ export interface Fit {
 
 /**
  * What the top of a result says about fit. Without a report (the scan failed)
- * it says nothing: the muted line belongs to a result, whose audit line and
- * topics are the server offers it is about.
+ * it says nothing: the muted line belongs to a result, whose topics
+ * are the server offers it is about.
  */
 export function fitFor(report: Report): Fit {
   const none = { linksLead: '', links: [], spoken: '' };

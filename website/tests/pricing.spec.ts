@@ -3,8 +3,8 @@
 
 import { test, expect } from '@playwright/test';
 
-// /pricing/: the software is free, where to get help, and the address for paid
-// support. No price, no plan, no checkout.
+// /pricing/: the software is free, where to get help, and our address.
+// No price, no plan, no checkout.
 test.describe('Pricing page', () => {
   test('answers 200 and says the software is free', async ({ page }) => {
     const res = await page.goto('/pricing/');
@@ -41,9 +41,7 @@ test.describe('Pricing page', () => {
     await expect(help.locator('#contact-us')).toContainText(
       'Need help? Write to info@modpagespeed.com',
     );
-    await expect(page.locator('#audit a[href="mailto:info@modpagespeed.com"]')).toBeVisible();
     await expect(page.locator('main a[href="/hosting-partners/"]')).toBeVisible();
-    await expect(page.locator('main a[href="https://we-amp.com/consulting/"]')).toBeVisible();
   });
 
   test('FAQPage JSON-LD mirrors the visible FAQ; the only offer is the free software', async ({

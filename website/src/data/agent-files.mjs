@@ -48,7 +48,7 @@ For AI crawlers and agents (every item experimental and off by default; each is 
 {{PRODUCT_NAME}} is {{LICENSE_CLAUSE}}: free to install and run, in development and in production, with free signed packages. The software and its signed packages are the same for everyone, and security fixes reach every user at the same time.
 
 - Questions: the public Google Groups {{MOD_GROUP_URL}} and {{NGX_GROUP_URL}}. Bugs: {{ISSUES_URL}}
-- Need help? Write to {{SUPPORT_EMAIL}}. An agent-readiness audit of a site is available at the same address.
+- Need help? Write to {{SUPPORT_EMAIL}}.
 - No bandwidth fees, no per-request charges, no feature gates; the software itself costs nothing.
 
 Every documentation page and every filter reference page below is also served as Markdown at its URL with a \`.md\` suffix (for example https://modpagespeed.com/docs/getting-started.md and https://modpagespeed.com/docs/filters/rewrite_images.md; the filters table is https://modpagespeed.com/docs/filters.md), and https://modpagespeed.com/llms-full.txt carries this index followed by the full text of every one of those pages. Every blog post is served as Markdown the same way (https://modpagespeed.com/blog/<slug>.md) and is listed in the Blog section below, but its text is not in llms-full.txt: the posts are dated commentary, so fetch one when you need it.

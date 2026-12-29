@@ -13,7 +13,7 @@ import HelpChannels from '../components/HelpChannels.astro';
 import { faqPricing } from '../data/faq-pricing';
 import { stripHtml } from '../data/faq-shared';
 import { offerJsonLd } from '../data/offer-jsonld';
-import { LICENSE_CLAUSE, PRODUCT_DISPLAY_NAME, SUPPORT_EMAIL } from '../data/product-facts.mjs';
+import { LICENSE_CLAUSE, PRODUCT_DISPLAY_NAME } from '../data/product-facts.mjs';
 import { productRef } from '../data/software-jsonld';
 import Icon from '../components/Icon.astro';
 import Button from '../components/Button.astro';
@@ -74,18 +74,6 @@ const jsonLd = {
       Where to get help
     </SectionHeading>
     <HelpChannels surface="pricing" />
-    <p id="audit" class="pd-lede">
-      An agent-readiness audit, a check of how AI crawlers and agents read your site, is available
-      by email at the same address:{' '}
-      <a
-        href={`mailto:${SUPPORT_EMAIL}`}
-        class="link-mark"
-        data-umami-event="cta_commercial"
-        data-umami-event-offer="audit"
-        data-umami-event-surface="pricing"
-        data-umami-event-position="audit"
-      >{SUPPORT_EMAIL}</a>.
-    </p>
     <p class="pd-lede">
       Run mod_pagespeed for your customers?{' '}
       <a
@@ -95,15 +83,7 @@ const jsonLd = {
         data-umami-event-offer="hosting"
         data-umami-event-surface="pricing"
         data-umami-event-position="hosting_line"
-      >Get in touch</a>. Work on your own site or stack goes through{' '}
-      <a
-        href="https://we-amp.com/consulting/"
-        class="link-mark"
-        data-umami-event="cta_commercial"
-        data-umami-event-offer="consulting"
-        data-umami-event-surface="pricing"
-        data-umami-event-position="consulting_line"
-      >We-Amp consulting</a>.
+      >Get in touch</a>.
     </p>
     </div>
   </section>

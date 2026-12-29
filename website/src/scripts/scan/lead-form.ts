@@ -70,7 +70,6 @@ export function initLeadForm(state: ScanState) {
   const noteEl = form.querySelector<HTMLTextAreaElement>('textarea[name="note"]')!;
   const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const msgEl = form.querySelector<HTMLElement>('[data-scan-lead-msg]')!;
-  const auditEl = root.querySelector<HTMLElement>('[data-scan-audit]')!;
   const nextRow = root.querySelector<HTMLElement>('[data-scan-next]')!;
   const shareRow = root.querySelector<HTMLElement>('[data-scan-share]')!;
   const linkRow = shareRow.querySelector<HTMLElement>('[data-scan-permalink-row]')!;
@@ -203,7 +202,6 @@ export function initLeadForm(state: ScanState) {
     touched = false;
     submissionId = '';
     pending = true;
-    auditEl.classList.add('invisible');
     downloadBtn.hidden = true;
     const bar = document.createElement('span');
     bar.className = 'scan-skeleton';
@@ -246,7 +244,6 @@ export function initLeadForm(state: ScanState) {
       chips = chipsFor(scan.report, speed);
       chips.forEach(addChip);
       showRoute(installRouteFor(scan.report));
-      auditEl.classList.toggle('invisible', !scan.report);
       form.hidden = false;
       submitBtn.disabled = false;
       onTopicsChange();
@@ -405,9 +402,6 @@ export function initLeadForm(state: ScanState) {
   // Next steps: the surface decides which event each link carries.
   const download = nextRow.querySelector<HTMLElement>('[data-scan-cta="download"]');
   const support = nextRow.querySelector<HTMLElement>('[data-scan-cta="support"]');
-  root
-    .querySelector<HTMLElement>('[data-scan-cta="audit"]')
-    ?.setAttribute('data-umami-event-surface', surface);
   // The install button goes to the page for the web server the scan saw; the
   // event keeps its name and carries the destination as a property.
   const reasonEl = nextRow.querySelector<HTMLElement>('[data-scan-route-reason]');

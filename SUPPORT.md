@@ -12,4 +12,4 @@ mod_pagespeed is open source (Apache-2.0).
   smallest configuration or request that reproduces the problem.
 - **Security vulnerabilities:** do NOT open a public issue. See
   [SECURITY.md](SECURITY.md) for the reporting process.
-- **Paid support:** write to <info@modpagespeed.com>.
+- **Need help?** Write to <info@modpagespeed.com>.

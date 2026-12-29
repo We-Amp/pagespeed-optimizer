@@ -281,7 +281,7 @@ deploy/        Production deployment configs
 ## Support
 
 See [SUPPORT.md](SUPPORT.md) — Google Groups for questions, GitHub Issues for
-bugs, [SECURITY.md](SECURITY.md) for vulnerabilities, email for paid support.
+bugs, [SECURITY.md](SECURITY.md) for vulnerabilities, email if you need help.
 Release history: [CHANGELOG.md](CHANGELOG.md) and the
 [release notes](https://modpagespeed.com/docs/release-notes/).
 
