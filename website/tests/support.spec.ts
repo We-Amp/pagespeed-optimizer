@@ -3,8 +3,8 @@
 
 import { test, expect } from '@playwright/test';
 
-// /support/ says where to get help (groups, GitHub issues, security reports, paid
-// support by email), what is signed today and how to verify it.
+// /support/ says where to get help (groups, GitHub issues, security reports,
+// our address), what is signed today and how to verify it.
 test.describe('Support page', () => {
   test.beforeEach(async ({ page }) => {
     const res = await page.goto('/support/');

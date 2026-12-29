@@ -3,8 +3,8 @@
 
 import { test, expect } from '@playwright/test';
 
-// /pricing/: the software is free, where to get help, and the address for paid
-// support. No price, no plan, no checkout.
+// /pricing/: the software is free, where to get help, and our address.
+// No price, no plan, no checkout.
 test.describe('Pricing page', () => {
   test('answers 200 and says the software is free', async ({ page }) => {
     const res = await page.goto('/pricing/');
