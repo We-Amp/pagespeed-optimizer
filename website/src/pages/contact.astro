@@ -35,12 +35,6 @@ const TOPICS: Array<{ value: string; label: string; hint: string; commercial: bo
     commercial: true,
   },
   {
-    value: 'audit',
-    label: 'Agent-readiness audit',
-    hint: 'The site address, and what you want agents and crawlers to see.',
-    commercial: true,
-  },
-  {
     value: 'iispeed-transfer',
     label: 'IISpeed license transfer',
     hint: 'The order number or the email address the license was bought under.',
@@ -66,6 +60,7 @@ const TOPICS: Array<{ value: string; label: string; hint: string; commercial: bo
   },
 ];
 const TOPIC_ALIASES: Record<string, string> = {
+  audit: 'agents',
   airead: 'agents',
   'agent-optimize': 'agents',
   iispeed: 'iispeed-transfer',
@@ -88,7 +83,7 @@ const inputClass =
 <BaseLayout
   breadcrumb
   title="Contact mod_pagespeed: setup, help and consulting"
-  description="Setup help, audits, hosting providers, consulting and IISpeed transfers. All through one form."
+  description="Setup help, hosting providers, consulting and IISpeed transfers. All through one form."
 >
   <PageHero
     id="contact-title"

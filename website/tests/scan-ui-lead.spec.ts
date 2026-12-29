@@ -99,7 +99,6 @@ const ALL = [
   'markdown-origin',
   'consulting',
   'agents',
-  'audit',
 ];
 
 test.describe('the one lead form', () => {
@@ -137,7 +136,7 @@ test.describe('the one lead form', () => {
       'Pick what you want to talk about, or leave the topics empty for a general question.',
     );
     await expect(form(page)).not.toContainText('pre-selected');
-    await expect(form(page).locator('input[type="checkbox"]')).toHaveCount(12);
+    await expect(form(page).locator('input[type="checkbox"]')).toHaveCount(11);
     await expect(page.locator('[data-scan-live]')).toHaveCount(1);
     await expect(
       page.locator('#scan-results [aria-live], #scan-results [role="status"]'),
@@ -165,36 +164,8 @@ test.describe('the one lead form', () => {
   test('shows only the ungated chips on a clean report, none selected', async ({ page }) => {
     await mock(page, { report: 'clean' });
     await runScan(page);
-    expect(await chipIds(page)).toEqual(['consulting', 'agents', 'audit']);
+    expect(await chipIds(page)).toEqual(['consulting', 'agents']);
     expect(await checkedIds(page)).toEqual([]);
-  });
-
-  test('keeps the audit line hidden while a scan runs and again on a rescan', async ({ page }) => {
-    await mock(page);
-    let release!: () => void;
-    let releaseSecond!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    const gateSecond = new Promise<void>((r) => (releaseSecond = r));
-    let scans = 0;
-    await page.route('**/ai-readability/api/scan**', async (route) => {
-      scans += 1;
-      await (scans === 1 ? gate : gateSecond);
-      await route.fulfill({ status: 200, contentType: 'application/json', body: fixture('full') });
-    });
-    await stubUmami(page);
-    await page.goto('/ai-readability/');
-    await page.waitForLoadState('networkidle');
-    await page.fill('#scan-url', 'shop.example.com');
-    await page.click('#scan-submit');
-    await expect(form(page)).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('[data-scan-audit]')).toBeHidden();
-    release();
-    await expect(page.locator('[data-scan-audit]')).toBeVisible({ timeout: 15000 });
-    await page.fill('#scan-url', 'other.example.com');
-    await page.click('#scan-submit');
-    await expect(page.locator('[data-scan-audit]')).toBeHidden();
-    releaseSecond();
-    await expect(page.locator('[data-scan-audit]')).toBeVisible({ timeout: 15000 });
   });
 
   test('pre-selects the speed-help chip only when Speed is Poor', async ({ page }) => {
@@ -246,7 +217,6 @@ test.describe('the one lead form', () => {
     await runScan(page);
     await expect(form(page)).toBeVisible();
     expect(await chipIds(page)).toEqual(['consulting', 'agents']);
-    await expect(page.locator('[data-scan-audit]')).toBeHidden();
   });
 
   test('an untouched form sends one general question', async ({ page }) => {
@@ -350,7 +320,7 @@ test.describe('the one lead form', () => {
     await runScan(page);
     await chip(page, 'agentpass').check();
     await chip(page, 'edge-seo').check();
-    await chip(page, 'audit').check();
+    await chip(page, 'agents').check();
     await page.fill('input[name="email"]', 'ops@example.com');
     await page.getByLabel('Sites you run (optional)').fill('3');
     await page.getByLabel('Anything we should know? (optional)').fill('Two shops');
@@ -363,7 +333,7 @@ test.describe('the one lead form', () => {
     );
     // Nothing is cleared, disabled or marked as sent.
     await expect(form(page)).toBeVisible();
-    expect(await checkedIds(page)).toEqual(['agentpass', 'edge-seo', 'audit']);
+    expect(await checkedIds(page)).toEqual(['agentpass', 'edge-seo', 'agents']);
     await expect(form(page).locator('input:disabled')).toHaveCount(0);
     await expect(form(page).locator('input[name="email"]')).toHaveValue('ops@example.com');
     await expect(page.getByLabel('Sites you run (optional)')).toHaveValue('3');
@@ -737,7 +707,7 @@ test.describe('the one lead form', () => {
     await page.fill('#scan-url', 'shop.example.com');
     await page.click('#scan-submit');
     await expect(form(page)).toBeVisible({ timeout: 15000 });
-    await expect.poll(() => chipIds(page)).toEqual(['agents', 'audit']);
+    await expect.poll(() => chipIds(page)).toEqual(['agents']);
     return release;
   }
 
@@ -748,7 +718,7 @@ test.describe('the one lead form', () => {
     const release = await scanWithLateSpeed(page, 0.2);
     release();
     await expect(chip(page, 'consulting')).toBeChecked();
-    expect(await chipIds(page)).toEqual(['consulting', 'agents', 'audit']);
+    expect(await chipIds(page)).toEqual(['consulting', 'agents']);
   });
 
   test('a late Poor speed result adds the speed-help chip unticked once the visitor chose topics', async ({
@@ -758,7 +728,7 @@ test.describe('the one lead form', () => {
     const release = await scanWithLateSpeed(page, 0.2);
     await chip(page, 'agents').check();
     release();
-    await expect.poll(() => chipIds(page)).toEqual(['consulting', 'agents', 'audit']);
+    await expect.poll(() => chipIds(page)).toEqual(['consulting', 'agents']);
     await expect(chip(page, 'consulting')).not.toBeChecked();
     await expect(chip(page, 'agents')).toBeChecked();
   });
@@ -769,11 +739,9 @@ test.describe('the one lead form', () => {
     const { posted } = await mock(page, { report: 'clean' });
     const release = await scanWithLateSpeed(page, 0.2);
     await chip(page, 'agents').check();
-    await chip(page, 'audit').check();
     await chip(page, 'agents').uncheck();
-    await chip(page, 'audit').uncheck();
     release();
-    await expect.poll(() => chipIds(page)).toEqual(['consulting', 'agents', 'audit']);
+    await expect.poll(() => chipIds(page)).toEqual(['consulting', 'agents']);
     expect(await checkedIds(page)).toEqual([]);
     await page.fill('input[name="email"]', 'ops@example.com');
     await page.getByRole('button', { name: 'Send request' }).click();
@@ -799,17 +767,7 @@ test.describe('next steps and share', () => {
     await expect(support).toHaveAttribute('data-umami-event-offer', 'support');
     await expect(support).toHaveAttribute('data-umami-event-surface', 'airead');
     await expect(support).toHaveAttribute('data-umami-event-position', 'scan_result');
-    const audit = page.locator('[data-scan-audit]');
-    await expect(audit).toBeVisible();
-    await expect(audit).toContainText(
-      'An agent-readiness audit of your site is available by email',
-    );
-    const auditLink = audit.getByRole('link', { name: 'info@modpagespeed.com' });
-    await expect(auditLink).toHaveAttribute('href', 'mailto:info@modpagespeed.com');
-    await expect(auditLink).toHaveAttribute('data-umami-event', 'cta_commercial');
-    await expect(auditLink).toHaveAttribute('data-umami-event-offer', 'audit');
-    await expect(auditLink).toHaveAttribute('data-umami-event-position', 'scan_result');
-    await expect(auditLink).toHaveAttribute('data-umami-event-surface', 'airead');
+    await expect(page.locator('#scan-results')).not.toContainText(/agent-readiness audit/i);
     await expect(page.locator('[data-scan-permalink]')).toHaveText(
       'https://modpagespeed.com/ai-readability/api/r/a1b2c3d4e5f6',
     );
@@ -961,13 +919,7 @@ test.describe('next steps and share', () => {
     const support = next.getByRole('link', { name: /Get help/ });
     await expect(support).toHaveAttribute('data-umami-event', 'cta_commercial');
     await expect(support).toHaveAttribute('data-umami-event-surface', 'analyze');
-    const auditLink = page.locator('[data-scan-audit]').getByRole('link', {
-      name: 'info@modpagespeed.com',
-    });
-    await expect(auditLink).toHaveAttribute('href', 'mailto:info@modpagespeed.com');
-    await expect(auditLink).toHaveAttribute('data-umami-event-offer', 'audit');
-    await expect(auditLink).toHaveAttribute('data-umami-event-surface', 'analyze');
-    await expect(page.locator('[data-scan-audit]')).toBeVisible();
+    await expect(page.locator('#scan-results')).not.toContainText(/agent-readiness audit/i);
   });
 });
 

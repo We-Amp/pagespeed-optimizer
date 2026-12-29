@@ -188,8 +188,6 @@ test.describe('scan result on a hosted platform', () => {
   test('offers nothing that needs a server the visitor runs', async ({ page }) => {
     await mock(page, 'hosted');
     await runScan(page);
-    await expect(page.locator('[data-scan-audit]')).toBeHidden();
-    await expect(page.locator('[data-scan-cta="audit"]')).toBeHidden();
     await expect(page.locator('[data-scan-next]')).toBeHidden();
     await expect(page.locator('[data-scan-cta="download"]')).toBeHidden();
     await expect(page.locator('[data-scan-cta="support"]')).toBeHidden();
@@ -285,7 +283,7 @@ test.describe('scan result on a hosted platform', () => {
     await expect(page.locator('[data-scan-fit-line]')).toHaveText(LINE, { timeout: 15000 });
     await expect(page.locator('[data-scan-fit-notice]')).toBeHidden();
     await expect(page.locator('[data-scan-next]')).toBeVisible();
-    await expect(page.locator('[data-scan-chip="audit"]')).toBeVisible();
+    await expect(page.locator('[data-scan-chip="consulting"]')).toBeVisible();
   });
 
   for (const [label, width, height] of [
@@ -326,7 +324,6 @@ test.describe('scan result without a hosted platform', () => {
     await runScan(page);
     await expect(page.locator('[data-scan-fit-line]')).toHaveText('');
     await expect(page.locator('[data-scan-fit-notice]')).toBeHidden();
-    await expect(page.locator('[data-scan-audit]')).toBeHidden();
     expect(await chipIds(page)).toEqual(['consulting', 'agents']);
   });
 
@@ -339,10 +336,9 @@ test.describe('scan result without a hosted platform', () => {
       await runScan(page);
       await expect(page.locator('[data-scan-fit-line]')).toHaveText(LINE);
       await expect(page.locator('[data-scan-fit-notice]')).toBeHidden();
-      await expect(page.locator('[data-scan-audit]')).toBeVisible();
       await expect(page.locator('[data-scan-cta="download"]')).toBeVisible();
       await expect(page.locator('[data-scan-cta="support"]')).toBeVisible();
-      expect(await chipIds(page)).toEqual([...GATED, 'consulting', 'agents', 'audit']);
+      expect(await chipIds(page)).toEqual([...GATED, 'consulting', 'agents']);
 
       const risk = await open(page, 'risk');
       await expect(
@@ -417,7 +413,7 @@ test.describe('scan result without a hosted platform', () => {
     await mock(page, data);
     await runScan(page);
     await expect(page.locator('[data-scan-fit-line]')).toHaveText(LINE);
-    expect(await chipIds(page)).toEqual([...GATED, 'consulting', 'agents', 'audit']);
+    expect(await chipIds(page)).toEqual([...GATED, 'consulting', 'agents']);
   });
 });
 

@@ -127,10 +127,6 @@ export const CONSULTING = { id: 'consulting', label: 'Help applying the speed fi
 export const AGENTS = { id: 'agents', label: 'AI agents and crawlers' };
 /** The topic of a request with nothing ticked. It has no chip. */
 export const GENERAL_TOPIC = 'general';
-export const AUDIT = {
-  id: 'audit',
-  label: 'Agent-readiness audit',
-};
 
 /** Shown under the chips when a label says a topic is planned, not offered yet or experimental. */
 export const STATUS_NOTE =
@@ -148,11 +144,9 @@ export const FOUND_MARKER = '(flagged by your scan)';
  * their gate fires; they come first and are never pre-selected, on either
  * page. The speed-help chip appears once the speed result has settled (`speed`
  * is null while it is still checking) and is pre-selected only when Speed is
- * Poor; the agents chip is always offered and the audit chip with every
- * report, unselected. With no report only the ungated chips remain. A report
- * for a hosted platform offers only the agents chip: the speed fixes and the
- * gated topics need a server the visitor runs, and the audit is not offered
- * there.
+ * Poor; the agents chip is always offered, unselected. With no report only the
+ * ungated chips remain. A report for a hosted platform offers only the agents
+ * chip: the speed fixes and the gated topics need a server the visitor runs.
  */
 export function chipsFor(
   report: Report | null | undefined,
@@ -185,8 +179,6 @@ export function chipsFor(
     });
   }
   chips.push({ ...AGENTS, wedge: '', gated: false, found: false, selected: false });
-  if (report && offers)
-    chips.push({ ...AUDIT, wedge: '', gated: false, found: false, selected: false });
   return chips;
 }
 

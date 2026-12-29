@@ -9,7 +9,6 @@ const TOPICS = [
   'support',
   'hosting',
   'consulting',
-  'audit',
   'iispeed-transfer',
   'envoy',
   'agents',
@@ -38,7 +37,7 @@ test.describe('Contact page', () => {
   const prefill: Array<[string, string]> = [
     ['support', 'support'],
     ['enterprise', 'support'],
-    ['audit', 'audit'],
+    ['audit', 'agents'],
     ['hosting', 'hosting'],
     ['hardened', 'support'],
     ['consulting', 'consulting'],
@@ -78,14 +77,7 @@ test.describe('Contact page', () => {
     await page.goto('/contact/');
     const qualifiers = page.locator('#contact-qualifiers');
     await expect(qualifiers).toBeHidden();
-    for (const topic of [
-      'envoy',
-      'support',
-      'hosting',
-      'consulting',
-      'audit',
-      'iispeed-transfer',
-    ]) {
+    for (const topic of ['envoy', 'support', 'hosting', 'consulting', 'iispeed-transfer']) {
       await page.selectOption('#contact-topic', topic);
       await expect(qualifiers, topic).toBeVisible();
       await expect(page.locator('#contact-org')).toBeVisible();
