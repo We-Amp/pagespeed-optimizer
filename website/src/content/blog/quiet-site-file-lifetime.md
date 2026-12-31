@@ -6,7 +6,7 @@ date: 2026-12-31
 author: 'Otto van der Schaaf'
 tags: ['caching', 'wordpress', 'performance', 'configuration']
 product: '1.1'
-draft: false
+draft: true
 ---
 
 We ran mod_pagespeed on a test site and let twelve minutes pass between visits. The next visitor got nothing out of it. Their phone loaded 1,826 KB; without mod_pagespeed it was 1,823 KB. The first content appeared no sooner.
