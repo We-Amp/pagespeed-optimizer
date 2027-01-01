@@ -11,7 +11,7 @@ draft: true
 
 We ran mod_pagespeed on a test site and let twelve minutes pass between visits. The next visitor got nothing out of it. Their phone loaded 1,826 KB; without mod_pagespeed it was 1,823 KB. The first content appeared no sooner.
 
-Apache, as installed, didn't say how long the files may be kept. mod_pagespeed then uses its optimized files for only five minutes. One setting, `LoadFromFile`, brought back nearly the full saving in data (1,276 KB) and about half of the gain in time.
+Apache, as installed, didn't say how long the files may be kept. mod_pagespeed then uses its optimized files for only five minutes. One setting, `LoadFromFile`, brought back nearly the full saving in data (1,276 KB) and about half of the gain in time to the first content.
 
 If you run mod_pagespeed on Apache, never set cache headers, and have pages that are opened only now and then, this is probably about you. The check below takes about ten minutes.
 
@@ -211,6 +211,8 @@ The other two cures make mod_pagespeed trust its own copy for longer. When we ch
 ModPagespeedImplicitCacheTtlMs 86400000
 ```
 
+With pagespeed-optimizer, browsers may keep a file at its own address for that day too, and emptying the cache doesn't reach them.
+
 **A stated lifetime** comes from Apache's `mod_expires`. On Debian and Ubuntu, `sudo a2enmod expires` switches it on. Browsers will then keep these files for up to a month, and you can't empty a visitor's browser. WordPress puts a version number in the addresses of its stylesheets and scripts, so updates get past old copies. Give a changed picture a new name.
 
 These lines go in the virtual host too. We tried them with CSS, JavaScript and JPEG files:
@@ -227,7 +229,7 @@ ExpiresByType image/svg+xml "access plus 1 month"
 ExpiresByType font/woff2 "access plus 1 month"
 ```
 
-Don't put them in `.htaccess`. Depending on the server's settings they do nothing, or every file in that folder answers with error 500.
+Avoid `.htaccess` for them. Depending on the server's settings they work, do nothing, or make every file in that folder answer with error 500.
 
 ## How we tested, and what this doesn't show
 
