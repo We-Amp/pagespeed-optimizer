@@ -166,13 +166,13 @@ curl -s 'https://<your-domain>/<your-page>/' \
   | grep -o '[^"]*\.pagespeed\.[^"]*' | wc -l
 ```
 
-It counts the places where the page names optimized files; a `srcset` with several counts once. Look for a large jump from the first to the second. A small one proves little: on a tiny page we saw 1 and then 2, with and without a stated lifetime. If both numbers are 0, see [is it working](/docs/is-it-working/) first.
+It counts the places where the page names optimized files; a `srcset` with several counts once. Look for a large jump. A small one proves little: on a tiny page we saw 1 and then 2, with and without a stated lifetime. If both numbers are 0, see [is it working](/docs/is-it-working/) first.
 
 ## The cure: let mod_pagespeed read the files itself
 
 Normally mod_pagespeed asks your web server for the original files. With [`LoadFromFile`](/docs/domain-configuration/#loadfromfile) it reads them from the disk. It then sees when a file was changed, and its results needn't expire after five minutes. This covers stylesheets, scripts and the usual picture types, not SVG or fonts.
 
-**Name only folders in which every file is public.** Apache's own access rules don't apply to files that mod_pagespeed reads this way.
+**Name only folders in which every file is public.** Don't count on Apache's own access rules for files that mod_pagespeed reads this way.
 
 For the themes of a WordPress site the line looks like this. First comes the address, then the folder on disk:
 
@@ -180,13 +180,13 @@ For the themes of a WordPress site the line looks like this. First comes the add
 ModPagespeedLoadFromFile "https://www.example.com/wp-content/themes/" "/var/www/html/wp-content/themes/"
 ```
 
-Other folders, such as `wp-content/plugins/` and `wp-includes/`, each need a line under the same rule, or their files still expire after five minutes. Name `wp-content/uploads/` only if every file in it is public, and stays so when you add a plugin: pictures, PDFs, audio and video there are read past Apache's rules, while programs such as `.php` never are. We measured with the whole site named.
+Other folders, such as `wp-content/plugins/` and `wp-includes/`, each need a line under the same rule, or their files still expire after five minutes. Name `wp-content/uploads/` only if every file in it is public, and stays so when you add a plugin: pictures, PDFs, audio and video there are read from disk, programs such as `.php` never. If it is public, do name it, because a large part of the saving in data is usually in the pictures. We measured with the whole site named.
 
 Write `https` or `http` as your visitors use it; each needs its own line. If a proxy or CDN handles HTTPS for you, first [tell the module the visitor's scheme](/docs/cdn-integration/#behind-a-tls-terminator-load-balancer-or-cdn).
 
 Put the lines in your site's virtual host, on Debian and Ubuntu a file in `/etc/apache2/sites-available/`, not in `.htaccess`. Run `sudo apachectl configtest`, and restart Apache only if it says `Syntax OK`.
 
-To judge the result, wait five minutes or [empty the cache](/docs/cache-modes/#flush-the-entire-cache). Open the page once, wait half a minute, then leave it alone for ten minutes and run the count twice again. The first number should now be close to the second. The header check won't change: it shows Apache's answer.
+To judge the result, wait five minutes or [empty the cache](/docs/cache-modes/#flush-the-entire-cache). Open the page once, wait half a minute, then leave it alone for ten minutes and run the count twice again. Files from the folders you named should now be there the first time. Pictures in `uploads` still come as originals unless you named that folder too. The header check won't change: it shows Apache's answer.
 
 We also tried two other cures:
 
@@ -233,8 +233,8 @@ Don't put them in `.htaccess`. Depending on the server's settings they do nothin
 
 We measured on 31 December 2026 and in the night after, with the released packages: mod_pagespeed 2.14.0-r1 and pagespeed-optimizer 2.14.0, on Apache 2.4.58 and Ubuntu 24.04. The module without the optimizer did no better on the quiet site: 1,825 KB.
 
-The visitor was Chrome with a phone's screen size, a processor slowed down four times and an empty cache, on a line of 1.6 Mbit/s with a 150 ms round trip. Figures are medians of five rounds, with ranges in brackets. We tried the commands on a small site of their own; the count check ran there without the optimizer.
+The visitor was Chrome with a phone's screen size, a processor slowed down four times and an empty cache, on a line of 1.6 Mbit/s with a 150 ms round trip. Figures are medians of five rounds, with ranges in brackets. We tried the commands on small sites of their own.
 
 `LoadFromFile` didn't bring back the whole gain in time: 2.80 seconds to the first content, against 1.92 on the busy site. Three scripts in the page's head kept arriving as originals, and we don't know why.
 
-This is one machine, one phone, one line and three pages of our own, two of them in the quiet test. We didn't test nginx, a real shop or returning visitors.
+This is one machine, one phone, one line and three pages of our own. We didn't test nginx, a real shop or returning visitors.
