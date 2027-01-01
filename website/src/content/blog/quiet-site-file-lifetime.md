@@ -1,7 +1,7 @@
 ---
 title: 'The first visitor after a quiet spell can get the originals'
-seoTitle: 'mod_pagespeed on a quiet site: state a file lifetime'
-description: 'On a quiet site mod_pagespeed can bring the next visitor nothing when files state no cache lifetime. What we measured, how to check yours, what to change.'
+seoTitle: 'mod_pagespeed on a quiet site: use LoadFromFile'
+description: 'On a quiet site, mod_pagespeed can bring the next visitor nothing. What we measured, why it happens, how to check your site, and the setting that cured it.'
 date: 2026-12-31
 author: 'Otto van der Schaaf'
 tags: ['caching', 'wordpress', 'performance', 'configuration']
@@ -11,9 +11,9 @@ draft: true
 
 We ran mod_pagespeed on a test site and let twelve minutes pass between visits. The next visitor got nothing out of it. Their phone loaded 1,826 KB; without mod_pagespeed it was 1,823 KB. The first content appeared no sooner.
 
-The files on that site stated no cache lifetime. That is how Apache served them as installed, and mod_pagespeed then keeps its results for five minutes. Once we gave the files a lifetime of a month, the visitor after twelve quiet minutes loaded 547 KB less and saw the first content 0.9 seconds sooner.
+The files on that site stated no cache lifetime. That is how Apache served them as installed, and mod_pagespeed then trusts its results for five minutes. One setting, `LoadFromFile`, cured it in our test: 1,276 KB, and the first content about a second sooner.
 
-If your site has quiet hours, or pages that are opened only now and then, this may be happening to you. You can check it in a few minutes.
+If your site has quiet hours, or pages that are opened only now and then, this may be happening to you.
 
 ## What we measured
 
@@ -22,98 +22,80 @@ The page is an article of our own with photos, stylesheets and scripts. Each mea
 <figure class="not-prose" style="margin:2.2rem 0">
 <div style="display:flex;flex-wrap:wrap;gap:1.75rem 2rem">
 <svg viewBox="0 0 340 218" role="img" aria-labelledby="qs-paint" style="flex:1 1 280px;min-width:0;max-width:420px;height:auto;font-family:var(--font-sans)">
-<desc id="qs-paint">Bar chart, seconds until the first content. Busy site: 3.73 s without mod_pagespeed, 1.92 s with it. Quiet site: 3.72 s without, 3.76 s with it, 2.84 s with it when the files state a lifetime of one month.</desc>
+<desc id="qs-paint">Bar chart, seconds until the first content. Busy site: 3.73 s without mod_pagespeed, 1.92 s with it. Quiet site: 3.72 s without, 3.76 s with it, 2.8 s with it and LoadFromFile.</desc>
 <text x="0" y="14" font-size="14" font-weight="650" fill="#17140c" text-anchor="start">First content on screen, seconds</text>
 <text x="0" y="40" font-size="12.5" font-weight="600" fill="#17140c" text-anchor="start">Busy site</text>
-<text x="96" y="59.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">without</text>
-<path d="M104 47h170.445q3 0 3 3v10q0 3 -3 3h-170.445z" fill="#8a8678"/>
-<text x="283.445" y="59.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">3.73</text>
-<text x="96" y="79.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with</text>
-<path d="M104 67h86.28q3 0 3 3v10q0 3 -3 3h-86.28z" fill="#17140c"/>
-<text x="199.28" y="79.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1.92</text>
+<text x="116" y="59.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">without</text>
+<path d="M124 47h151.795q3 0 3 3v10q0 3 -3 3h-151.795z" fill="#8a8678"/>
+<text x="284.795" y="59.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">3.73</text>
+<text x="116" y="79.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with</text>
+<path d="M124 67h76.68q3 0 3 3v10q0 3 -3 3h-76.68z" fill="#17140c"/>
+<text x="209.68" y="79.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1.92</text>
 <text x="0" y="105" font-size="12.5" font-weight="600" fill="#17140c" text-anchor="start">Quiet site</text>
-<text x="96" y="124.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">without</text>
-<path d="M104 112h169.98q3 0 3 3v10q0 3 -3 3h-169.98z" fill="#8a8678"/>
-<text x="282.98" y="124.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">3.72</text>
-<text x="96" y="144.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with</text>
-<path d="M104 132h171.84q3 0 3 3v10q0 3 -3 3h-171.84z" fill="#17140c"/>
-<text x="284.84" y="144.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">3.76</text>
-<text x="96" y="164.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with, one month</text>
-<path d="M104 152h129.06q3 0 3 3v10q0 3 -3 3h-129.06z" fill="#17140c"/>
-<text x="242.06" y="164.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">2.84</text>
-<line x1="104" y1="44" x2="104" y2="175" stroke="#8a8678"/>
-<line x1="104" y1="175" x2="290" y2="175" stroke="#8a8678"/>
-<line x1="104" y1="175" x2="104" y2="180" stroke="#8a8678"/>
-<text x="104" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">0</text>
-<line x1="150.5" y1="175" x2="150.5" y2="180" stroke="#8a8678"/>
-<text x="150.5" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">1</text>
-<line x1="197" y1="175" x2="197" y2="180" stroke="#8a8678"/>
-<text x="197" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">2</text>
-<line x1="243.5" y1="175" x2="243.5" y2="180" stroke="#8a8678"/>
-<text x="243.5" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">3</text>
+<text x="116" y="124.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">without</text>
+<path d="M124 112h151.38q3 0 3 3v10q0 3 -3 3h-151.38z" fill="#8a8678"/>
+<text x="284.38" y="124.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">3.72</text>
+<text x="116" y="144.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with</text>
+<path d="M124 132h153.04q3 0 3 3v10q0 3 -3 3h-153.04z" fill="#17140c"/>
+<text x="286.04" y="144.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">3.76</text>
+<text x="116" y="164.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with LoadFromFile</text>
+<path d="M124 152h113.2q3 0 3 3v10q0 3 -3 3h-113.2z" fill="#17140c"/>
+<text x="246.2" y="164.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">2.80</text>
+<line x1="124" y1="44" x2="124" y2="175" stroke="#8a8678"/>
+<line x1="124" y1="175" x2="290" y2="175" stroke="#8a8678"/>
+<line x1="124" y1="175" x2="124" y2="180" stroke="#8a8678"/>
+<text x="124" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">0</text>
+<line x1="165.5" y1="175" x2="165.5" y2="180" stroke="#8a8678"/>
+<text x="165.5" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">1</text>
+<line x1="207" y1="175" x2="207" y2="180" stroke="#8a8678"/>
+<text x="207" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">2</text>
+<line x1="248.5" y1="175" x2="248.5" y2="180" stroke="#8a8678"/>
+<text x="248.5" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">3</text>
 <line x1="290" y1="175" x2="290" y2="180" stroke="#8a8678"/>
 <text x="290" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">4</text>
 </svg>
 <svg viewBox="0 0 340 218" role="img" aria-labelledby="qs-data" style="flex:1 1 280px;min-width:0;max-width:420px;height:auto;font-family:var(--font-sans)">
-<desc id="qs-data">Bar chart, KB loaded. Busy site: 1823 KB without mod_pagespeed, 1271 KB with it. Quiet site: 1823 KB without, 1826 KB with it, 1276 KB with it when the files state a lifetime of one month.</desc>
+<desc id="qs-data">Bar chart, KB loaded. Busy site: 1823 KB without mod_pagespeed, 1271 KB with it. Quiet site: 1823 KB without, 1826 KB with it, 1276 KB with it and LoadFromFile.</desc>
 <text x="0" y="14" font-size="14" font-weight="650" fill="#17140c" text-anchor="start">Data loaded, KB</text>
 <text x="0" y="40" font-size="12.5" font-weight="600" fill="#17140c" text-anchor="start">Busy site</text>
-<text x="96" y="59.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">without</text>
-<path d="M104 47h166.539q3 0 3 3v10q0 3 -3 3h-166.539z" fill="#8a8678"/>
-<text x="279.539" y="59.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1,823</text>
-<text x="96" y="79.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with</text>
-<path d="M104 67h115.203q3 0 3 3v10q0 3 -3 3h-115.203z" fill="#17140c"/>
-<text x="228.203" y="79.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1,271</text>
+<text x="116" y="59.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">without</text>
+<path d="M124 47h148.309q3 0 3 3v10q0 3 -3 3h-148.309z" fill="#8a8678"/>
+<text x="281.309" y="59.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1,823</text>
+<text x="116" y="79.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with</text>
+<path d="M124 67h102.493q3 0 3 3v10q0 3 -3 3h-102.493z" fill="#17140c"/>
+<text x="235.493" y="79.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1,271</text>
 <text x="0" y="105" font-size="12.5" font-weight="600" fill="#17140c" text-anchor="start">Quiet site</text>
-<text x="96" y="124.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">without</text>
-<path d="M104 112h166.539q3 0 3 3v10q0 3 -3 3h-166.539z" fill="#8a8678"/>
-<text x="279.539" y="124.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1,823</text>
-<text x="96" y="144.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with</text>
-<path d="M104 132h166.818q3 0 3 3v10q0 3 -3 3h-166.818z" fill="#17140c"/>
-<text x="279.818" y="144.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1,826</text>
-<text x="96" y="164.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with, one month</text>
-<path d="M104 152h115.668q3 0 3 3v10q0 3 -3 3h-115.668z" fill="#17140c"/>
-<text x="228.668" y="164.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1,276</text>
-<line x1="104" y1="44" x2="104" y2="175" stroke="#8a8678"/>
-<line x1="104" y1="175" x2="290" y2="175" stroke="#8a8678"/>
-<line x1="104" y1="175" x2="104" y2="180" stroke="#8a8678"/>
-<text x="104" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">0</text>
-<line x1="150.5" y1="175" x2="150.5" y2="180" stroke="#8a8678"/>
-<text x="150.5" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">500</text>
-<line x1="197" y1="175" x2="197" y2="180" stroke="#8a8678"/>
-<text x="197" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">1,000</text>
-<line x1="243.5" y1="175" x2="243.5" y2="180" stroke="#8a8678"/>
-<text x="243.5" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">1,500</text>
+<text x="116" y="124.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">without</text>
+<path d="M124 112h148.309q3 0 3 3v10q0 3 -3 3h-148.309z" fill="#8a8678"/>
+<text x="281.309" y="124.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1,823</text>
+<text x="116" y="144.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with</text>
+<path d="M124 132h148.558q3 0 3 3v10q0 3 -3 3h-148.558z" fill="#17140c"/>
+<text x="281.558" y="144.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1,826</text>
+<text x="116" y="164.5" font-size="12.5" font-weight="400" fill="#55524a" text-anchor="end">with LoadFromFile</text>
+<path d="M124 152h102.908q3 0 3 3v10q0 3 -3 3h-102.908z" fill="#17140c"/>
+<text x="235.908" y="164.5" font-size="13" font-weight="600" fill="#17140c" text-anchor="start">1,276</text>
+<line x1="124" y1="44" x2="124" y2="175" stroke="#8a8678"/>
+<line x1="124" y1="175" x2="290" y2="175" stroke="#8a8678"/>
+<line x1="124" y1="175" x2="124" y2="180" stroke="#8a8678"/>
+<text x="124" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">0</text>
+<line x1="207" y1="175" x2="207" y2="180" stroke="#8a8678"/>
+<text x="207" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">1,000</text>
 <line x1="290" y1="175" x2="290" y2="180" stroke="#8a8678"/>
 <text x="290" y="194" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">2,000</text>
 </svg>
 </div>
-<figcaption style="font-size:0.875rem;line-height:1.5;color:var(--color-text-muted);margin-top:0.9rem">The article, without and with mod_pagespeed 2.14.0; “one month” means that the files state that lifetime. Medians of five rounds. Shorter is better.</figcaption>
+<figcaption style="font-size:0.875rem;line-height:1.5;color:var(--color-text-muted);margin-top:0.9rem">The article, without and with mod_pagespeed 2.14.0. Medians of five rounds; within a bar’s rounds the first content varied by at most 0.21 seconds and the data by at most 70 KB. The LoadFromFile bars come from a second run that evening, in which the quiet site with default settings again gave 3.76 seconds and 1,826 KB. Shorter is better.</figcaption>
 </figure>
 
-On the busy site mod_pagespeed did its job. The visitor loaded 552 KB less and had the whole page 2.9 seconds sooner. The first content came 1.8 seconds sooner in this run. In two of three earlier rounds the gain was smaller, down to 0.7 seconds.
+On the busy site the visitor loaded 552 KB less and had the whole page 2.9 seconds sooner. The first content came 1.8 seconds sooner in this run. In two of three earlier rounds the gain was smaller, down to 0.7 seconds.
 
-On the quiet site nearly every file arrived as the original. We looked at 30 quiet visits, in three set-ups of mod_pagespeed, and in each of them at most one file was an optimized one.
-
-| Site | First content, s | Whole page, s | KB |
-| --- | ---: | ---: | ---: |
-| Busy, without | 3.73<br><span style="white-space:nowrap;font-size:0.8em">(3.71–3.74)</span> | 10.28<br><span style="white-space:nowrap;font-size:0.8em">(8.62–10.33)</span> | 1,823 |
-| Busy, with | 1.92<br><span style="white-space:nowrap;font-size:0.8em">(1.89–1.99)</span> | 7.42<br><span style="white-space:nowrap;font-size:0.8em">(6.93–7.42)</span> | 1,271 |
-| Quiet, without | 3.72<br><span style="white-space:nowrap;font-size:0.8em">(3.69–3.74)</span> | 10.30<br><span style="white-space:nowrap;font-size:0.8em">(7.42–10.51)</span> | 1,823 |
-| Quiet, with | 3.76<br><span style="white-space:nowrap;font-size:0.8em">(3.70–3.83)</span> | 8.67<br><span style="white-space:nowrap;font-size:0.8em">(7.53–10.29)</span> | 1,826 |
-| Quiet, with, one month | 2.84<br><span style="white-space:nowrap;font-size:0.8em">(2.77–2.94)</span> | 6.11<br><span style="white-space:nowrap;font-size:0.8em">(6.08–6.67)</span> | 1,276 |
-
-The rows say whether mod_pagespeed was on. The figures are medians, with the lowest and highest of five rounds in brackets. The data loaded was the same in each round, except for the busy visitor with mod_pagespeed: 1,271 to 1,341 KB.
-
-Don't read a gain into the 8.67 seconds on the quiet site. The whole-page time of the untouched site moved by up to 2.9 seconds between rounds, and this visitor loaded nearly the same files.
-
-A second, lighter page showed the same pattern. On the quiet site it went from 317 KB to 319 KB with mod_pagespeed, and to 185 KB once its files stated a month.
+On the quiet site nearly every file arrived as the original. We looked at 30 quiet visits, to two pages and in three set-ups of mod_pagespeed. In each of them at most one file was an optimized one.
 
 ## Why the quiet visitor gets the originals
 
-mod_pagespeed never makes a page wait for an optimization. It sends the page at once, works in the background, and uses the results for later visitors. Until an optimized file exists, the original goes out.
+mod_pagespeed never makes a page wait for an optimization. It works in the background and uses the results for later visitors. Until it has a result it can use, the original goes out.
 
-An optimized file is only good for as long as the original it was made from. If the original states a lifetime, in a `Cache-Control` or `Expires` header, mod_pagespeed uses that. If it states none, mod_pagespeed assumes [five minutes](/docs/configuration/#implicitcachettlms). After that it has to look at the original again, because the file may have changed.
+A result is good for as long as the original it was made from. If the original states a lifetime, in a `Cache-Control` or `Expires` header, mod_pagespeed goes by that. If it states none, mod_pagespeed assumes [five minutes](/docs/configuration/#implicitcachettlms). After that it has to look at the original again, because the file may have changed.
 
 <figure class="not-prose" style="margin:2.2rem 0">
 <div style="display:flex;flex-wrap:wrap;gap:1.75rem 2rem">
@@ -139,9 +121,9 @@ An optimized file is only good for as long as the original it was made from. If 
 <text x="258" y="131" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">12 minutes</text>
 <text x="258" y="160" font-size="13" font-weight="650" fill="#17140c" text-anchor="middle">gets the originals</text>
 </svg>
-<svg viewBox="0 0 340 178" role="img" aria-labelledby="qs-month" style="flex:1 1 280px;min-width:0;max-width:420px;height:auto;font-family:var(--font-sans)">
-<desc id="qs-month">Timeline. A visitor comes at minute 0. The optimized files stay usable for a month. The next visitor comes at minute 12 and gets optimized files.</desc>
-<text x="0" y="14" font-size="14" font-weight="650" fill="#17140c" text-anchor="start">Files state a month</text>
+<svg viewBox="0 0 340 178" role="img" aria-labelledby="qs-disk" style="flex:1 1 280px;min-width:0;max-width:420px;height:auto;font-family:var(--font-sans)">
+<desc id="qs-disk">Timeline. A visitor comes at minute 0. The optimized files stay usable until the original file changes. The next visitor comes at minute 12 and gets optimized files.</desc>
+<text x="0" y="14" font-size="14" font-weight="650" fill="#17140c" text-anchor="start">With LoadFromFile</text>
 <text x="6" y="44" font-size="12.5" font-weight="400" fill="#17140c" text-anchor="start">Visitor</text>
 <circle cx="12" cy="58" r="5" fill="#17140c"/>
 <line x1="12" y1="63" x2="12" y2="112" stroke="#17140c"/>
@@ -149,7 +131,7 @@ An optimized file is only good for as long as the original it was made from. If 
 <circle cx="258" cy="58" r="5" fill="#17140c"/>
 <line x1="258" y1="63" x2="258" y2="112" stroke="#17140c"/>
 <rect x="12" y="78" width="307.5" height="24" fill="#17140c"/>
-<text x="20" y="94.5" font-size="12.5" font-weight="600" fill="#ffffff" text-anchor="start">usable, for a month</text>
+<text x="20" y="94.5" font-size="12.5" font-weight="600" fill="#ffffff" text-anchor="start">usable until the file changes</text>
 <line x1="12" y1="112" x2="319.5" y2="112" stroke="#8a8678"/>
 <line x1="12" y1="112" x2="12" y2="117" stroke="#8a8678"/>
 <text x="12" y="131" font-size="12" font-weight="400" fill="#55524a" text-anchor="middle">0</text>
@@ -160,10 +142,10 @@ An optimized file is only good for as long as the original it was made from. If 
 <text x="258" y="160" font-size="13" font-weight="650" fill="#17140c" text-anchor="middle">gets optimized files</text>
 </svg>
 </div>
-<figcaption style="font-size:0.875rem;line-height:1.5;color:var(--color-text-muted);margin-top:0.9rem">The bar shows the optimized files. Between the two visits nobody asks for the files, so nothing renews them. What the visitor at minute 12 gets depends on the lifetime the files state.</figcaption>
+<figcaption style="font-size:0.875rem;line-height:1.5;color:var(--color-text-muted);margin-top:0.9rem">The bar shows the optimized files. Between the two visits nobody asks for the files, so nothing renews them. By default they expire after five minutes; with LoadFromFile they stay usable until the original changes.</figcaption>
 </figure>
 
-On a busy site the next visitor is never far away, so few people meet the expired files. On a quiet site every visitor can be the first one after the five minutes. Their visit starts the work again, too late for themselves. By the time somebody else comes, the results may have expired once more.
+On a busy site few people meet the expired files, because the next visitor is never far away. On a quiet site every visitor can be the first one after the five minutes. Their visit starts the work again, too late for themselves.
 
 ## Check your own site
 
@@ -175,22 +157,58 @@ curl -s -o /dev/null -D - \
   | grep -i -E '^(cache-control|expires):'
 ```
 
-A lifetime is a `max-age` in `Cache-Control`, or a date in `Expires`. If nothing is printed, the file states none. With a CDN in front, you see the CDN's answer; [ask the server itself](/docs/is-it-working/#before-dns) instead.
+A lifetime is a `max-age` in `Cache-Control`, or a date in `Expires`. If nothing is printed, the file states none. With a CDN in front you see the CDN's answer; [ask the server itself](/docs/is-it-working/#before-dns) instead.
 
-**Does the quiet visitor miss out?** Pick a page that nobody opens for ten minutes. Then run this twice, a few seconds apart:
+**Does the quiet visitor miss out?** Pick a page that nobody opens for ten minutes. Then run this twice, about ten seconds apart:
 
 ```bash
 curl -s 'https://<your-domain>/<your-page>/' \
   | grep -o '[^"]*\.pagespeed\.[^"]*' | wc -l
 ```
 
-It counts the optimized files that the page names. A low number first and a higher one after it means that the first visitor got originals. If both numbers are the same and above zero, somebody else, a crawler perhaps, may have opened the page in between.
+It counts the optimized files that the page names. Look for a large jump from the first number to the second. A small one proves little: on a tiny page with two photos we saw 1 and then 2, and we saw the same after giving the files a lifetime of a month.
 
-You can see it in the browser too. Open the developer tools, go to the network panel, tick "Disable cache" and type `.pagespeed.` in the filter. Load the page after ten quiet minutes, then once more.
+The network panel of your browser should show it too, if you filter on `.pagespeed.`. We haven't tried that one.
 
-## The cure: state a lifetime
+## The cure: let mod_pagespeed read the files itself
 
-These are the lines we measured with. They use Apache's `mod_expires` and go in the virtual host, or in `.htaccess` if your host allows it there:
+Normally mod_pagespeed asks your web server for the original files. With [`LoadFromFile`](/docs/domain-configuration/#loadfromfile) it reads them from the disk. It then sees when a file was changed, and has no need to let its results expire after five minutes.
+
+**Name only folders in which every file is public.** Apache's own access rules don't apply to files that mod_pagespeed reads this way. Look inside `wp-content/uploads` before you name it: shop and membership plugins can keep protected files there. If yours do, leave that folder out.
+
+For a WordPress site the lines look like this, with your own address and paths:
+
+```apache
+ModPagespeedLoadFromFile "https://www.example.com/wp-content/themes/" "/var/www/html/wp-content/themes/"
+ModPagespeedLoadFromFile "https://www.example.com/wp-content/uploads/" "/var/www/html/wp-content/uploads/"
+```
+
+Write `https` or `http` as your visitors use it; each needs a line of its own. The lines go in Apache's server configuration, for example in the virtual host, and not in `.htaccess`. Restart Apache afterwards. Give it five minutes before you judge the result, because what mod_pagespeed already had keeps its old lifetime. Or [empty the cache](/docs/cache-modes/#flush-the-entire-cache).
+
+We tried two other cures next to it. Apart from the last row, the files state no lifetime:
+
+| Quiet site | Seconds to first content | KB | New visitors see a changed file |
+| --- | ---: | ---: | --- |
+| Default settings | 3.76<br><span style="white-space:nowrap;font-size:0.8em">(3.74–3.81)</span> | 1,826 | within 5 minutes |
+| `LoadFromFile` | 2.80<br><span style="white-space:nowrap;font-size:0.8em">(2.75–2.96)</span> | 1,276 | at the next visit |
+| `ImplicitCacheTtlMs`, a day | 1.86<br><span style="white-space:nowrap;font-size:0.8em">(1.81–2.88)</span> | 1,273 | not in our test |
+| Files state a lifetime of a month | 2.78<br><span style="white-space:nowrap;font-size:0.8em">(2.77–2.81)</span> | 1,276 | not in our test |
+
+All three beat the default settings in five rounds out of five, in first content and in KB. A second, lighter page agreed: 319 KB with the default settings and 185 KB with each of the three.
+
+Don't choose the day for its 1.86 seconds. In 5 of the 15 visits we made with that setting, the first content took 2.8 to 3.0 seconds, with the same files. We don't count it as a firm gain over `LoadFromFile`.
+
+## When you can't use LoadFromFile
+
+The other two cures work too, but they make mod_pagespeed trust its own copy for longer. When we changed a stylesheet and a picture under the same address, new visitors were still getting the old ones at our last look, 16 minutes later on a busy site and 13 on a quiet one. Emptying the cache brought the new ones within 34 seconds. Make that part of every change, or give the changed file a new name.
+
+**`ImplicitCacheTtlMs`** is the five minutes itself. This makes it a day, for files that state no lifetime:
+
+```apache
+ModPagespeedImplicitCacheTtlMs 86400000
+```
+
+**A stated lifetime** comes from Apache's `mod_expires`. On Debian and Ubuntu, `sudo a2enmod expires` switches it on. Put these lines in the virtual host and restart Apache. We tried them with CSS, JavaScript and JPEG files:
 
 ```apache
 ExpiresActive On
@@ -204,33 +222,16 @@ ExpiresByType image/svg+xml "access plus 1 month"
 ExpiresByType font/woff2 "access plus 1 month"
 ```
 
-On Debian and Ubuntu, `sudo a2enmod expires` switches the module on; restart Apache afterwards. Pages are left out on purpose: HTML should stay fresh. On nginx the directive is `expires`, but we have not measured there.
+Be careful with `.htaccess`. On Ubuntu as installed these lines do nothing there, without any message. Where the server allows only `AllowOverride FileInfo`, every file under that folder answered with error 500.
 
-With these lines the visitor to the quiet site did better on every figure, in five rounds out of five. Their browser cache was empty, so the lifetime saved them nothing by itself. It kept the optimized files usable. They did not get all of the busy site's gain: the first content came at 2.84 seconds, against 1.92 on the busy site. This test doesn't show where the rest went.
-
-A lifetime helps only if it is longer than your quiet spells. An hour does nothing for a page that is opened twice a day.
-
-## What a long lifetime costs
-
-A file that changes under the same address can stay old, in two places.
-
-- **In your visitors' browsers.** A browser that stored the file may use it for up to a month without asking. You cannot call it back.
-- **In mod_pagespeed.** It keeps working from its own copy until the lifetime ends, so new visitors can get the old file too. This one you can clear: [empty the cache](/docs/cache-modes/#flush-the-entire-cache) after the change.
-
-WordPress puts a version number in the addresses of its stylesheets and scripts. When a theme or plugin update raises that number, the address is new and the old copy doesn't matter. If you edit a stylesheet by hand and the number stays the same, it does.
-
-Pictures have no such number. If you replace a picture, give the new one a new file name. If you often replace pictures under the same name, state a shorter lifetime for images: a day still covers a page that is opened every few hours. Our page on [Cache-Control headers](/docs/cache-control/) has more on choosing one.
-
-## If you can't set a lifetime
-
-mod_pagespeed's own five minutes is a setting, `ImplicitCacheTtlMs`. It applies only to files that state no lifetime.
-
-> **[tonight's result: for the article on the quiet site, with files that state no lifetime: (1) the setting or settings tried and their exact values; (2) first content in seconds, whole page in seconds and KB, each as median with lowest and highest, and the number of rounds; (3) the same three figures for 2.14.0 with its defaults in the same run; (4) after a file changes under the same address, how long until a new visitor gets the new one, with the setting and with the defaults; (5) which setting we advise, if any.]**
+Visitors' browsers keep files for longer as well, and you can't empty those. An original that Apache sends carries the whole month. A file that the optimizer serves at its own address says a day at most, with either cure. WordPress puts a version number in the addresses of its stylesheets and scripts, so an update that raises the number gets past old copies. Pictures have no such number.
 
 ## How we tested, and what this doesn't show
 
-We measured on 31 December 2026 with mod_pagespeed 2.14.0 on Apache and pagespeed-optimizer 2.14.0, both as released and with their default settings. The module without the optimizer gave the same result on the quiet site: 1,825 KB.
+We measured on 31 December 2026 and in the night after it, with the released packages: mod_pagespeed 2.14.0-r1 and pagespeed-optimizer 2.14.0, on Apache 2.4.58 and Ubuntu 24.04. The module without the optimizer did no better on the quiet site: 1,825 KB.
 
-The visitor was Chrome with a phone's screen size and a processor slowed down four times, on a line of 1.6 Mbit/s with a 150 ms round trip. Every visit was a first visit with an empty browser cache. The figures are medians of five rounds.
+The visitor was Chrome with a phone's screen size and a processor slowed down four times, on a line of 1.6 Mbit/s with a 150 ms round trip. Every visit was a first visit with an empty browser cache. The figures are medians of five rounds, and the table gives the lowest and highest in brackets. We tried the commands on a small site of their own; the count check ran there without the optimizer.
 
-This is one server and a few pages of our own; the quiet test covered two of them. We did not test nginx, a real shop or returning visitors. Your gain depends on your pages. The five minutes don't, unless you change the setting or your files state a lifetime of their own.
+`LoadFromFile` was measured with the whole test site named in one line, not with the WordPress folders above. It didn't bring back all of the busy site's gain: 2.80 seconds to the first content, against 1.92. Three scripts in the page's head kept arriving as originals, and we don't know why.
+
+This is one machine, one phone, one line and three pages of our own, two of them in the quiet test. We didn't test nginx, a real shop or returning visitors. Your gain depends on your pages.
