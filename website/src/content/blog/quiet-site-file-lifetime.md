@@ -2,11 +2,11 @@
 title: 'The first visitor after a quiet spell can get the originals'
 seoTitle: 'mod_pagespeed on a quiet site: use LoadFromFile'
 description: 'On a quiet site, mod_pagespeed can bring the next visitor nothing. What we measured, why it happens, how to check your site, and the setting that helped.'
-date: 2026-12-31
+date: 2027-01-01
 author: 'Otto van der Schaaf'
 tags: ['caching', 'wordpress', 'performance', 'configuration']
 product: '1.1'
-draft: true
+draft: false
 ---
 
 We ran mod_pagespeed on a test site and let twelve minutes pass between visits. The next visitor got nothing out of it. Their phone loaded 1,826 KB; without mod_pagespeed it was 1,823 KB. The first content appeared no sooner.
