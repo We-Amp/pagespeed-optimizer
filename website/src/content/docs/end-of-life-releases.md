@@ -4,7 +4,7 @@ seoTitle: 'mod_pagespeed 1.14.36.1 and earlier: end-of-life advisory'
 description: 'Advisory for the archived mod_pagespeed and ngx_pagespeed releases, 1.14.36.1 and earlier: what is known, how to check a server, what to do.'
 order: 17
 group: 'Upgrade and migrate'
-lastUpdated: 2026-12-25
+lastUpdated: 2027-01-02
 datePublished: 2026-11-17
 ---
 
@@ -89,6 +89,9 @@ module's own code.
   default configuration.
 - **Other bundled libraries are of the same age.** The copies of libpng, libjpeg-turbo,
   giflib and zlib date from 2016 and 2017. This page does not map CVEs to them.
+- **How to crash a server process with a single request is publicly known.** This
+  concerns 1.14.36.1, and also the current mod_pagespeed up to and including 2.6.0; it
+  was fixed in 2.7.0. If you run one of these, update to the latest release.
 - **Defects in the module's own code have been fixed since.** The current
   mod_pagespeed has fixed further defects inherited from these releases: memory safety
   in image processing, denial of service from untrusted input, and cross-site scripting
